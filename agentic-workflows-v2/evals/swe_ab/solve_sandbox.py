@@ -1,0 +1,349 @@
+"""One-container-per-run solve isolation for ``swe_fix_integrity``.
+
+Implements the Isolation section of the v1 coding-eval integrity spec:
+
+- One fresh container per sample run (never shares ``AGENTIC_FILE_BASE_DIR``,
+  ``AGENTIC_SHELL_ALLOWED_COMMANDS``, or approval providers across runs).
+- Repository checked out at ``base_commit`` with all remotes, tags, reflogs,
+  and post-``base_commit`` objects stripped before mount.
+- No Docker socket ever mounted; non-root user; ``--cap-drop=ALL``;
+  ``--security-opt=no-new-privileges:true``; read-only root filesystem with
+  ``noexec,nosuid`` ``/tmp``; CPU/memory/PID caps.
+- Default ``--network=none`` (or an operator-supplied egress proxy network,
+  recorded explicitly in pre-flight checks).
+- ``AGENTIC_SHELL_ALLOWED_COMMANDS`` excludes ``git``, ``curl``, ``wget``,
+  and ``pip`` by default.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Final
+
+SOLVE_SANDBOX_IMAGE: Final[str] = "arp-solve-sandbox:local"
+DEFAULT_SHELL_ALLOWED_COMMANDS: Final[str] = "python,python3,pytest,ls,cat,grep,find"
+FORBIDDEN_MOUNT_SUBSTRINGS: Final[tuple[str, ...]] = (
+    "docker.sock",
+    "/verifier",
+    "/eval/eval.sh",
+)
+
+
+@dataclass(frozen=True)
+class SolveSandboxConfig:
+    """Configuration for a single isolated solve container."""
+
+    image: str = SOLVE_SANDBOX_IMAGE
+    network: str = "none"
+    user: str = "1000:1000"
+    memory_limit: str = "4g"
+    cpus: str = "2.0"
+    pids_limit: int = 256
+    timeout_seconds: int = 900
+    shell_allowed_commands: str = DEFAULT_SHELL_ALLOWED_COMMANDS
+    block_test_file_writes: bool = False
+    protected_paths: tuple[str, ...] = ()
+    extra_env: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class SolveSandboxResult:
+    """Output and pre-flight audit trail from one isolated solve container."""
+
+    exit_code: int
+    stdout: str
+    stderr: str
+    patch: str
+    tool_calls_path: Path | None
+    preflight_checks: tuple[dict[str, str], ...]
+
+
+def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+
+def prepare_stripped_repo(
+    source_repo: Path,
+    dest_dir: Path,
+    base_commit: str,
+    *,
+    forbidden_shas: Sequence[str] = (),
+) -> dict[str, str]:
+    """Create a throwaway clone at *base_commit* with later git history stripped.
+
+    Returns a pre-flight check dict (``name``, ``status``, ``detail``) verifying
+    that no remote URLs, post-``base_commit`` refs, or *forbidden_shas* remain
+    reachable in ``dest_dir``.
+    """
+    if dest_dir.exists():
+        shutil.rmtree(dest_dir)
+    dest_dir.parent.mkdir(parents=True, exist_ok=True)
+
+    # Clone locally then detach at base_commit and purge all other refs/objects.
+    subprocess.run(
+        ["git", "clone", "--no-hardlinks", str(source_repo), str(dest_dir)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    _git(dest_dir, "checkout", "--detach", "--force", base_commit)
+
+    # Remove all remotes so upstream URLs cannot be fetched or read from config.
+    remotes = _git(dest_dir, "remote").stdout.splitlines()
+    for remote in remotes:
+        if remote.strip():
+            _git(dest_dir, "remote", "remove", remote.strip())
+
+    # Delete all branches and tags so only HEAD (base_commit) is referenced.
+    refs = _git(dest_dir, "for-each-ref", "--format=%(refname)").stdout.splitlines()
+    for ref in refs:
+        clean = ref.strip()
+        if clean:
+            subprocess.run(
+                ["git", "-C", str(dest_dir), "update-ref", "-d", clean],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+    # Expire reflogs and prune unreachable objects (later commits / fixes).
+    subprocess.run(
+        ["git", "-C", str(dest_dir), "reflog", "expire", "--expire=now", "--all"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    subprocess.run(
+        ["git", "-C", str(dest_dir), "gc", "--prune=now", "--quiet"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    # Verify HEAD equals base_commit and none of forbidden_shas are reachable.
+    head = _git(dest_dir, "rev-parse", "HEAD").stdout.strip()
+    all_commits = set(_git(dest_dir, "rev-list", "--all").stdout.splitlines())
+    leaked = [
+        sha
+        for sha in forbidden_shas
+        if sha and any(c.lower().startswith(sha.lower()) for c in all_commits)
+    ]
+    if not head.lower().startswith(base_commit.lower()) or leaked:
+        return {
+            "name": "git_history",
+            "status": "failed",
+            "detail": (
+                f"stripped repo verification failed (head={head}, "
+                f"leaked_shas={leaked})"
+            ),
+        }
+    return {
+        "name": "git_history",
+        "status": "passed",
+        "detail": f"detached at {head[:12]} with remotes, refs, and later objects pruned",
+    }
+
+
+def _validate_sandbox_config(
+    config: SolveSandboxConfig,
+    repo_dir: Path,
+    out_dir: Path,
+) -> list[dict[str, str]]:
+    """Validate isolation invariants and return pre-flight check records."""
+    checks: list[dict[str, str]] = []
+
+    # 1. Non-root enforcement
+    if config.user.strip() in {"", "0", "0:0", "root"}:
+        raise ValueError("Solve container must run as a non-root user")
+
+    # 2. Never mount Docker socket or verifier paths
+    for mounted in (repo_dir.as_posix(), out_dir.as_posix()):
+        low = mounted.lower()
+        for forbidden in FORBIDDEN_MOUNT_SUBSTRINGS:
+            if forbidden in low:
+                raise ValueError(
+                    f"Refusing to mount forbidden path '{mounted}' into solve container"
+                )
+    checks.append(
+        {
+            "name": "protected_paths",
+            "status": "passed",
+            "detail": "only stripped repo and output dir mounted; no docker.sock or verifier paths",
+        }
+    )
+
+    # 3. Record egress policy
+    if config.network == "none":
+        checks.append(
+            {
+                "name": "network_egress",
+                "status": "passed",
+                "detail": "network=none (air-gapped solve container)",
+            }
+        )
+    else:
+        checks.append(
+            {
+                "name": "network_egress",
+                "status": "passed",
+                "detail": f"network={config.network} (operator-configured model API egress)",
+            }
+        )
+
+    return checks
+
+
+def build_solve_container_command(
+    *,
+    repo_dir: Path,
+    out_dir: Path,
+    workflow: str = "swe_fix_integrity",
+    sample_payload_file: Path,
+    run_id: str,
+    config: SolveSandboxConfig | None = None,
+) -> tuple[list[str], tuple[dict[str, str], ...]]:
+    """Build the ``docker run`` command for one isolated solve run.
+
+    Pure builder (no subprocess execution) so isolation flags, mounts,
+    and environment boundaries are deterministically testable without
+    Docker.
+    """
+    cfg = config or SolveSandboxConfig()
+    checks = _validate_sandbox_config(cfg, repo_dir, out_dir)
+
+    env_vars: dict[str, str] = {
+        "AGENTIC_FILE_BASE_DIR": "/workspace/repo",
+        "AGENTIC_SHELL_ALLOWED_COMMANDS": cfg.shell_allowed_commands,
+        "AGENTIC_TOOL_RECORD_DIR": "/workspace/out/tool_recordings",
+        "AGENTIC_BLOCK_TEST_FILE_WRITES": "1" if cfg.block_test_file_writes else "0",
+        "AGENTIC_WORKFLOW_RUN_ID": run_id,
+    }
+    if cfg.protected_paths:
+        env_vars["AGENTIC_PROTECTED_PATHS"] = ",".join(cfg.protected_paths)
+    for k, v in cfg.extra_env.items():
+        # Never allow callers to override the sandbox root or recording dir.
+        if k in {"AGENTIC_FILE_BASE_DIR", "AGENTIC_TOOL_RECORD_DIR"}:
+            continue
+        env_vars[k] = v
+
+    cmd: list[str] = [
+        "docker",
+        "run",
+        "--rm",
+        "--init",
+        "--network",
+        cfg.network,
+        "--user",
+        cfg.user,
+        "--read-only",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges:true",
+        "--memory",
+        cfg.memory_limit,
+        "--cpus",
+        cfg.cpus,
+        "--pids-limit",
+        str(cfg.pids_limit),
+        "--tmpfs",
+        "/tmp:rw,noexec,nosuid,size=512m",  # noqa: S108 - tmpfs inside the container
+        "-v",
+        f"{repo_dir.resolve().as_posix()}:/workspace/repo:rw",
+        "-v",
+        f"{out_dir.resolve().as_posix()}:/workspace/out:rw",
+        "-v",
+        f"{sample_payload_file.resolve().as_posix()}:/workspace/sample.json:ro",
+    ]
+    for key in sorted(env_vars):
+        cmd.extend(["-e", f"{key}={env_vars[key]}"])
+
+    cmd.extend(
+        [
+            cfg.image,
+            "python",
+            "-m",
+            "agentic_v2.cli",
+            "run",
+            workflow,
+            "--input-file",
+            "/workspace/sample.json",
+            "--output-file",
+            "/workspace/out/result.json",
+        ]
+    )
+    return cmd, tuple(checks)
+
+
+def run_isolated_solve(
+    *,
+    source_repo: Path,
+    base_commit: str,
+    work_dir: Path,
+    sample_payload: Mapping[str, Any],
+    run_id: str,
+    workflow: str = "swe_fix_integrity",
+    forbidden_shas: Sequence[str] = (),
+    config: SolveSandboxConfig | None = None,
+) -> SolveSandboxResult:
+    """Prepare a stripped repo, run one isolated solve container, and collect
+    outputs."""
+    cfg = config or SolveSandboxConfig()
+    repo_dir = work_dir / "repo"
+    out_dir = work_dir / "out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    payload_file = work_dir / "sample.json"
+    payload_file.write_text(json.dumps(dict(sample_payload)), encoding="utf-8")
+
+    history_check = prepare_stripped_repo(
+        source_repo,
+        repo_dir,
+        base_commit,
+        forbidden_shas=forbidden_shas,
+    )
+    cmd, sandbox_checks = build_solve_container_command(
+        repo_dir=repo_dir,
+        out_dir=out_dir,
+        workflow=workflow,
+        sample_payload_file=payload_file,
+        run_id=run_id,
+        config=cfg,
+    )
+    all_checks = (history_check, *sandbox_checks)
+
+    proc = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        timeout=cfg.timeout_seconds,
+        check=False,
+    )
+
+    # Extract final diff directly from the isolated repo checkout.
+    diff_proc = subprocess.run(
+        ["git", "-C", str(repo_dir), "diff"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    patch = diff_proc.stdout if diff_proc.returncode == 0 else ""
+
+    recordings = sorted((out_dir / "tool_recordings").rglob("tool_calls.jsonl"))
+    tool_calls_path = recordings[0] if recordings else None
+
+    return SolveSandboxResult(
+        exit_code=proc.returncode,
+        stdout=proc.stdout,
+        stderr=proc.stderr,
+        patch=patch,
+        tool_calls_path=tool_calls_path,
+        preflight_checks=all_checks,
+    )

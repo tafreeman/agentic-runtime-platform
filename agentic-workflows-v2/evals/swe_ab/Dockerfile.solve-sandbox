@@ -1,0 +1,29 @@
+# Isolated one-container-per-run solve image for swe_fix_integrity.
+#
+# Key invariants (v1 integrity spec):
+# - Non-root user (`sandbox`, uid 1000)
+# - No Docker CLI and no Docker socket ever mounted
+# - Read-only rootfs friendly; writable paths are only /workspace/repo and /workspace/out
+# - Default shell allowlist omits git, curl, wget, and pip
+FROM python:3.11-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN useradd --create-home --uid 1000 --shell /bin/bash sandbox \
+    && mkdir -p /workspace/repo /workspace/out /app \
+    && chown -R sandbox:sandbox /workspace /app
+
+WORKDIR /app
+COPY agentic-workflows-v2 /app/agentic-workflows-v2
+RUN pip install --no-cache-dir -e "/app/agentic-workflows-v2[langchain]"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    AGENTIC_FILE_BASE_DIR=/workspace/repo \
+    AGENTIC_TOOL_RECORD_DIR=/workspace/out/tool_recordings \
+    AGENTIC_SHELL_ALLOWED_COMMANDS=python,python3,pytest,ls,cat,grep,find
+
+USER sandbox
+WORKDIR /workspace/repo

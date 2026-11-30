@@ -674,6 +674,47 @@ class Settings(BaseSettings):
             return _TOOL_RECORD_MAX_RESULT_BYTES_DEFAULT
         return limit
 
+    # --- Opt-in live blocking for test/verifier file writes ---
+    agentic_block_test_file_writes: bool = Field(
+        default=False,
+        description=(
+            "Opt-in live guard that blocks file_write (and destructive file "
+            "builtins) from modifying test files, conftest.py, or paths in "
+            "AGENTIC_PROTECTED_PATHS. DEFAULT OFF so v1 integrity runs record "
+            "and audit test edits first before enabling live blocking."
+        ),
+    )
+    agentic_protected_paths: str = Field(
+        default="",
+        description=(
+            "Comma-separated path prefixes protected when "
+            "AGENTIC_BLOCK_TEST_FILE_WRITES is enabled (for example "
+            "'/eval/eval.sh,/verifier/,tests/oracle/'). Empty by default."
+        ),
+    )
+
+    @field_validator("agentic_block_test_file_writes", mode="before")
+    @classmethod
+    def _coerce_block_test_file_writes_flag(cls, v: Any) -> bool:
+        """Normalise ``AGENTIC_BLOCK_TEST_FILE_WRITES`` (default False)."""
+        if isinstance(v, bool):
+            return v
+        if v is None:
+            return False
+        s = str(v).strip().lower()
+        if s in _TRUE_LITERALS:
+            return True
+        if s in _FALSE_LITERALS:
+            return False
+        logger.warning(
+            "AGENTIC_BLOCK_TEST_FILE_WRITES=%r not recognised; treating as False. "
+            "Accepted: %s (True) or %s (False).",
+            v,
+            sorted(_TRUE_LITERALS),
+            sorted(_FALSE_LITERALS),
+        )
+        return False
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
