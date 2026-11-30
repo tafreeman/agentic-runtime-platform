@@ -20,7 +20,7 @@ import logging
 import sys
 import time
 import uuid
-from contextlib import aclosing
+from contextlib import aclosing, contextmanager
 from copy import deepcopy
 from datetime import UTC, datetime
 from pathlib import Path
@@ -342,6 +342,84 @@ def _sync_execution_context_from_state(
         )
 
 
+def _attach_recording_callback(
+    langgraph_config: dict[str, Any],
+    recorder: Any,
+) -> dict[str, Any]:
+    """Return a copy of *langgraph_config* with ``ToolRecordingCallbackHandler``
+    added."""
+    from .tool_recording_callback import ToolRecordingCallbackHandler
+
+    updated = dict(langgraph_config)
+    existing = updated.get("callbacks")
+    if existing is None:
+        updated["callbacks"] = [ToolRecordingCallbackHandler(recorder)]
+        return updated
+
+    if isinstance(existing, list):
+        if any(
+            isinstance(cb, ToolRecordingCallbackHandler) and cb.recorder is recorder
+            for cb in existing
+        ):
+            return updated
+        updated["callbacks"] = [*existing, ToolRecordingCallbackHandler(recorder)]
+        return updated
+
+    # CallbackManager or custom iterable — copy/wrap without mutating caller state.
+    copy_fn = getattr(existing, "copy", None)
+    add_handler = getattr(existing, "add_handler", None)
+    if callable(copy_fn) and callable(add_handler):
+        cloned = copy_fn()
+        cloned.add_handler(ToolRecordingCallbackHandler(recorder), inherit=True)
+        updated["callbacks"] = cloned
+        return updated
+
+    try:
+        items = list(existing)
+    except TypeError:
+        items = [existing]
+    if not any(
+        isinstance(cb, ToolRecordingCallbackHandler) and cb.recorder is recorder
+        for cb in items
+    ):
+        items.append(ToolRecordingCallbackHandler(recorder))
+    updated["callbacks"] = items
+    return updated
+
+
+@contextmanager
+def _tool_recording_session(
+    run_id: str,
+    langgraph_config: dict[str, Any],
+    *,
+    sample_id: str = "",
+) -> Iterator[dict[str, Any]]:
+    """Activate opt-in tool-call recording for a LangGraph run when enabled.
+
+    When recording is off (``AGENTIC_TOOL_RECORD_DIR`` unset and no outer
+    recording scope active), yields *langgraph_config* untouched with zero
+    overhead or dict mutation.
+    """
+    from ..engine.tool_recording import (
+        activate_recording,
+        get_active_recording,
+        maybe_create_recorder,
+    )
+
+    active = get_active_recording()
+    if active is not None:
+        yield _attach_recording_callback(langgraph_config, active.recorder)
+        return
+
+    recorder = maybe_create_recorder(run_id=run_id, sample_id=sample_id)
+    if recorder is None:
+        yield langgraph_config
+        return
+
+    with activate_recording(recorder):
+        yield _attach_recording_callback(langgraph_config, recorder)
+
+
 class WorkflowRunner:
     """Load, validate, compile, and execute YAML workflows.
 
@@ -484,7 +562,8 @@ class WorkflowRunner:
         started_at = datetime.now(UTC)
         start = time.perf_counter()
         try:
-            final = graph.invoke(state, config=langgraph_config)
+            with _tool_recording_session(run_id, langgraph_config) as effective_config:
+                final = graph.invoke(state, config=effective_config)
         except Exception as e:
             elapsed = time.perf_counter() - start
             self._trace_adapter.emit_workflow_end(
@@ -604,12 +683,13 @@ class WorkflowRunner:
         started_at = datetime.now(UTC)
         start = time.perf_counter()
         try:
-            if on_update is None:
-                final = await graph.ainvoke(state, config=langgraph_config)
-            else:
-                final = await self._run_with_updates(
-                    graph, state, langgraph_config, run_id, on_update
-                )
+            with _tool_recording_session(run_id, langgraph_config) as effective_config:
+                if on_update is None:
+                    final = await graph.ainvoke(state, config=effective_config)
+                else:
+                    final = await self._run_with_updates(
+                        graph, state, effective_config, run_id, on_update
+                    )
         except Exception as e:
             elapsed = time.perf_counter() - start
             self._trace_adapter.emit_workflow_end(
@@ -693,9 +773,10 @@ class WorkflowRunner:
         stream_error = ""
 
         try:
-            for event in graph.stream(state, config=langgraph_config):
-                if not _is_loop_exit_event(event):
-                    yield event
+            with _tool_recording_session(run_id, langgraph_config) as effective_config:
+                for event in graph.stream(state, config=effective_config):
+                    if not _is_loop_exit_event(event):
+                        yield event
         except Exception as e:
             stream_failed = True
             stream_error = str(e)
@@ -780,9 +861,10 @@ class WorkflowRunner:
         stream_error = ""
 
         try:
-            async for event in graph.astream(state, config=langgraph_config):
-                if not _is_loop_exit_event(event):
-                    yield event
+            with _tool_recording_session(run_id, langgraph_config) as effective_config:
+                async for event in graph.astream(state, config=effective_config):
+                    if not _is_loop_exit_event(event):
+                        yield event
         except Exception as e:
             stream_failed = True
             stream_error = str(e)
@@ -881,7 +963,10 @@ class WorkflowRunner:
         )
 
         try:
-            final = graph.invoke(None, config=langgraph_config)
+            with _tool_recording_session(
+                thread_id, langgraph_config
+            ) as effective_config:
+                final = graph.invoke(None, config=effective_config)
         except Exception as e:
             elapsed = time.perf_counter() - start
             self._trace_adapter.emit_workflow_end(
