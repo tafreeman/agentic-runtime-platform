@@ -363,23 +363,26 @@ class StepExecutor:
         # func is guaranteed non-None by execute()'s None-guard before the retry loop.
         func = step_def.func
         assert func is not None
+        from .tool_recording import recording_step
+
         deadline: asyncio.Timeout | None = None
         try:
             timeout = step_def.timeout_seconds
-            if timeout is not None:
-                async with asyncio.timeout(timeout) as deadline:
+            with recording_step(step_def.name):
+                if timeout is not None:
+                    async with asyncio.timeout(timeout) as deadline:
+                        output = await self._execute_with_timeout(
+                            func, child_ctx, step_def.name
+                        )
+                    if deadline.expired():
+                        # The function suppressed the cancellation and returned, so
+                        # asyncio.timeout raised nothing. It still ran past its
+                        # deadline: that is a timeout, not a success.
+                        raise TimeoutError
+                else:
                     output = await self._execute_with_timeout(
                         func, child_ctx, step_def.name
                     )
-                if deadline.expired():
-                    # The function suppressed the cancellation and returned, so
-                    # asyncio.timeout raised nothing. It still ran past its
-                    # deadline: that is a timeout, not a success.
-                    raise TimeoutError
-            else:
-                output = await self._execute_with_timeout(
-                    func, child_ctx, step_def.name
-                )
             return await self._handle_success(step_def, ctx, result, output)
         except asyncio.CancelledError:
             return await self._handle_cancelled(step_def, ctx, result)

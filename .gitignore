@@ -535,3 +535,7 @@ proofs/.lake/
 
 # Local Evidence Ledger design reference bundle
 /evidence-ledger-design-system/
+
+# Opt-in tool-call recordings (ADR-063; contain unredacted tool args/results)
+tool_calls.jsonl
+.tool-recordings/
