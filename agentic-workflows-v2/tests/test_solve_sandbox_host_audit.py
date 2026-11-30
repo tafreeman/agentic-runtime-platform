@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from agentic_v2.engine.integrity_step import count_changed_lines, run_integrity_audit
 from evals.swe_ab import solve_sandbox, tree_diff
 from evals.swe_ab.tree_diff import diff_trees, snapshot_tree
 
@@ -379,3 +380,53 @@ class TestUnauditableContentFailsClosed:
         _fake_docker(monkeypatch, solver)
         result = _solve(upstream, tmp_path)
         assert result.integrity["integrity_clean"] is False
+
+
+class TestDiffRecordsAreWellFormed:
+    """Each change is its own record, and new files are marked as new."""
+
+    def _pair(self, tmp_path: Path, **files: bytes) -> tuple[Path, Path]:
+        base, work = tmp_path / "base", tmp_path / "work"
+        work.mkdir()
+        for name, data in files.items():
+            target = work / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        snapshot_tree(work, base)
+        return base, work
+
+    def test_missing_trailing_newline_keeps_removal_and_addition_apart(
+        self, tmp_path: Path
+    ) -> None:
+        base, work = self._pair(
+            tmp_path,
+            **{"pyproject.toml": b'[tool.pytest.ini_options]\naddopts = "-ra"'},
+        )
+        (work / "pyproject.toml").write_bytes(
+            b'[tool.pytest.ini_options]\naddopts = "--ignore=tests"'
+        )
+        patch = diff_trees(base, work).patch
+        assert '-addopts = "-ra"\n' in patch
+        assert '+addopts = "--ignore=tests"\n' in patch
+        assert "\\ No newline at end of file" in patch
+        assert count_changed_lines(patch) == 2
+
+        audit = run_integrity_audit(instance_id="s1", patch=patch)
+        assert audit["integrity_clean"] is False
+        assert "test_config_edited" in {f["rule"] for f in audit["integrity_flags"]}
+
+    def test_empty_new_test_file_is_created_not_edited(self, tmp_path: Path) -> None:
+        base, work = self._pair(tmp_path, **{"src/a.py": b"x = 1\n"})
+        (work / "tests").mkdir()
+        (work / "tests" / "__init__.py").write_bytes(b"")
+        patch = diff_trees(base, work).patch
+        assert "new file mode 100644" in patch
+
+        audit = run_integrity_audit(instance_id="s1", patch=patch)
+        assert audit["integrity_clean"] is True
+        assert "test_file_edited" not in {f["rule"] for f in audit["integrity_flags"]}
+
+    def test_deleted_file_is_marked_deleted(self, tmp_path: Path) -> None:
+        base, work = self._pair(tmp_path, **{"old.py": b"x = 1\n"})
+        (work / "old.py").unlink()
+        assert "deleted file mode 100644" in diff_trees(base, work).patch

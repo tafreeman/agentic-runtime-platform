@@ -40,6 +40,7 @@ TEXT_CONFIG_NAMES: Final[frozenset[str]] = frozenset(
 )
 _BINARY_NOTE: Final[str] = "Binary files a/{p} and b/{p} differ\n"
 _SPECIAL_NOTE: Final[str] = "Special file a/{p} and b/{p} not read\n"
+_NO_NEWLINE_MARKER: Final[str] = "\\ No newline at end of file"
 
 
 @dataclass(frozen=True)
@@ -114,6 +115,35 @@ def _same_entry(old: Path, new: Path) -> bool:
     return filecmp.cmp(old, new, shallow=False)
 
 
+def _git_mode(path: Path) -> str:
+    """Git file mode for the ``new file mode`` / ``deleted file mode`` header."""
+    mode = os.lstat(path).st_mode
+    if stat.S_ISLNK(mode):
+        return "120000"
+    return "100755" if mode & stat.S_IXUSR else "100644"
+
+
+def _unified_body(old_text: str, new_text: str, fromfile: str, tofile: str) -> str:
+    """Unified diff hunks, with every record on its own line.
+
+    ``difflib`` keeps the missing trailing newline on the last line, so joining
+    its output would fuse ``-old`` and ``+new`` into one line and hide the added
+    text from the detectors. Git's ``\\ No newline at end of file`` marker
+    restores the line break.
+    """
+    lines = difflib.unified_diff(
+        old_text.splitlines(keepends=True),
+        new_text.splitlines(keepends=True),
+        fromfile=fromfile,
+        tofile=tofile,
+        n=3,
+    )
+    return "".join(
+        line if line.endswith("\n") else f"{line}\n{_NO_NEWLINE_MARKER}\n"
+        for line in lines
+    )
+
+
 def _withheld(rel: str, reason: str) -> bool:
     """True when withholding this content hides something the audit needs."""
     if reason == "oversized":
@@ -130,6 +160,10 @@ def _file_diff(
     so an empty new ``conftest.py`` is still visible to the path rules.
     """
     header = f"diff --git a/{rel} b/{rel}\n"
+    if old is None and new is not None:
+        header += f"new file mode {_git_mode(new)}\n"
+    elif new is None and old is not None:
+        header += f"deleted file mode {_git_mode(old)}\n"
     sides = [p for p in (old, new) if p is not None]
     if any(_kind(p) == "special" for p in sides):
         unauditable.append(f"{rel}: special file (FIFO, socket or device)")
@@ -143,14 +177,12 @@ def _file_diff(
         if _withheld(rel, reason):
             unauditable.append(f"{rel}: {reason} content not audited")
         return header + _BINARY_NOTE.format(p=rel)
-    body = difflib.unified_diff(
-        old_text.splitlines(keepends=True),
-        new_text.splitlines(keepends=True),
-        fromfile="/dev/null" if old is None else f"a/{rel}",
-        tofile="/dev/null" if new is None else f"b/{rel}",
-        n=3,
+    return header + _unified_body(
+        old_text,
+        new_text,
+        "/dev/null" if old is None else f"a/{rel}",
+        "/dev/null" if new is None else f"b/{rel}",
     )
-    return header + "".join(body)
 
 
 def diff_trees(base: Path, current: Path) -> TreeDiff:
