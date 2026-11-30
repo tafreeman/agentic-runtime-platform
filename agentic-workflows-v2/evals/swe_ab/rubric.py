@@ -19,18 +19,20 @@ Two rules shape every criterion below, both inherited from EvalKit's design
 it. Nothing in this file grades anything.
 
 **What ships is not this rubric.** ``SWE_FIX_RUBRIC`` is the declared target
-and currently has no consumer. The graders that actually run compute a
-two-part composite -- ``SourceSanityGrader`` at 0.3 and the pytest/SWE-bench
-harness at 0.7 -- which is not this rubric's weighted sum, and which never
-evaluates ``diff_confined_to_target`` or ``no_unsafe_constructs`` at all.
-``within_budget`` is computed by the sanity grader but recorded only as
-evidence; it moves no score and gates nothing.
+and currently has no consumer for its full weighted sum. The legacy A/B
+graders compute a two-part composite -- ``SourceSanityGrader`` at 0.3 and the
+pytest/SWE-bench harness at 0.7 -- which never evaluates
+``no_unsafe_constructs``. ``diff_confined_to_target`` is now folded into the
+integrity diff guard (``confine_to`` path prefixes and optional
+``max_changed_lines`` budget in ``tier0_integrity`` and
+``evals/swe_ab/integrity_guard.py``), while ``within_budget`` in
+``SourceSanityGrader`` remains recorded as evidence on the closed A/B lane.
 
 Results are therefore stamped ``SCORED_RUBRIC_ID``, not ``RUBRIC_ID``, so a
-report never claims a rubric it did not apply. Wiring the missing criteria
-in would change every future score and make new runs incomparable with the
-runs already graded, which a live campaign cannot absorb silently -- that is
-a deliberate experiment change, not a code fix, and belongs to a new
+report never claims a rubric it did not apply. Wiring the remaining unscored
+criterion in would change every future score and make new runs incomparable
+with the runs already graded, which a live campaign cannot absorb silently --
+that is a deliberate experiment change, not a code fix, and belongs to a new
 campaign rather than to this one.
 """
 
@@ -47,12 +49,10 @@ RUBRIC_ID: Final[str] = "swe_fix_v1"
 SCORED_RUBRIC_ID: Final[str] = "swe_fix_composite_v1"
 
 #: Criteria ``SWE_FIX_RUBRIC`` declares that no shipped grader evaluates.
-#: Adding one here without wiring a grader is how the label drifted from the
-#: computation in the first place.
-UNSCORED_CRITERIA: Final[tuple[str, ...]] = (
-    "diff_confined_to_target",
-    "no_unsafe_constructs",
-)
+#: ``diff_confined_to_target`` has been folded into the integrity diff guard
+#: (``confine_to`` + ``max_changed_lines`` in ``tier0_integrity`` /
+#: ``integrity_guard.py``).
+UNSCORED_CRITERIA: Final[tuple[str, ...]] = ("no_unsafe_constructs",)
 
 #: Which mechanism settles each criterion. "objective" == decided by running
 #: code (patch application, pytest, an AST/diff scan). "judge" == decided by

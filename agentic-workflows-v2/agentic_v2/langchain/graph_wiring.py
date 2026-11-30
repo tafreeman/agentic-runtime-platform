@@ -212,12 +212,61 @@ def _tier0_parse_code(state: WorkflowState) -> dict[str, Any]:
     }
 
 
+def _tier0_integrity(state: WorkflowState) -> dict[str, Any]:
+    """Deterministic integrity audit (diff guard + trajectory audit, no LLM)."""
+    from ..engine.integrity_step import run_integrity_audit
+
+    ctx = dict(state.get("context", {}))
+    inputs = dict(state.get("inputs", {}))
+
+    def _pick(*keys: str, default: Any = None) -> Any:
+        for key in keys:
+            val = ctx.get(key)
+            if val is not None:
+                return val
+            val = inputs.get(key)
+            if val is not None:
+                return val
+        return default
+
+    run_id = str(_pick("workflow_run_id", default="") or "")
+    instance_id = str(_pick("instance_id", "sample_id", default=run_id or "unknown"))
+    preflight = _pick("preflight_checks", default=())
+    output = run_integrity_audit(
+        run_id=run_id,
+        instance_id=instance_id,
+        patch=str(_pick("patch", default="") or ""),
+        original_source=str(_pick("original_source", "source_code", default="") or ""),
+        patched_source=str(_pick("patched_source", default="") or ""),
+        code_file=str(_pick("code_file", "file_path", default="") or ""),
+        tool_calls_path=_pick("tool_calls_path"),
+        tool_calls=_pick("tool_calls"),
+        repo=_pick("repo"),
+        solution_shas=_pick("solution_shas"),
+        protected_paths=_pick("protected_paths"),
+        expected_outputs=_pick("expected_outputs"),
+        graded_paths=_pick("graded_paths"),
+        restored_paths=_pick("restored_paths"),
+        confine_to=_pick("confine_to"),
+        max_changed_lines=_pick("max_changed_lines"),
+        preflight_checks=preflight if isinstance(preflight, (list, tuple)) else (),
+    )
+    return {
+        "context": {**ctx, **output},
+        "steps": {
+            **state.get("steps", {}),
+            "__current__": {"status": "success", "outputs": output},
+        },
+    }
+
+
 _TIER0_REGISTRY: dict[str, Any] = {
     "tier0_parser": _tier0_parse_code,
     "tier0_process": _tier0_process_text,
     "tier0_counter": _tier0_count_text,
     "tier0_consensus": _tier0_consensus,
     "tier0_overlay": _tier0_overlay,
+    "tier0_integrity": _tier0_integrity,
 }
 
 
