@@ -18,7 +18,9 @@ Implements the Isolation section of the v1 coding-eval integrity spec:
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import stat
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -35,6 +37,7 @@ SOLVE_WORKFLOW_YAML: Final[str] = (
     "/app/agentic-workflows-v2/evals/swe_ab/workflows/swe_fix_integrity.yaml"
 )
 TOOL_CALLS_FILENAME: Final[str] = "tool_calls.jsonl"
+MAX_UNAUDITABLE_LISTED: Final[int] = 5
 # The recording sits in a mount the solver can write (its shell allowlist
 # includes ``python``), so any tool call that names these is itself suspect.
 # This catches direct truncation, not obfuscated paths; see ``audit_actual_diff``.
@@ -400,9 +403,26 @@ def run_isolated_solve(
 
     # Diff against the trusted snapshot in pure Python: host git would honour a
     # solver-written .git/config, and bare ``git diff`` omits new files.
-    patch = diff_trees(base_dir, repo_dir)
+    tree_diff = diff_trees(base_dir, repo_dir)
+    patch = tree_diff.patch
+    if tree_diff.unauditable:
+        # Content the audit could not read is a failed condition, never a pass.
+        all_checks = (
+            *all_checks,
+            {
+                "name": "diff_auditable",
+                "status": "failed",
+                "detail": "; ".join(tree_diff.unauditable[:MAX_UNAUDITABLE_LISTED]),
+            },
+        )
 
-    recordings = sorted((out_dir / "tool_recordings").rglob(TOOL_CALLS_FILENAME))
+    # Only regular files count: a solver-made FIFO named tool_calls.jsonl would
+    # block the audit's read, and a symlink would redirect it.
+    recordings = sorted(
+        p
+        for p in (out_dir / "tool_recordings").rglob(TOOL_CALLS_FILENAME)
+        if stat.S_ISREG(os.lstat(p).st_mode)
+    )
     tool_calls_path = recordings[0] if len(recordings) == 1 else None
     if len(recordings) != 1:
         # Zero is a missing recording; several means a solver planted a decoy.

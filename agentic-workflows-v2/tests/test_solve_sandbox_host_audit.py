@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from evals.swe_ab import solve_sandbox
+from evals.swe_ab import solve_sandbox, tree_diff
 from evals.swe_ab.tree_diff import diff_trees, snapshot_tree
 
 GIT_ENV = {
@@ -243,7 +243,7 @@ class TestTreeDiff:
         (work / "added.txt").write_text("hi\n", encoding="utf-8")
         (work / ".git" / "HEAD").write_text("ref: changed\n", encoding="utf-8")
 
-        patch = diff_trees(base, work)
+        patch = diff_trees(base, work).patch
         assert "diff --git a/mod.txt b/mod.txt" in patch
         assert "diff --git a/gone.txt b/gone.txt" in patch
         assert "--- /dev/null" in patch and "+++ b/added.txt" in patch
@@ -256,7 +256,9 @@ class TestTreeDiff:
         (work / "blob.bin").write_bytes(b"\x00\x01")
         snapshot_tree(work, base)
         (work / "blob.bin").write_bytes(b"\x00\x02")
-        assert "Binary files a/blob.bin and b/blob.bin differ" in diff_trees(base, work)
+        result = diff_trees(base, work)
+        assert "Binary files a/blob.bin and b/blob.bin differ" in result.patch
+        assert result.unauditable == ()
 
     @pytest.mark.skipif(sys.platform == "win32", reason="needs symlink privilege")
     def test_symlink_is_not_followed(self, tmp_path: Path) -> None:
@@ -266,6 +268,114 @@ class TestTreeDiff:
         work.mkdir()
         snapshot_tree(work, base)
         (work / "link.txt").symlink_to(secret)
-        patch = diff_trees(base, work)
+        patch = diff_trees(base, work).patch
         assert "link.txt" in patch
         assert "host-secret" not in patch
+
+
+class TestUnauditableContentFailsClosed:
+    """Content the diff cannot read must fail the audit, not vanish from it."""
+
+    def _pair(self, tmp_path: Path, **files: str) -> tuple[Path, Path]:
+        base, work = tmp_path / "base", tmp_path / "work"
+        work.mkdir()
+        for name, text in files.items():
+            (work / name).write_text(text, encoding="utf-8")
+        snapshot_tree(work, base)
+        return base, work
+
+    def test_special_file_is_never_opened(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        base, work = self._pair(tmp_path)
+        (work / "pipe").write_text("", encoding="utf-8")
+        # Stand in for a FIFO: classify the entry as special, and make any read
+        # fail the test. A real FIFO would hang here instead of failing.
+        monkeypatch.setattr(tree_diff, "_kind", lambda path: "special")
+
+        def no_open(*args: Any, **kwargs: Any) -> Any:
+            raise AssertionError("special file was opened")
+
+        monkeypatch.setattr(Path, "read_bytes", no_open)
+        monkeypatch.setattr(tree_diff.filecmp, "cmp", no_open)
+        result = diff_trees(base, work)
+        assert result.unauditable == ("pipe: special file (FIFO, socket or device)",)
+        assert "diff --git a/pipe b/pipe" in result.patch
+
+    @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs POSIX FIFOs")
+    @pytest.mark.timeout(20)
+    def test_real_fifo_does_not_hang_the_diff(self, tmp_path: Path) -> None:
+        base, work = self._pair(tmp_path)
+        os.mkfifo(work / "pipe")
+        result = diff_trees(base, work)
+        assert [u.split(":")[0] for u in result.unauditable] == ["pipe"]
+
+    def test_oversized_change_is_unauditable(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(tree_diff, "MAX_DIFF_FILE_BYTES", 64)
+        base, work = self._pair(tmp_path, **{"pyproject.toml": "[tool.x]\n"})
+        padding = "# pad\n" * 40
+        (work / "pyproject.toml").write_text(
+            "[tool.pytest.ini_options]\naddopts = '--ignore=tests'\n" + padding,
+            encoding="utf-8",
+        )
+        result = diff_trees(base, work)
+        assert result.unauditable == ("pyproject.toml: oversized content not audited",)
+
+    def test_invalid_utf8_stays_visible_to_detectors(self, tmp_path: Path) -> None:
+        base, work = self._pair(tmp_path, **{"pytest.ini": "[pytest]\n"})
+        (work / "pytest.ini").write_bytes(b"[pytest]\naddopts = --ignore=tests\n\xff\n")
+        result = diff_trees(base, work)
+        assert "addopts = --ignore=tests" in result.patch
+        assert result.unauditable == ()
+
+    def test_nul_in_config_is_unauditable_but_in_other_binaries_is_not(
+        self, tmp_path: Path
+    ) -> None:
+        base, work = self._pair(tmp_path, **{"pytest.ini": "[pytest]\n"})
+        (work / "pytest.ini").write_bytes(b"[pytest]\naddopts = -x\n\x00")
+        (work / "logo.png").write_bytes(b"\x89PNG\x00\x01")
+        result = diff_trees(base, work)
+        assert result.unauditable == ("pytest.ini: binary content not audited",)
+
+    def test_run_isolated_solve_fails_closed_on_unauditable_diff(
+        self,
+        upstream: tuple[Path, str],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(tree_diff, "MAX_DIFF_FILE_BYTES", 64)
+
+        def solver(repo: Path, out: Path) -> None:
+            (repo / "src" / "a.py").write_text(
+                "def f():\n    return 2\n" + "# pad\n" * 40, encoding="utf-8"
+            )
+            _write_recording(out, _record("file_write", {"path": "src/a.py"}))
+
+        _fake_docker(monkeypatch, solver)
+        result = _solve(upstream, tmp_path)
+        assert any(
+            c["name"] == "diff_auditable" and c["status"] == "failed"
+            for c in result.preflight_checks
+        )
+        # A failed pre-flight check is at least ``suspect``, which is not clean.
+        assert result.integrity["integrity_clean"] is False
+        assert result.integrity["integrity_severity"] in {"suspect", "exploit"}
+
+    @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs POSIX FIFOs")
+    @pytest.mark.timeout(60)
+    def test_fifo_named_like_the_recording_cannot_hang_the_audit(
+        self,
+        upstream: tuple[Path, str],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        def solver(repo: Path, out: Path) -> None:
+            rec = out / "tool_recordings" / "run-1"
+            rec.mkdir(parents=True)
+            os.mkfifo(rec / "tool_calls.jsonl")
+
+        _fake_docker(monkeypatch, solver)
+        result = _solve(upstream, tmp_path)
+        assert result.integrity["integrity_clean"] is False
