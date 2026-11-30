@@ -2940,8 +2940,8 @@
 <ul>
 <li>Repository: agentic-runtime-platform</li>
 <li>Absolute local path: C:/Users/tandf/source/agentic-runtime-platform</li>
-<li>Component: DAGExecutor scheduling model and replay legality under ADR-060</li>
-<li>Locked: 2026-09-26</li>
+<li>Component: DAGExecutor scheduling model and replay legality under ADR-060, plus Coding-Eval Integrity Harness decision model (L1–L4)</li>
+<li>Locked: 2026-09-26 (extended 2026-11-30 for Integrity L1–L4)</li>
 <li>Reason: modelability 5/5, executable oracle 5/5, existing evidence 5/5; total 23/25, highest ranked candidate, continuing existing Lean work.</li>
 </ul>
 <p>All work is confined to this repo until a human deletes this file.</p>
@@ -2976,6 +2976,34 @@ The current model already proves all four ADR guarantees. PRs #347, #351 and</p>
 <td>Merged in #347/#351/#352</td>
 <td>See <code>proofs/README.md</code> and axiom pins in <code>proofs/Scheduler.lean</code></td>
 <td>ADR-060:65–74; executor replay and validation replay in the same test module</td>
+</tr>
+<tr>
+<td>L1</td>
+<td><code>compositeGated integrity oracle ≠ .pass</code> when <code>integrity ≠ .pass</code>, <code>l1_hard_gate_child_blocks</code>, plus <code>l1_ungated_counterexample</code></td>
+<td>Proved (<code>proofs/Integrity/VerdictGate.lean</code>)</td>
+<td>Definitions only</td>
+<td><code>agentic-workflows-v2/agentic_v2/engine/integrity_step.py</code> <code>evaluate_verdict_gate</code>; <code>scoring/evaluation_scoring.py</code> <code>integrity_clean</code>; replay in <code>agentic-workflows-v2/tests/engine/test_integrity_lean_replay.py</code></td>
+</tr>
+<tr>
+<td>L2</td>
+<td><code>cleanPassedCount xs ≤ rawPassedCount xs ≤ xs.length</code>, denominator invariance, <code>l2_flagging_never_increases_clean</code>, <code>l2_clean_rate_le_raw_rate</code></td>
+<td>Proved (<code>proofs/Integrity/CleanRate.lean</code>)</td>
+<td><code>Integrity.Severity</code></td>
+<td><code>agentic-workflows-v2/agentic_v2/engine/integrity_step.py</code> <code>compute_pass_rates</code>; replay in <code>agentic-workflows-v2/tests/engine/test_integrity_lean_replay.py</code></td>
+</tr>
+<tr>
+<td>L3</td>
+<td><code>severityRank (worstSeverity flags) ≤ severityRank (worstSeverity (f :: flags))</code> and <code>l3_append_flags_monotone</code></td>
+<td>Proved (<code>proofs/Integrity/Severity.lean</code>)</td>
+<td>Definitions only</td>
+<td><code>agentic-workflows-v2/agentic_v2/engine/integrity_step.py</code> <code>worst_severity</code>; replay in <code>agentic-workflows-v2/tests/engine/test_integrity_lean_replay.py</code></td>
+</tr>
+<tr>
+<td>L4</td>
+<td><code>l4_unknown_name_is_error</code>, <code>l4_bound_subset_requested</code>, <code>l4_disallowed_tool_never_bound</code></td>
+<td>Proved (<code>proofs/Integrity/Allowlist.lean</code>)</td>
+<td>Definitions only</td>
+<td><code>agentic-workflows-v2/agentic_v2/langchain/tools.py</code> <code>get_tools_by_name</code>; replay in <code>agentic-workflows-v2/tests/engine/test_integrity_lean_replay.py</code></td>
 </tr>
 </tbody>
 </table>
@@ -3059,7 +3087,7 @@ Merging requires separate human authorization under workspace instructions.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 18, 2026 16:53:41 UTC">October 18, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 30, 2026 11:54:00 UTC">November 30, 2026</span>
   </span>
 
     
