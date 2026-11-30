@@ -302,6 +302,10 @@ def _parse_unified_diff(patch: str) -> list[dict[str, Any]]:
                 }
             if raw != "/dev/null":
                 current["new_path"] = _norm_path(raw)
+        elif line.startswith("new file mode") and current is not None:
+            # Git emits no ---/+++ lines for an empty new file; this header is
+            # the only signal that the path is created rather than modified.
+            current["is_new"] = True
         elif current is not None:
             if line.startswith("+") and not line.startswith("+++"):
                 current["added"].append(line)

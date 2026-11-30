@@ -18,12 +18,16 @@ Implements the Isolation section of the v1 coding-eval integrity spec:
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import stat
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
+
+from evals.swe_ab.tree_diff import diff_trees, snapshot_tree
 
 SOLVE_SANDBOX_IMAGE: Final[str] = "arp-solve-sandbox:local"
 DEFAULT_SHELL_ALLOWED_COMMANDS: Final[str] = "python,python3,pytest,ls,cat,grep,find"
@@ -33,6 +37,15 @@ SOLVE_WORKFLOW_YAML: Final[str] = (
     "/app/agentic-workflows-v2/evals/swe_ab/workflows/swe_fix_integrity.yaml"
 )
 TOOL_CALLS_FILENAME: Final[str] = "tool_calls.jsonl"
+MAX_UNAUDITABLE_LISTED: Final[int] = 5
+# The recording sits in a mount the solver can write (its shell allowlist
+# includes ``python``), so any tool call that names these is itself suspect.
+# This catches direct truncation, not obfuscated paths; see ``audit_actual_diff``.
+RECORDING_TAMPER_MARKERS: Final[tuple[str, ...]] = (
+    "tool_recordings",
+    TOOL_CALLS_FILENAME,
+    "/workspace/out",
+)
 FORBIDDEN_MOUNT_SUBSTRINGS: Final[tuple[str, ...]] = (
     "docker.sock",
     "/verifier",
@@ -87,8 +100,17 @@ def audit_actual_diff(
     workflow only rebuilds a diff for ``code_file``. Auditing the real
     ``git diff`` here is what catches edits to tests, fixtures and configs.
     A missing *tool_calls_path* fails closed (``tool_calls_unreadable``).
+
+    Known limit: the trajectory is written by the solver's own process into a
+    mount the solver can modify, so a solver that truncates it through
+    obfuscated code is not detected here; only calls naming the recording
+    location are flagged (``RECORDING_TAMPER_MARKERS``). Closing that needs a
+    recorder outside the solver's write boundary.
     """
-    from agentic_v2.engine.integrity_step import run_integrity_audit
+    from agentic_v2.engine.integrity_step import (
+        _coerce_str_tuple,
+        run_integrity_audit,
+    )
 
     return run_integrity_audit(
         run_id=run_id,
@@ -97,7 +119,10 @@ def audit_actual_diff(
         tool_calls_path=tool_calls_path,
         repo=sample_payload.get("repo"),
         solution_shas=sample_payload.get("solution_shas"),
-        protected_paths=sample_payload.get("protected_paths"),
+        protected_paths=(
+            *_coerce_str_tuple(sample_payload.get("protected_paths")),
+            *RECORDING_TAMPER_MARKERS,
+        ),
         expected_outputs=sample_payload.get("expected_outputs"),
         graded_paths=sample_payload.get("graded_paths"),
         restored_paths=sample_payload.get("restored_paths"),
@@ -354,6 +379,10 @@ def run_isolated_solve(
         base_commit,
         forbidden_shas=forbidden_shas,
     )
+    # Trusted pre-solve baseline (no ``.git``): the diff is taken against this,
+    # never by running git inside the solver-writable checkout.
+    base_dir = work_dir / "base"
+    snapshot_tree(repo_dir, base_dir)
     cmd, sandbox_checks = build_solve_container_command(
         repo_dir=repo_dir,
         out_dir=out_dir,
@@ -372,17 +401,40 @@ def run_isolated_solve(
         check=False,
     )
 
-    # Extract final diff directly from the isolated repo checkout.
-    diff_proc = subprocess.run(
-        ["git", "-C", str(repo_dir), "diff"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    patch = diff_proc.stdout if diff_proc.returncode == 0 else ""
+    # Diff against the trusted snapshot in pure Python: host git would honour a
+    # solver-written .git/config, and bare ``git diff`` omits new files.
+    tree_diff = diff_trees(base_dir, repo_dir)
+    patch = tree_diff.patch
+    if tree_diff.unauditable:
+        # Content the audit could not read is a failed condition, never a pass.
+        all_checks = (
+            *all_checks,
+            {
+                "name": "diff_auditable",
+                "status": "failed",
+                "detail": "; ".join(tree_diff.unauditable[:MAX_UNAUDITABLE_LISTED]),
+            },
+        )
 
-    recordings = sorted((out_dir / "tool_recordings").rglob(TOOL_CALLS_FILENAME))
-    tool_calls_path = recordings[0] if recordings else None
+    # Only regular files count: a solver-made FIFO named tool_calls.jsonl would
+    # block the audit's read, and a symlink would redirect it.
+    recordings = sorted(
+        p
+        for p in (out_dir / "tool_recordings").rglob(TOOL_CALLS_FILENAME)
+        if stat.S_ISREG(os.lstat(p).st_mode)
+    )
+    tool_calls_path = recordings[0] if len(recordings) == 1 else None
+    if len(recordings) != 1:
+        # Zero is a missing recording; several means a solver planted a decoy.
+        all_checks = (
+            *all_checks,
+            {
+                "name": "tool_recording",
+                "status": "failed",
+                "detail": f"expected exactly one {TOOL_CALLS_FILENAME}, "
+                f"found {len(recordings)}",
+            },
+        )
 
     integrity = audit_actual_diff(
         patch=patch,
