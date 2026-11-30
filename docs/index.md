@@ -132,7 +132,7 @@ These values are generated from the current source tree:
   <div class="stat-label">Coverage gate, CI-enforced</div>
 </div>
 <div class="stat-item">
-  <div class="stat-value">56</div>
+  <div class="stat-value">57</div>
   <div class="stat-label">ADRs</div>
 </div>
 <div class="stat-item">
@@ -141,7 +141,7 @@ These values are generated from the current source tree:
 </div>
 </div>
 
-56 architecture decision records capture accepted, rejected, superseded, and
+57 architecture decision records capture accepted, rejected, superseded, and
 proposed choices. The [ADR index](adr/ADR-INDEX.md) is the source of truth for
 their status.
 

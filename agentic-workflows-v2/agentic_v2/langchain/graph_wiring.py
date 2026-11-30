@@ -717,6 +717,7 @@ def _invoke_with_failover(
     response_ok: Callable[[str], bool] | None = None,
     *,
     reject_last_invalid: bool = False,
+    invoke_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Invoke the agent across candidate models, returning the attempt outcome.
 
@@ -769,9 +770,15 @@ def _invoke_with_failover(
         previous_model_id = model_id
         try:
             agent = get_agent_for_model(model_id)
-            agent_result = agent.invoke(
-                {"messages": [HumanMessage(content=task_description)]}
-            )
+            if invoke_config is not None:
+                agent_result = agent.invoke(
+                    {"messages": [HumanMessage(content=task_description)]},
+                    config=invoke_config,
+                )
+            else:
+                agent_result = agent.invoke(
+                    {"messages": [HumanMessage(content=task_description)]}
+                )
             # Masked before anything else reads it: the output check, the
             # parsed step outputs, context, traces and the recorded message
             # all derive from this one string (parity with the native client).
@@ -1027,7 +1034,10 @@ def _build_llm_node(
         agent_cache[model_id] = agent
         return agent
 
-    def _llm_node(state: WorkflowState) -> dict[str, Any]:
+    def _llm_node(
+        state: WorkflowState,
+        config: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         run_id = state.get("context", {}).get("workflow_run_id", "")
         start_time = datetime.now(UTC)
         try:
@@ -1094,14 +1104,28 @@ def _build_llm_node(
                     return True
                 return any(key in parsed for key in declared_keys)
 
-        outcome = _invoke_with_failover(
-            step,
-            task_description,
-            model_candidates,
-            _get_agent_for_model,
-            response_ok=response_ok,
-            reject_last_invalid=bool(step.output_contracts),
+        from ..engine.tool_recording import recording_step
+
+        callbacks = config.get("callbacks") if isinstance(config, dict) else None
+        invoke_config: dict[str, Any] | None = (
+            {
+                "callbacks": callbacks,
+                "metadata": {"arp_step": step.name},
+            }
+            if callbacks
+            else None
         )
+
+        with recording_step(step.name):
+            outcome = _invoke_with_failover(
+                step,
+                task_description,
+                model_candidates,
+                _get_agent_for_model,
+                response_ok=response_ok,
+                reject_last_invalid=bool(step.output_contracts),
+                invoke_config=invoke_config,
+            )
 
         if outcome["agent_result"] is None:
             terminal_error = (
