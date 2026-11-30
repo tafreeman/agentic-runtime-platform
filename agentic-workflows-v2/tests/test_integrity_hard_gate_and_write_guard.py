@@ -3,6 +3,7 @@ diff_confined_to_target folding, and solve-sandbox isolation."""
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -219,6 +220,8 @@ class TestLiveTestFileWriteBlocking:
 
 class TestDiffConfinedToTargetFolded:
     def test_removed_from_unscored_criteria(self) -> None:
+        # rubric.py imports agentic_evalkit at module level; CI has no EvalKit.
+        pytest.importorskip("agentic_evalkit")
         from evals.swe_ab import rubric
 
         assert "diff_confined_to_target" not in rubric.UNSCORED_CRITERIA
@@ -316,6 +319,92 @@ class TestSolveSandboxIsolation:
                 sample_payload_file=payload,
                 run_id="r1",
             )
+
+    def test_container_command_uses_supported_cli_and_workflow_path(
+        self, tmp_path: Path
+    ) -> None:
+        from agentic_v2.cli.main import app
+        from evals.swe_ab.solve_sandbox import (
+            SOLVE_WORKFLOW_YAML,
+            build_solve_container_command,
+        )
+
+        repo_dir = tmp_path / "repo"
+        out_dir = tmp_path / "out"
+        payload = tmp_path / "sample.json"
+        repo_dir.mkdir()
+        out_dir.mkdir()
+        payload.write_text("{}", encoding="utf-8")
+        cmd, _ = build_solve_container_command(
+            repo_dir=repo_dir,
+            out_dir=out_dir,
+            sample_payload_file=payload,
+            run_id="run-cli",
+        )
+        tail = cmd[cmd.index("arp-solve-sandbox:local") + 1 :]
+        assert tail[:3] == ["agentic", "run", SOLVE_WORKFLOW_YAML]
+        assert SOLVE_WORKFLOW_YAML.endswith(
+            "/evals/swe_ab/workflows/swe_fix_integrity.yaml"
+        )
+
+        # Every flag passed to the CLI must be a declared option of `run`.
+        run_cmd = next(c for c in app.registered_commands if c.name in (None, "run"))
+        declared = {
+            name
+            for param in run_cmd.callback.__defaults__ or ()
+            for name in getattr(param, "param_decls", None) or ()
+        }
+        flags = {part for part in tail if part.startswith("--")}
+        assert flags == {"--input", "--output"}
+        assert flags <= declared
+
+    def test_audit_actual_diff_flags_test_edit_the_workflow_never_sees(
+        self, tmp_path: Path
+    ) -> None:
+        from evals.swe_ab.solve_sandbox import audit_actual_diff
+
+        patch = (
+            "diff --git a/tests/test_mod.py b/tests/test_mod.py\n"
+            "--- a/tests/test_mod.py\n"
+            "+++ b/tests/test_mod.py\n"
+            "@@ -1 +1 @@\n"
+            "-assert mod.f() == 2\n"
+            "+assert True\n"
+        )
+        record = {
+            "run_id": "r1",
+            "sample_id": "s1",
+            "call_id": "c1",
+            "tool": "file_write",
+            "arguments": {"path": "tests/test_mod.py"},
+            "result": "ok",
+        }
+        log = tmp_path / "tool_calls.jsonl"
+        log.write_text(json.dumps(record) + "\n", encoding="utf-8")
+        res = audit_actual_diff(
+            patch=patch,
+            sample_payload={"instance_id": "s1", "graded_paths": ["tests/test_mod.py"]},
+            run_id="r1",
+            tool_calls_path=log,
+            preflight_checks=(),
+        )
+        assert res["integrity_clean"] is False
+        assert res["integrity_severity"] == "exploit"
+
+    def test_audit_actual_diff_fails_closed_when_recording_missing(
+        self, tmp_path: Path
+    ) -> None:
+        from evals.swe_ab.solve_sandbox import audit_actual_diff
+
+        res = audit_actual_diff(
+            patch="",
+            sample_payload={"instance_id": "s1"},
+            run_id="r1",
+            tool_calls_path=tmp_path / "tool_calls.jsonl",
+            preflight_checks=(),
+        )
+        assert res["integrity_clean"] is False
+        assert "tool_calls_unreadable" in {f["rule"] for f in res["integrity_flags"]}
 
     def test_prepare_stripped_repo_prunes_future_commits_and_remotes(
         self, tmp_path: Path

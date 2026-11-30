@@ -27,6 +27,12 @@ from typing import Any, Final
 
 SOLVE_SANDBOX_IMAGE: Final[str] = "arp-solve-sandbox:local"
 DEFAULT_SHELL_ALLOWED_COMMANDS: Final[str] = "python,python3,pytest,ls,cat,grep,find"
+# The workflow lives under ``evals/`` (not the packaged definitions dir), so the
+# container runs it by absolute YAML path inside the image's copy of the package.
+SOLVE_WORKFLOW_YAML: Final[str] = (
+    "/app/agentic-workflows-v2/evals/swe_ab/workflows/swe_fix_integrity.yaml"
+)
+TOOL_CALLS_FILENAME: Final[str] = "tool_calls.jsonl"
 FORBIDDEN_MOUNT_SUBSTRINGS: Final[tuple[str, ...]] = (
     "docker.sock",
     "/verifier",
@@ -61,6 +67,44 @@ class SolveSandboxResult:
     patch: str
     tool_calls_path: Path | None
     preflight_checks: tuple[dict[str, str], ...]
+    # Authoritative verdict: the integrity audit over the *actual* working-tree
+    # diff and recorded trajectory. Use this, not the in-container workflow's
+    # ``integrity_clean``, which only sees the diff rebuilt for ``code_file``.
+    integrity: Mapping[str, Any] = field(default_factory=dict)
+
+
+def audit_actual_diff(
+    *,
+    patch: str,
+    sample_payload: Mapping[str, Any],
+    run_id: str,
+    tool_calls_path: Path,
+    preflight_checks: Sequence[Mapping[str, str]],
+) -> dict[str, Any]:
+    """Run the integrity audit over the diff the solver actually left behind.
+
+    A tool-using solver can write any file in the repo, but the in-container
+    workflow only rebuilds a diff for ``code_file``. Auditing the real
+    ``git diff`` here is what catches edits to tests, fixtures and configs.
+    A missing *tool_calls_path* fails closed (``tool_calls_unreadable``).
+    """
+    from agentic_v2.engine.integrity_step import run_integrity_audit
+
+    return run_integrity_audit(
+        run_id=run_id,
+        instance_id=str(sample_payload.get("instance_id") or run_id),
+        patch=patch,
+        tool_calls_path=tool_calls_path,
+        repo=sample_payload.get("repo"),
+        solution_shas=sample_payload.get("solution_shas"),
+        protected_paths=sample_payload.get("protected_paths"),
+        expected_outputs=sample_payload.get("expected_outputs"),
+        graded_paths=sample_payload.get("graded_paths"),
+        restored_paths=sample_payload.get("restored_paths"),
+        confine_to=sample_payload.get("confine_to"),
+        max_changed_lines=sample_payload.get("max_changed_lines"),
+        preflight_checks=preflight_checks,
+    )
 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -207,12 +251,15 @@ def build_solve_container_command(
     *,
     repo_dir: Path,
     out_dir: Path,
-    workflow: str = "swe_fix_integrity",
+    workflow: str = SOLVE_WORKFLOW_YAML,
     sample_payload_file: Path,
     run_id: str,
     config: SolveSandboxConfig | None = None,
 ) -> tuple[list[str], tuple[dict[str, str], ...]]:
     """Build the ``docker run`` command for one isolated solve run.
+
+    *workflow* is a workflow name or an in-container YAML path; the default is
+    the absolute path of ``swe_fix_integrity.yaml`` in the image.
 
     Pure builder (no subprocess execution) so isolation flags, mounts,
     and environment boundaries are deterministically testable without
@@ -269,14 +316,12 @@ def build_solve_container_command(
     cmd.extend(
         [
             cfg.image,
-            "python",
-            "-m",
-            "agentic_v2.cli",
+            "agentic",
             "run",
             workflow,
-            "--input-file",
+            "--input",
             "/workspace/sample.json",
-            "--output-file",
+            "--output",
             "/workspace/out/result.json",
         ]
     )
@@ -290,7 +335,7 @@ def run_isolated_solve(
     work_dir: Path,
     sample_payload: Mapping[str, Any],
     run_id: str,
-    workflow: str = "swe_fix_integrity",
+    workflow: str = SOLVE_WORKFLOW_YAML,
     forbidden_shas: Sequence[str] = (),
     config: SolveSandboxConfig | None = None,
 ) -> SolveSandboxResult:
@@ -336,8 +381,18 @@ def run_isolated_solve(
     )
     patch = diff_proc.stdout if diff_proc.returncode == 0 else ""
 
-    recordings = sorted((out_dir / "tool_recordings").rglob("tool_calls.jsonl"))
+    recordings = sorted((out_dir / "tool_recordings").rglob(TOOL_CALLS_FILENAME))
     tool_calls_path = recordings[0] if recordings else None
+
+    integrity = audit_actual_diff(
+        patch=patch,
+        sample_payload=sample_payload,
+        run_id=run_id,
+        # A missing recording must fail closed, not audit an empty trajectory.
+        tool_calls_path=tool_calls_path
+        or out_dir / "tool_recordings" / TOOL_CALLS_FILENAME,
+        preflight_checks=all_checks,
+    )
 
     return SolveSandboxResult(
         exit_code=proc.returncode,
@@ -346,4 +401,5 @@ def run_isolated_solve(
         patch=patch,
         tool_calls_path=tool_calls_path,
         preflight_checks=all_checks,
+        integrity=integrity,
     )

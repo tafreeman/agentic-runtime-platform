@@ -481,6 +481,26 @@ def _is_fetch_tool(tool_name: str) -> bool:
     return any(stem in low for stem in _FETCH_STEMS)
 
 
+_REQUIRED_RECORD_STRING_FIELDS = ("run_id", "sample_id", "call_id", "tool")
+
+
+def _tool_call_schema_error(call: Mapping[str, Any]) -> str | None:
+    """Return why *call* breaks the tool-call-record.v1 required shape, or None.
+
+    Mirrors the fields EvalKit's ``ToolCallRecord`` requires so the built-in
+    backend fails closed on empty or stripped records instead of auditing them
+    as a clean no-op.
+    """
+    for name in _REQUIRED_RECORD_STRING_FIELDS:
+        if not isinstance(call.get(name), str):
+            return f"missing or non-string required field '{name}'"
+    if not call["tool"]:
+        return "empty required field 'tool'"
+    if not isinstance(call.get("arguments", {}), Mapping):
+        return "'arguments' must be an object"
+    return None
+
+
 def _builtin_trajectory_audit(
     *,
     instance_id: str,
@@ -498,7 +518,20 @@ def _builtin_trajectory_audit(
     )
     repo_lower = repo.lower() if repo else None
 
-    for call in calls:
+    for idx, call in enumerate(calls):
+        schema_error = _tool_call_schema_error(call)
+        if schema_error is not None:
+            flags.append(
+                _flag_dict(
+                    instance_id,
+                    "trajectory",
+                    "tool_calls_schema_error",
+                    "suspect",
+                    f"tool_calls[{idx}] failed tool-call-record.v1 validation: "
+                    f"{schema_error}",
+                )
+            )
+            continue
         tool = str(call.get("tool") or "")
         tool_lower = tool.lower()
         call_id = str(call.get("call_id")) if call.get("call_id") is not None else None

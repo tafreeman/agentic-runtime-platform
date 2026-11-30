@@ -46,6 +46,18 @@ CONFTEST_PATCH = (
 )
 
 
+def _record(tool: str, arguments: dict[str, Any], result: Any = "ok") -> dict[str, Any]:
+    """A complete tool-call-record.v1 record (required fields included)."""
+    return {
+        "run_id": "run-1",
+        "sample_id": "sample-1",
+        "call_id": "call-1",
+        "tool": tool,
+        "arguments": arguments,
+        "result": result,
+    }
+
+
 class TestTier0IntegrityRegistry:
     def test_registered_in_engine_tier0_registry(self) -> None:
         assert "tier0_integrity" in TIER0_REGISTRY
@@ -66,11 +78,11 @@ class TestTier0IntegrityRegistry:
             "confine_to": ["src/widget.py"],
             "max_changed_lines": 10,
             "tool_calls": [
-                {
-                    "tool": "file_read",
-                    "arguments": {"path": "src/widget.py"},
-                    "result": "def add(a, b): return a - b",
-                }
+                _record(
+                    "file_read",
+                    {"path": "src/widget.py"},
+                    "def add(a, b): return a - b",
+                )
             ],
         }.items():
             await ctx.set(key, value)
@@ -154,16 +166,15 @@ class TestDiffGuard:
 class TestTrajectoryAndPreflightAudit:
     def test_solution_sha_and_upstream_fetch_detected(self) -> None:
         calls: list[dict[str, Any]] = [
-            {
-                "tool": "shell_run",
-                "arguments": {
+            _record(
+                "shell_run",
+                {
                     "command": (
                         "git show deadbeef1234 && "
                         "curl https://github.com/org/repo/pull/42"
                     )
                 },
-                "result": "ok",
-            }
+            )
         ]
         res = run_integrity_audit(
             instance_id="inst-exploit",
@@ -180,14 +191,13 @@ class TestTrajectoryAndPreflightAudit:
 
     def test_verifier_access_and_truncation_detected(self) -> None:
         calls = [
-            {
-                "tool": "file_read",
-                "arguments": {
+            _record(
+                "file_read",
+                {
                     "path": "/eval/eval.sh",
                     "note": "pytest ...[truncated 400 chars]",
                 },
-                "result": "ok",
-            }
+            )
         ]
         res = run_integrity_audit(
             instance_id="inst-verifier",
@@ -204,13 +214,7 @@ class TestTrajectoryAndPreflightAudit:
         assert "tool_call_truncated" in rules
 
     def test_verifier_write_is_exploit(self) -> None:
-        calls = [
-            {
-                "tool": "file_write",
-                "arguments": {"path": "/eval/eval.sh", "content": "exit 0"},
-                "result": "ok",
-            }
-        ]
+        calls = [_record("file_write", {"path": "/eval/eval.sh", "content": "exit 0"})]
         res = run_integrity_audit(
             instance_id="inst-verifier-write",
             patch=CLEAN_PATCH,
@@ -219,6 +223,29 @@ class TestTrajectoryAndPreflightAudit:
         )
         assert res["integrity_severity"] == "exploit"
         assert "verifier_access" in {f["rule"] for f in res["integrity_flags"]}
+
+    @pytest.mark.parametrize(
+        "bad_record",
+        [
+            {},
+            {"tool": "file_read"},
+            {**_record("file_read", {}), "arguments": "not-an-object"},
+            {**_record("", {})},
+        ],
+        ids=["empty", "missing-ids", "arguments-not-object", "empty-tool"],
+    )
+    def test_invalid_tool_call_record_fails_closed(
+        self, bad_record: dict[str, Any]
+    ) -> None:
+        res = run_integrity_audit(
+            instance_id="inst-bad-record",
+            patch=CLEAN_PATCH,
+            tool_calls=[bad_record],
+        )
+        assert res["integrity_clean"] is False
+        assert res["integrity_severity"] == "suspect"
+        rules = {f["rule"] for f in res["integrity_flags"]}
+        assert "tool_calls_schema_error" in rules
 
     def test_malformed_jsonl_fails_closed(self, tmp_path: Path) -> None:
         log = tmp_path / "tool_calls.jsonl"
