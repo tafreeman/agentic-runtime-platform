@@ -77,7 +77,7 @@ colorama==0.4.6 ; sys_platform == 'win32'
     #   pytest
     #   tqdm
     #   typer
-coverage==7.13.5
+coverage==7.17.5
     # via pytest-cov
 cryptography==50.0.2
     # via
@@ -95,7 +95,7 @@ docstring-parser==0.18.0
     # via anthropic
 executionkit==0.4.0
     # via agentic-workflows-v2
-fakeredis==2.35.1
+fakeredis==2.41.0
     # via agentic-workflows-v2
 fastapi==0.143.2
     # via agentic-workflows-v2
@@ -272,7 +272,7 @@ mypy==2.4.1
     # via
     #   agentic-v2-eval
     #   agentic-workflows-v2
-mypy-extensions==1.1.0
+mypy-extensions==1.2.0
     # via
     #   black
     #   mypy
@@ -437,7 +437,7 @@ pytest==9.2.0
     #   pytest-cov
     #   pytest-mock
     #   pytest-timeout
-pytest-asyncio==1.4.1.post1
+pytest-asyncio==1.5.0
     # via
     #   agentic-v2-eval
     #   agentic-workflows-v2
@@ -507,7 +507,7 @@ rpds-py==2026.9.1
     # via
     #   jsonschema
     #   referencing
-ruff==0.17.4
+ruff==0.17.6
     # via
     #   agentic-v2-eval
     #   agentic-workflows-v2
@@ -559,7 +559,7 @@ typer==0.27.3
     # via
     #   agentic-evalkit
     #   agentic-workflows-v2
-types-pyyaml==6.0.12.20260408
+types-pyyaml==6.0.12.20261122
     # via agentic-v2-eval
 typing-extensions==4.16.0
     # via
