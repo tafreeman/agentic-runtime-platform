@@ -29,12 +29,12 @@ packages = ["tools"]
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
-    "pytest-asyncio>=1.4.1.post1",
+    "pytest-asyncio>=1.5.0",
     "pytest-cov>=4.0",
     "pytest-mock>=3.17.0",
     "pytest-timeout>=2.2",
     "black>=26.10.0",
-    "ruff>=0.17.4",
+    "ruff>=0.17.6",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
 ]
