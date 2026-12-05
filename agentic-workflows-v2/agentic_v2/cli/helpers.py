@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..contracts import WorkflowResult
+from ..engine.llm_placeholder import is_llm_unavailable_placeholder
 
 logger = logging.getLogger(__name__)
 
@@ -57,18 +58,57 @@ def _collect_errors(result: WorkflowResult) -> list[str]:
     return list(dict.fromkeys(str(e) for e in errors))
 
 
+DEGRADED_STATUS = "degraded"
+
+
+def _placeholder_steps(result: WorkflowResult) -> list[str]:
+    """Names of steps whose output is the no-model placeholder.
+
+    The engine keeps placeholder output flowing so offline runs still
+    exercise the whole graph, but such a run did not do its work. Under
+    ``AGENTIC_NO_LLM=1`` placeholder output is the point of the run, so
+    nothing is reported.
+    """
+    from ..settings import is_agentic_no_llm_enabled
+
+    if is_agentic_no_llm_enabled():
+        return []
+    return [
+        step.step_name
+        for step in result.steps
+        if is_llm_unavailable_placeholder(step.output_data)
+    ]
+
+
 def _normalize_result(
     workflow_name: str,
     result: WorkflowResult,
     wall_clock: float,
 ) -> _NormalizedResult:
-    """Reshape a contract WorkflowResult into the CLI's display dataclass."""
+    """Reshape a contract WorkflowResult into the CLI's display dataclass.
+
+    A run that "succeeded" only because no model was available is reported
+    as ``degraded``, with the affected steps named, so the CLI exits non-zero
+    instead of presenting placeholder output as a result.
+    """
     duration_ms = result.total_duration_ms
     elapsed_seconds = duration_ms / 1000.0 if duration_ms else wall_clock
 
+    status = result.overall_status.value
+    errors = _collect_errors(result)
+    placeholder_steps = _placeholder_steps(result)
+    if placeholder_steps and status == "success":
+        status = DEGRADED_STATUS
+        errors.append(
+            "No model was available for step(s) "
+            f"{', '.join(placeholder_steps)}; their outputs are placeholders, "
+            "not results. Configure a provider (see docs/ONBOARDING.md) or set "
+            "AGENTIC_NO_LLM=1 for flow testing."
+        )
+
     return _NormalizedResult(
         workflow_name=result.workflow_name or workflow_name,
-        status=result.overall_status.value,
+        status=status,
         steps={
             step.step_name: {
                 "status": step.status.value,
@@ -78,7 +118,7 @@ def _normalize_result(
             for step in result.steps
         },
         outputs=result.final_output,
-        errors=_collect_errors(result),
+        errors=errors,
         elapsed_seconds=round(elapsed_seconds, 3),
     )
 

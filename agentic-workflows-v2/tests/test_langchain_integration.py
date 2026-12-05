@@ -74,8 +74,13 @@ class TestEndToEndExecution:
 class TestCheckpointing:
     """Checkpoint and resume tests."""
 
+    @pytest.mark.integration
     def test_workflow_with_checkpointer(self):
-        """Execute workflow with MemorySaver checkpointer."""
+        """Execute workflow with MemorySaver checkpointer.
+
+        Runs the real code_review workflow, whose tier-1/2 steps call a model,
+        so it belongs with the integration tests rather than the default suite.
+        """
         checkpointer = MemorySaver()
         runner = WorkflowRunner(checkpointer=checkpointer)
         thread_id = "test_thread_1"
