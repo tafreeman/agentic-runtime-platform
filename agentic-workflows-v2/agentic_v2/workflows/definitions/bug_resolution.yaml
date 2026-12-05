@@ -80,21 +80,20 @@ inputs:
 steps:
   - name: triage
     agent: tier0_parser
-    description: Parse bug report and code file; extract symptoms and affected components
+    description: Parse the code file's structure (functions, classes, imports)
     inputs:
-      bug_report: ${inputs.bug_report}
       file_path: ${inputs.code_file}
     outputs:
-      symptoms: triage_symptoms
-      affected_components: affected_components
+      parsed_ast: affected_components
+      code_metrics: code_metrics
 
   - name: root_cause_analysis
     agent: tier2_reviewer
     description: Identify root cause by correlating symptoms with code structure
     depends_on: [triage]
     inputs:
-      symptoms: ${steps.triage.outputs.symptoms}
-      affected_components: ${steps.triage.outputs.affected_components}
+      symptoms: ${inputs.bug_report}
+      affected_components: ${steps.triage.outputs.parsed_ast}
     outputs:
       root_cause: root_cause_report
 
@@ -115,7 +114,7 @@ steps:
     when: ${inputs.resolution_depth} != 'quick'
     inputs:
       fix: ${steps.generate_fix.outputs.fix}
-      affected_components: ${steps.triage.outputs.affected_components}
+      affected_components: ${steps.triage.outputs.parsed_ast}
     outputs:
       regression_risks: regression_risks
 

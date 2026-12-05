@@ -1,6 +1,13 @@
 {
   "failed_steps": [],
   "final_output": {
+    "code_metrics": {
+      "chars": 0,
+      "class_count": 0,
+      "function_count": 0,
+      "import_count": 0,
+      "lines": 0
+    },
     "code_review": {
       "key": "review",
       "placeholder": true,
@@ -10,6 +17,13 @@
       "key": "complexity_report",
       "placeholder": true,
       "reason": "llm_unavailable"
+    },
+    "parsed_ast": {
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "language": "python",
+      "raw_source": ""
     },
     "review_summary": {
       "key": "summary",
@@ -143,7 +157,13 @@
       "error": null,
       "error_type": null,
       "input_data": {
-        "ast": null
+        "ast": {
+          "classes": [],
+          "functions": [],
+          "imports": [],
+          "language": "python",
+          "raw_source": ""
+        }
       },
       "is_complete": true,
       "is_failed": false,
@@ -171,7 +191,13 @@
       "error": null,
       "error_type": null,
       "input_data": {
-        "metrics": null
+        "metrics": {
+          "chars": 0,
+          "class_count": 0,
+          "function_count": 0,
+          "import_count": 0,
+          "lines": 0
+        }
       },
       "is_complete": true,
       "is_failed": false,
@@ -199,7 +225,13 @@
       "error": null,
       "error_type": null,
       "input_data": {
-        "ast": null,
+        "ast": {
+          "classes": [],
+          "functions": [],
+          "imports": [],
+          "language": "python",
+          "raw_source": ""
+        },
         "complexity": {
           "key": "complexity_report",
           "placeholder": true,

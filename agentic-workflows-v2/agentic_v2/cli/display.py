@@ -16,6 +16,7 @@ _list_adapters        -- print registered-adapter table
 from __future__ import annotations
 
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 from rich.tree import Tree
 
@@ -108,7 +109,7 @@ def _show_execution_plan(workflow_def) -> None:
 def _step_info(step_data: dict) -> str:
     """Return a brief Rich-markup info string for a step result dict."""
     if step_data.get("error"):
-        return f"[red]{step_data['error']}[/red]"
+        return f"[red]{escape(str(step_data['error']))}[/red]"
     if step_data.get("outputs"):
         return "outputs: " + ", ".join(step_data["outputs"])
     return ""
@@ -129,7 +130,7 @@ def _show_results(result, verbose: bool) -> None:
     console.print(f"[dim]Elapsed: {result.elapsed_seconds:.1f}s[/dim]")
 
     for err in result.errors:
-        console.print(f"[red]Error:[/red] {err}")
+        console.print(f"[red]Error:[/red] {escape(str(err))}")
 
     if verbose or result.status != "success":
         table = Table(title="Step Results")
@@ -169,7 +170,7 @@ def _list_workflows() -> None:
     except ImportError:
         console.print(
             "[red]LangChain extras not installed.[/red]\n"
-            "Install with: pip install -e '.[langchain]'"
+            "Install with: pip install -e '.\\[langchain]'"
         )
         raise typer.Exit(code=1) from None
 
