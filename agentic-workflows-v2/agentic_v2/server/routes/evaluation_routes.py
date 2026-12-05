@@ -30,6 +30,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from ...core.tenant import TenantContext, get_tenant_context, tenant_dataset_dir
+from ...install_hints import LANGCHAIN_MISSING_MESSAGE
 from ..audit_log import audit_request_event
 from ..evaluation import (
     adapt_sample_to_workflow_inputs,
@@ -226,7 +227,7 @@ def _require_langchain() -> None:
     if not _LANGCHAIN_AVAILABLE:
         raise HTTPException(
             status_code=501,
-            detail="LangChain extras not installed. Install with: pip install -e '.[langchain]'",
+            detail=LANGCHAIN_MISSING_MESSAGE,
         )
 
 

@@ -71,6 +71,8 @@ from ..models.price_annotation import annotate_price_labels
 from .model_builders import (
     _resolve_notebooklm_model_name,
     build_anthropic_model,
+    build_azure_foundry_model,
+    build_azure_model,
     build_digitalocean_model,
     build_gemini_model,
     build_github_model,
@@ -616,6 +618,10 @@ _PREFIX_BUILDERS: tuple[tuple[str, Any], ...] = (
     ("anthropic:", build_anthropic_model),
     ("claude:", build_anthropic_model),
     ("gemini:", build_gemini_model),
+    # "azure-foundry:" MUST precede "azure:" for the same startswith() reason
+    # as "local-api:" below.
+    ("azure-foundry:", build_azure_foundry_model),
+    ("azure:", build_azure_model),
     ("notebooklm:", build_notebooklm_model),
     # "local-api:" MUST precede "local:" — startswith() matches the first entry,
     # and "local:" is a prefix of "local-api:", so the longer prefix must win.
@@ -634,6 +640,7 @@ _KNOWN_PREFIXES: tuple[str, ...] = (
     "digitalocean:",
     "mistral:",
     "azure:",
+    "azure-foundry:",
     "local:",
     "windows-ai:",
     "anthropic:",
@@ -872,6 +879,8 @@ __all__ = [
     "build_digitalocean_model",
     "build_mistral_model",
     "build_anthropic_model",
+    "build_azure_model",
+    "build_azure_foundry_model",
     "build_gemini_model",
     "build_notebooklm_model",
     "build_ollama_model",

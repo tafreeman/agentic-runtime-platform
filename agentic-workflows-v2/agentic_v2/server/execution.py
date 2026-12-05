@@ -49,6 +49,7 @@ from typing import Any, Awaitable, Callable, Mapping
 
 from ..contracts import StepStatus, WorkflowResult
 from ..core.tenant import DEFAULT_TENANT_ID
+from ..install_hints import LANGCHAIN_MISSING_MESSAGE
 from ..langchain.config import load_workflow_config
 from ..langchain.dependencies import (
     is_missing_langchain_dependency_error,
@@ -111,7 +112,7 @@ def _get_lc_runner() -> Any:
         detail = (
             str(_LANGCHAIN_IMPORT_ERROR)
             if _LANGCHAIN_IMPORT_ERROR is not None
-            else "LangChain extras not installed. Install with: pip install -e '.[langchain]'"
+            else LANGCHAIN_MISSING_MESSAGE
         )
         raise HTTPException(
             status_code=501,

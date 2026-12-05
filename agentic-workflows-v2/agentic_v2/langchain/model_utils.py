@@ -49,6 +49,8 @@ PROVIDER_ENV_KEYS: dict[str, list[str]] = {
     "openrouter": ["OPENROUTER_API_KEY"],
     "digitalocean": ["DIGITALOCEAN_TOKEN"],
     "mistral": ["MISTRAL_API_KEY"],
+    "azure": ["AZURE_OPENAI_API_KEY"],
+    "azure-foundry": ["AZURE_FOUNDRY_API_KEY"],
     "ollama": [],  # always available (local)
     "local": [],  # always available (ONNX)
     "onnx": [],  # always available (local onnxruntime-genai)

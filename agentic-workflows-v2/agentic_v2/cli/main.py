@@ -38,6 +38,7 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 
 from ..adapters.workflows import execute_workflow, load_workflow
 from ..devex.cli import devex_app
+from ..install_hints import LANGCHAIN_INSTALL_HINT, SERVER_INSTALL_HINT
 from ..integrations.otel import create_trace_adapter, shutdown_tracing
 from .display import (
     _list_adapters,
@@ -92,7 +93,8 @@ def _require_langchain() -> None:
     if not _LANGCHAIN_AVAILABLE:
         console.print(
             "[red]LangChain extras not installed.[/red]\n"
-            "Install with: pip install -e '.\\[langchain]'"
+            f"Install with: {escape(LANGCHAIN_INSTALL_HINT)}\n"
+            "Or use the native engine: --adapter native"
         )
         raise typer.Exit(code=1)
 
@@ -609,7 +611,8 @@ def serve(
         import uvicorn
     except ImportError:
         console.print(
-            "[red]Error:[/red] uvicorn not installed. Run: pip install uvicorn"
+            "[red]Error:[/red] the server extra is not installed. "
+            f"Install with: {escape(SERVER_INSTALL_HINT)}"
         )
         raise typer.Exit(1) from None
 

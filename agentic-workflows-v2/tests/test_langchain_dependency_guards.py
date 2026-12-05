@@ -4,6 +4,7 @@ import importlib
 
 import pytest
 
+from agentic_v2.install_hints import LANGCHAIN_INSTALL_HINT, SERVER_INSTALL_HINT
 from agentic_v2.langchain.dependencies import (
     MissingLangChainDependencyError,
     is_missing_langchain_dependency_error,
@@ -32,7 +33,9 @@ def test_wraps_missing_dependency_with_install_hint() -> None:
     wrapped = to_missing_langchain_dependency_error(error)
 
     assert isinstance(wrapped, MissingLangChainDependencyError)
-    assert "Install with: pip install -e '.[langchain]'" in str(wrapped)
+    assert f"Install with: {LANGCHAIN_INSTALL_HINT}" in str(wrapped)
+    # The hint must work from the repository root, where the README starts.
+    assert "./agentic-workflows-v2[langchain]" in str(wrapped)
 
 
 def test_langchain_adapter_symbol_raises_stored_import_error(
@@ -48,3 +51,29 @@ def test_langchain_adapter_symbol_raises_stored_import_error(
 
     with pytest.raises(MissingLangChainDependencyError):
         _ = module.LangChainEngine
+
+
+def test_cli_hint_keeps_extra_brackets_through_rich(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Rich markup used to eat ``[langchain]``, printing ``pip install -e '.'``."""
+    import typer
+    from rich.console import Console
+
+    cli_main = importlib.import_module("agentic_v2.cli.main")
+
+    console = Console(record=True, width=400)
+    monkeypatch.setattr(cli_main, "console", console)
+    monkeypatch.setattr(cli_main, "_LANGCHAIN_AVAILABLE", False)
+
+    with pytest.raises(typer.Exit):
+        cli_main._require_langchain()
+
+    printed = console.export_text()
+    assert LANGCHAIN_INSTALL_HINT in printed
+    assert "./agentic-workflows-v2[langchain]" in printed
+    assert "--adapter native" in printed
+
+
+def test_server_hint_names_the_server_extra() -> None:
+    assert "./agentic-workflows-v2[server]" in SERVER_INSTALL_HINT

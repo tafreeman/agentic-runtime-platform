@@ -207,6 +207,93 @@ def build_openai_model(model_name: str, temperature: float) -> Any:
     return ChatOpenAI(**kwargs)
 
 
+def _require_env(name: str, provider_label: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        raise ValueError(
+            f"{name} environment variable is required for {provider_label} models."
+        )
+    return value
+
+
+def build_azure_model(model_name: str, temperature: float) -> Any:
+    """Build an ``AzureChatOpenAI`` instance for an Azure OpenAI deployment.
+
+    Mirrors the native ``AzureOpenAIBackend``: ``model_name`` is the
+    *deployment* name after the ``azure:`` prefix, and the same
+    ``AZURE_OPENAI_API_KEY`` / ``AZURE_OPENAI_ENDPOINT`` /
+    ``AZURE_OPENAI_API_VERSION`` variables (default ``2024-10-21``) are read,
+    so one ``.env`` drives both engines.
+
+    Raises
+    ------
+    ImportError
+        If ``langchain-openai`` is not installed.
+    ValueError
+        If the key or endpoint is not set.
+    """
+    try:
+        from langchain_openai import AzureChatOpenAI
+    except ImportError as exc:
+        raise ImportError(
+            "langchain-openai is required for Azure OpenAI models. "
+            "Install with: pip install langchain-openai"
+        ) from exc
+
+    api_key = _require_env("AZURE_OPENAI_API_KEY", "Azure OpenAI")
+    endpoint = _require_env("AZURE_OPENAI_ENDPOINT", "Azure OpenAI")
+    api_version = os.environ.get("AZURE_OPENAI_API_VERSION") or "2024-10-21"
+
+    logger.debug("Using Azure OpenAI deployment: %s", model_name)
+    return AzureChatOpenAI(
+        azure_deployment=model_name,
+        azure_endpoint=endpoint.rstrip("/"),
+        api_key=api_key,
+        api_version=api_version,
+        temperature=temperature,
+    )
+
+
+def build_azure_foundry_model(model_name: str, temperature: float) -> Any:
+    """Build a ``ChatOpenAI`` instance for the Azure AI Foundry inference API.
+
+    The Foundry endpoint is OpenAI-compatible (``/chat/completions`` with the
+    model name in the body), authenticated by an ``api-key`` header and pinned
+    to an ``api-version`` query parameter. Reads the same
+    ``AZURE_FOUNDRY_API_KEY`` / ``AZURE_FOUNDRY_ENDPOINT`` /
+    ``AZURE_FOUNDRY_API_VERSION`` variables (default ``2024-05-01-preview``)
+    as the native ``AzureFoundryBackend``.
+
+    Raises
+    ------
+    ImportError
+        If ``langchain-openai`` is not installed.
+    ValueError
+        If the key or endpoint is not set.
+    """
+    try:
+        from langchain_openai import ChatOpenAI
+    except ImportError as exc:
+        raise ImportError(
+            "langchain-openai is required for Azure AI Foundry models. "
+            "Install with: pip install langchain-openai"
+        ) from exc
+
+    api_key = _require_env("AZURE_FOUNDRY_API_KEY", "Azure AI Foundry")
+    endpoint = _require_env("AZURE_FOUNDRY_ENDPOINT", "Azure AI Foundry")
+    api_version = os.environ.get("AZURE_FOUNDRY_API_VERSION") or "2024-05-01-preview"
+
+    logger.debug("Using Azure AI Foundry model: %s", model_name)
+    return ChatOpenAI(
+        model=model_name,
+        base_url=endpoint.rstrip("/"),
+        api_key=api_key,
+        default_headers={"api-key": api_key},
+        default_query={"api-version": api_version},
+        temperature=temperature,
+    )
+
+
 def _nvidia_thinking_disabled() -> bool:
     """Whether to ask NIM to skip a reasoning model's chain-of-thought phase.
 
