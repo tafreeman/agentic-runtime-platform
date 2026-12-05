@@ -79,7 +79,7 @@ covers today and what is still missing (a UI-driven pause/resume flow).
 | Area | What it provides |
 |---|---|
 | Workflow runtime | YAML loading, input validation, DAG scheduling, conditional steps, bounded loops, retries, timeouts, and run records |
-| Execution engines | A dependency-light native DAG engine and an optional LangGraph adapter behind one `ExecutionEngine` interface |
+| Execution engines | A native DAG engine and a LangGraph adapter behind one `ExecutionEngine` interface. The CLI uses LangGraph by default for named YAML workflows, so install the `langchain` extra or pass `--adapter native` |
 | Model routing | Capability tiers, provider selection, health tracking, fallback chains, and circuit breakers |
 | Tool controls | Explicit tool allowlists and approval checks for high-impact tools; approval-required calls fail closed when no approval provider is registered |
 | Server and UI | FastAPI endpoints, SSE and WebSocket run events, a React dashboard, workflow editing, run history, model settings, and evaluation views |

@@ -412,6 +412,9 @@ class StepExecutor:
             result.output_data,
             step_def.output_contracts,
         )
+        missing = self._missing_tier0_outputs(step_def, result)
+        if missing:
+            return await self._handle_missing_outputs(step_def, ctx, result, missing)
         result.error = None
         result.error_type = None
         result.metadata.pop("contract_diagnostics", None)
@@ -432,6 +435,41 @@ class StepExecutor:
             return _AttemptOutcome.RETRY
 
         await ctx.mark_step_complete(step_def.name)
+        return _AttemptOutcome.BREAK
+
+    @staticmethod
+    def _missing_tier0_outputs(
+        step_def: StepDefinition,
+        result: StepResult,
+    ) -> list[str]:
+        """Return declared outputs a deterministic (tier-0) step did not produce.
+
+        Tier-0 steps run fixed code, so a declared output key they never
+        return is a wiring error in the workflow definition. Left alone it
+        resolves to null and downstream steps run on missing data.
+        """
+        if step_def.tier != ModelTier.TIER_0 or step_def.func is None:
+            return []
+        return [key for key in step_def.output_mapping if key not in result.output_data]
+
+    async def _handle_missing_outputs(
+        self,
+        step_def: StepDefinition,
+        ctx: ExecutionContext,
+        result: StepResult,
+        missing: list[str],
+    ) -> _AttemptOutcome:
+        """Fail a tier-0 step that did not produce its declared outputs."""
+        produced = sorted(k for k in result.output_data if not k.startswith("_"))
+        result.status = StepStatus.FAILED
+        result.error = (
+            f"Step '{step_def.name}' declares output(s) {missing} but produced "
+            f"{produced}; check the step's outputs mapping in the workflow"
+        )
+        result.error_type = "MissingStepOutputError"
+        await self._store_step_view(step_def, ctx, result)
+        await self._run_error_hooks(step_def, ctx)
+        await ctx.mark_step_failed(step_def.name, result.error)
         return _AttemptOutcome.BREAK
 
     async def _handle_cancelled(

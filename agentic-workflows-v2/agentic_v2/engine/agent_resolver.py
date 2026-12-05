@@ -48,6 +48,7 @@ from .llm_output_parsing import (
     parse_llm_json_output,
     parse_sentinel_output,
 )
+from .llm_placeholder import LLM_UNAVAILABLE_STATUS
 from .prompt_assembly import (
     SENTINEL_OUTPUT_INSTRUCTIONS,
     build_system_prompt,
@@ -365,7 +366,7 @@ def _build_placeholder_output(
     """
     placeholder_output: dict[str, Any] = {
         "agent": agent_name,
-        "status": "llm_unavailable",
+        "status": LLM_UNAVAILABLE_STATUS,
         "description": description,
         "note": str(error),
     }
