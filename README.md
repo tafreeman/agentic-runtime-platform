@@ -212,8 +212,12 @@ npm --prefix agentic-workflows-v2/ui run dev
 Then open:
 
 - Dashboard: `http://127.0.0.1:5173`
-- API: `http://127.0.0.1:8010`
+- API health check: `http://127.0.0.1:8010/api/health`
 - API docs (OpenAPI): `http://127.0.0.1:8010/docs`
+
+The bare address `http://127.0.0.1:8010/` returns "404 Not Found" until you
+build the dashboard with `npm --prefix agentic-workflows-v2/ui run build`.
+After that build, the server shows the dashboard at that address too.
 
 `agentic serve` uses port 8000 unless you pass `--port`. The dashboard's
 development server forwards API calls to port 8010, so pass `--port 8010`.
