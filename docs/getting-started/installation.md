@@ -87,6 +87,10 @@ npm --prefix agentic-workflows-v2/ui install
 Installing the root package first matters: both child packages resolve shared
 code through the workspace's `agentic-tools` package.
 
+The root `agentic-tools` package is not small. Its base dependencies include
+`langchain-core`, `anthropic`, `openai`, and `numpy`, so every install gets
+them, even one that skips the `langchain` extra.
+
 `ci-constraints.txt` is generated from `uv.lock`. Using it keeps local
 dependency versions aligned with CI.
 
@@ -121,6 +125,17 @@ python -m pip install \
 Optional packages fail when their feature is selected, not when the base
 runtime is imported. For example, requesting the PostgreSQL checkpointer
 without the `postgres` extra raises an install hint.
+
+The `langchain` extra is the one most people miss, because named workflows
+use the LangGraph engine by default. Without it, `agentic run` (with no
+`--adapter native`) and `agentic validate` stop with an install hint, and
+`agentic compare` shows the `langchain` row as failed and exits 1. The CLI
+prints the hint as `pip install -e '.'`: its text formatter strips the
+`[langchain]` part. The full command, from the repository root, is:
+
+```bash
+python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt
+```
 
 ## Deterministic verification
 
