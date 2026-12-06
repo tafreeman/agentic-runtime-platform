@@ -99,7 +99,7 @@ fakeredis==2.35.1
     # via agentic-workflows-v2
 fastapi==0.143.2
     # via agentic-workflows-v2
-filelock==4.2.4
+filelock==4.3.0
     # via
     #   agentic-workflows-v2
     #   huggingface-hub
