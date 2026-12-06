@@ -15,6 +15,9 @@ Environment:
     AB_WORKFLOW   workflow name to run (``swe_fix_direct`` / ``swe_fix_review_loop``)
     AB_MODEL      full prefixed model id pinned to every step
     AB_TIMEOUT    per-sample seconds (default 300)
+    AGENTIC_TOOL_RECORD_DIR
+                  optional directory for opt-in tool_calls.jsonl recording (ADR-063);
+                  unset by default (byte-identical response with no telemetry key)
 
 Operational failures exit non-zero on purpose. EvalKit records those as
 ``ExecutionStatus.ERROR`` and, under ADR-0008, never folds them into task
@@ -43,6 +46,16 @@ if str(ARP_ROOT) not in sys.path:
 #: ``bridge.py --preflight`` checks the model under test against the cost-lane
 #: ceiling and exits (0, or 6 when refused) without reading a request.
 PREFLIGHT_FLAG = "--preflight"
+
+#: Per-result UTF-8 byte ceiling for ``telemetry.tool_calls`` on stdout.
+#: The on-disk ``tool_calls.jsonl`` retains the full ``max_result_bytes``
+#: (default 1 MiB); stdout is tighter so the single protocol response line
+#: stays comfortably inside ``SubprocessTarget``'s 4 MiB ``max_output_bytes``.
+_STDOUT_MAX_RESULT_BYTES = 32 * 1024
+
+#: Cumulative UTF-8 byte ceiling for the serialized ``telemetry.tool_calls``
+#: list on stdout (half of ``run_ab.py``'s 4 MiB stdout cap).
+_STDOUT_TELEMETRY_BUDGET_BYTES = 2 * 1024 * 1024
 
 
 def _fail(message: str, code: int = 1) -> None:
@@ -176,8 +189,65 @@ def _model_under_test() -> str:
     return os.environ.get("AB_MODEL", "ollama:deepseek-v4-flash:0731-cloud")
 
 
-async def _run(request: dict[str, Any]) -> dict[str, Any]:
+def _build_tool_telemetry(
+    records: list[dict[str, Any]],
+    *,
+    write_failed: bool = False,
+    max_result_bytes: int = _STDOUT_MAX_RESULT_BYTES,
+    max_total_bytes: int = _STDOUT_TELEMETRY_BUDGET_BYTES,
+) -> dict[str, Any]:
+    """Build EvalKit subprocess ``telemetry`` payload from recorded tool calls.
+
+    Arguments are preserved verbatim; individual results are bounded to
+    *max_result_bytes* and the overall list is bounded to *max_total_bytes* so
+    stdout never breaches ``SubprocessTarget``'s 4 MiB line limit. The on-disk
+    ``tool_calls.jsonl`` remains the untruncated-arguments / 1 MiB-result copy.
+    """
+    from agentic_v2.engine.tool_recording import truncate_result_value
+
+    bounded_calls: list[dict[str, Any]] = []
+    used_bytes = 2  # JSON array brackets "[]"
+    stdout_truncated = False
+
+    for record in records:
+        projected = dict(record)
+        projected["result"] = truncate_result_value(
+            projected.get("result"), max_result_bytes
+        )
+        encoded_len = len(
+            json.dumps(projected, ensure_ascii=False, separators=(",", ":")).encode(
+                "utf-8"
+            )
+        )
+        comma_bytes = 1 if bounded_calls else 0
+        if used_bytes + comma_bytes + encoded_len > max_total_bytes:
+            stdout_truncated = True
+            break
+        bounded_calls.append(projected)
+        used_bytes += comma_bytes + encoded_len
+
+    telemetry: dict[str, Any] = {"tool_calls": bounded_calls}
+    env_meta: dict[str, Any] = {}
+    if write_failed:
+        env_meta["tool_record_incomplete"] = True
+    if stdout_truncated:
+        env_meta["tool_calls_stdout_truncated"] = True
+        env_meta["tool_calls_total"] = len(records)
+    if env_meta:
+        telemetry["environment_metadata"] = env_meta
+    return telemetry
+
+
+async def _run(
+    request: dict[str, Any],
+    *,
+    recorder: Any = None,
+) -> dict[str, Any]:
     _pin_model_candidates_exclusively()
+    from agentic_v2.engine.tool_recording import (
+        activate_recording,
+        maybe_create_recorder,
+    )
     from agentic_v2.langchain.runner import WorkflowRunner
 
     workflow = os.environ.get("AB_WORKFLOW", "swe_fix_direct")
@@ -192,17 +262,30 @@ async def _run(request: dict[str, Any]) -> dict[str, Any]:
         _fail(f"case source not found: {broken}")
     source_code = broken.read_text(encoding="utf-8")
 
+    run_id = f"{workflow}:{sample_id}"
+    active_recorder = (
+        recorder
+        if recorder is not None
+        else maybe_create_recorder(run_id=run_id, sample_id=sample_id)
+    )
+    record_cm = (
+        activate_recording(active_recorder)
+        if active_recorder is not None
+        else contextlib.nullcontext()
+    )
+
     runner = WorkflowRunner(definitions_dir=WORKFLOWS_DIR)
     started = time.time()
-    result = await runner.run(
-        workflow,
-        thread_id=f"{workflow}:{sample_id}",
-        model_override=model,
-        bug_report=str(payload.get("bug_report", "")),
-        code_file=str(payload.get("code_file", "")),
-        source_code=source_code,
-        failing_test=str(payload.get("failing_test", "")),
-    )
+    with record_cm:
+        result = await runner.run(
+            workflow,
+            thread_id=run_id,
+            model_override=model,
+            bug_report=str(payload.get("bug_report", "")),
+            code_file=str(payload.get("code_file", "")),
+            source_code=source_code,
+            failing_test=str(payload.get("failing_test", "")),
+        )
     elapsed = time.time() - started
 
     final = getattr(result, "final_output", None) or {}
@@ -276,6 +359,15 @@ def main() -> int:
 
     timeout = float(os.environ.get("AB_TIMEOUT", "300"))
 
+    # Resolve relative AGENTIC_TOOL_RECORD_DIR before chdir into the sandbox so
+    # callers passing a relative path get files where they expect them.
+    raw_record_dir = os.environ.get("AGENTIC_TOOL_RECORD_DIR", "").strip()
+    if raw_record_dir and not Path(raw_record_dir).is_absolute():
+        os.environ["AGENTIC_TOOL_RECORD_DIR"] = str(Path(raw_record_dir).resolve())
+        from agentic_v2.settings import get_settings
+
+        get_settings.cache_clear()
+
     # Never run from a real checkout. Tool use is unbound in the workflows,
     # but a relative path that escapes anyway must land in a sandbox rather
     # than on top of the repository being evaluated.
@@ -286,9 +378,21 @@ def main() -> int:
     # Everything the workflow prints goes to stderr; stdout is reserved for the
     # single protocol response line.
     real_stdout = sys.stdout
+    recorder: Any = None
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            output = asyncio.run(asyncio.wait_for(_run(request), timeout=timeout))
+            if raw_record_dir:
+                from agentic_v2.engine.tool_recording import maybe_create_recorder
+
+                workflow = os.environ.get("AB_WORKFLOW", "swe_fix_direct")
+                sample_id = str(request.get("sample_id", "unknown"))
+                recorder = maybe_create_recorder(
+                    run_id=f"{workflow}:{sample_id}",
+                    sample_id=sample_id,
+                )
+            output = asyncio.run(
+                asyncio.wait_for(_run(request, recorder=recorder), timeout=timeout)
+            )
     except TimeoutError:
         _fail(f"workflow exceeded {timeout}s", code=2)
     except SystemExit:
@@ -296,11 +400,16 @@ def main() -> int:
     except Exception as error:  # operational failure -> EvalKit records ERROR
         _fail(f"{type(error).__name__}: {error}", code=3)
 
-    response = {
+    response: dict[str, Any] = {
         "schema_version": "1",
         "sample_id": str(request.get("sample_id", "")),
         "output": output,
     }
+    if recorder is not None:
+        response["telemetry"] = _build_tool_telemetry(
+            recorder.records,
+            write_failed=recorder.write_failed,
+        )
     real_stdout.write(json.dumps(response, separators=(",", ":")) + "\n")
     real_stdout.flush()
     return 0

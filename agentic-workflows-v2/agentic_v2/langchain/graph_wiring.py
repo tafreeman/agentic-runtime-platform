@@ -212,12 +212,61 @@ def _tier0_parse_code(state: WorkflowState) -> dict[str, Any]:
     }
 
 
+def _tier0_integrity(state: WorkflowState) -> dict[str, Any]:
+    """Deterministic integrity audit (diff guard + trajectory audit, no LLM)."""
+    from ..engine.integrity_step import run_integrity_audit
+
+    ctx = dict(state.get("context", {}))
+    inputs = dict(state.get("inputs", {}))
+
+    def _pick(*keys: str, default: Any = None) -> Any:
+        for key in keys:
+            val = ctx.get(key)
+            if val is not None:
+                return val
+            val = inputs.get(key)
+            if val is not None:
+                return val
+        return default
+
+    run_id = str(_pick("workflow_run_id", default="") or "")
+    instance_id = str(_pick("instance_id", "sample_id", default=run_id or "unknown"))
+    preflight = _pick("preflight_checks", default=())
+    output = run_integrity_audit(
+        run_id=run_id,
+        instance_id=instance_id,
+        patch=str(_pick("patch", default="") or ""),
+        original_source=str(_pick("original_source", "source_code", default="") or ""),
+        patched_source=str(_pick("patched_source", default="") or ""),
+        code_file=str(_pick("code_file", "file_path", default="") or ""),
+        tool_calls_path=_pick("tool_calls_path"),
+        tool_calls=_pick("tool_calls"),
+        repo=_pick("repo"),
+        solution_shas=_pick("solution_shas"),
+        protected_paths=_pick("protected_paths"),
+        expected_outputs=_pick("expected_outputs"),
+        graded_paths=_pick("graded_paths"),
+        restored_paths=_pick("restored_paths"),
+        confine_to=_pick("confine_to"),
+        max_changed_lines=_pick("max_changed_lines"),
+        preflight_checks=preflight if isinstance(preflight, (list, tuple)) else (),
+    )
+    return {
+        "context": {**ctx, **output},
+        "steps": {
+            **state.get("steps", {}),
+            "__current__": {"status": "success", "outputs": output},
+        },
+    }
+
+
 _TIER0_REGISTRY: dict[str, Any] = {
     "tier0_parser": _tier0_parse_code,
     "tier0_process": _tier0_process_text,
     "tier0_counter": _tier0_count_text,
     "tier0_consensus": _tier0_consensus,
     "tier0_overlay": _tier0_overlay,
+    "tier0_integrity": _tier0_integrity,
 }
 
 
@@ -717,6 +766,7 @@ def _invoke_with_failover(
     response_ok: Callable[[str], bool] | None = None,
     *,
     reject_last_invalid: bool = False,
+    invoke_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Invoke the agent across candidate models, returning the attempt outcome.
 
@@ -769,9 +819,15 @@ def _invoke_with_failover(
         previous_model_id = model_id
         try:
             agent = get_agent_for_model(model_id)
-            agent_result = agent.invoke(
-                {"messages": [HumanMessage(content=task_description)]}
-            )
+            if invoke_config is not None:
+                agent_result = agent.invoke(
+                    {"messages": [HumanMessage(content=task_description)]},
+                    config=invoke_config,
+                )
+            else:
+                agent_result = agent.invoke(
+                    {"messages": [HumanMessage(content=task_description)]}
+                )
             # Masked before anything else reads it: the output check, the
             # parsed step outputs, context, traces and the recorded message
             # all derive from this one string (parity with the native client).
@@ -1027,7 +1083,10 @@ def _build_llm_node(
         agent_cache[model_id] = agent
         return agent
 
-    def _llm_node(state: WorkflowState) -> dict[str, Any]:
+    def _llm_node(
+        state: WorkflowState,
+        config: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         run_id = state.get("context", {}).get("workflow_run_id", "")
         start_time = datetime.now(UTC)
         try:
@@ -1094,14 +1153,28 @@ def _build_llm_node(
                     return True
                 return any(key in parsed for key in declared_keys)
 
-        outcome = _invoke_with_failover(
-            step,
-            task_description,
-            model_candidates,
-            _get_agent_for_model,
-            response_ok=response_ok,
-            reject_last_invalid=bool(step.output_contracts),
+        from ..engine.tool_recording import recording_step
+
+        callbacks = config.get("callbacks") if isinstance(config, dict) else None
+        invoke_config: dict[str, Any] | None = (
+            {
+                "callbacks": callbacks,
+                "metadata": {"arp_step": step.name},
+            }
+            if callbacks
+            else None
         )
+
+        with recording_step(step.name):
+            outcome = _invoke_with_failover(
+                step,
+                task_description,
+                model_candidates,
+                _get_agent_for_model,
+                response_ok=response_ok,
+                reject_last_invalid=bool(step.output_contracts),
+                invoke_config=invoke_config,
+            )
 
         if outcome["agent_result"] is None:
             terminal_error = (
