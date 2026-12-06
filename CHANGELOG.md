@@ -1,5 +1,78 @@
 # Changelog
 
+## Unreleased - Network exposure: loopback-only compose, authenticated Azure ingress
+
+- `docker-compose.yml` now publishes the backend as `127.0.0.1:8010:8010`; the
+  dev stack runs without `AGENTIC_API_KEY`, so it must not listen on all interfaces.
+- `infra/azure/main.bicep` gains a required `@secure()` `agenticApiKey` parameter
+  (no default) wired to a container-app secret and the `AGENTIC_API_KEY` env var,
+  so the externally ingressed app cannot be deployed unauthenticated. The example
+  param file reads it from the environment. No bind-address startup guard was added:
+  the image binds `0.0.0.0` by design inside the container.
+## Unreleased - `execute_python` honesty: best-effort denylist, not a sandbox
+
+- The `CodeExecutionTool` docstring and description no longer claim "no file/network
+  access" or a Docker sandbox. Neither is a real boundary: the denylist runs in the
+  child, rlimits are POSIX-only, and there is no container backend. New
+  `docs/KNOWN_LIMITATIONS.md` section 4.12; a test pins `requires_approval is True`.
+- The constructor flag is renamed `sandbox=` → `denylist=`, since it only toggles the
+  denylist. `sandbox=` still works and emits a `DeprecationWarning`. `_sandbox_preexec`
+  is now `_child_preexec`, and the in-child import error says "blocked by the
+  execute_python denylist" instead of "not permitted in sandbox mode".
+
+## Unreleased - Strict mypy extended to tools/builtin, security and governance
+
+- Removed the `ignore_errors = true` mypy override for `agentic_v2.tools.builtin.*`
+  and fixed the errors it hid (annotations and `Any`-returning calls; no
+  `type: ignore` added). `_FileMemoryStore` annotations that its own `list` method
+  shadowed now use `builtins.list`.
+- CI's `Mypy (strict engine + contracts)` step now also checks
+  `agentic_v2/tools/builtin`, `agentic_v2/security` and `agentic_v2/governance`
+  (same flags); the check name is unchanged. Suppression baseline lowered (7 -> 6
+  `ignore_errors` modules).
+
+## Unreleased - Native engine reaches Ollama Cloud; nightly live gate pinned to Beam
+
+- **`OllamaBackend` routes cloud models to ollama.com.** With `OLLAMA_API_KEY`
+  set and the model not served by the local daemon, the native backend now
+  calls `https://ollama.com` with bearer auth, the rule the LangChain builder
+  already applied (ADR-051 amendment). Before, `run_workflow` on a host with no
+  daemon could never reach a cloud model.
+- **`AGENTIC_MODEL_TIER_{N}` is honoured by the native router.**
+  `ModelRouter.get_chain` tries that tier's override first, then the registry
+  chain; a registered or scoped chain still wins. `SmartModelRouter` keeps an
+  eligible pin ahead of its health ranking (which would otherwise prefer an
+  untried fallback after the pin's first slow success). The LangChain engine
+  already read it.
+- **A skipped attempt moves on to the next model.** `get_model_for_tier` takes
+  `exclude=` and both retry loops (`call_with_fallback`, `run_with_fallback`)
+  pass the models already attempted, so a full bulkhead or a resolved circuit
+  no longer reselects the same model and ends the request.
+- **The cloud reroute asks the backend's own daemon** (`is_served_locally` and
+  its tags cache now take a base URL) and rebuilds the ollama.com client when
+  `OLLAMA_API_KEY` changes.
+- **`ollama:beam:cloud` is in the registry** with cost lane `free` (tagged free
+  in the ollama.com library, 2026-10-29), in no tier chain.
+- **The nightly `eval-live-gate` pins every tier to `ollama:beam:cloud`**, using
+  the existing `OLLAMA_API_KEY` repo secret.
+
+## Unreleased - Live eval gate can no longer pass without calling a model
+
+- **A live run that reached no model now fails.** When every model in a tier's
+  chain fails, `agent_resolver` returns a placeholder (`status:
+  "llm_unavailable"`) and the step still reports success; `--live` scored that
+  structure and could pass. `eval_gate.py --live` now fails the case and names
+  the placeholder steps.
+- **`--require-live`.** A skipped live run (no provider key, or
+  `AGENTIC_NO_LLM` set) exits 1 under this flag. The nightly and manual
+  `eval-live-gate` runs pass it; labelled pull requests keep the plain skip.
+  Every skip is also written to the GitHub Actions job summary.
+- **`OLLAMA_API_KEY` counts as a live credential** and is passed to the job, so
+  `ollama:` ids that are not pulled locally can reach ollama.com (ADR-051).
+- **The PR-time gate is labelled for what it is.** `eval-golden-gate` is a
+  scorer regression gate over committed results; the docs no longer imply it
+  measures model output quality.
+
 ## Unreleased - CI pruning: fewer jobs, same required checks
 
 - **No required status check changed.** Every required context keeps its job id

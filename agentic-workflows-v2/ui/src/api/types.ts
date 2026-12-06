@@ -324,6 +324,7 @@ export interface HardGates {
   release_build_verified: boolean;
   schema_contract_valid: boolean;
   dataset_workflow_compatible: boolean;
+  integrity_clean?: boolean;
 }
 
 export interface FloorViolation {
