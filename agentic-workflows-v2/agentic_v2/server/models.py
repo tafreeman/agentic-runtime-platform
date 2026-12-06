@@ -716,6 +716,7 @@ class HardGatesModel(BaseModel):
     release_build_verified: bool = False
     schema_contract_valid: bool = False
     dataset_workflow_compatible: bool = False
+    integrity_clean: bool = True
 
 
 class FloorViolationModel(BaseModel):

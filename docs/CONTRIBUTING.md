@@ -93,8 +93,10 @@ Do not push directly to `main`.
 - Add or update tests with behavior changes.
 - Update user documentation when a command, endpoint, environment variable,
   schema, workflow, or UI behavior changes.
-- Add a `## Unreleased - <title>` entry to `CHANGELOG.md` for user-visible
-  changes.
+- Do not edit `CHANGELOG.md` in a feature PR: every open PR editing its top
+  conflicted with every other. Write a clear squash-merge title instead; release
+  notes are generated from those titles (`.github/release.yml`) and the
+  changelog is updated once, when a release is cut.
 - Add an ADR for a material architecture or security-boundary decision.
 - Do not reformat unrelated files.
 - Preserve generated files unless the source contract changed.
@@ -194,7 +196,8 @@ from `agentic-workflows-v2/`:
 ```bash
 cd agentic-workflows-v2
 python -m ruff check agentic_v2/ tests/
-python -m mypy agentic_v2/engine agentic_v2/contracts --config-file pyproject.toml \
+python -m mypy agentic_v2/engine agentic_v2/contracts agentic_v2/tools/builtin \
+  agentic_v2/security agentic_v2/governance --config-file pyproject.toml \
   --follow-imports=skip --disallow-untyped-defs --warn-return-any --no-incremental
 python -m pytest tests/ -q -m "not integration and not slow" \
   --cov=agentic_v2 --cov-report=term-missing
@@ -261,10 +264,16 @@ python -m ruff format --check src/
 python -m mypy src/agentic_v2_eval --config-file pyproject.toml
 ```
 
-The live evaluation gate is opt-in: add the `run-live-eval` label to a pull
-request that changes live provider routing or judge prompts. With no provider
-secrets configured it exits successfully as skipped, which is not evidence of
-a live pass.
+The first command above is a scorer regression gate: it scores committed
+results and never calls a model, so it says nothing about model output quality.
+The live evaluation gate (`--live`) runs nightly with `--require-live`, so a
+skip (no provider key) fails. Provider secrets reach only scheduled and manual
+runs: a pull request runs its own code, so a `run-live-eval`-labelled pull
+request gets no keys and exits as skipped, which is not evidence of a live
+pass. To run the live gate against a branch that changes live provider routing
+or judge prompts, start `eval-package-ci.yml` with "Run workflow" on that
+branch. Either way, a case fails if any step fell back to placeholder output
+(no model answered).
 
 Optional extras. These test modules skip themselves when the extra is missing,
 so a green run proves nothing until the extra is installed. Install it and
@@ -412,7 +421,7 @@ Update these documents with the matching change:
 | UI route or component contract | `docs/ui/pages.md` or `docs/ui/api-integration.md` |
 | Architecture boundary | `docs/ARCHITECTURE.md` and the relevant deep dive |
 | Known defect or deployment gap | `docs/KNOWN_LIMITATIONS.md` |
-| User-visible behavior | `CHANGELOG.md` |
+| User-visible behavior | the PR title (release notes are generated from it) |
 | Breaking change | `docs/MIGRATIONS.md` |
 
 The root
@@ -485,7 +494,7 @@ checklist and the per-surface checks:
 - [ ] pre-commit run --all-files passed
 - [ ] The checks for each surface you changed passed
 - [ ] UI build passed when frontend or wire contracts changed
-- [ ] Documentation and CHANGELOG.md are updated when needed
+- [ ] Documentation is updated when needed (not CHANGELOG.md; it is updated at release)
 - [ ] No credentials, .env files, run data, or private customer data are included
 - [ ] Commit messages use Conventional Commits
 ```

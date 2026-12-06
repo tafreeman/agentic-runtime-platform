@@ -124,3 +124,141 @@ def test_preflight_mode_passes_a_curated_model(
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
 
     assert bridge.main() == 0
+
+
+def test_build_tool_telemetry_caps_stdout_results_and_flags_write_failure() -> None:
+    import json
+    import re
+
+    big_result = "R" * 100_000
+    big_arg = "A" * 5_000
+    records = [
+        {
+            "schema_version": "1",
+            "run_id": "swe_fix_direct:s1",
+            "sample_id": "s1",
+            "call_id": "call_1",
+            "tool": "read_file",
+            "arguments": {"path": big_arg},
+            "result": big_result,
+            "gate_decision": None,
+            "step": "patch",
+            "started_at": "2026-11-30T00:00:00+00:00",
+            "finished_at": "2026-11-30T00:00:01+00:00",
+        }
+    ]
+
+    telemetry = bridge._build_tool_telemetry(
+        records,
+        write_failed=True,
+        max_result_bytes=1024,
+        max_total_bytes=64_000,
+    )
+    assert len(telemetry["tool_calls"]) == 1
+    emitted = telemetry["tool_calls"][0]
+    # Arguments are never truncated; result is capped with EvalKit marker.
+    assert emitted["arguments"]["path"] == big_arg
+    assert re.search(r"\.\.\.\[truncated \d+ chars\]$", emitted["result"]) is not None
+    assert len(json.dumps(emitted["result"]).encode("utf-8")) <= 1024
+    # Disk record in caller's list is never mutated.
+    assert records[0]["result"] == big_result
+    assert telemetry["environment_metadata"]["tool_record_incomplete"] is True
+
+
+def test_build_tool_telemetry_enforces_cumulative_stdout_budget() -> None:
+    records = [
+        {
+            "schema_version": "1",
+            "run_id": "swe_fix_direct:s2",
+            "sample_id": "s2",
+            "call_id": f"call_{i}",
+            "tool": "read_file",
+            "arguments": {"path": f"file_{i}.py"},
+            "result": "x" * 200,
+            "gate_decision": None,
+            "step": "patch",
+            "started_at": None,
+            "finished_at": None,
+        }
+        for i in range(10)
+    ]
+
+    telemetry = bridge._build_tool_telemetry(
+        records,
+        write_failed=False,
+        max_result_bytes=1024,
+        max_total_bytes=900,
+    )
+    assert len(telemetry["tool_calls"]) < len(records)
+    env_meta = telemetry["environment_metadata"]
+    assert env_meta["tool_calls_stdout_truncated"] is True
+    assert env_meta["tool_calls_total"] == 10
+
+
+def test_main_omits_telemetry_when_recording_disabled_and_emits_when_enabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from agentic_v2.engine.tool_recording import get_active_recording, record_tool_call
+    from agentic_v2.settings import get_settings
+
+    request_line = json.dumps({"sample_id": "sample-7", "input": {}}) + "\n"
+
+    async def _fake_run(
+        request: dict[str, object], *, recorder: object = None
+    ) -> dict[str, object]:
+        del request
+        if recorder is not None:
+            from agentic_v2.engine.tool_recording import activate_recording
+
+            with activate_recording(recorder):  # type: ignore[arg-type]
+                assert get_active_recording() is not None
+                record_tool_call(
+                    tool="read_file",
+                    arguments={"path": "broken.py"},
+                    result="X" * 50_000,
+                    call_id="call_bridge_1",
+                    step="patch",
+                )
+        return {"patched_source": "x = 1\n"}
+
+    monkeypatch.setattr(bridge, "_run", _fake_run)
+    monkeypatch.setenv("AB_SANDBOX", str(tmp_path / "sandbox"))
+    monkeypatch.setenv("AB_WORKFLOW", "swe_fix_direct")
+
+    # 1. Unset AGENTIC_TOOL_RECORD_DIR -> no telemetry key, no disk files.
+    monkeypatch.delenv("AGENTIC_TOOL_RECORD_DIR", raising=False)
+    get_settings.cache_clear()
+    out_off = io.StringIO()
+    monkeypatch.setattr(sys, "argv", ["bridge.py"])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(request_line))
+    monkeypatch.setattr(sys, "stdout", out_off)
+
+    assert bridge.main() == 0
+    resp_off = json.loads(out_off.getvalue())
+    assert set(resp_off.keys()) == {"schema_version", "sample_id", "output"}
+
+    # 2. Enabled AGENTIC_TOOL_RECORD_DIR -> telemetry.tool_calls + full JSONL on disk.
+    rec_dir = tmp_path / "recordings"
+    monkeypatch.setenv("AGENTIC_TOOL_RECORD_DIR", str(rec_dir))
+    get_settings.cache_clear()
+    out_on = io.StringIO()
+    monkeypatch.setattr(sys, "argv", ["bridge.py"])
+    monkeypatch.setattr(sys, "stdin", io.StringIO(request_line))
+    monkeypatch.setattr(sys, "stdout", out_on)
+
+    assert bridge.main() == 0
+    resp_on = json.loads(out_on.getvalue())
+    assert "telemetry" in resp_on
+    calls = resp_on["telemetry"]["tool_calls"]
+    assert len(calls) == 1
+    assert calls[0]["call_id"] == "call_bridge_1"
+    # Stdout capped to _STDOUT_MAX_RESULT_BYTES while disk retains full 50k chars.
+    assert len(calls[0]["result"]) < 50_000
+    jsonl_files = list(rec_dir.rglob("tool_calls.jsonl"))
+    assert len(jsonl_files) == 1
+    disk_row = json.loads(jsonl_files[0].read_text(encoding="utf-8").splitlines()[0])
+    assert disk_row["result"] == "X" * 50_000
+    assert disk_row["run_id"] == "swe_fix_direct:sample-7"
+    assert disk_row["sample_id"] == "sample-7"

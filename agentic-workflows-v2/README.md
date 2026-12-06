@@ -160,6 +160,16 @@ you use. Important behavior:
   paths.
 - `AGENTIC_CORS_ORIGINS` sets the browser origin allowlist.
 - `AGENTIC_TRACING=true` enables tracing when the `tracing` extra is installed.
+- `AGENTIC_TOOL_RECORD_DIR=<path>` enables opt-in per-run tool-call recording
+  (`<dir>/<run_id>/tool_calls.jsonl`, EvalKit `tool-call-record.v1` schema; see
+  [ADR-063](../docs/adr/ADR-063-opt-in-tool-call-recording.md)). Unset by
+  default. Recorded files intentionally store **unredacted** tool arguments and
+  results (written `0600` on POSIX and ignored by `.gitignore`) so trajectory
+  detectors can inspect full command lines and URLs — treat the recording
+  directory as sensitive and never commit its contents.
+- `AGENTIC_TOOL_RECORD_MAX_RESULT_BYTES` caps recorded result payloads before
+  trailing `...[truncated N chars]` truncation (default `1048576` / 1 MiB;
+  arguments are never truncated).
 
 The full variable reference, including OIDC, replay, checkpoint, and
 tool-boundary settings, is in [Configuration](../docs/configuration.md).

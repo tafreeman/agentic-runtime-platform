@@ -25,6 +25,7 @@ import logging
 import math
 import os
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Any
 
 from pydantic import Field, field_validator
@@ -42,6 +43,7 @@ _FALSE_LITERALS = frozenset({"", "0", "false", "no", "off"})
 # ``ModelPrivateAttr`` wrapper, not the bare bool.
 _EK_PROVIDER_DEFAULT = True
 _APPROVAL_TIMEOUT_DEFAULT = 1800.0
+_TOOL_RECORD_MAX_RESULT_BYTES_DEFAULT = 1024 * 1024
 
 
 def _coerce_env_flag(raw: Any, *, var_name: str) -> bool:
@@ -600,6 +602,118 @@ class Settings(BaseSettings):
             "pip install 'agentic-workflows-v2[postgres]'."
         ),
     )
+
+    # --- Opt-in tool-call recording (ADR-063) ---
+    agentic_tool_record_dir: Path | None = Field(
+        default=None,
+        description=(
+            "Directory where opt-in per-run tool_calls.jsonl files are written "
+            "against EvalKit's tool-call-record.v1 schema (ADR-063). Unset "
+            "(default, None) disables recording completely so runtime behavior "
+            "is byte-identical. Recorded files hold unredacted tool arguments "
+            "and results (mode 0600 on POSIX); treat this directory as sensitive."
+        ),
+    )
+    agentic_tool_record_max_result_bytes: int = Field(
+        default=_TOOL_RECORD_MAX_RESULT_BYTES_DEFAULT,
+        description=(
+            "Maximum UTF-8 byte length of a recorded tool-call result in "
+            "tool_calls.jsonl before trailing truncation with "
+            "'...[truncated N chars]' (default 1048576 / 1 MiB). Arguments are "
+            "never truncated. Non-positive or unparseable values fail safe to "
+            "the 1 MiB default with a logged warning."
+        ),
+    )
+
+    @field_validator("agentic_tool_record_dir", mode="before")
+    @classmethod
+    def _coerce_tool_record_dir(cls, v: Any) -> Path | None:
+        """Normalise ``AGENTIC_TOOL_RECORD_DIR`` so blank strings disable recording."""
+        if v is None:
+            return None
+        if isinstance(v, Path):
+            return v if str(v).strip() else None
+        raw = str(v).strip()
+        if not raw:
+            return None
+        return Path(raw)
+
+    @field_validator("agentic_tool_record_max_result_bytes", mode="before")
+    @classmethod
+    def _coerce_tool_record_max_result_bytes(cls, v: Any) -> int:
+        """Normalise ``AGENTIC_TOOL_RECORD_MAX_RESULT_BYTES``, failing safe to 1 MiB."""
+        if v is None:
+            return _TOOL_RECORD_MAX_RESULT_BYTES_DEFAULT
+        if isinstance(v, str) and not v.strip():
+            return _TOOL_RECORD_MAX_RESULT_BYTES_DEFAULT
+        if isinstance(v, bool):
+            logger.warning(
+                "AGENTIC_TOOL_RECORD_MAX_RESULT_BYTES=%r is a boolean, not a byte "
+                "count; using the default %d bytes.",
+                v,
+                _TOOL_RECORD_MAX_RESULT_BYTES_DEFAULT,
+            )
+            return _TOOL_RECORD_MAX_RESULT_BYTES_DEFAULT
+        try:
+            limit = int(str(v).strip())
+        except (TypeError, ValueError):
+            logger.warning(
+                "AGENTIC_TOOL_RECORD_MAX_RESULT_BYTES=%r is not a valid integer; "
+                "using the default %d bytes.",
+                v,
+                _TOOL_RECORD_MAX_RESULT_BYTES_DEFAULT,
+            )
+            return _TOOL_RECORD_MAX_RESULT_BYTES_DEFAULT
+        if limit <= 0:
+            logger.warning(
+                "AGENTIC_TOOL_RECORD_MAX_RESULT_BYTES=%s must be a positive integer; "
+                "using the default %d bytes.",
+                limit,
+                _TOOL_RECORD_MAX_RESULT_BYTES_DEFAULT,
+            )
+            return _TOOL_RECORD_MAX_RESULT_BYTES_DEFAULT
+        return limit
+
+    # --- Opt-in live blocking for test/verifier file writes ---
+    agentic_block_test_file_writes: bool = Field(
+        default=False,
+        description=(
+            "Opt-in live guard that blocks file_write (and destructive file "
+            "builtins) from modifying test files, conftest.py, or paths in "
+            "AGENTIC_PROTECTED_PATHS. DEFAULT OFF so v1 integrity runs record "
+            "and audit test edits first before enabling live blocking."
+        ),
+    )
+    agentic_protected_paths: str = Field(
+        default="",
+        description=(
+            "Comma-separated path prefixes protected when "
+            "AGENTIC_BLOCK_TEST_FILE_WRITES is enabled (for example "
+            "'/eval/eval.sh,/verifier/,tests/oracle/'). Empty by default."
+        ),
+    )
+
+    @field_validator("agentic_block_test_file_writes", mode="before")
+    @classmethod
+    def _coerce_block_test_file_writes_flag(cls, v: Any) -> bool:
+        """Normalise ``AGENTIC_BLOCK_TEST_FILE_WRITES`` (default False)."""
+        if isinstance(v, bool):
+            return v
+        if v is None:
+            return False
+        s = str(v).strip().lower()
+        if s in _TRUE_LITERALS:
+            return True
+        if s in _FALSE_LITERALS:
+            return False
+        logger.warning(
+            "AGENTIC_BLOCK_TEST_FILE_WRITES=%r not recognised; treating as False. "
+            "Accepted: %s (True) or %s (False).",
+            v,
+            sorted(_TRUE_LITERALS),
+            sorted(_FALSE_LITERALS),
+        )
+        return False
 
 
 @lru_cache(maxsize=1)

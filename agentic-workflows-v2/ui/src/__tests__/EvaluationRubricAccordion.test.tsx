@@ -251,4 +251,26 @@ describe("EvaluationRubricAccordion", () => {
       screen.getByText(/rubric unavailable while the API is unreachable/)
     ).toBeInTheDocument();
   });
+
+  it("renders integrity_clean under Hard gates and Gate failures when failed", () => {
+    mockDetail({
+      hard_gates: {
+        all_required_steps_succeeded: true,
+        schema_valid: true,
+        no_critical_errors: true,
+        output_non_empty: true,
+        objective_floor_met: true,
+        judge_floor_met: true,
+        integrity_clean: false,
+      },
+      hard_gate_failures: ["integrity_clean"],
+    });
+
+    render(<EvaluationRubricAccordion filename="run.json" />);
+
+    expect(screen.getByRole("heading", { name: "Hard gates" })).toBeInTheDocument();
+    expect(screen.getByText("integrity clean")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Gate failures" })).toBeInTheDocument();
+    expect(screen.getByText("integrity_clean")).toBeInTheDocument();
+  });
 });
