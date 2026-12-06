@@ -373,9 +373,9 @@ def truncate_tool_result(text: str) -> str:
     return text[:MAX_TOOL_RESULT_CHARS] + "\n[truncated]"
 
 
-def serialize_tool_result(tool_result: Any) -> str:
-    """Serialize a ToolResult-like object as compact JSON."""
-    payload = {
+def tool_result_to_payload(tool_result: Any) -> dict[str, Any]:
+    """Build the untruncated dict payload for a ToolResult-like object."""
+    return {
         "success": bool(getattr(tool_result, "success", False)),
         "data": getattr(tool_result, "data", None),
         "error": getattr(tool_result, "error", None),
@@ -383,6 +383,11 @@ def serialize_tool_result(tool_result: Any) -> str:
         "execution_time_ms": getattr(tool_result, "execution_time_ms", 0.0),
         "tool_name": getattr(tool_result, "tool_name", ""),
     }
+
+
+def serialize_tool_result(tool_result: Any) -> str:
+    """Serialize a ToolResult-like object as compact JSON."""
+    payload = tool_result_to_payload(tool_result)
     return truncate_tool_result(json.dumps(payload, default=str))
 
 
@@ -521,6 +526,13 @@ async def run_tool_calls(
         those that raised errors — the error is reported back to the LLM rather
         than propagating up).
     """
+    from .tool_recording import (
+        extract_gate_decision,
+        get_active_recording,
+        record_tool_call,
+        utc_now_iso,
+    )
+
     executed = 0
     for call in tool_calls[:MAX_TOOL_CALLS_PER_ROUND]:
         if not isinstance(call, dict):
@@ -530,7 +542,39 @@ async def run_tool_calls(
             continue
 
         tool = bound_tools.get(tool_name)
-        tool_result_text = await _dispatch_single_tool_call(tool, tool_name, tool_args)
+        recording_active = get_active_recording() is not None
+        started_at = utc_now_iso() if recording_active else None
+
+        if _dispatch_single_tool_call is _default_dispatch_single_tool_call:
+            (
+                tool_result_text,
+                raw_payload,
+                gate_decision,
+            ) = await _dispatch_single_tool_call_raw(tool, tool_name, tool_args)
+        else:
+            tool_result_text = await _dispatch_single_tool_call(
+                tool, tool_name, tool_args
+            )
+            raw_payload = tool_result_text
+            gate_decision = None
+            if recording_active:
+                try:
+                    parsed = json.loads(tool_result_text)
+                    raw_payload = parsed
+                    gate_decision = extract_gate_decision(parsed)
+                except (TypeError, json.JSONDecodeError):
+                    gate_decision = extract_gate_decision(error_text=tool_result_text)
+
+        if recording_active:
+            record_tool_call(
+                tool=tool_name,
+                arguments=tool_args,
+                result=raw_payload,
+                call_id=call_id,
+                gate_decision=gate_decision,
+                started_at=started_at,
+                finished_at=utc_now_iso(),
+            )
 
         messages.append(
             {
@@ -543,6 +587,85 @@ async def run_tool_calls(
         executed += 1
 
     return executed
+
+
+async def _dispatch_single_tool_call_raw(
+    tool: Any,
+    tool_name: str,
+    tool_args: dict[str, Any],
+) -> tuple[str, Any, str | None]:
+    """Validate and execute one tool call, returning LLM text and raw record data.
+
+    Returns ``(serialized_for_llm, untruncated_payload, gate_decision)`` so the
+    opt-in recorder captures the full result before :func:`truncate_tool_result`
+    bounds the message returned to the model.
+    """
+    from .tool_recording import extract_gate_decision
+
+    if tool is None:
+        payload: dict[str, Any] = {
+            "success": False,
+            "error": f"Unknown tool: {tool_name}",
+        }
+        return json.dumps(payload), payload, None
+
+    # Defense-in-depth (ADR-047): the structural approval gate lives inside
+    # BaseTool.execute, so a non-BaseTool duck-typed tool dispatched here would
+    # run UNGATED. No such caller exists today (bound_tools is registry-sourced,
+    # always BaseTool), but gate it explicitly rather than trust that — mirrors
+    # the guard wrap_runtime_tool uses on the EK path. A genuine BaseTool
+    # self-gates in execute() and is not double-consulted here.
+    from ..tools.base import BaseTool
+
+    if not isinstance(tool, BaseTool):
+        from ..governance.approval import evaluate_tool_approval
+
+        outcome = await evaluate_tool_approval(
+            tool=tool,
+            tool_name=tool_name,
+            tool_args=tool_args,
+            call_id=call_id_for(tool_name, tool_args),
+            agent_or_step=None,
+        )
+        if not outcome.allowed:
+            denied_payload: dict[str, Any] = {
+                "success": False,
+                "error": outcome.error_message,
+                "metadata": {
+                    "approval_required": True,
+                    "approval_decision": outcome.decision.value,
+                    "approval_provider": outcome.provider_label,
+                },
+            }
+            return json.dumps(denied_payload), denied_payload, outcome.decision.value
+
+    is_valid, validation_error = tool.validate_parameters(**tool_args)
+    if not is_valid:
+        invalid_payload: dict[str, Any] = {
+            "success": False,
+            "error": (f"Invalid parameters for {tool_name}: {validation_error}"),
+        }
+        return json.dumps(invalid_payload), invalid_payload, None
+
+    try:
+        tool_result = await tool.execute(**tool_args)
+        raw_payload = tool_result_to_payload(tool_result)
+        gate_decision = extract_gate_decision(tool_result)
+        serialized = truncate_tool_result(json.dumps(raw_payload, default=str))
+        return serialized, raw_payload, gate_decision
+    except Exception as exc:
+        # ``asyncio.CancelledError`` and ``KeyboardInterrupt`` derive from
+        # ``BaseException`` (not ``Exception``), so they already propagate
+        # through this handler untouched — cancellation and interrupt signals
+        # are never swallowed here. Log the traceback before serializing so a
+        # real tool failure is diagnosable from logs instead of only the
+        # truncated str(exc) sent back to the LLM.
+        logger.exception("Tool execution error for %s", tool_name)
+        err_payload: dict[str, Any] = {
+            "success": False,
+            "error": f"Tool execution error for {tool_name}: {exc}",
+        }
+        return json.dumps(err_payload), err_payload, None
 
 
 async def _dispatch_single_tool_call(
@@ -564,67 +687,11 @@ async def _dispatch_single_tool_call(
     denial payload. As defense-in-depth, a *non-*``BaseTool`` tool (which the
     structural gate cannot reach) is gated explicitly below.
     """
-    if tool is None:
-        return json.dumps({"success": False, "error": f"Unknown tool: {tool_name}"})
+    serialized, _, _ = await _dispatch_single_tool_call_raw(tool, tool_name, tool_args)
+    return serialized
 
-    # Defense-in-depth (ADR-047): the structural approval gate lives inside
-    # BaseTool.execute, so a non-BaseTool duck-typed tool dispatched here would
-    # run UNGATED. No such caller exists today (bound_tools is registry-sourced,
-    # always BaseTool), but gate it explicitly rather than trust that — mirrors
-    # the guard wrap_runtime_tool uses on the EK path. A genuine BaseTool
-    # self-gates in execute() and is not double-consulted here.
-    from ..tools.base import BaseTool
 
-    if not isinstance(tool, BaseTool):
-        from ..governance.approval import evaluate_tool_approval
-
-        outcome = await evaluate_tool_approval(
-            tool=tool,
-            tool_name=tool_name,
-            tool_args=tool_args,
-            call_id=call_id_for(tool_name, tool_args),
-            agent_or_step=None,
-        )
-        if not outcome.allowed:
-            return json.dumps(
-                {
-                    "success": False,
-                    "error": outcome.error_message,
-                    "metadata": {
-                        "approval_required": True,
-                        "approval_decision": outcome.decision.value,
-                        "approval_provider": outcome.provider_label,
-                    },
-                }
-            )
-
-    is_valid, validation_error = tool.validate_parameters(**tool_args)
-    if not is_valid:
-        return json.dumps(
-            {
-                "success": False,
-                "error": (f"Invalid parameters for {tool_name}: {validation_error}"),
-            }
-        )
-
-    try:
-        tool_result = await tool.execute(**tool_args)
-        return serialize_tool_result(tool_result)
-    except Exception as exc:
-        # ``asyncio.CancelledError`` and ``KeyboardInterrupt`` derive from
-        # ``BaseException`` (not ``Exception``), so they already propagate
-        # through this handler untouched — cancellation and interrupt signals
-        # are never swallowed here. Log the traceback before serializing so a
-        # real tool failure is diagnosable from logs instead of only the
-        # truncated str(exc) sent back to the LLM.
-        logger.exception("Tool execution error for %s", tool_name)
-        return json.dumps(
-            {
-                "success": False,
-                "error": f"Tool execution error for {tool_name}: {exc}",
-            }
-        )
-
+_default_dispatch_single_tool_call = _dispatch_single_tool_call
 
 # Backward-compatibility alias
 _run_tool_calls = run_tool_calls

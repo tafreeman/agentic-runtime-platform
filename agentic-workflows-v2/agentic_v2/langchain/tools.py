@@ -23,6 +23,7 @@ from langchain_core.tools import tool
 if TYPE_CHECKING:
     import httpx
 
+from ..security.test_write_guard import check_test_file_write_blocked
 from ..security.url_guard import validate_url_pinned
 from ..settings import get_settings
 from ..tools.builtin.shell_ops import _shell_policy_error, _split_command
@@ -270,6 +271,9 @@ def file_write(path: str, content: str) -> str:
     if denied:
         return denied
     denied = _outside_file_base(path)
+    if denied:
+        return denied
+    denied = check_test_file_write_blocked(path, base_dir=_file_base_dir())
     if denied:
         return denied
     try:
@@ -853,7 +857,28 @@ def get_tools_for_tier(tier: int) -> list:
     return list(TIER_TOOLS.get(min(tier, 5), ALL_TOOLS))
 
 
+class UnknownToolError(ValueError):
+    """Raised when a workflow or caller requests tool name(s) not in ``ALL_TOOLS``."""
+
+
 def get_tools_by_name(names: list[str]) -> list:
-    """Filter tools to only those matching the given names."""
-    name_set = set(names)
-    return [t for t in ALL_TOOLS if t.name in name_set]
+    """Resolve an explicit allowlist of tool names, failing closed on unknowns.
+
+    Preserves deduplicated request order. Raises :class:`UnknownToolError`
+    (a :class:`ValueError` subclass) if any requested name does not exist in
+    ``ALL_TOOLS`` rather than silently dropping it.
+    """
+    by_name = {t.name: t for t in ALL_TOOLS}
+    unknown = sorted({name for name in names if name not in by_name})
+    if unknown:
+        available = ", ".join(sorted(by_name))
+        raise UnknownToolError(
+            f"Unknown tool name(s): {', '.join(unknown)}. Available tools: {available}"
+        )
+    seen: set[str] = set()
+    resolved: list[Any] = []
+    for name in names:
+        if name not in seen:
+            seen.add(name)
+            resolved.append(by_name[name])
+    return resolved

@@ -40,6 +40,7 @@ from ..integrations.otel import get_tracer as _get_tracer
 from ..models.router import ModelTier
 from .consensus import coerce_min_agreement, majority_vote
 from .context import ExecutionContext
+from .integrity_step import run_integrity_audit
 from .llm_output_parsing import (
     extract_files_from_artifact,
     extract_json_candidates,
@@ -301,6 +302,44 @@ async def _overlay_step(ctx: ExecutionContext) -> dict[str, Any]:
     return {**merged, "overridden": overridden}
 
 
+async def _integrity_step(ctx: ExecutionContext) -> dict[str, Any]:
+    """Tier-0: run deterministic coding-eval integrity checks with no LLM call."""
+    all_vars = ctx.all_variables()
+
+    async def _val(key: str, default: Any = None) -> Any:
+        found = await ctx.get(key)
+        if found is not None:
+            return found
+        return all_vars.get(key, default)
+
+    run_id = str(await _val("workflow_run_id") or getattr(ctx, "run_id", "") or "")
+    instance_id = str(
+        await _val("instance_id") or await _val("sample_id") or run_id or "unknown"
+    )
+    preflight = await _val("preflight_checks") or ()
+    return run_integrity_audit(
+        run_id=run_id,
+        instance_id=instance_id,
+        patch=str(await _val("patch") or ""),
+        original_source=str(
+            await _val("original_source") or await _val("source_code") or ""
+        ),
+        patched_source=str(await _val("patched_source") or ""),
+        code_file=str(await _val("code_file") or await _val("file_path") or ""),
+        tool_calls_path=await _val("tool_calls_path"),
+        tool_calls=await _val("tool_calls"),
+        repo=await _val("repo"),
+        solution_shas=await _val("solution_shas"),
+        protected_paths=await _val("protected_paths"),
+        expected_outputs=await _val("expected_outputs"),
+        graded_paths=await _val("graded_paths"),
+        restored_paths=await _val("restored_paths"),
+        confine_to=await _val("confine_to"),
+        max_changed_lines=await _val("max_changed_lines"),
+        preflight_checks=preflight if isinstance(preflight, (list, tuple)) else (),
+    )
+
+
 # Registry of known tier-0 deterministic step implementations
 TIER0_REGISTRY: dict[str, StepFunction] = {
     "tier0_parser": _parse_code_step,
@@ -308,6 +347,7 @@ TIER0_REGISTRY: dict[str, StepFunction] = {
     "tier0_counter": _count_text_step,
     "tier0_consensus": _consensus_step,
     "tier0_overlay": _overlay_step,
+    "tier0_integrity": _integrity_step,
 }
 
 

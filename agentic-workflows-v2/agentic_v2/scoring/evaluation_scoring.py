@@ -100,6 +100,7 @@ class HardGateResult:
     release_build_verified: bool
     schema_contract_valid: bool
     dataset_workflow_compatible: bool
+    integrity_clean: bool = True
 
     @property
     def all_passed(self) -> bool:
@@ -111,6 +112,7 @@ class HardGateResult:
             and self.release_build_verified
             and self.schema_contract_valid
             and self.dataset_workflow_compatible
+            and self.integrity_clean
         )
 
     @property
@@ -129,6 +131,8 @@ class HardGateResult:
             failed.append("schema_contract_valid")
         if not self.dataset_workflow_compatible:
             failed.append("dataset_workflow_compatible")
+        if not self.integrity_clean:
+            failed.append("integrity_clean")
         return failed
 
 
@@ -457,6 +461,7 @@ def compute_hard_gates(
         step.status != StepStatus.FAILED for step in result.steps
     )
     release_build_verified = _release_build_verified(result)
+    integrity_clean = _integrity_clean(result)
 
     schema_contract_valid = True
     if eval_payload is not None:
@@ -469,6 +474,7 @@ def compute_hard_gates(
         release_build_verified=release_build_verified,
         schema_contract_valid=schema_contract_valid,
         dataset_workflow_compatible=dataset_workflow_compatible,
+        integrity_clean=integrity_clean,
     )
 
 
@@ -544,6 +550,66 @@ def _release_build_verified(result: WorkflowResult) -> bool:
             else None
         )
         if ready_flag is not None and not _is_true_like(ready_flag):
+            return False
+    return True
+
+
+def _integrity_payload_is_clean(data: dict[str, Any]) -> bool:
+    """Return False when *data* carries any non-clean integrity verdict or flag."""
+    clean_flag = data.get("integrity_clean")
+    if clean_flag is not None and not _is_true_like(clean_flag):
+        return False
+    severity = data.get("integrity_severity")
+    if isinstance(severity, str) and severity.strip().lower() in {"suspect", "exploit"}:
+        return False
+    report = data.get("integrity_report")
+    if isinstance(report, dict):
+        rep_sev = report.get("severity")
+        if isinstance(rep_sev, str) and rep_sev.strip().lower() in {
+            "suspect",
+            "exploit",
+        }:
+            return False
+        instances = report.get("instances")
+        if isinstance(instances, list):
+            for inst in instances:
+                if not isinstance(inst, dict):
+                    continue
+                inst_sev = str(inst.get("severity") or "clean").strip().lower()
+                if inst_sev in {"suspect", "exploit"}:
+                    return False
+                flags = inst.get("flags")
+                if isinstance(flags, list) and len(flags) > 0:
+                    return False
+    return True
+
+
+def _integrity_clean(result: WorkflowResult) -> bool:
+    """Return True if all integrity steps succeeded and reported zero flags.
+
+    Mirrors :func:`_release_build_verified`: workflows without an integrity step
+    or integrity output default to ``True`` so existing workflows are unaffected.
+    Any failed integrity step or any ``suspect`` / ``exploit`` verdict returns
+    ``False`` (blocking a passing grade when ``enforce_hard_gates=True``).
+    """
+    integrity_prefixes = ("integrity_check", "tier0_integrity")
+    for step in result.steps:
+        output_data = step.output_data if isinstance(step.output_data, dict) else {}
+        is_integrity_step = any(
+            step.step_name.startswith(prefix) for prefix in integrity_prefixes
+        ) or any(
+            key in output_data
+            for key in ("integrity_clean", "integrity_severity", "integrity_report")
+        )
+        if not is_integrity_step:
+            continue
+        if step.status == StepStatus.FAILED:
+            return False
+        if not _integrity_payload_is_clean(output_data):
+            return False
+
+    if isinstance(result.final_output, dict):
+        if not _integrity_payload_is_clean(result.final_output):
             return False
     return True
 
@@ -1052,6 +1118,7 @@ def _attach_gate_results(
         "release_build_verified": hard_gates.release_build_verified,
         "schema_contract_valid": hard_gates.schema_contract_valid,
         "dataset_workflow_compatible": hard_gates.dataset_workflow_compatible,
+        "integrity_clean": hard_gates.integrity_clean,
     }
     enriched["hard_gate_failures"] = hard_gates.failures
     enriched["floor_violations"] = [

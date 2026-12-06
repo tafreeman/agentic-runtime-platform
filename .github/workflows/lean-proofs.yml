@@ -14,9 +14,12 @@ on:
       - 'agentic-workflows-v2/agentic_v2/engine/dag*.py'
       - 'agentic-workflows-v2/agentic_v2/engine/step.py'
       - 'agentic-workflows-v2/agentic_v2/engine/step_state.py'
+      - 'agentic-workflows-v2/agentic_v2/engine/integrity_step.py'
+      - 'agentic-workflows-v2/agentic_v2/langchain/tools.py'
       - 'agentic-workflows-v2/agentic_v2/contracts/messages.py'
       - 'agentic-workflows-v2/tests/engine/test_dag_executor_lean_replay.py'
       - 'agentic-workflows-v2/tests/engine/test_dag_executor_lean_exhaustive.py'
+      - 'agentic-workflows-v2/tests/engine/test_integrity_lean_replay.py'
       - 'agentic-workflows-v2/tests/test_orchestrator_dag_differential.py'
       - 'agentic-workflows-v2/agentic_v2/agents/orchestrator*.py'
       - '.github/workflows/lean-proofs.yml'
@@ -27,9 +30,12 @@ on:
       - 'agentic-workflows-v2/agentic_v2/engine/dag*.py'
       - 'agentic-workflows-v2/agentic_v2/engine/step.py'
       - 'agentic-workflows-v2/agentic_v2/engine/step_state.py'
+      - 'agentic-workflows-v2/agentic_v2/engine/integrity_step.py'
+      - 'agentic-workflows-v2/agentic_v2/langchain/tools.py'
       - 'agentic-workflows-v2/agentic_v2/contracts/messages.py'
       - 'agentic-workflows-v2/tests/engine/test_dag_executor_lean_replay.py'
       - 'agentic-workflows-v2/tests/engine/test_dag_executor_lean_exhaustive.py'
+      - 'agentic-workflows-v2/tests/engine/test_integrity_lean_replay.py'
       - 'agentic-workflows-v2/tests/test_orchestrator_dag_differential.py'
       - 'agentic-workflows-v2/agentic_v2/agents/orchestrator*.py'
       - '.github/workflows/lean-proofs.yml'
@@ -136,10 +142,23 @@ jobs:
           leanchecker: 'true'
           # Without module names leanchecker guesses one from the package
           # name (Arp_scheduler) and fails to find any oleans.
-          leanchecker-args: 'Scheduler Scheduler.Validate Main'
+          # List every module: leanchecker checks the named ones, not their imports.
+          leanchecker-args: >-
+            Scheduler Scheduler.Validate Scheduler.Exec Scheduler.TimeoutConfig
+            Scheduler.Timeout.Model Scheduler.Timeout.Lemmas Scheduler.Timeout.Loop
+            Scheduler.Timeout.Run Scheduler.Timeout.Guarantees Scheduler.Timeout Main
+            Integrity Integrity.VerdictGate Integrity.Severity Integrity.CleanRate
+            Integrity.Allowlist IntegrityReplay
           axiom-audit: 'true'
           axiom-audit-allow: 'propext,Quot.sound'
           axiom-audit-root: 'Scheduler'
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee  # v1.7.1
+        with:
+          lake-package-directory: proofs
+          build: 'false'
+          axiom-audit: 'true'
+          axiom-audit-allow: 'propext,Quot.sound'
+          axiom-audit-root: 'Integrity'
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.11'
@@ -152,6 +171,9 @@ jobs:
       - name: Replay the Python executor against Lean
         working-directory: agentic-workflows-v2
         run: python -m pytest tests/engine/test_dag_executor_lean_replay.py -q --timeout=120
+      - name: Replay integrity L1-L4 decisions against Lean
+        working-directory: agentic-workflows-v2
+        run: python -m pytest tests/engine/test_integrity_lean_replay.py -q --timeout=120
       # Every plan of up to 3 steps against every legal completion order.
       - name: Replay every legal schedule of small plans against Lean
         working-directory: agentic-workflows-v2

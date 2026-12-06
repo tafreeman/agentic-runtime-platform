@@ -219,7 +219,11 @@ is a different experiment. Full procedure:
 `agentic_evalkit`; `bridge.py` runs in **ARP's** venv and imports only
 `agentic_v2`. They meet over EvalKit's subprocess JSONL protocol — one process
 per sample, one request line in, one response line out. Neither package ever
-imports the other, which is what the dependency contract requires.
+imports the other, which is what the dependency contract requires. Setting
+`AGENTIC_TOOL_RECORD_DIR` in the bridge environment turns on opt-in tool-call
+recording (ADR-063): `bridge.py` writes `<dir>/<run_id>/tool_calls.jsonl` and
+includes bounded `telemetry.tool_calls` on the response line (off by default;
+current oracle-retrieval workflows declare `tools: []`).
 
 ## What the campaign surfaced about the platform
 

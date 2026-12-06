@@ -354,7 +354,17 @@ def wrap_runtime_tool(
     """
     # Local import keeps this module import-light and avoids any import cycle
     # with the engine package at module load.
-    from .tool_execution import call_id_for, serialize_tool_result
+    from .tool_execution import (
+        call_id_for,
+        serialize_tool_result,
+        tool_result_to_payload,
+    )
+    from .tool_recording import (
+        extract_gate_decision,
+        get_active_recording,
+        record_tool_call,
+        utc_now_iso,
+    )
 
     async def _execute(**kwargs: Any) -> str:
         # A genuine BaseTool self-gates inside execute (ADR-047), so it must NOT
@@ -364,6 +374,9 @@ def wrap_runtime_tool(
         # wrap actual BaseTool subclasses. A non-BaseTool runtime tool would
         # therefore run UNGATED, so it must be gated explicitly here.
         from ..tools.base import BaseTool
+
+        recording_active = get_active_recording() is not None
+        started_at = utc_now_iso() if recording_active else None
 
         if not isinstance(tool, BaseTool):
             from ..governance.approval import evaluate_tool_approval
@@ -376,19 +389,51 @@ def wrap_runtime_tool(
                 agent_or_step=None,
             )
             if not outcome.allowed:
-                return json.dumps(
-                    {
-                        "success": False,
-                        "error": outcome.error_message,
-                        "metadata": {
-                            "approval_required": True,
-                            "approval_decision": outcome.decision.value,
-                            "approval_provider": outcome.provider_label,
-                        },
-                    }
-                )
+                denied_payload: dict[str, Any] = {
+                    "success": False,
+                    "error": outcome.error_message,
+                    "metadata": {
+                        "approval_required": True,
+                        "approval_decision": outcome.decision.value,
+                        "approval_provider": outcome.provider_label,
+                    },
+                }
+                if recording_active:
+                    record_tool_call(
+                        tool=tool.name,
+                        arguments=kwargs,
+                        result=denied_payload,
+                        gate_decision=outcome.decision.value,
+                        started_at=started_at,
+                        finished_at=utc_now_iso(),
+                    )
+                return json.dumps(denied_payload)
 
-        tool_result = await tool.execute(**kwargs)
+        try:
+            tool_result = await tool.execute(**kwargs)
+        except Exception as exc:
+            if recording_active:
+                record_tool_call(
+                    tool=tool.name,
+                    arguments=kwargs,
+                    result={
+                        "success": False,
+                        "error": f"{type(exc).__name__}: {exc}",
+                    },
+                    started_at=started_at,
+                    finished_at=utc_now_iso(),
+                )
+            raise
+
+        if recording_active:
+            record_tool_call(
+                tool=tool.name,
+                arguments=kwargs,
+                result=tool_result_to_payload(tool_result),
+                gate_decision=extract_gate_decision(tool_result),
+                started_at=started_at,
+                finished_at=utc_now_iso(),
+            )
         return serialize_tool_result(tool_result)
 
     return EKTool(
