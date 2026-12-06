@@ -8,6 +8,7 @@ from typing import Any
 
 import aiofiles
 
+from ...security.test_write_guard import check_test_file_write_blocked
 from ...settings import get_settings
 from ...utils.path_safety import ensure_within_base
 from ..base import BaseTool, ToolResult
@@ -35,7 +36,8 @@ def _validate_path(path: str) -> Path:
             "AGENTIC_FILE_BASE_DIR must be set to use file tools. "
             "Set it to the directory agents are allowed to read and write."
         )
-    return ensure_within_base(path, file_base_dir)
+    resolved: Path = ensure_within_base(path, file_base_dir)
+    return resolved
 
 
 class FileCopyTool(BaseTool):
@@ -94,6 +96,11 @@ class FileCopyTool(BaseTool):
                 _validate_path(destination)
             except ValueError as e:
                 return ToolResult(success=False, error=str(e))
+            blocked = check_test_file_write_blocked(
+                destination, base_dir=get_settings().agentic_file_base_dir
+            )
+            if blocked:
+                return ToolResult(success=False, error=blocked)
 
             src_path = Path(source)
             dst_path = Path(destination)
@@ -179,6 +186,12 @@ class FileMoveTool(BaseTool):
                 _validate_path(destination)
             except ValueError as e:
                 return ToolResult(success=False, error=str(e))
+            base_dir = get_settings().agentic_file_base_dir
+            blocked = check_test_file_write_blocked(
+                source, base_dir=base_dir
+            ) or check_test_file_write_blocked(destination, base_dir=base_dir)
+            if blocked:
+                return ToolResult(success=False, error=blocked)
 
             src_path = Path(source)
             dst_path = Path(destination)
@@ -254,6 +267,11 @@ class FileDeleteTool(BaseTool):
                 _validate_path(path)
             except ValueError as e:
                 return ToolResult(success=False, error=str(e))
+            blocked = check_test_file_write_blocked(
+                path, base_dir=get_settings().agentic_file_base_dir
+            )
+            if blocked:
+                return ToolResult(success=False, error=blocked)
 
             file_path = Path(path)
 
@@ -453,6 +471,11 @@ class FileWriteTool(BaseTool):
                 _validate_path(path)
             except ValueError as e:
                 return ToolResult(success=False, error=str(e))
+            blocked = check_test_file_write_blocked(
+                path, base_dir=get_settings().agentic_file_base_dir
+            )
+            if blocked:
+                return ToolResult(success=False, error=blocked)
 
             file_path = Path(path)
 

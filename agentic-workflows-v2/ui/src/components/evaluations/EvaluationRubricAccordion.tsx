@@ -198,9 +198,9 @@ export default function EvaluationRubricAccordion({
         <div className="space-y-1 text-micro">
           <h3 className="m-0 font-sans text-xs font-semibold text-el-ink">Hard gates</h3>
           <div className="grid grid-cols-2 gap-0.5">
-            {(
-              Object.entries(hardGates) as [string, boolean][]
-            ).map(([gate, passed]) => (
+            {Object.entries(hardGates)
+              .filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean")
+              .map(([gate, passed]) => (
               <div key={gate} className="flex min-w-0 items-center gap-2">
                 <StatusBadge status={passed ? "passed" : "failed"} className="w-[64px] flex-none" />
                 <span className="min-w-0 truncate text-el-secondary">
