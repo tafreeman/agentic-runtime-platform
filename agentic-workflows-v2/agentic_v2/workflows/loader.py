@@ -33,6 +33,7 @@ from ..artifact_contracts import (
 from ..engine.agent_resolver import resolve_agent
 from ..engine.dag import DAG
 from ..engine.step import StepDefinition
+from ..step_references import find_dangling_step_references
 
 
 @dataclass
@@ -504,6 +505,14 @@ class WorkflowLoader:
     ) -> DAG:
         """Parse steps into a DAG, handling nested/experimental fallbacks."""
         dag = DAG(name=name, description=description)
+
+        if not experimental:
+            dangling = find_dangling_step_references(data.get("steps") or [])
+            if dangling:
+                raise WorkflowLoadError(
+                    f"Workflow '{name}' has step inputs that can never resolve: "
+                    + "; ".join(dangling)
+                )
 
         for step_data in data.get("steps", []):
             step = self._parse_step(step_data)

@@ -21,6 +21,7 @@ from ..artifact_contracts import (
     parse_artifact_contracts,
     validate_contract_bindings,
 )
+from ..step_references import find_dangling_step_references
 from ..utils.path_safety import ensure_within_base
 
 logger = logging.getLogger(__name__)
@@ -669,6 +670,13 @@ def _parse_capabilities(data: dict[str, Any]) -> dict[str, list[str]]:
 
 
 def _parse(data: dict[str, Any], default_name: str) -> WorkflowConfig:
+    if not data.get("experimental", False):
+        dangling = find_dangling_step_references(data.get("steps") or [])
+        if dangling:
+            raise ValueError(
+                f"Workflow '{data.get('name', default_name)}' has step inputs that "
+                "can never resolve: " + "; ".join(dangling)
+            )
     inputs = _parse_inputs(data)
     steps = _parse_steps(data, inputs)
     outputs = _parse_outputs(data)
