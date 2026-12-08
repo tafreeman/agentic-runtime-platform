@@ -21,8 +21,10 @@ Run YAML-defined AI workflows through a native DAG engine or a LangGraph adapter
 Agentic Runtime Platform is a Python and React monorepo for defining, running,
 observing, and evaluating multi-step AI workflows. A workflow is a YAML file
 whose steps form a directed acyclic graph (DAG). Independent steps can run at
-the same time, dependent steps wait for their inputs, and failures prevent
-downstream work from running with incomplete data.
+the same time, dependent steps wait for their inputs, and a failed step stops
+the steps that depend on it. A step input that reads an output its producer
+never declares is rejected when the workflow loads, so a typo in a reference
+fails up front instead of passing `null` downstream.
 
 The repository is an inspectable implementation and development platform. It
 includes operational controls, but it is not a hosted service or a claim that
@@ -235,6 +237,12 @@ and is selected explicitly:
 agentic run code_review --input review-input.json --adapter langchain
 agentic run code_review --input review-input.json --adapter native
 ```
+
+When no model provider is reachable, model-backed steps return a placeholder
+instead of a real answer. The CLI then reports `Status: DEGRADED` and exits 1,
+so a run that never called a model is not mistaken for a success. With
+`AGENTIC_NO_LLM=1` the placeholders are expected, so the run still reports its
+normal status. API and server runs do not yet report `DEGRADED`.
 
 Runtime-generated `DAG` and `Pipeline` objects use the native engine. The
 server validates `AGENTIC_DEFAULT_ADAPTER` at startup and stops with an install
