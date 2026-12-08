@@ -68,8 +68,13 @@ class TestTokenEstimation:
 class TestContextBudgetGuard:
     """Test ContextBudgetGuard truncation functionality."""
 
-    def test_guard_creation_default_limit(self):
-        """Test creating guard with default token limit."""
+    def test_guard_creation_default_limit(self, monkeypatch):
+        """Test creating guard with default token limit.
+
+        The default can be overridden by ``MAX_MCP_OUTPUT_TOKENS``, so clear
+        it to keep the test independent of the caller's environment.
+        """
+        monkeypatch.delenv("MAX_MCP_OUTPUT_TOKENS", raising=False)
         guard = ContextBudgetGuard()
         assert guard.max_tokens == 25000  # Default
 
