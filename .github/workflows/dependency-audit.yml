@@ -119,7 +119,7 @@ jobs:
           echo "pip-audit raw exit code: ${AUDIT_EXIT}"
 
           python - <<'PYEOF'
-          import json, sys
+          import datetime, json, sys
 
           try:
               with open("audit-results.json") as fh:
@@ -128,11 +128,67 @@ jobs:
               print(f"ERROR: Could not read audit results: {exc}", file=sys.stderr)
               sys.exit(1)
 
+          # ------------------------------------------------------------------
+          # EXPIRING ALLOWLIST — same contract as the npm-audit job below.
+          #
+          # Each entry accepts exactly ONE advisory on ONE package, matched on
+          # (id, package) exactly, where id is the pip-audit id (PYSEC-...).
+          # It MUST carry a written reason and a review_by date; once
+          # review_by has passed the job FAILS. Adding an entry is a security
+          # decision, not a build fix — it goes in the PR description too.
+          # Remove the entries as soon as a fixed release is installed: the
+          # reader reports any entry that matches nothing.
+          # ------------------------------------------------------------------
+          _ORJSON_REASON = (
+              "orjson 3.13.0 is the latest release and all four orjson advisories "
+              "here affect it; no patched version exists to upgrade to. orjson is "
+              "transitive only (langsmith, langgraph-sdk, "
+              "langgraph-checkpoint-postgres); this repo does not import it. "
+              "The advisories are unscored, so the reader treats them as HIGH. "
+              "Upgrade and delete these entries when a fixed orjson ships."
+          )
+          ALLOWLIST: list[dict[str, str]] = [
+              {"id": "PYSEC-2026-4403", "package": "orjson",
+               "reason": _ORJSON_REASON, "review_by": "2027-01-11"},
+              {"id": "PYSEC-2026-4404", "package": "orjson",
+               "reason": _ORJSON_REASON, "review_by": "2027-01-11"},
+              {"id": "PYSEC-2026-4405", "package": "orjson",
+               "reason": _ORJSON_REASON, "review_by": "2027-01-11"},
+              {"id": "PYSEC-2026-4406", "package": "orjson",
+               "reason": _ORJSON_REASON, "review_by": "2027-01-11"},
+          ]
+          REQUIRED_FIELDS = ("id", "package", "reason", "review_by")
+          today = datetime.datetime.now(datetime.timezone.utc).date()
+
+          allow_index: dict[tuple[str, str], tuple[dict, datetime.date]] = {}
+          for allow in ALLOWLIST:
+              missing = [f for f in REQUIRED_FIELDS if not allow.get(f)]
+              if missing:
+                  print(
+                      f"ERROR: allowlist entry {allow.get('id', '?')} is missing "
+                      f"required field(s): {', '.join(missing)}",
+                      file=sys.stderr,
+                  )
+                  sys.exit(1)
+              try:
+                  review_by = datetime.date.fromisoformat(allow["review_by"])
+              except ValueError as exc:
+                  print(
+                      f"ERROR: allowlist entry {allow['id']} has an unparseable "
+                      f"review_by ({allow['review_by']!r}): {exc}",
+                      file=sys.stderr,
+                  )
+                  sys.exit(1)
+              allow_index[(allow["id"], allow["package"].lower())] = (allow, review_by)
+
           # pip-audit JSON schema: {"dependencies": [{"name", "version", "vulns": [...]}]}
           HIGH_CVSS_THRESHOLD = 7.0  # NIST definition of HIGH severity
 
           failing: list[dict] = []
           low_medium: list[dict] = []
+          accepted: list[tuple[dict, dict, datetime.date]] = []
+          expired: list[tuple[dict, dict, datetime.date]] = []
+          matched: set[tuple[str, str]] = set()
 
           for dep in data.get("dependencies", []):
               for vuln in dep.get("vulns", []):
@@ -150,11 +206,46 @@ jobs:
 
                   if score is None or score >= HIGH_CVSS_THRESHOLD:
                       # No score → treat as HIGH (conservative); score >= 7.0 → HIGH/CRITICAL
-                      failing.append({**entry, "score": score})
+                      key = (entry["id"], entry["package"].lower())
+                      allowed = allow_index.get(key)
+                      if allowed is None:
+                          failing.append({**entry, "score": score})
+                          continue
+                      matched.add(key)
+                      allow, review_by = allowed
+                      bucket = expired if review_by < today else accepted
+                      bucket.append(({**entry, "score": score}, allow, review_by))
                   else:
                       low_medium.append({**entry, "score": score})
 
           bar = "=" * 60
+
+          if accepted:
+              print(f"\n{bar}")
+              print(f"ACCEPTED: {len(accepted)} HIGH/CRITICAL finding(s) on the expiring allowlist")
+              print(bar)
+              for v, allow, review_by in accepted:
+                  print(f"  {v['package']} {v['version']} — {v['id']} (review by {review_by})")
+                  print(f"    reason: {allow['reason']}")
+
+          # Reported, not failed: an entry goes stale exactly when the fix lands,
+          # and matching is (id, package)-exact, so it cannot hide anything else.
+          stale = [a for a in ALLOWLIST if (a["id"], a["package"].lower()) not in matched]
+          if stale:
+              print(f"\n{bar}")
+              print(f"STALE: {len(stale)} allowlist entr(y/ies) matched nothing — delete them")
+              print(bar)
+              for a in stale:
+                  print(f"  {a['package']} — {a['id']}")
+
+          if expired:
+              print(f"\n{bar}")
+              print(f"FAIL: {len(expired)} allowlist entr(y/ies) past review_by")
+              print(bar)
+              for v, allow, review_by in expired:
+                  print(f"  {v['package']} {v['version']} — {v['id']} (review_by {review_by})")
+              print("Re-assess each advisory: upgrade, or renew review_by with a fresh reason.")
+              sys.exit(1)
 
           if low_medium:
               print(f"\n{bar}")
@@ -180,11 +271,16 @@ jobs:
                   if v['description']:
                       print(f"  Desc    : {v['description']}")
               print(f"\n{bar}")
-              print("Upgrade the packages above or add --ignore-vuln <ID> with justification.")
+              print("Upgrade the packages above, or add an ALLOWLIST entry with a reason and review_by.")
               sys.exit(1)
           else:
               total = len(low_medium)
-              if total:
+              if accepted:
+                  print(
+                      f"\nAudit passed — 0 unaccepted HIGH/CRITICAL findings "
+                      f"({len(accepted)} accepted on the allowlist, {total} LOW/MODERATE skipped)."
+                  )
+              elif total:
                   print(f"\nAudit passed — 0 HIGH/CRITICAL findings ({total} LOW/MODERATE skipped).")
               else:
                   print("\nAudit passed — no vulnerabilities found.")
