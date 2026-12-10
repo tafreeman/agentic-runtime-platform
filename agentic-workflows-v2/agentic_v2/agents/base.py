@@ -147,6 +147,7 @@ class BaseAgent(ABC, Generic[TInput, TOutput]):
         # Results
         self._last_result: TOutput | None = None
         self._error: str | None = None
+        self._last_tool_record_detail: tuple[Any, str | None] | None = None
 
     # -------------------------------------------------------------------------
     # Lifecycle
@@ -208,13 +209,31 @@ class BaseAgent(ABC, Generic[TInput, TOutput]):
         self._iteration_count = 0
         self._tool_call_count = 0
 
+        from ..engine.tool_recording import (
+            activate_recording,
+            get_active_recording,
+            maybe_create_recorder,
+        )
+
+        _record_cm: Any = contextlib.nullcontext()
+        if get_active_recording() is None:
+            _run_id = self._current_ctx.run_id if self._current_ctx else self.id
+            _sample_id = (
+                str(self._current_ctx.metadata.get("sample_id", ""))
+                if self._current_ctx is not None
+                else ""
+            )
+            _recorder = maybe_create_recorder(run_id=_run_id, sample_id=_sample_id)
+            if _recorder is not None:
+                _record_cm = activate_recording(_recorder, step=self.config.name)
+
         _tracer = _get_tracer()
         _span_cm = (
             _tracer.start_as_current_span(f"agent.{self.config.name}")
             if _tracer
             else contextlib.nullcontext()
         )
-        with _span_cm:
+        with _record_cm, _span_cm:
             try:
                 # Add task to memory
                 task_message = self._format_task_message(task)
@@ -389,6 +408,12 @@ class BaseAgent(ABC, Generic[TInput, TOutput]):
         # ``agentic_v2.agents`` (base re-exports via ``agent_to_step``), so a
         # module-level import here would create a circular import.
         from ..engine.tool_execution import normalize_tool_call
+        from ..engine.tool_recording import (
+            extract_gate_decision,
+            get_active_recording,
+            record_tool_call,
+            utc_now_iso,
+        )
 
         for call in tool_calls[: self.config.max_tool_calls_per_turn]:
             if not isinstance(call, dict):
@@ -405,7 +430,34 @@ class BaseAgent(ABC, Generic[TInput, TOutput]):
             )
 
             tool = self._bound_tools.get(tool_name)
+            recording_active = get_active_recording() is not None
+            started_at = utc_now_iso() if recording_active else None
+            self._last_tool_record_detail = None
             result_str = await self._dispatch_tool(tool, tool_name, tool_args)
+
+            if recording_active:
+                detail = self._last_tool_record_detail
+                self._last_tool_record_detail = None
+                if detail is not None:
+                    raw_payload, gate_decision = detail
+                else:
+                    raw_payload = result_str
+                    gate_decision = None
+                    try:
+                        parsed = json.loads(result_str)
+                        raw_payload = parsed
+                        gate_decision = extract_gate_decision(parsed)
+                    except (TypeError, json.JSONDecodeError):
+                        gate_decision = extract_gate_decision(error_text=result_str)
+                record_tool_call(
+                    tool=tool_name,
+                    arguments=tool_args,
+                    result=raw_payload,
+                    call_id=call_id,
+                    gate_decision=gate_decision,
+                    started_at=started_at,
+                    finished_at=utc_now_iso(),
+                )
 
             self._emit(
                 AgentEvent.TOOL_RESULT,
@@ -432,12 +484,18 @@ class BaseAgent(ABC, Generic[TInput, TOutput]):
         """
         # Imported here for the same circular-import constraint as the caller.
         from ..engine.tool_execution import (
-            serialize_tool_result,
+            tool_result_to_payload,
             truncate_tool_result,
         )
+        from ..engine.tool_recording import extract_gate_decision
 
         if tool is None:
-            return json.dumps({"success": False, "error": f"Unknown tool: {tool_name}"})
+            unknown_payload: dict[str, Any] = {
+                "success": False,
+                "error": f"Unknown tool: {tool_name}",
+            }
+            self._last_tool_record_detail = (unknown_payload, None)
+            return json.dumps(unknown_payload)
 
         # Defense-in-depth (ADR-047): the structural gate lives inside
         # BaseTool.execute, so a non-BaseTool tool bound via bind_tool would run
@@ -458,43 +516,49 @@ class BaseAgent(ABC, Generic[TInput, TOutput]):
                 agent_or_step=self.config.name,
             )
             if not outcome.allowed:
-                return json.dumps(
-                    {
-                        "success": False,
-                        "error": outcome.error_message,
-                        "metadata": {
-                            "approval_required": True,
-                            "approval_decision": outcome.decision.value,
-                            "approval_provider": outcome.provider_label,
-                        },
-                    }
+                denied_payload: dict[str, Any] = {
+                    "success": False,
+                    "error": outcome.error_message,
+                    "metadata": {
+                        "approval_required": True,
+                        "approval_decision": outcome.decision.value,
+                        "approval_provider": outcome.provider_label,
+                    },
+                }
+                self._last_tool_record_detail = (
+                    denied_payload,
+                    outcome.decision.value,
                 )
+                return json.dumps(denied_payload)
 
         validate = getattr(tool, "validate_parameters", None)
         if callable(validate):
             is_valid, validation_error = validate(**tool_args)
             if not is_valid:
-                return json.dumps(
-                    {
-                        "success": False,
-                        "error": (
-                            f"Invalid parameters for {tool_name}: {validation_error}"
-                        ),
-                    }
-                )
+                invalid_payload: dict[str, Any] = {
+                    "success": False,
+                    "error": (
+                        f"Invalid parameters for {tool_name}: {validation_error}"
+                    ),
+                }
+                self._last_tool_record_detail = (invalid_payload, None)
+                return json.dumps(invalid_payload)
 
         try:
             tool_result = await tool.execute(**tool_args)
-            return serialize_tool_result(tool_result)
-        except Exception as exc:
-            return truncate_tool_result(
-                json.dumps(
-                    {
-                        "success": False,
-                        "error": f"Tool execution error for {tool_name}: {exc}",
-                    }
-                )
+            raw_payload = tool_result_to_payload(tool_result)
+            self._last_tool_record_detail = (
+                raw_payload,
+                extract_gate_decision(tool_result),
             )
+            return truncate_tool_result(json.dumps(raw_payload, default=str))
+        except Exception as exc:
+            err_payload: dict[str, Any] = {
+                "success": False,
+                "error": f"Tool execution error for {tool_name}: {exc}",
+            }
+            self._last_tool_record_detail = (err_payload, None)
+            return truncate_tool_result(json.dumps(err_payload))
 
     # -------------------------------------------------------------------------
     # Abstract Methods

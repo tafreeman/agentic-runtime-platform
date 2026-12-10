@@ -17,6 +17,7 @@ Key design decisions:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections import deque
 from dataclasses import dataclass, field
@@ -713,19 +714,35 @@ class DAGExecutor:
             },
         )
 
-        try:
-            if timeout is not None:
-                async with asyncio.timeout(timeout):
+        from .tool_recording import (
+            activate_recording,
+            get_active_recording,
+            maybe_create_recorder,
+        )
+
+        record_cm: contextlib.AbstractContextManager[Any] = contextlib.nullcontext()
+        if get_active_recording() is None:
+            recorder = maybe_create_recorder(
+                run_id=ctx.run_id,
+                sample_id=str(ctx.metadata.get("sample_id", "")),
+            )
+            if recorder is not None:
+                record_cm = activate_recording(recorder)
+
+        with record_cm:
+            try:
+                if timeout is not None:
+                    async with asyncio.timeout(timeout):
+                        await _scheduling_loop(state)
+                else:
                     await _scheduling_loop(state)
-            else:
-                await _scheduling_loop(state)
-        except TimeoutError:
-            await _handle_timeout(state)
-        except BaseException:
-            # execute() itself was cancelled, or the loop raised: never leave
-            # step tasks running with nothing left to await them.
-            await _cancel_in_flight(state)
-            raise
+            except TimeoutError:
+                await _handle_timeout(state)
+            except BaseException:
+                # execute() itself was cancelled, or the loop raised: never leave
+                # step tasks running with nothing left to await them.
+                await _cancel_in_flight(state)
+                raise
 
         if result.overall_status == StepStatus.RUNNING:
             result.overall_status = StepStatus.SUCCESS

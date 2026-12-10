@@ -6,8 +6,8 @@
 
 - Repository: agentic-runtime-platform
 - Absolute local path: C:/Users/tandf/source/agentic-runtime-platform
-- Component: DAGExecutor scheduling model and replay legality under ADR-060
-- Locked: 2026-09-26
+- Component: DAGExecutor scheduling model and replay legality under ADR-060, plus Coding-Eval Integrity Harness decision model (L1–L4)
+- Locked: 2026-09-26 (extended 2026-11-30 for Integrity L1–L4)
 - Reason: modelability 5/5, executable oracle 5/5, existing evidence 5/5; total 23/25, highest ranked candidate, continuing existing Lean work.
 
 All work is confined to this repo until a human deletes this file.
@@ -27,6 +27,10 @@ The current model already proves all four ADR guarantees. PRs #347, #351 and
 |---|---|---|---|---|
 | T1 | `finalStatus (handleTimeout p s) = .failed`, for every plan and state | Proved; merged in #354 | Definitions only | `agentic-workflows-v2/agentic_v2/engine/dag_executor.py:463` `_handle_timeout`, final FAILED assignment at line 507; `DAGExecutor.execute` docstring at line 562; existing timeout replay at `agentic-workflows-v2/tests/engine/test_dag_executor_lean_replay.py:710` |
 | Existing | Safety, unique starts, capacity, completeness, honest status, validation equivalence | Merged in #347/#351/#352 | See `proofs/README.md` and axiom pins in `proofs/Scheduler.lean` | ADR-060:65–74; executor replay and validation replay in the same test module |
+| L1 | `compositeGated integrity oracle ≠ .pass` when `integrity ≠ .pass`, `l1_hard_gate_child_blocks`, plus `l1_ungated_counterexample` | Proved (`proofs/Integrity/VerdictGate.lean`) | Definitions only | `agentic-workflows-v2/agentic_v2/engine/integrity_step.py` `evaluate_verdict_gate`; `scoring/evaluation_scoring.py` `integrity_clean`; replay in `agentic-workflows-v2/tests/engine/test_integrity_lean_replay.py` |
+| L2 | `cleanPassedCount xs ≤ rawPassedCount xs ≤ xs.length`, denominator invariance, `l2_flagging_never_increases_clean`, `l2_clean_rate_le_raw_rate` | Proved (`proofs/Integrity/CleanRate.lean`) | `Integrity.Severity` | `agentic-workflows-v2/agentic_v2/engine/integrity_step.py` `compute_pass_rates`; replay in `agentic-workflows-v2/tests/engine/test_integrity_lean_replay.py` |
+| L3 | `severityRank (worstSeverity flags) ≤ severityRank (worstSeverity (f :: flags))` and `l3_append_flags_monotone` | Proved (`proofs/Integrity/Severity.lean`) | Definitions only | `agentic-workflows-v2/agentic_v2/engine/integrity_step.py` `worst_severity`; replay in `agentic-workflows-v2/tests/engine/test_integrity_lean_replay.py` |
+| L4 | `l4_unknown_name_is_error`, `l4_bound_subset_requested`, `l4_disallowed_tool_never_bound` | Proved (`proofs/Integrity/Allowlist.lean`) | Definitions only | `agentic-workflows-v2/agentic_v2/langchain/tools.py` `get_tools_by_name`; replay in `agentic-workflows-v2/tests/engine/test_integrity_lean_replay.py` |
 
 T1 concerns completed timeout cleanup, not cancellation-resistant tasks or a
 timeout request that never reaches cleanup. No wall-clock liveness claim.

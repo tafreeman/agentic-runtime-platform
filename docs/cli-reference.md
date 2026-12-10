@@ -8,12 +8,21 @@ tags:
 
 # CLI reference
 
-The `agentic` command is installed by the `agentic-workflows-v2` package:
+The `agentic` command is installed by the `agentic-workflows-v2` package.
+Install the root `agentic-tools` package first, because the runtime depends on
+it. From the repository root:
 
 ```bash
-pip install -e "./agentic-workflows-v2[server,langchain]"
+python -m pip install -e . -c ci-constraints.txt
+python -m pip install -e "./agentic-workflows-v2[server,langchain]" -c ci-constraints.txt
 agentic --help
 ```
+
+The `langchain` extra provides the default engine and is needed by
+`agentic validate`. The `server` extra is needed by `agentic serve`. When the
+`langchain` extra is missing, the CLI prints its install hint as
+`pip install -e '.'`, because the text formatter strips `[langchain]`. Use the
+full command above instead.
 
 Run commands from the repository root or pass explicit paths. Relative workflow
 paths, input files, output files, and checkpoint directories are resolved from
@@ -29,7 +38,7 @@ the current directory.
 | `agentic resume` | Read a saved execution checkpoint and report changed files |
 | `agentic list` | List workflows, agents, tools, or execution adapters |
 | `agentic validate` | Validate a workflow without running it |
-| `agentic serve` | Start the FastAPI server and packaged UI |
+| `agentic serve` | Start the FastAPI server (and the built UI, if `ui/dist` exists) |
 | `agentic version` | Print the installed `agentic-workflows-v2` version |
 | `agentic devex` | Run development checks |
 
@@ -69,9 +78,12 @@ not the full `WorkflowResult` model, so there is no `final_output` or
 | `errors` | List of error messages |
 | `elapsed_seconds` | Wall-clock duration |
 
-The command exits non-zero when validation fails or the workflow cannot be
-run. A workflow result whose overall status is failed is also reported as a
-failed command.
+The command exits 1 when the workflow cannot be loaded or run, or when the
+run's overall status is `failed`. Any other status exits 0. The exit code
+says whether the engine finished, not whether the output is useful: a native
+run of `code_review` with no model configured has been seen to print
+`Status: SUCCESS` and exit 0 with placeholder output. See
+[Known limitations](KNOWN_LIMITATIONS.md) section 2.
 
 ## `agentic compare`
 
@@ -92,7 +104,8 @@ agentic compare code_review \
 
 The command prints status, step count, and elapsed time for each adapter. It
 exits non-zero if any adapter fails, because a one-sided result is not a valid
-comparison.
+comparison. A failed row does not show why. If the `langchain` row fails,
+first check that the `langchain` extra is installed.
 
 ## `agentic orchestrate`
 
@@ -194,7 +207,12 @@ agentic serve --port 8010 --dev --no-open
 ```
 
 The repository's `just dev` launcher uses backend port `8010` and Vite port
-`5173`. The standalone CLI uses port `8000` unless you override it.
+`5173`. The standalone CLI uses port `8000` unless you override it. The server
+binds to `127.0.0.1` only. It needs the `server` extra; without it the command
+exits 1 with a hint to install `uvicorn`, but the full set of server packages
+comes from `python -m pip install -e "./agentic-workflows-v2[server]" -c ci-constraints.txt`.
+When `agentic-workflows-v2/ui/dist` exists (after `npm --prefix agentic-workflows-v2/ui run build`),
+the server also serves the dashboard from the same address.
 
 ## `agentic version`
 
