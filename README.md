@@ -2,7 +2,7 @@
 
 # Agentic Runtime Platform
 
-Run YAML-defined AI workflows through a native DAG engine or a LangGraph adapter.
+Define multi-step AI workflows in YAML, run them, watch them, and score the results.
 
 [![CI](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/ci.yml)
 [![Nightly E2E](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/nightly.yml/badge.svg)](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/nightly.yml)
@@ -18,84 +18,94 @@ Run YAML-defined AI workflows through a native DAG engine or a LangGraph adapter
 
 </div>
 
-Agentic Runtime Platform is a Python and React monorepo for defining, running,
-observing, and evaluating multi-step AI workflows. A workflow is a YAML file
-whose steps form a directed acyclic graph (DAG). Independent steps can run at
-the same time, dependent steps wait for their inputs, and failures prevent
-downstream work from running with incomplete data.
+## What it is
 
-The repository is an inspectable implementation and development platform. It
-includes operational controls, but it is not a hosted service or a claim that
-every deployment concern is solved. Read
-[Known limitations](docs/KNOWN_LIMITATIONS.md) before using it in a
-long-running or multi-tenant environment.
+Agentic Runtime Platform (ARP) is a Python and React project for building AI
+workflows that have more than one step. You describe the steps in a YAML
+file. ARP runs them in the right order, sends each step to a suitable AI
+model, records what happened, and shows the run in a web dashboard. A
+separate evaluation package scores the outputs.
 
-## Demo and evidence
+Terms used on this page:
 
-- **[Five-minute demo](docs/DEMO.md)** — proves the CLI, API, WebSocket
-  stream, and dashboard work together end to end, with no provider
-  credential.
-- **[Load and shared-state evidence](docs/flagship.md)** — a reproducible local
-  harness that records `POST /api/run` acceptance throughput at one and three
-  replicas, plus a direct concurrent-writer test showing the Redis
-  compare-and-swap circuit-breaker counter stays exact. The Redis check is a
-  separate worker experiment, not driven by the k6 traffic.
-
-Two concrete outcomes from that demo:
-
-**A successful run.** The Quick start command below
-(`AGENTIC_NO_LLM=1 agentic run test_deterministic ...`) finishes with
-`Status: SUCCESS`; the five-minute demo repeats the same workflow through the
-dashboard and confirms the HTTP request, the live WebSocket event stream, and
-the saved run all reach the UI.
-
-**An approval-denied run.** High-impact tools (`shell`, `shell_exec`,
-`execute_python`, `file_write`, `file_delete`, `build_app`, `http_post`, and
-more) require approval from a registered `ApprovalProvider`. A fresh install
-registers none, so the gate fails closed: the call is denied and the tool
-body never runs. Run the tests that exercise this directly:
-
-```bash
-cd agentic-workflows-v2
-python -m pytest tests/test_approval_gates.py -k fails_closed -v
-```
-
-Every case denies before the tool body runs, and the dispatch-path tests also
-assert `metadata["approval_decision"] == "denied"` — for example,
-`test_build_app_no_provider_fails_closed` proves `BuildAppTool` never starts
-its install/build/test shell. The denial message itself, quoted directly from
-the gate rather than paraphrased:
-
-> Tool 'build_app' requires approval: denied by no provider registered
-> (fail-closed). Register an ApprovalProvider via
-> agentic_v2.governance.set_approval_provider(...) or disable the
-> requirement.
-
-See [Known limitations §4.3](docs/KNOWN_LIMITATIONS.md) for what this gate
-covers today and what is still missing (a UI-driven pause/resume flow).
-
-## What is included
-
-| Area | What it provides |
+| Term | Meaning |
 |---|---|
-| Workflow runtime | YAML loading, input validation, DAG scheduling, conditional steps, bounded loops, retries, timeouts, and run records |
-| Execution engines | A dependency-light native DAG engine and an optional LangGraph adapter behind one `ExecutionEngine` interface |
-| Model routing | Capability tiers, provider selection, health tracking, fallback chains, and circuit breakers |
-| Tool controls | Explicit tool allowlists and approval checks for high-impact tools; approval-required calls fail closed when no approval provider is registered |
-| Server and UI | FastAPI endpoints, SSE and WebSocket run events, a React dashboard, workflow editing, run history, model settings, and evaluation views |
-| Evaluation | YAML rubrics, objective metrics, batch and streaming runners, LLM-as-judge support, and report generation |
-| Integrations | OpenTelemetry, Prometheus, Redis-backed shared state, and an MCP client |
+| Workflow | A YAML file that lists steps, their inputs, and their outputs. |
+| DAG | Directed acyclic graph. The steps plus the "this step needs that one first" links between them, with no loops back. |
+| LLM | Large language model, such as GPT, Claude, or Gemini. |
+| Agent | The worker that carries out one step. Some agents run plain Python. Others call a model. |
+| Tier | How capable (and costly) a model a step needs. Tier 0 runs plain Python with no model. Tiers 1 to 5 use larger models. |
+| Engine (adapter) | The code that runs a workflow. ARP has two: a built-in "native" DAG engine, and an adapter for [LangGraph](https://github.com/langchain-ai/langgraph), a workflow library from the LangChain project. |
+| Extra | An optional group of Python packages you add at install time, for example `[langchain]`. |
+
+## Who it is for
+
+- Developers who want to run multi-step LLM workflows on their own machine or
+  server, and see each step's inputs, outputs, and errors.
+- Architects who want a working reference for model routing, approval checks
+  on risky tools, tracing, and evaluation.
+- Anyone comparing two workflow engines on the same YAML definition.
+
+It is not a hosted service. It is a codebase you install and run yourself.
+Read [Known limitations](docs/KNOWN_LIMITATIONS.md) before you run it for
+other people or for a long time.
+
+## What it does
+
+| Area | What you get |
+|---|---|
+| Workflow runtime | Loads YAML, checks inputs, runs independent steps at the same time, waits on dependencies, supports conditional steps, bounded loops, retries, and timeouts, and saves a run record. |
+| Two engines | A native DAG engine with few dependencies, and a LangGraph adapter. Both sit behind one `ExecutionEngine` interface. |
+| Model routing | Picks a model by tier, tracks provider health, falls back to the next model in a chain, and pauses calls to a failing provider (a "circuit breaker"). |
+| Tool controls | Each step lists which tools it may use. Risky tools (shell, file write or delete, HTTP POST, Python execution, app builds) need approval. With no approver set up, those calls are refused. |
+| Server and dashboard | A FastAPI web server with live run events over SSE (server-sent events) and WebSocket, plus a React dashboard for workflows, runs, a workflow editor, model settings, datasets, and evaluations. |
+| Evaluation | YAML scoring rubrics, objective metrics, batch and streaming runners, optional LLM-as-judge scoring (one model grades another model's output), and reports. |
+| Integrations | OpenTelemetry tracing, Prometheus metrics, optional Redis for shared state, and an MCP (Model Context Protocol) client for calling tools on external servers. |
+
+Shipped workflows live in
+[`agentic_v2/workflows/definitions`](agentic-workflows-v2/agentic_v2/workflows/definitions/).
+They include `code_review`, `bug_resolution`, `fullstack_generation`,
+`consensus_review`, `iterative_review`, `plan_tribunal`,
+`app_improvement_review`, and `conditional_branching`, plus two test
+workflows (`test_deterministic` and `test_workflow`) that need no model. See
+the [workflow reference](docs/workflows/index.md).
 
 ## Quick start
 
 ### Requirements
 
 - Python 3.11 or newer
-- Node.js 22.22.2 or newer (CI uses Node 22)
-- npm
-- PowerShell and [`just`](https://github.com/casey/just) for the shortest setup path
+- Node.js 22.22.2 or newer and npm, for the dashboard and its tests (CI uses
+  Node 22)
+- Git
+- Optional: [`just`](https://github.com/casey/just) and PowerShell. The
+  `justfile` runs every recipe in `powershell.exe`, so the `just` shortcuts
+  are for Windows. On Linux or macOS, use the manual commands below.
 
-Clone and install the workspace on Windows:
+No model credentials are needed for the quick start.
+
+### Install
+
+The repository holds three Python packages. Install the root package
+(`agentic-tools`) first, because the other two depend on it.
+
+Linux or macOS:
+
+```bash
+git clone https://github.com/tafreeman/agentic-runtime-platform.git
+cd agentic-runtime-platform
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e . -c ci-constraints.txt
+python -m pip install \
+  -e "./agentic-workflows-v2[dev,server,langchain,tracing]" \
+  -c ci-constraints.txt
+python -m pip install -e "./agentic-v2-eval[dev]" -c ci-constraints.txt
+npm --prefix agentic-workflows-v2/ui install
+```
+
+Windows, with `just`:
 
 ```powershell
 git clone https://github.com/tafreeman/agentic-runtime-platform.git
@@ -104,12 +114,43 @@ just setup
 .\.venv\Scripts\Activate.ps1
 ```
 
-`just setup` installs into `.venv` but does not activate it in your shell, so
-activate it as above (or call `.\.venv\Scripts\agentic.exe`). The current
-`justfile` selects `powershell.exe`. On Linux or macOS, use the
-[manual installation steps](docs/getting-started/installation.md#manual-setup).
+`just setup` runs the same installs into `.venv`. It does not activate the
+environment for you, so run the last line above.
 
-Run the deterministic workflow with the input file shipped in the repository:
+What gets installed:
+
+- `ci-constraints.txt` pins the same package versions CI uses.
+- The base install already pulls in `langchain-core`, `anthropic`, `openai`,
+  and `numpy`. They come from the root `agentic-tools` package, not from an
+  extra.
+- The `langchain` extra adds LangGraph and the provider packages that the
+  default engine needs. If you left it out, add it with:
+
+  ```bash
+  python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt
+  ```
+
+  When the extra is missing, the CLI prints the hint as `pip install -e '.'`
+  because its text formatter strips `[langchain]`. Use the command above
+  instead.
+
+Check the install:
+
+```bash
+agentic version
+agentic list workflows
+```
+
+Every extra and a PowerShell version of the manual steps are in
+[Installation](docs/getting-started/installation.md).
+
+### Run your first workflow
+
+This runs `test_deterministic`, a two-step workflow that uses no model.
+`AGENTIC_NO_LLM=1` is a safety switch: if any step did try to call a model,
+it would get fixed placeholder text instead of a real call.
+
+Bash:
 
 ```bash
 AGENTIC_NO_LLM=1 agentic run test_deterministic \
@@ -124,56 +165,87 @@ agentic run test_deterministic `
   --input agentic-workflows-v2/tests/fixtures/deterministic_input.json
 ```
 
-The command should finish with `Status: SUCCESS`. The `--input` option accepts
-a JSON file path, not inline JSON. To write your own input file from
-PowerShell, use `Set-Content -Encoding ascii`: Windows PowerShell 5.1 adds a
-byte-order mark with `-Encoding utf8`, which the CLI rejects.
+Expected result: the run ends with `Status: SUCCESS` and prints two outputs,
+`processed_text` and `step_count`.
 
-To run the same workflow through both execution engines and compare them:
+Notes:
+
+- `--input` takes the path to a JSON file, not inline JSON.
+- If you write your own input file in Windows PowerShell 5.1, use
+  `Set-Content -Encoding ascii`. `-Encoding utf8` adds a byte-order mark,
+  and the CLI rejects the file.
+- The [quick start guide](docs/getting-started/quickstart.md) also shows how
+  to save the result to a file and read it.
+
+### Try both engines
+
+Named workflows run on the LangGraph engine by default. To use the native
+engine, pass `--adapter native`. To run both and compare them:
 
 ```bash
+agentic run test_deterministic \
+  --input agentic-workflows-v2/tests/fixtures/deterministic_input.json \
+  --adapter native
+
 agentic compare test_deterministic \
   --input agentic-workflows-v2/tests/fixtures/deterministic_input.json \
   --adapters native,langchain
 ```
 
-`agentic compare` exits non-zero if either engine fails. The
-[quick start](docs/getting-started/quickstart.md) covers saving and inspecting
-the result file.
+`agentic compare` prints a table, then exits with an error if either engine
+failed.
 
-`AGENTIC_NO_LLM=1` replaces model calls with a fixed response. It is useful for
-testing workflow shape, server wiring, and streaming without provider
-credentials. It does not test response quality, structured model output, or
-tool selection. See [No-LLM mode](docs/NO_LLM_MODE.md).
+### Open the dashboard
 
-On Windows, start the backend and UI for local development:
+On Windows, `just dev` starts the server and the dashboard together, and
+`just dev-stop` stops them. Elsewhere, use two terminals with the virtual
+environment active:
 
 ```bash
-just dev
+# Terminal 1: API server
+AGENTIC_NO_LLM=1 agentic serve --port 8010 --no-open
+
+# Terminal 2: dashboard
+npm --prefix agentic-workflows-v2/ui run dev
 ```
 
-The development launcher uses:
+Then open:
 
-- UI: `http://127.0.0.1:5173`
-- API: `http://127.0.0.1:8010`
-- OpenAPI: `http://127.0.0.1:8010/docs`
+- Dashboard: `http://127.0.0.1:5173`
+- API health check: `http://127.0.0.1:8010/api/health`
+- API docs (OpenAPI): `http://127.0.0.1:8010/docs`
 
-Use `just dev-stop` to stop both processes. The standalone `agentic serve`
-command defaults to port `8000`; pass `--port 8010` when you want it to match
-the UI development proxy.
+The bare address `http://127.0.0.1:8010/` returns "404 Not Found" until you
+build the dashboard with `npm --prefix agentic-workflows-v2/ui run build`.
+After that build, the server shows the dashboard at that address too.
 
-Without `just` (for example on Linux or macOS), run the two processes yourself
-with the environment active: `agentic serve --port 8010 --no-open` in one
-terminal and `npm --prefix agentic-workflows-v2/ui run dev` in another. See
-[Installation](docs/getting-started/installation.md#dashboard).
+`agentic serve` uses port 8000 unless you pass `--port`. The dashboard's
+development server forwards API calls to port 8010, so pass `--port 8010`.
+The [five-minute demo](docs/DEMO.md) walks through a run in the dashboard.
 
-If `just` is not available, follow the
-[manual installation steps](docs/getting-started/installation.md).
+## Usage
 
-## Workflow example
+### Main commands
 
-This two-step workflow runs without a model. The second step waits for the
-first step's output:
+| Command | What it does |
+|---|---|
+| `agentic run WORKFLOW --input FILE` | Run a built-in workflow by name, or a YAML file by path. Add `--adapter native`, `--output result.json`, `--dry-run`, or `--verbose`. |
+| `agentic compare WORKFLOW --input FILE` | Run the same workflow on several engines and compare status, step count, and time. |
+| `agentic validate WORKFLOW` | Check a workflow without running it. Needs the `langchain` extra. |
+| `agentic list workflows` | List workflows. Also accepts `agents`, `tools`, or `adapters`. |
+| `agentic serve` | Start the API server. It also serves the dashboard if you built it (`ui/dist`). Needs the `server` extra. |
+| `agentic resume NAME` | Load a saved run checkpoint and report which tracked files changed since. |
+| `agentic version` | Print the installed version. |
+| `agentic devex ...` | Developer checks: port guard, workspace test runner, workflow linter. |
+| `agentic orchestrate` | Not available yet. Prints a notice and exits with code 1. |
+
+The [CLI reference](docs/cli-reference.md) lists every option, default, and
+exit code.
+
+### Write a workflow
+
+This is the shipped `test_deterministic` workflow. `step2` waits for `step1`
+and reads its output:
 
 ```yaml
 name: test_deterministic
@@ -211,155 +283,202 @@ steps:
       count: count_value
 ```
 
-Built-in definitions live in
-[`agentic_v2/workflows/definitions`](agentic-workflows-v2/agentic_v2/workflows/definitions/).
-Use the CLI to inspect and validate them:
+How to read it:
+
+- `inputs` are the values a caller passes in.
+- Each step names an `agent`. The `tier0_` prefix means it runs plain Python.
+- `depends_on` makes a step wait for another step.
+- `${inputs.NAME}` reads a workflow input. `${steps.STEP.outputs.KEY}` reads
+  an earlier step's output.
+- Top-level `outputs` are what the run returns.
+
+To build your own, follow [First workflow](docs/getting-started/first-workflow.md),
+then the [workflow authoring guide](docs/WORKFLOW_AUTHORING.md) for the full
+schema. To check a file before running it:
 
 ```bash
-agentic list workflows
-agentic validate test_deterministic
-agentic run test_deterministic --input .\agentic-input.json --dry-run
+agentic validate ./my-workflow.yaml
+agentic run ./my-workflow.yaml --input my-input.json --dry-run
 ```
 
-See the [workflow authoring guide](docs/WORKFLOW_AUTHORING.md) for the complete
-schema and [workflow reference](docs/workflows/index.md) for the shipped
-definitions.
+### Use a real model
 
-## Execution engines
+1. Copy the settings template: `cp .env.example .env` (PowerShell:
+   `Copy-Item .env.example .env`).
+2. Set the key for one provider, for example `OPENAI_API_KEY` or
+   `ANTHROPIC_API_KEY`.
+3. Unset `AGENTIC_NO_LLM`.
+4. Run a workflow and pass the inputs it needs.
 
-Named YAML workflows use the LangGraph adapter by default. Install the
-`langchain` extra for that path. The native engine has no LangGraph dependency
-and is selected explicitly:
+Do not commit `.env`. The [configuration reference](docs/configuration.md)
+lists every setting.
 
-```bash
-agentic run code_review --input review-input.json --adapter langchain
-agentic run code_review --input review-input.json --adapter native
-```
+### Use it from Python
 
-Runtime-generated `DAG` and `Pipeline` objects use the native engine. The
-server validates `AGENTIC_DEFAULT_ADAPTER` at startup and stops with an install
-hint when the selected adapter is unavailable.
+The engines, model router, and approval system can be used directly from
+Python. [Integration recipes](docs/getting-started/adapter-recipes.md) has
+runnable examples for switching engines, building a DAG in code, capping
+model cost, registering an approver, and scoring output.
 
-The two engines are both supported. ADR-031 proposed removing LangGraph but was
-superseded; the adapter remains part of the current architecture. See
-[Architecture](docs/ARCHITECTURE.md) and the
-[ADR index](docs/adr/ADR-INDEX.md).
+## Supported model providers
 
-## Model providers
+| Provider | Main setting | Engines |
+|---|---|---|
+| OpenAI | `OPENAI_API_KEY` | Both |
+| Anthropic | `ANTHROPIC_API_KEY` | Both |
+| Google Gemini | `GEMINI_API_KEY` or `GOOGLE_API_KEY` | Both |
+| NVIDIA NIM | `NVIDIA_API_KEY` (or `NVIDIA_BASE_URL` for self-hosted) | Both |
+| OpenRouter | `OPENROUTER_API_KEY` | Both |
+| Ollama (local models) | `OLLAMA_BASE_URL` | Both |
+| Azure OpenAI | `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` | Native only |
+| Azure AI Foundry | `AZURE_FOUNDRY_API_KEY`, `AZURE_FOUNDRY_ENDPOINT` | Native only |
+| Mistral La Plateforme | `MISTRAL_API_KEY` | LangGraph only |
+| DigitalOcean Serverless Inference | `DIGITALOCEAN_TOKEN` | LangGraph only |
 
-The runtime supports OpenAI, Anthropic, Gemini, Azure OpenAI, Azure AI Foundry,
-NVIDIA NIM, OpenRouter, DigitalOcean Serverless Inference, Mistral La
-Plateforme, Ollama, and compatible local endpoints. Provider
-packages and credentials depend on the selected execution path.
+"Native only" and "LangGraph only" mean the other engine has no model
+builder for that provider. Pick the engine to match your provider.
 
-For Ollama, the runtime tries the local daemon first. If the requested model is
-not served locally and `OLLAMA_API_KEY` is set, it can send requests to Ollama
-Cloud. Leave that key unset and use a model installed on the local daemon when
-you want Ollama requests to stay local.
+Ollama note: ARP tries your local Ollama first. If the model is not on your
+machine and `OLLAMA_API_KEY` is set, it may send the request to Ollama Cloud.
+Leave `OLLAMA_API_KEY` unset to keep requests local.
 
-Copy the environment template before using a real provider:
+## How it fits with other tools
 
-```bash
-cp .env.example .env
-```
+- **LangGraph and LangChain:** the default engine. Installed with the
+  `langchain` extra.
+- **OpenTelemetry and Prometheus:** tracing and metrics. Install the
+  `tracing` extra. Local collector configs are in [`otel/`](otel/).
+- **Redis:** optional shared circuit-breaker state and stored run events
+  across server copies. Install the `redis` extra.
+- **MCP servers:** the MCP client can call tools on external MCP servers.
+  The `mcp` extra adds WebSocket transport.
+- **ExecutionKit and agentic-evalkit:** optional packages from PyPI, added
+  with the `ek` and `eval` extras.
+- **Docker:** `docker-compose.yml` runs the backend, the frontend, an
+  OpenTelemetry collector, and Jaeger. Deployment examples are in
+  [`infra/`](infra/).
 
-PowerShell:
+## Limitations and known gaps
 
-```powershell
-Copy-Item .env.example .env
-```
+The full list, with workarounds, is in
+[Known limitations](docs/KNOWN_LIMITATIONS.md). The ones you are most likely
+to hit:
 
-Set only the credentials you need. Do not commit `.env`. The
-[configuration reference](docs/configuration.md) lists the supported variables
-and explains which settings are read at startup or per request.
+- **LangGraph is the default engine.** `agentic run` and `agentic compare`
+  need the `langchain` extra unless you pass `--adapter native`.
+  `agentic validate` always needs it.
+- **"SUCCESS" does not mean the output is useful.** A native run of
+  `code_review` with no model configured has been seen to return placeholder
+  text, print `Status: SUCCESS`, and exit with code 0. Check the outputs, not
+  only the status.
+- **`code_review` passes empty values between steps.** Later steps read
+  references such as `${steps.parse_code.outputs.ast}`, which currently
+  resolve to null, so those steps run with null inputs.
+- **No-LLM mode only tests the plumbing.** `AGENTIC_NO_LLM=1` returns fixed
+  text. It does not test answer quality, structured output, or tool choice.
+  Workflows that expect JSON or code from a model can fail in this mode. See
+  [No-LLM mode](docs/NO_LLM_MODE.md).
+- **Approvals are code-only.** Risky tools are refused until you register an
+  approver in Python. The dashboard has no approve or reject button yet.
+- **Security is off by default.** API login is disabled until you set
+  `AGENTIC_API_KEY` or turn on OIDC (token-based single sign-on). Without
+  login, any caller can choose any tenant with the `X-Tenant-ID` header.
+- **Rate limits are per process.** With several server copies, each keeps
+  its own count. Put a shared limiter in front of them.
+- **`execute_python` is not a sandbox.** It blocks some risky code by
+  pattern, but the child process keeps the server's file and network access.
+- **The SSRF guard is not a full boundary.** SSRF (server-side request
+  forgery) means tricking the server into calling internal addresses. The
+  guard blocks private and loopback addresses, but hostile DNS still needs
+  network-level egress rules.
+- **CI does not call real providers.** A green build does not prove every
+  provider accepts current requests.
+- **`just` recipes need PowerShell.**
+
+## Project status
+
+- Active development. Package versions: `agentic-workflows-v2` 0.1.0,
+  `agentic-tools` 0.1.0, `agentic-v2-eval` 0.3.0. The next platform release
+  is planned as `v0.4.0-rc.1` (see [`release-manifest.toml`](release-manifest.toml)
+  and the [changelog](CHANGELOG.md)).
+- CI enforces an 80% coverage floor (lines and branches) on the core
+  runtime. Optional provider and plugin modules are left out of that number
+  and have their own tests. See
+  [CI runs](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/ci.yml)
+  for current test results.
+- Design decisions are written down as ADRs (architecture decision records)
+  in [`docs/adr/`](docs/adr/ADR-INDEX.md).
 
 ## Repository layout
 
 ```text
 agentic-runtime-platform/
 ├── agentic-workflows-v2/
-│   ├── agentic_v2/           # Runtime, CLI, server, providers, and MCP
-│   ├── tests/                # Python tests
-│   └── ui/                   # React and Vite dashboard
-├── agentic-v2-eval/          # Rubric and evaluation package
-├── tools/                    # Shared provider and benchmark utilities
-├── tests/e2e/                # Cross-package tests
-├── docs/                     # Published documentation and ADRs
-├── examples/                 # Runnable Python examples
+│   ├── agentic_v2/           # Runtime, CLI, server, model providers, MCP client
+│   ├── tests/                # Runtime tests
+│   └── ui/                   # React + Vite dashboard
+├── agentic-v2-eval/          # Evaluation package (rubrics, runners, reports)
+├── tools/                    # Shared provider and benchmark helpers (agentic-tools)
+├── tests/e2e/                # Tests that span packages
+├── docs/                     # Documentation site and ADRs
+├── examples/                 # Example scripts (some need a provider; see examples/README.md)
 ├── datasets/                 # Evaluation fixtures
 ├── infra/                    # Deployment examples
-├── load/                     # k6 load harness and committed results
-├── otel/                     # Local observability configuration
-├── proofs/                   # Lean 4 scheduler proofs
-└── scripts/                  # Repo-level checks, eval gate, and doc generators
+├── load/                     # k6 load tests and saved results
+├── otel/                     # Local tracing and metrics config
+├── proofs/                   # Lean 4 proofs about the scheduler
+└── scripts/                  # Repo checks, eval gate, doc generators
 ```
 
-Package boundaries are intentional. Review
-[Architecture](docs/ARCHITECTURE.md) and the relevant ADR before adding a
-cross-package import.
-
-## Documentation
-
-| Need | Start here |
-|---|---|
-| Install and run one workflow | [Quick start](docs/getting-started/quickstart.md) |
-| Understand every CLI command | [CLI reference](docs/cli-reference.md) |
-| Author a workflow | [Workflow authoring](docs/WORKFLOW_AUTHORING.md) |
-| Understand the runtime | [Architecture](docs/ARCHITECTURE.md) |
-| Integrate with HTTP or WebSocket | [API contracts](docs/api-contracts-runtime.md) |
-| Configure providers and security | [Configuration](docs/configuration.md) |
-| Run or extend the UI | [UI architecture](docs/architecture-ui.md) |
-| Evaluate outputs | [Evaluation overview](docs/architecture-eval.md) |
-| Deploy and operate the service | [Operations](docs/operations/index.md) |
-| Check known gaps | [Known limitations](docs/KNOWN_LIMITATIONS.md) |
-| Review architecture decisions | [ADR index](docs/adr/ADR-INDEX.md) |
+Keep package boundaries intact. Read [Architecture](docs/ARCHITECTURE.md) and
+the related ADR before adding an import across packages.
 
 ## Development
 
-Run commands from the repository root unless a command says otherwise:
+Run these from the repository root with the virtual environment active:
 
 ```bash
-just test
-just docs
-pre-commit run --all-files
-npm --prefix agentic-workflows-v2/ui run build
-```
-
-Useful narrower checks:
-
-```bash
-python -m pytest agentic-workflows-v2/tests -q
-python -m pytest agentic-v2-eval/tests -q
-python -m pytest tests/e2e -q
-npm --prefix agentic-workflows-v2/ui test
+python -m pytest agentic-workflows-v2/tests -q   # runtime tests
+python -m pytest agentic-v2-eval/tests -q        # evaluation package tests
+python -m pytest tests/e2e -q                    # cross-package tests
+npm --prefix agentic-workflows-v2/ui test        # dashboard unit tests
+npm --prefix agentic-workflows-v2/ui run build   # type-check and build the dashboard
+pre-commit run --all-files                       # format, lint, type, and secret checks
 python agentic-workflows-v2/scripts/check_docs_refs.py
+python scripts/check-doc-drift.py
 python scripts/generate_doc_stats.py --check
 ```
 
-The runtime coverage gate is 80% over the configured core subset. Optional
-provider and plugin modules are excluded from that calculation and require
-their own targeted tests. The UI coverage thresholds are defined in
-`agentic-workflows-v2/ui/vitest.config.ts`.
+On Windows, `just test` and `just docs` run the same groups.
 
-See [Contributing](CONTRIBUTING.md) for branch, commit, test, documentation,
-and pull-request requirements.
+To watch the approval gate refuse risky tools when no approver is set:
 
-## Security and operational scope
+```bash
+python -m pytest agentic-workflows-v2/tests/test_approval_gates.py -k fails_closed -v
+```
 
-- High-impact tools require approval. When no approval provider is registered,
-  the call is denied.
-- API authentication is disabled until `AGENTIC_API_KEY` or OIDC is configured.
-- The built-in rate limiter is process-local. Use a shared edge or gateway
-  limiter for multi-replica deployments.
-- Redis can share circuit-breaker state and persist replay events, but it does
-  not replace every in-process control.
-- The SSRF guard blocks private, loopback, link-local, and reserved targets by
-  default. Network-level egress controls are still required for hostile DNS or
-  high-assurance environments.
+See [Contributing](CONTRIBUTING.md) for branch, commit, and pull request rules.
 
-Read [Security hardening](docs/operations/security-hardening.md),
-[Known limitations](docs/KNOWN_LIMITATIONS.md), and the
-[security policy](SECURITY.md) before deployment.
+## Documentation
+
+| I want to | Read |
+|---|---|
+| Install and run one workflow | [Quick start](docs/getting-started/quickstart.md) |
+| See every install option and extra | [Installation](docs/getting-started/installation.md) |
+| Look up a CLI command | [CLI reference](docs/cli-reference.md) |
+| Write a workflow | [First workflow](docs/getting-started/first-workflow.md), [Workflow authoring](docs/WORKFLOW_AUTHORING.md) |
+| Understand how it works | [Architecture](docs/ARCHITECTURE.md) |
+| Call the HTTP or WebSocket API | [API contracts](docs/api-contracts-runtime.md) |
+| Configure providers and security | [Configuration](docs/configuration.md), [Security hardening](docs/operations/security-hardening.md) |
+| Work on the dashboard | [UI architecture](docs/architecture-ui.md) |
+| Score outputs | [Evaluation overview](docs/architecture-eval.md) |
+| Deploy and operate | [Operations](docs/operations/index.md) |
+| See load-test evidence | [Load and shared-state evidence](docs/flagship.md) |
+| Check known gaps | [Known limitations](docs/KNOWN_LIMITATIONS.md) |
+| Look up a term | [Glossary](docs/GLOSSARY.md) |
+| Read design decisions | [ADR index](docs/adr/ADR-INDEX.md) |
+
+Report security issues as described in the [security policy](SECURITY.md).
 
 ## License
 

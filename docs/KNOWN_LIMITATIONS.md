@@ -2,7 +2,7 @@
 
 > **Audience:** Operators, auditors, and contributors reading failing CI or trying to understand why something "works but not quite."
 > **Outcome:** After reading, you know what is intentionally unfinished and what the next sprint is expected to address.
-> **Last verified:** 2026-10-18
+> **Last verified:** 2026-12-05 (sections 2.1 to 2.4); 2026-10-18 for the rest
 
 This page records limitations confirmed in the current checkout. Some describe
 accepted design boundaries; others describe work that is not complete. Check
@@ -65,7 +65,38 @@ A runtime install without the `langchain` extra succeeds, but
 - **Risk:** Confusing first-run failure if a contributor installed minimal extras.
 - **Workaround:** Install with `langchain` extras (included in `just setup`), or pass `--adapter native` explicitly.
 - **Status:** The _late_ error has been resolved by S1-6: `AdapterRegistry.validate_selected()` now runs at FastAPI lifespan startup and raises `ConfigurationError` with an install hint before any request is processed. The optional-extras design is still correct; only the error timing improved. See [ADR-020](adr/ADR-020-langchain-adapter-eager-validation.md).
-- **Upstream fix:** None further needed. The CLI path also calls `validate_selected()` (in `agentic_v2/adapters/workflows.py`, used by `agentic run` and `agentic compare`), so `agentic run --adapter langchain` fails with the same install hint before any step runs.
+- **Upstream fix:** The CLI path also calls `validate_selected()` (in `agentic_v2/adapters/workflows.py`, used by `agentic run` and `agentic compare`), so `agentic run --adapter langchain` fails with an install hint before any step runs. Two rough edges remain. First, the CLI prints that hint through Rich markup, which strips `[langchain]`, so the user sees `pip install -e '.'` (the same happens in `agentic validate`). Second, `agentic compare` shows only a `failed` row for the missing adapter, with no hint. The full command, from the repository root, is `python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt`. Fixing the printed hint is a code change.
+
+### 2.2 A run can report success with placeholder output
+
+The CLI exits 1 only when the run's overall status is `failed`. It does not check whether step outputs are real. In a check on 2026-12-05, a native run of `code_review` with no model provider configured returned placeholder output, printed `Status: SUCCESS`, and exited 0.
+
+- **Surface:** `agentic_v2/cli/main.py` (`run`), the native model fallback path.
+- **Risk:** Scripts and CI jobs that trust the exit code or the status line can treat an empty or placeholder review as a real one.
+- **Workaround:** Inspect `outputs` in the `--output` JSON before using the result. Set a provider credential and confirm which model ran.
+- **Status:** Open. Needs a code change so a run with no real model either fails or reports a distinct status.
+- **Upstream fix:** Not yet scheduled.
+
+### 2.3 `code_review` step references resolve to null
+
+In `code_review.yaml`, downstream steps read `${steps.parse_code.outputs.ast}`, `${steps.parse_code.outputs.metrics}`, and similar references. In the 2026-12-05 check these resolved to null, so `style_check`, `complexity_analysis`, and `review_code` ran with null inputs instead of the parsed code.
+
+- **Surface:** `agentic_v2/workflows/definitions/code_review.yaml` and the output-mapping code for `tier0_parser`.
+- **Risk:** The review is not based on the parsed file, even when a real model is configured.
+- **Workaround:** None in configuration. Treat `code_review` output as unverified.
+- **Status:** Open. Needs a code or workflow-definition fix.
+- **Upstream fix:** Not yet scheduled.
+
+### 2.4 Some providers work on only one engine
+
+The two engines build model clients in different places, and their provider lists differ.
+
+- **Native engine only:** Azure OpenAI (`azure:`) and Azure AI Foundry (`azure-foundry:`). The LangGraph model factory (`agentic_v2/langchain/models.py`) has no builder for them. An `azure:` id is rejected there; an `azure-foundry:` id is not a known prefix there, so it falls through to the bare-name rule and is treated as an Ollama model name.
+- **LangGraph engine only:** Mistral (`mistral:`) and DigitalOcean (`digitalocean:`). The native backend lists them in `LANGCHAIN_ONLY_PREFIXES` (`agentic_v2/models/backends.py`) and fails loudly.
+- **Risk:** A provider that works in one engine can fail, or reach the wrong provider, in the other.
+- **Workaround:** Pick the engine that supports your provider: pass `--adapter native` for Azure.
+- **Status:** Open. Adding Azure builders to the LangGraph factory, or rejecting `azure-foundry:` there, is a code change.
+- **Upstream fix:** Not yet scheduled.
 
 ---
 
