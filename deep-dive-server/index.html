@@ -95,7 +95,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#deep-dive-server-internals" class="md-skip">
+        <a href="#server-internals" class="md-skip">
           Skip to content
         </a>
       
@@ -1185,17 +1185,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#overview" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Overview
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#1-application-factory" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1207,10 +1196,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-lifespan-handler" class="md-nav__link">
+  <a href="#2-lifespan" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Lifespan handler
+        2. Lifespan
       
     </span>
   </a>
@@ -1218,15 +1207,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#3-authentication-middleware" class="md-nav__link">
+  <a href="#3-authentication" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Authentication middleware
+        3. Authentication
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="3. Authentication middleware">
+    <nav class="md-nav" aria-label="3. Authentication">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1241,10 +1230,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#cors-configuration" class="md-nav__link">
+  <a href="#cors" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CORS configuration
+        CORS
       
     </span>
   </a>
@@ -1287,34 +1276,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="5. WebSocket and SSE hub">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#connectionmanager" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ConnectionManager
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#websocket-endpoint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        WebSocket endpoint
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1329,49 +1290,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#7-api-surface" class="md-nav__link">
+  <a href="#7-module-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
-        7. API surface
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="7. API surface">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#rest-endpoints" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        REST endpoints
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#websocket" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        WebSocket
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#8-security-hardening-reference" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        8. Security hardening reference
+        7. Module reference
       
     </span>
   </a>
@@ -1379,10 +1301,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#9-development-quick-reference" class="md-nav__link">
+  <a href="#8-known-risks" class="md-nav__link">
     <span class="md-ellipsis">
       
-        9. Development quick reference
+        8. Known risks
       
     </span>
   </a>
@@ -1390,445 +1312,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#module-inventory" class="md-nav__link">
+  <a href="#9-run-it-locally" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Module inventory
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Module inventory">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#__init__py" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        __init__.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#apppy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        app.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#authpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        auth.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#auth_oidcpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        auth_oidc.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#audit_logpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        audit_log.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#datasetspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        datasets.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#dataset_matchingpy-moved-to-agentic_v2scoring-adr-032" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        dataset_matching.py — moved to agentic_v2.scoring (ADR-032)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#evaluationpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        evaluation.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#evaluation_scoringpy-moved-to-agentic_v2scoring-adr-032" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        evaluation_scoring.py — moved to agentic_v2.scoring (ADR-032)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#executionpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        execution.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#_step_eventspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        _step_events.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#_stream_mergepy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        _stream_merge.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#judgepy-moved-to-agentic_v2scoring-adr-032" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        judge.py — moved to agentic_v2.scoring (ADR-032)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#lifespanpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        lifespan.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#modelspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        models.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#multidimensional_scoringpy-moved-to-agentic_v2scoring-adr-032" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        multidimensional_scoring.py — moved to agentic_v2.scoring (ADR-032)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#normalizationpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        normalization.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#replay_storepy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        replay_store.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#result_normalizationpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        result_normalization.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#scoring_criteriapy-moved-to-agentic_v2scoring-adr-032" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        scoring_criteria.py — moved to agentic_v2.scoring (ADR-032)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#scoring_profilespy-moved-to-agentic_v2scoring-adr-032" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        scoring_profiles.py — moved to agentic_v2.scoring (ADR-032)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#spapy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        spa.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#websocketpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        websocket.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#middleware__init__py" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        middleware/__init__.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routes__init__py" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/__init__.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routesagentspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/agents.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routesevaluation_routespy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/evaluation_routes.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routeshealthpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/health.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routesmodel_finderpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/model_finder.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routesmodelspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/models.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routesrunspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/runs.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routesworkflowspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/workflows.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#dependency-graph-within-server" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Dependency graph (within server/)
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#data-flow" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Data flow
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#integration-points" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Integration points
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#risks-and-gotchas" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Risks and gotchas
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#verification-steps" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Verification steps
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#suggested-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Suggested tests
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#related-code-and-reuse-opportunities" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Related code and reuse opportunities
+        9. Run it locally
       
     </span>
   </a>
@@ -3600,17 +3087,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#overview" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Overview
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#1-application-factory" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3622,10 +3098,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-lifespan-handler" class="md-nav__link">
+  <a href="#2-lifespan" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Lifespan handler
+        2. Lifespan
       
     </span>
   </a>
@@ -3633,15 +3109,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#3-authentication-middleware" class="md-nav__link">
+  <a href="#3-authentication" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Authentication middleware
+        3. Authentication
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="3. Authentication middleware">
+    <nav class="md-nav" aria-label="3. Authentication">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -3656,10 +3132,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#cors-configuration" class="md-nav__link">
+  <a href="#cors" class="md-nav__link">
     <span class="md-ellipsis">
       
-        CORS configuration
+        CORS
       
     </span>
   </a>
@@ -3702,34 +3178,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="5. WebSocket and SSE hub">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#connectionmanager" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ConnectionManager
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#websocket-endpoint" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        WebSocket endpoint
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -3744,49 +3192,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#7-api-surface" class="md-nav__link">
+  <a href="#7-module-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
-        7. API surface
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="7. API surface">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#rest-endpoints" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        REST endpoints
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#websocket" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        WebSocket
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#8-security-hardening-reference" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        8. Security hardening reference
+        7. Module reference
       
     </span>
   </a>
@@ -3794,10 +3203,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#9-development-quick-reference" class="md-nav__link">
+  <a href="#8-known-risks" class="md-nav__link">
     <span class="md-ellipsis">
       
-        9. Development quick reference
+        8. Known risks
       
     </span>
   </a>
@@ -3805,445 +3214,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#module-inventory" class="md-nav__link">
+  <a href="#9-run-it-locally" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Module inventory
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Module inventory">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#__init__py" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        __init__.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#apppy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        app.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#authpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        auth.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#auth_oidcpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        auth_oidc.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#audit_logpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        audit_log.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#datasetspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        datasets.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#dataset_matchingpy-moved-to-agentic_v2scoring-adr-032" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        dataset_matching.py — moved to agentic_v2.scoring (ADR-032)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#evaluationpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        evaluation.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#evaluation_scoringpy-moved-to-agentic_v2scoring-adr-032" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        evaluation_scoring.py — moved to agentic_v2.scoring (ADR-032)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#executionpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        execution.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#_step_eventspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        _step_events.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#_stream_mergepy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        _stream_merge.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#judgepy-moved-to-agentic_v2scoring-adr-032" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        judge.py — moved to agentic_v2.scoring (ADR-032)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#lifespanpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        lifespan.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#modelspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        models.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#multidimensional_scoringpy-moved-to-agentic_v2scoring-adr-032" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        multidimensional_scoring.py — moved to agentic_v2.scoring (ADR-032)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#normalizationpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        normalization.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#replay_storepy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        replay_store.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#result_normalizationpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        result_normalization.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#scoring_criteriapy-moved-to-agentic_v2scoring-adr-032" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        scoring_criteria.py — moved to agentic_v2.scoring (ADR-032)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#scoring_profilespy-moved-to-agentic_v2scoring-adr-032" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        scoring_profiles.py — moved to agentic_v2.scoring (ADR-032)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#spapy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        spa.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#websocketpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        websocket.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#middleware__init__py" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        middleware/__init__.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routes__init__py" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/__init__.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routesagentspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/agents.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routesevaluation_routespy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/evaluation_routes.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routeshealthpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/health.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routesmodel_finderpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/model_finder.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routesmodelspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/models.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routesrunspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/runs.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#routesworkflowspy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        routes/workflows.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#dependency-graph-within-server" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Dependency graph (within server/)
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#data-flow" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Data flow
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#integration-points" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Integration points
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#risks-and-gotchas" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Risks and gotchas
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#verification-steps" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Verification steps
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#suggested-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Suggested tests
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#related-code-and-reuse-opportunities" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Related code and reuse opportunities
+        9. Run it locally
       
     </span>
   </a>
@@ -4283,121 +3257,113 @@
   
 
 
-<h1 id="deep-dive-server-internals">Deep-dive: server internals<a class="headerlink" href="#deep-dive-server-internals" title="Permanent link">&para;</a></h1>
-<blockquote>
-<p><strong>Package:</strong> <code>agentic-workflows-v2/agentic_v2/server/</code>
-<strong>Audience:</strong> Backend engineers extending the server, security reviewers, and DevOps engineers deploying the service.</p>
-</blockquote>
-<p><strong>Generated:</strong> 2026-05-02 (updated 2026-10-18)
-<strong>Key source files:</strong> <code>server/app.py</code>, <code>server/auth.py</code>, <code>server/websocket.py</code>, <code>server/middleware/__init__.py</code>, <code>server/routes/</code>, <code>server/execution.py</code>, <code>server/_step_events.py</code>, <code>server/_stream_merge.py</code></p>
-<hr />
-<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
-<p>The <code>server/</code> package is the HTTP/WebSocket/SSE boundary of the <code>agentic-workflows-v2</code> runtime. It wraps the execution engines, agent registry, and evaluation pipeline behind a FastAPI application that serves both the REST API and the Vite-built React SPA.</p>
-<p><strong>Responsibilities:</strong></p>
-<ul>
-<li>HTTP API for workflows, agents, runs, datasets, evaluation (<code>routes/</code>)</li>
-<li>Async workflow execution and event broadcast (<code>execution.py</code> + <code>_step_events.py</code> + <code>_stream_merge.py</code>)</li>
-<li>WebSocket/SSE streaming hub with replay buffer (<code>websocket.py</code>)</li>
-<li>Auth (bearer + X-API-Key) with constant-time comparison (<code>auth.py</code>)</li>
-<li>Prompt sanitization middleware (<code>middleware/__init__.py</code>)</li>
-<li>Evaluation pipeline delegation — hard gates → criterion scoring → optional LLM judge; domain logic lives in <code>agentic_v2.scoring</code> (see ADR-032), <code>evaluation.py</code> is now a thin orchestration layer</li>
-<li>Dataset discovery, loading, matching, adaptation (<code>datasets.py</code>; <code>dataset_matching.py</code> moved to <code>agentic_v2.scoring</code>)</li>
-<li>Pydantic request/response contracts (<code>models.py</code>)</li>
-</ul>
+<h1 id="server-internals">Server internals<a class="headerlink" href="#server-internals" title="Permanent link">&para;</a></h1>
+<p>How <code>agentic-workflows-v2/agentic_v2/server/</code> works: the middleware stack,
+startup, authentication, sanitization, and the WebSocket and SSE hub. Read it
+before extending the server, reviewing its security, or deploying it. The
+complete route list is in <a href="../api-contracts-runtime/">Runtime API contracts</a>.</p>
+<p>The package is the HTTP, WebSocket, and SSE boundary of the runtime. It wraps
+the execution engines, agent registry, and evaluation pipeline in a FastAPI
+app that serves both the REST API and the built React dashboard.</p>
+<p>Key source files: <code>server/app.py</code>, <code>auth.py</code>, <code>websocket.py</code>,
+<code>middleware/__init__.py</code>, <code>routes/</code>, <code>execution.py</code>, <code>_step_events.py</code>,
+<code>_stream_merge.py</code>.</p>
 <hr />
 <h2 id="1-application-factory">1. Application factory<a class="headerlink" href="#1-application-factory" title="Permanent link">&para;</a></h2>
 <p>Source: <code>server/app.py</code></p>
-<p>The server is assembled by <code>create_app()</code>, a factory function that returns a configured <code>FastAPI</code> instance. A module-level <code>app</code> singleton is created at import time for <code>uvicorn</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">app</span> <span class="o">=</span> <span class="n">create_app</span><span class="p">()</span>
-</span></code></pre></div>
-<p><strong>Middleware order (outermost → innermost, i.e. request processing order):</strong></p>
+<p><code>create_app()</code> returns a configured <code>FastAPI</code> instance, and a module-level
+<code>app = create_app()</code> serves <code>uvicorn</code>.</p>
+<p><strong>Middleware order</strong> (outermost first, which is request processing order):</p>
 <ol>
-<li><code>CORSMiddleware</code> — handles preflight OPTIONS before any other layer; configured via <code>get_allowed_origins()</code> which reads <code>AGENTIC_CORS_ORIGINS</code>.</li>
-<li><code>SlowAPIMiddleware</code> — global per-IP rate limiting (slowapi; see <code>middleware/rate_limit.py</code>).</li>
-<li><code>MetricsMiddleware</code> — HTTP request duration and count recording.</li>
-<li><code>TraceparentMiddleware</code> — W3C traceparent response-header injection.</li>
-<li><code>SanitizationASGIMiddleware</code> — prompt injection and secret scrubbing on JSON request bodies.</li>
-<li><code>APIKeyMiddleware</code> — bearer-token gate on <code>/api/</code> routes plus per-IP 401 throttle (innermost). Replaced by <code>OIDCAuthMiddleware</code> when <code>AGENTIC_OIDC_ENABLED</code> is set.</li>
+<li><code>CORSMiddleware</code>: answers preflight <code>OPTIONS</code> before any other layer; origins
+   come from <code>get_allowed_origins()</code> (<code>AGENTIC_CORS_ORIGINS</code>).</li>
+<li><code>SlowAPIMiddleware</code>: global per-IP rate limit (<code>middleware/rate_limit.py</code>).</li>
+<li><code>MetricsMiddleware</code>: request duration and count.</li>
+<li><code>TraceparentMiddleware</code>: W3C <code>traceparent</code> response headers.</li>
+<li><code>SanitizationASGIMiddleware</code>: prompt-injection and secret scrubbing of JSON
+   request bodies.</li>
+<li><code>APIKeyMiddleware</code>: bearer-token gate on <code>/api/</code> routes plus the per-IP
+   <code>401</code> throttle. <code>OIDCAuthMiddleware</code> replaces it when
+   <code>AGENTIC_OIDC_ENABLED</code> is set.</li>
 </ol>
-<p>Route groups (<code>health</code>, <code>agents</code>, <code>catalog</code>, <code>settings_routes</code>, <code>models</code>, <code>chat</code>, <code>workflows</code>, <code>evaluation_routes</code>, <code>model_finder</code>, <code>runs</code>) are registered under the <code>/api</code> prefix; the WebSocket router mounts at the root. A static file mount (if <code>ui/dist/</code> exists) provides SPA fallback to <code>index.html</code>.</p>
-<p><strong>SPA path traversal guard:</strong></p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">candidate_path</span> <span class="o">=</span> <span class="p">(</span><span class="n">UI_DIST_DIR_RESOLVED</span> <span class="o">/</span> <span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="k">if</span> <span class="n">UI_DIST_DIR_RESOLVED</span> <span class="ow">in</span> <span class="n">candidate_path</span><span class="o">.</span><span class="n">parents</span><span class="p">:</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="k">return</span> <span class="n">FileResponse</span><span class="p">(</span><span class="n">candidate_path</span><span class="p">)</span>
-</span></code></pre></div>
-<p>The <code>.resolve()</code> call followed by a parent-check blocks directory traversal attempts (e.g. <code>../../etc/passwd</code>) in the SPA fallback handler.</p>
+<p>Route groups (<code>health</code>, <code>agents</code>, <code>catalog</code>, <code>settings_routes</code>, <code>models</code>,
+<code>chat</code>, <code>workflows</code>, <code>evaluation_routes</code>, <code>model_finder</code>, <code>runs</code>) mount under
+<code>/api</code>. The WebSocket router mounts at the root. If <code>ui/dist/</code> exists, a static
+fallback serves <code>index.html</code> for the SPA. Its path guard resolves the
+requested path and serves it only when <code>ui/dist</code> is one of its parents, which
+blocks <code>../</code> traversal.</p>
 <hr />
-<h2 id="2-lifespan-handler">2. Lifespan handler<a class="headerlink" href="#2-lifespan-handler" title="Permanent link">&para;</a></h2>
-<p>The <code>lifespan</code> async context manager (in <code>server/lifespan.py</code>) runs at startup and shutdown.</p>
-<p><strong>Startup sequence:</strong></p>
+<h2 id="2-lifespan">2. Lifespan<a class="headerlink" href="#2-lifespan" title="Permanent link">&para;</a></h2>
+<p>Source: <code>server/lifespan.py</code></p>
+<p><strong>Startup:</strong></p>
 <ol>
-<li>Log a warning if neither <code>AGENTIC_API_KEY</code> nor OIDC is configured (all routes publicly accessible).</li>
-<li>Validate the adapter named by <code>AGENTIC_DEFAULT_ADAPTER</code>; abort with an install hint if its extras are missing.</li>
-<li>Refuse to start when <code>slowapi</code> is missing unless <code>AGENTIC_DISABLE_RATE_LIMITING=1</code> (or the test override <code>AGENTIC_RATE_LIMIT_DISABLED=1</code>) is set.</li>
-<li>Probe LLM providers and update tier-to-model mappings for both engines (non-fatal; a missing provider leaves the server degraded).</li>
-<li>Initialize <code>SanitizationMiddleware(dry_run=False)</code> on <code>app.state.sanitization</code>. A failure aborts startup with a <code>RuntimeError</code> (fail-closed); only <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code> lets the server start without sanitization.</li>
+<li>Warn if neither <code>AGENTIC_API_KEY</code> nor OIDC is configured (all routes are then
+   public).</li>
+<li>Validate the adapter named by <code>AGENTIC_DEFAULT_ADAPTER</code>; abort with an
+   install hint if its extras are missing.</li>
+<li>Refuse to start without <code>slowapi</code> unless <code>AGENTIC_DISABLE_RATE_LIMITING=1</code>
+   (or the test override <code>AGENTIC_RATE_LIMIT_DISABLED=1</code>) is set.</li>
+<li>Probe LLM providers and update tier-to-model mappings for both engines. This
+   is non-fatal; a missing provider leaves the server degraded.</li>
+<li>Initialize <code>SanitizationMiddleware(dry_run=False)</code> on
+   <code>app.state.sanitization</code>. A failure aborts startup with <code>RuntimeError</code>
+   (fail closed). Only <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code> lets the server start
+   without sanitization.</li>
 <li>Log OTEL tracing and metrics status.</li>
-<li>Install the <code>SmartModelRouter</code> (Redis-backed circuit-breaker state when <code>REDIS_URL</code> connects, otherwise in-process).</li>
-<li>Initialize the durable WebSocket replay store (Redis, SQLite, or in-memory).</li>
-<li>Build the audit logger (a failure disables audit logging but keeps the server up).</li>
+<li>Install the <code>SmartModelRouter</code> (Redis-backed circuit state when <code>REDIS_URL</code>
+   connects, otherwise in-process).</li>
+<li>Initialize the WebSocket replay store (Redis, SQLite, or in-memory).</li>
+<li>Build the audit logger. A failure disables audit logging but keeps the
+   server up.</li>
 </ol>
-<p><strong>Shutdown sequence:</strong></p>
-<ol>
-<li>Close the audit logger and drain the router's pending Redis save tasks.</li>
-<li>Call <code>shutdown_tracing()</code> and <code>shutdown_metrics()</code> to flush pending OTEL data.</li>
-</ol>
+<p><strong>Shutdown:</strong> close the audit logger, drain the router's pending Redis save
+tasks, then call <code>shutdown_tracing()</code> and <code>shutdown_metrics()</code> to flush OTEL.</p>
 <hr />
-<h2 id="3-authentication-middleware">3. Authentication middleware<a class="headerlink" href="#3-authentication-middleware" title="Permanent link">&para;</a></h2>
+<h2 id="3-authentication">3. Authentication<a class="headerlink" href="#3-authentication" title="Permanent link">&para;</a></h2>
 <p>Source: <code>server/auth.py</code></p>
 <h3 id="apikeymiddleware"><code>APIKeyMiddleware</code><a class="headerlink" href="#apikeymiddleware" title="Permanent link">&para;</a></h3>
-<p>A <code>BaseHTTPMiddleware</code> that enforces bearer-token authentication on all <code>/api/</code> routes when <code>AGENTIC_API_KEY</code> is set.</p>
-<p><strong>Decision logic:</strong></p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>AGENTIC_API_KEY not set  →  pass through (no-op)
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>path is public           →  pass through
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>token matches api_key    →  pass through
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>otherwise                →  HTTP 401 {"detail": "Invalid or missing API key"}
+<p>When <code>AGENTIC_API_KEY</code> is set, the middleware requires a key on every <code>/api/</code>
+route:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>AGENTIC_API_KEY not set  -&gt;  pass through
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>path is public           -&gt;  pass through
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>token matches api_key    -&gt;  pass through
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>otherwise                -&gt;  HTTP 401 {"detail": "Invalid or missing API key"}
 </span></code></pre></div>
-<p>Public prefixes that bypass auth: <code>/api/health</code>, <code>/docs</code>, <code>/openapi.json</code>, <code>/redoc</code> (plus the exact path <code>/metrics</code>). All non-<code>/api/</code> routes (UI static files, WebSocket upgrade) also bypass auth.</p>
-<p><strong>Token extraction priority:</strong></p>
-<ol>
-<li><code>Authorization: Bearer &lt;key&gt;</code> header</li>
-<li><code>X-API-Key: &lt;key&gt;</code> header</li>
-</ol>
-<p>Token comparison uses <code>secrets.compare_digest()</code> to prevent timing side-channels.</p>
-<p><strong>Brute-force throttle (<code>AuthThrottle</code>):</strong></p>
-<p>After <code>AGENTIC_AUTH_LOCKOUT_THRESHOLD</code> (default 5) failed attempts within <code>AGENTIC_AUTH_LOCKOUT_WINDOW_SECONDS</code> (default 60), the middleware returns HTTP 429 with a <code>Retry-After</code> header for <code>AGENTIC_AUTH_LOCKOUT_DURATION_SECONDS</code> (default 300). State is per-IP, in-process only, and resets on successful authentication.</p>
-<p><strong>Key lookup and rotation:</strong></p>
-<p><code>_get_api_key()</code> resolves <code>AGENTIC_API_KEY</code> through the configured secret
-provider for every request. Whether a changed value becomes visible without a
-restart depends on that provider and the deployment platform. Test the actual
-rotation path before relying on live rotation.</p>
-<h3 id="cors-configuration">CORS configuration<a class="headerlink" href="#cors-configuration" title="Permanent link">&para;</a></h3>
-<p><code>get_allowed_origins()</code> reads <code>AGENTIC_CORS_ORIGINS</code> (comma-separated). Default origins:</p>
-<ul>
-<li><code>http://localhost:5173</code> (Vite dev server)</li>
-<li><code>http://127.0.0.1:5173</code></li>
-<li><code>http://localhost:8000</code></li>
-<li><code>http://127.0.0.1:8000</code></li>
-<li><code>http://localhost:8010</code></li>
-<li><code>http://127.0.0.1:8010</code></li>
-</ul>
-<p>Allowed methods: <code>GET, POST, PUT, DELETE, OPTIONS</code>
-Allowed headers: <code>Authorization, X-API-Key, Content-Type, Accept</code></p>
+<p>Public paths are <code>/api/health*</code>, <code>/docs</code>, <code>/openapi.json</code>, <code>/redoc</code>, and the
+exact path <code>/metrics</code>. Everything outside <code>/api/</code> (static UI files, WebSocket
+upgrades) also bypasses it; the WebSocket handler authenticates for itself.</p>
+<p>The token comes from <code>Authorization: Bearer &lt;key&gt;</code> first, then <code>X-API-Key:
+&lt;key&gt;</code>. Comparison uses <code>secrets.compare_digest()</code> to avoid timing leaks.</p>
+<p><strong>Throttle (<code>AuthThrottle</code>).</strong> After <code>AGENTIC_AUTH_LOCKOUT_THRESHOLD</code> (default
+5) failures within <code>AGENTIC_AUTH_LOCKOUT_WINDOW_SECONDS</code> (default 60), the
+middleware returns <code>429</code> with <code>Retry-After</code> for
+<code>AGENTIC_AUTH_LOCKOUT_DURATION_SECONDS</code> (default 300). State is per IP and
+in-process, and a successful login resets it.</p>
+<p><strong>Key rotation.</strong> <code>_get_api_key()</code> reads <code>AGENTIC_API_KEY</code> through the
+configured secret provider on every request. Whether a changed value shows up
+without a restart depends on that provider and your platform, so test the real
+rotation path before relying on it.</p>
+<h3 id="cors">CORS<a class="headerlink" href="#cors" title="Permanent link">&para;</a></h3>
+<p><code>get_allowed_origins()</code> reads <code>AGENTIC_CORS_ORIGINS</code> (comma-separated). The
+defaults are <code>http://localhost</code> and <code>http://127.0.0.1</code> on ports 5173, 8000,
+and 8010. Allowed methods are <code>GET, POST, PUT, DELETE, OPTIONS</code>. Allowed
+headers are <code>Authorization, X-API-Key, Content-Type, Accept</code>.</p>
 <h3 id="websocket-origin-validation">WebSocket origin validation<a class="headerlink" href="#websocket-origin-validation" title="Permanent link">&para;</a></h3>
-<p><code>is_websocket_origin_allowed()</code> implements a layered check:</p>
+<p><code>is_websocket_origin_allowed()</code> allows a connection when:</p>
 <ol>
-<li>If no <code>Origin</code> header — allow (non-browser clients).</li>
-<li>If origin matches the request <code>Host</code> header — allow.</li>
-<li>If origin is any localhost/loopback address — allow (handles Vite's dynamic port allocation: 5173, 5174, etc.).</li>
-<li>If origin is in the configured <code>AGENTIC_CORS_ORIGINS</code> list — allow.</li>
-<li>Otherwise — deny (close code 1008).</li>
+<li>there is no <code>Origin</code> header (non-browser clients);</li>
+<li>the origin matches the request <code>Host</code> header;</li>
+<li>the origin is any localhost or loopback address (covers Vite's changing
+   dev ports); or</li>
+<li>the origin is in <code>AGENTIC_CORS_ORIGINS</code>.</li>
 </ol>
-<p>Query-string token auth (<code>?token=...</code>) is explicitly rejected for WebSocket connections. Clients must use headers.</p>
+<p>Otherwise it closes with code 1008. Query-string tokens (<code>?token=...</code>) are
+rejected for WebSockets; clients must send headers.</p>
 <hr />
 <h2 id="4-sanitization-middleware">4. Sanitization middleware<a class="headerlink" href="#4-sanitization-middleware" title="Permanent link">&para;</a></h2>
 <p>Source: <code>server/middleware/__init__.py</code></p>
-<p><code>SanitizationASGIMiddleware</code> wraps <code>app.state.sanitization</code> (a <code>SanitizationMiddleware</code> instance initialized in lifespan). It inspects <code>application/json</code> request bodies only — all other content types pass through unchanged.</p>
-<p><strong>Classification → HTTP action mapping:</strong></p>
+<p><code>SanitizationASGIMiddleware</code> uses <code>app.state.sanitization</code>. It inspects
+<code>application/json</code> request bodies only; other content types pass through.</p>
 <table>
 <thead>
 <tr>
@@ -4408,674 +3374,204 @@ Allowed headers: <code>Authorization, X-API-Key, Content-Type, Accept</code></p>
 <tbody>
 <tr>
 <td><code>clean</code></td>
-<td>Pass through unchanged</td>
+<td>Pass through</td>
 </tr>
 <tr>
 <td><code>requires_approval</code></td>
-<td>Pass through unchanged (flagged for review)</td>
+<td>Pass through (flagged for review)</td>
 </tr>
 <tr>
 <td><code>redacted</code></td>
-<td>Rebuild request with sanitized body bytes</td>
+<td>Rebuild the request with the sanitized body</td>
 </tr>
 <tr>
 <td><code>blocked</code></td>
-<td>Return HTTP 422 <code>{"detail": "Request blocked by sanitization policy"}</code></td>
+<td><code>422</code> <code>{"detail": "Request blocked by sanitization policy"}</code></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Fail-closed behavior:</strong></p>
-<p>Any unhandled exception in the detector returns HTTP 500 <code>{"detail": "Internal sanitization error"}</code>. This is the secure default. Set <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code> to revert to legacy pass-through behavior — not recommended for production.</p>
-<p>Body decode errors (<code>UnicodeDecodeError</code>, <code>json.JSONDecodeError</code>) return HTTP 400 <code>{"detail": "Malformed request body"}</code>.</p>
-<p><strong>Additional input sanitization for <code>/api/run</code>:</strong></p>
-<p>The <code>run_workflow</code> route handler calls <code>_sanitize_inputs()</code> which re-runs sanitization specifically on <code>request.input_data</code> serialized to JSON. If the classification is not safe, HTTP 400 is returned with the classification name. This is a defense-in-depth layer on top of the body-level middleware.</p>
+<ul>
+<li><strong>Fail closed.</strong> An unhandled detector exception returns <code>500</code>
+  <code>{"detail": "Internal sanitization error"}</code>. <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code>
+  restores legacy pass-through; do not use it in production.</li>
+<li><strong>Not initialized.</strong> If <code>app.state.sanitization</code> is missing, the middleware
+  returns <code>503</code> <code>{"detail": "Service unavailable: sanitization layer not
+  initialized"}</code> (or passes through when fail-open is set).</li>
+<li><strong>Bad bodies.</strong> A <code>UnicodeDecodeError</code> or <code>json.JSONDecodeError</code> returns <code>400</code>
+  <code>{"detail": "Malformed request body"}</code>.</li>
+<li><strong>Extra check on <code>/api/run</code>.</strong> The handler's <code>_sanitize_inputs()</code> re-runs
+  sanitization on <code>input_data</code> and returns <code>400</code> with the classification name
+  when it is not safe. This is defense in depth on top of the body-level
+  middleware.</li>
+</ul>
 <hr />
 <h2 id="5-websocket-and-sse-hub">5. WebSocket and SSE hub<a class="headerlink" href="#5-websocket-and-sse-hub" title="Permanent link">&para;</a></h2>
 <p>Source: <code>server/websocket.py</code></p>
-<h3 id="connectionmanager"><code>ConnectionManager</code><a class="headerlink" href="#connectionmanager" title="Permanent link">&para;</a></h3>
-<p>The module-level <code>manager</code> singleton is a pub/sub hub with three per-run data structures:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">connections</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">WebSocket</span><span class="p">]]</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">event_buffers</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">deque</span><span class="p">[</span><span class="nb">dict</span><span class="p">]]</span>   <span class="c1"># maxlen=500</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">_sse_listeners</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">]]</span>
-</span></code></pre></div>
-<p><strong>Write path — <code>broadcast(run_id, event)</code>:</strong></p>
+<p>The module-level <code>ConnectionManager</code> (<code>manager</code>) is a pub/sub hub with three
+per-run structures: <code>connections</code>, <code>event_buffers</code> (a <code>deque</code> with
+<code>maxlen=500</code>), and <code>_sse_listeners</code> (bounded <code>asyncio.Queue</code>s).</p>
+<p><strong><code>broadcast(run_id, event)</code>:</strong></p>
 <ol>
-<li>Validate the event against the <code>ExecutionEvent</code> discriminated union. Malformed events raise <code>ValueError</code> and are never transmitted.</li>
-<li>Append to the circular replay buffer (<code>deque(maxlen=500)</code> — O(1) eviction of oldest event).</li>
-<li>Snapshot the connection list before iterating (prevents modification during send).</li>
-<li>Send to all WebSocket clients for <code>run_id</code>. Dead sockets are collected and disconnected after the loop.</li>
-<li>Push to all SSE queues. Full queues log a warning and drop the event.</li>
+<li>Validate the event against the <code>ExecutionEvent</code> union. A malformed event
+   raises <code>ValueError</code> and is never sent.</li>
+<li>Append it to the circular replay buffer.</li>
+<li>Send to every WebSocket client for the run, on a snapshot of the connection
+   list. Dead sockets are collected and removed after the loop.</li>
+<li>Push to every SSE queue. A full queue logs a warning and drops the event.</li>
 </ol>
-<p><strong>Late-join replay:</strong></p>
-<p>When a WebSocket client connects after a run has started, <code>replay()</code> immediately sends all buffered events. The client receives the full run history and can reconstruct current state without polling.</p>
-<p><strong>SSE integration:</strong></p>
-<p>The <code>GET /api/runs/{run_id}/stream</code> route creates a bounded <code>asyncio.Queue</code>, registers it via <code>register_sse_listener</code>, and yields events as <code>data: &lt;json&gt;\n\n</code> lines. A 30-second <code>wait_for</code> timeout yields keepalive events and the stream stays open. The stream ends (and the queue is unregistered) after an <code>error</code> event, an <code>evaluation_complete</code> event, or a <code>workflow_end</code> event with no evaluation pending.</p>
-<h3 id="websocket-endpoint">WebSocket endpoint<a class="headerlink" href="#websocket-endpoint" title="Permanent link">&para;</a></h3>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>WS /ws/execution/{run_id}
-</span></code></pre></div>
-<p><strong>Connection lifecycle:</strong></p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># 1. Origin check</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="k">if</span> <span class="ow">not</span> <span class="n">is_websocket_origin_allowed</span><span class="p">(</span><span class="n">websocket</span><span class="p">):</span>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    <span class="k">await</span> <span class="n">websocket</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="mi">1008</span><span class="p">,</span> <span class="s2">"Origin not allowed"</span><span class="p">)</span>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="c1"># 2. Reject query-token auth</span>
-</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="k">if</span> <span class="n">websocket_uses_query_token</span><span class="p">(</span><span class="n">websocket</span><span class="p">):</span>
-</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="k">await</span> <span class="n">websocket</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="mi">1008</span><span class="p">,</span> <span class="s2">"Query-string API keys not supported"</span><span class="p">)</span>
-</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>
-</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="c1"># 3. API key validation</span>
-</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="n">token</span> <span class="o">=</span> <span class="n">extract_websocket_token</span><span class="p">(</span><span class="n">websocket</span><span class="p">)</span>
-</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="k">if</span> <span class="n">api_key</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_token_authorized</span><span class="p">(</span><span class="n">token</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">api_key</span><span class="p">):</span>
-</span><span id="__span-5-12"><a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>    <span class="k">await</span> <span class="n">websocket</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="mi">1008</span><span class="p">,</span> <span class="s2">"Invalid or missing API key"</span><span class="p">)</span>
-</span><span id="__span-5-13"><a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a>
-</span><span id="__span-5-14"><a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="c1"># 4. Tenant check: unknown run, or another tenant's run -&gt; close(1008, "Run not found")</span>
-</span><span id="__span-5-15"><a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="c1"># 5. Accept + replay</span>
-</span><span id="__span-5-16"><a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">websocket</span><span class="p">,</span> <span class="n">run_id</span><span class="p">)</span>
-</span><span id="__span-5-17"><a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a><span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">replay</span><span class="p">(</span><span class="n">websocket</span><span class="p">,</span> <span class="n">run_id</span><span class="p">)</span>
-</span><span id="__span-5-18"><a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a>
-</span><span id="__span-5-19"><a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="c1"># 6. Keep-alive loop</span>
-</span><span id="__span-5-20"><a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a><span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
-</span><span id="__span-5-21"><a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a>    <span class="k">await</span> <span class="n">websocket</span><span class="o">.</span><span class="n">receive_text</span><span class="p">()</span>   <span class="c1"># any text is ignored</span>
-</span></code></pre></div>
+<p><strong>Late join.</strong> When a client connects mid-run, <code>replay()</code> sends the buffered
+events first, so it can rebuild current state without polling.</p>
+<p><strong>SSE.</strong> <code>GET /api/runs/{run_id}/stream</code> registers a bounded queue with
+<code>register_sse_listener</code> and yields <code>data: &lt;json&gt;\n\n</code> frames. After 30 seconds
+of silence it yields a <code>keepalive</code> and stays open. The stream ends (and the
+queue is unregistered) after an <code>error</code> event, an <code>evaluation_complete</code> event,
+or a <code>workflow_end</code> event with no evaluation pending.</p>
+<p><strong><code>WS /ws/execution/{run_id}</code></strong> connection steps:</p>
+<ol>
+<li>Check the origin.</li>
+<li>Reject query-string API keys.</li>
+<li>Validate the API key from headers.</li>
+<li>Check the tenant: an unknown run, or another tenant's run, closes with
+   1008 <code>Run not found</code>.</li>
+<li>Accept, then replay the buffer.</li>
+<li>Loop on <code>receive_text()</code>; any text is ignored.</li>
+</ol>
 <hr />
 <h2 id="6-background-execution">6. Background execution<a class="headerlink" href="#6-background-execution" title="Permanent link">&para;</a></h2>
-<p>Source: <code>server/execution.py</code> (referenced from routes)</p>
-<p><code>POST /api/run</code> adds <code>_run_and_evaluate()</code> as a FastAPI <code>BackgroundTask</code>. This function:</p>
+<p>Source: <code>server/execution.py</code></p>
+<p><code>POST /api/run</code> adds <code>_run_and_evaluate()</code> as a FastAPI background task
+(<code>BackgroundTasks.add_task</code>). It:</p>
 <ol>
-<li>Calls <code>AdapterRegistry.get_adapter(adapter_name)</code> to retrieve the engine.</li>
-<li>Invokes <code>engine.execute(workflow, ctx, on_update=broadcast_fn)</code> where <code>broadcast_fn</code> wraps <code>manager.broadcast(run_id, event)</code>.</li>
-<li>If evaluation is enabled, runs the post-execution scoring pipeline after the engine returns.</li>
-<li>Saves the result to disk via <code>RunLogger</code>.</li>
+<li>gets the engine from <code>AdapterRegistry.get_adapter(adapter_name)</code>;</li>
+<li>calls <code>engine.execute(workflow, ctx, on_update=broadcast_fn)</code>, where the
+   callback wraps <code>manager.broadcast(run_id, event)</code>;</li>
+<li>runs the scoring pipeline afterward if evaluation is enabled; and</li>
+<li>saves the result through <code>RunLogger</code>.</li>
 </ol>
-<p>The background task runs in the same event loop as the server. It does not use a separate thread or process. Long-running workflows are isolated via the <code>execution_profile.runtime</code> (subprocess or Docker) — not the asyncio event loop.</p>
+<p>The task runs on the server's event loop, not in a separate thread or process.
+Isolation for long runs comes from <code>execution_profile.runtime</code> (subprocess or
+Docker), not from asyncio.</p>
+<p><code>run_id</code> values must match <code>^[a-zA-Z0-9_-]{1,128}$</code>. The pattern excludes <code>/</code>,
+<code>.</code>, <code>%</code>, <code>\</code>, and null bytes, so a <code>run_id</code> cannot traverse paths.</p>
+<p>For the run flow end to end, see
+<a href="../architecture-runtime/#server-layer">Runtime architecture</a>. For security
+controls beyond the server, see
+<a href="../architecture-runtime/#security-controls">Security controls</a> and
+<a href="../operations/security-hardening/">Security hardening</a>.</p>
 <hr />
-<h2 id="7-api-surface">7. API surface<a class="headerlink" href="#7-api-surface" title="Permanent link">&para;</a></h2>
-<h3 id="rest-endpoints">REST endpoints<a class="headerlink" href="#rest-endpoints" title="Permanent link">&para;</a></h3>
-<p>All routes are mounted under the <code>/api</code> prefix (<code>app.py</code>). The table lists the core workflow, run and evaluation routes; the catalog, chat, settings and model-finder additions follow it, and <a href="../api-contracts-runtime/">Runtime API contracts</a> is the complete inventory. "API key" means the route requires a valid key only when <code>AGENTIC_API_KEY</code> is set; otherwise the server runs in open local-development mode.</p>
+<h2 id="7-module-reference">7. Module reference<a class="headerlink" href="#7-module-reference" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
-<th>Method</th>
-<th>Path</th>
-<th>Auth</th>
-<th>Purpose</th>
-<th>Source</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>GET</td>
-<td><code>/api/health</code></td>
-<td>public</td>
-<td>Liveness probe</td>
-<td><code>routes/health.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/health/ready</code></td>
-<td>public</td>
-<td>Readiness probe</td>
-<td><code>routes/health.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/agents</code></td>
-<td>API key</td>
-<td>Agent discovery from YAML</td>
-<td><code>routes/agents.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/models/probe</code></td>
-<td>API key</td>
-<td>Provider availability + tier mapping</td>
-<td><code>routes/models.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/workflows</code></td>
-<td>API key</td>
-<td>List available workflows</td>
-<td><code>routes/workflows.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/adapters</code></td>
-<td>API key</td>
-<td>List execution adapters</td>
-<td><code>routes/workflows.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/workflows/{name}/dag</code></td>
-<td>API key</td>
-<td>DAG nodes/edges/schema</td>
-<td><code>routes/workflows.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/workflows/{name}/capabilities</code></td>
-<td>API key</td>
-<td>Workflow I/O declarations</td>
-<td><code>routes/workflows.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/workflows/{name}/editor</code></td>
-<td>API key</td>
-<td>Load workflow YAML</td>
-<td><code>routes/workflows.py</code></td>
-</tr>
-<tr>
-<td>PUT</td>
-<td><code>/api/workflows/{name}</code></td>
-<td>API key</td>
-<td>Save workflow YAML</td>
-<td><code>routes/workflows.py</code></td>
-</tr>
-<tr>
-<td>POST</td>
-<td><code>/api/workflows/validate</code></td>
-<td>API key</td>
-<td>Validate a workflow document without persisting</td>
-<td><code>routes/workflows.py</code></td>
-</tr>
-<tr>
-<td>POST</td>
-<td><code>/api/run</code></td>
-<td>API key</td>
-<td>Execute workflow (async)</td>
-<td><code>routes/workflows.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/runs</code></td>
-<td>API key</td>
-<td>Paginated run history</td>
-<td><code>routes/runs.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/runs/summary</code></td>
-<td>API key</td>
-<td>Aggregate run statistics</td>
-<td><code>routes/runs.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/runs/{filename}</code></td>
-<td>API key</td>
-<td>Full run detail</td>
-<td><code>routes/runs.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/runs/{filename}/evaluation</code></td>
-<td>API key</td>
-<td>Rubric evaluation detail for a scored run</td>
-<td><code>routes/runs.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/runs/{run_id}/stream</code></td>
-<td>API key</td>
-<td>SSE event stream</td>
-<td><code>routes/runs.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/eval/datasets</code></td>
-<td>API key</td>
-<td>Repository + local dataset discovery</td>
-<td><code>routes/evaluation_routes.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/eval/datasets/sample-list</code></td>
-<td>API key</td>
-<td>Dataset sample listing (deprecated)</td>
-<td><code>routes/evaluation_routes.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/eval/datasets/sample-detail</code></td>
-<td>API key</td>
-<td>Dataset sample detail (deprecated)</td>
-<td><code>routes/evaluation_routes.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/eval/datasets/{source}/{dataset_id}/samples</code></td>
-<td>API key</td>
-<td>Dataset sample listing</td>
-<td><code>routes/evaluation_routes.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/eval/datasets/{source}/{dataset_id}/samples/{sample_index}</code></td>
-<td>API key</td>
-<td>Dataset sample detail</td>
-<td><code>routes/evaluation_routes.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/workflows/{workflow_name}/preview-dataset-inputs</code></td>
-<td>API key</td>
-<td>Dataset-field mapping preview</td>
-<td><code>routes/evaluation_routes.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/model-finder/profile</code></td>
-<td>API key</td>
-<td>Model-finder hardware profile</td>
-<td><code>routes/model_finder.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/model-finder/recommendations</code></td>
-<td>API key</td>
-<td>Model recommendations</td>
-<td><code>routes/model_finder.py</code></td>
-</tr>
-<tr>
-<td>GET, PUT, DELETE</td>
-<td><code>/api/model-finder/profile-override</code></td>
-<td>API key</td>
-<td>Read, set or clear the hardware override</td>
-<td><code>routes/model_finder.py</code></td>
-</tr>
-<tr>
-<td>POST</td>
-<td><code>/api/runs/{filename}/evaluate</code></td>
-<td>API key</td>
-<td>Re-score a saved run by replaying its log</td>
-<td><code>routes/runs.py</code></td>
-</tr>
-<tr>
-<td>POST</td>
-<td><code>/api/eval/compare</code></td>
-<td>API key</td>
-<td>Re-score two runs under one rubric and compare</td>
-<td><code>routes/runs.py</code></td>
-</tr>
-<tr>
-<td>GET</td>
-<td><code>/api/personas</code>, <code>/api/tools</code>, <code>/api/observers</code></td>
-<td>API key</td>
-<td>Workflow-editor pickers</td>
-<td><code>routes/catalog.py</code></td>
-</tr>
-<tr>
-<td>POST</td>
-<td><code>/api/chat</code></td>
-<td>API key</td>
-<td>Model playground (SSE)</td>
-<td><code>routes/chat.py</code></td>
-</tr>
-<tr>
-<td>POST</td>
-<td><code>/api/models/lmstudio/load</code></td>
-<td>API key</td>
-<td>Ask LM Studio to load a model</td>
-<td><code>routes/models.py</code></td>
-</tr>
-<tr>
-<td>GET, PUT</td>
-<td><code>/api/settings/providers</code>, <code>/api/settings/tiers</code></td>
-<td>API key</td>
-<td>Saved provider endpoints and tier overrides</td>
-<td><code>routes/settings_routes.py</code></td>
-</tr>
-<tr>
-<td>POST</td>
-<td><code>/api/settings/providers/{provider_id}/probe</code></td>
-<td>API key</td>
-<td>Probe one saved provider</td>
-<td><code>routes/settings_routes.py</code></td>
-</tr>
-<tr>
-<td>GET, POST, PUT, DELETE</td>
-<td><code>/api/settings/model-packs/...</code></td>
-<td>API key</td>
-<td>Immutable model-pack lifecycle (13 routes)</td>
-<td><code>routes/settings_routes.py</code></td>
-</tr>
-</tbody>
-</table>
-<h3 id="websocket">WebSocket<a class="headerlink" href="#websocket" title="Permanent link">&para;</a></h3>
-<table>
-<thead>
-<tr>
-<th>Path</th>
-<th>Auth</th>
+<th>Module</th>
 <th>Purpose</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>/ws/execution/{run_id}</code></td>
-<td>header token + origin check</td>
-<td>Real-time step/workflow/evaluation events</td>
+<td><code>app.py</code></td>
+<td>App factory: wires middleware, routers, <code>/metrics</code>, and the SPA</td>
+</tr>
+<tr>
+<td><code>auth.py</code></td>
+<td><code>APIKeyMiddleware</code>, <code>AuthThrottle</code>, token and WebSocket-origin helpers, CORS config</td>
+</tr>
+<tr>
+<td><code>auth_oidc.py</code></td>
+<td>Opt-in OAuth2/OIDC JWT middleware; replaces <code>APIKeyMiddleware</code> and keeps <code>AGENTIC_API_KEY</code> as a fallback</td>
+</tr>
+<tr>
+<td><code>audit_log.py</code></td>
+<td>Tamper-evident audit log: JSON events linked by a SHA-256 hash chain, recording auth successes, failures, and throttle events</td>
+</tr>
+<tr>
+<td><code>datasets.py</code></td>
+<td>Dataset discovery and loading: repository datasets, local JSON files (top-level list, or an object with <code>tasks</code>, <code>samples</code>, or <code>items</code>), and predefined eval sets; guarded by <code>is_within_base()</code></td>
+</tr>
+<tr>
+<td><code>evaluation.py</code></td>
+<td>Thin facade over scoring (<code>score_workflow_result()</code>, <code>compute_hard_gates()</code>, <code>JudgeRequiredError</code>); the logic lives in <a href="../architecture-runtime/#scoring-package"><code>agentic_v2.scoring</code></a></td>
+</tr>
+<tr>
+<td><code>execution.py</code></td>
+<td>Background execution: LangGraph runner singleton, streaming (<code>_stream_and_run</code>), native adapter runs (<code>_run_via_native_adapter</code>), <code>_run_and_evaluate</code></td>
+</tr>
+<tr>
+<td><code>_step_events.py</code></td>
+<td>Builds <code>step_start</code> and <code>step_end</code> payloads and per-step broadcasts for LangGraph streaming</td>
+</tr>
+<tr>
+<td><code>_stream_merge.py</code></td>
+<td>Pure helpers that merge LangGraph node updates (<code>context</code>, <code>outputs</code>, <code>steps</code>, <code>errors</code>) into the run state</td>
+</tr>
+<tr>
+<td><code>lifespan.py</code></td>
+<td>Startup and shutdown (section 2)</td>
+</tr>
+<tr>
+<td><code>models.py</code>, <code>models_settings.py</code></td>
+<td>Pydantic v2 request and response schemas; <code>models_settings.py</code> holds the catalog, settings, and eval-comparison models split out of <code>models.py</code></td>
+</tr>
+<tr>
+<td><code>pack_validation.py</code></td>
+<td>Model-pack checks shared by the settings routes and run submission</td>
+</tr>
+<tr>
+<td><code>normalization.py</code>, <code>result_normalization.py</code></td>
+<td>Convert runner-specific results (LangChain, native) to the contract <code>WorkflowResult</code></td>
+</tr>
+<tr>
+<td><code>replay_store.py</code></td>
+<td>Durable replay backends so late clients can catch up across restarts</td>
+</tr>
+<tr>
+<td><code>spa.py</code></td>
+<td>Serves <code>ui/dist/</code> with an <code>index.html</code> fallback and the traversal guard</td>
+</tr>
+<tr>
+<td><code>websocket.py</code></td>
+<td>The pub/sub hub (section 5)</td>
+</tr>
+<tr>
+<td><code>middleware/</code></td>
+<td><code>__init__.py</code> (sanitization wrapper), <code>rate_limit.py</code>, <code>metrics.py</code>, <code>tracing.py</code></td>
+</tr>
+<tr>
+<td><code>routes/</code></td>
+<td>One module per route group: <code>health</code>, <code>agents</code>, <code>catalog</code>, <code>chat</code>, <code>evaluation_routes</code>, <code>model_finder</code>, <code>models</code>, <code>runs</code>, <code>settings_routes</code>, <code>workflows</code></td>
 </tr>
 </tbody>
 </table>
-<p>The SSE stream (<code>GET /api/runs/{run_id}/stream</code>, listed above) mirrors the WebSocket stream over a different transport.</p>
+<p><code>server/</code> imports from <code>agentic_v2.scoring</code>, never the reverse.</p>
 <hr />
-<h2 id="8-security-hardening-reference">8. Security hardening reference<a class="headerlink" href="#8-security-hardening-reference" title="Permanent link">&para;</a></h2>
-<p>See the
-<a href="../architecture-runtime/#13-security-architecture">runtime security architecture</a>
-and <a href="../operations/security-hardening/">security hardening guide</a>.</p>
-<p>Key items that directly affect the server layer:</p>
-<p><strong>Fail-closed sanitization</strong> — <code>SanitizationASGIMiddleware</code> is fail-closed. Any unexpected exception in the detector returns HTTP 500 rather than letting the unvalidated request proceed. Opt-out via <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code>.</p>
-<p><strong><code>run_id</code> input validation:</strong></p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">if</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[a-zA-Z0-9_-]{1,128}$"</span><span class="p">,</span> <span class="n">v</span><span class="p">):</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"run_id must be 1-128 characters..."</span><span class="p">)</span>
-</span></code></pre></div>
-<p>This regex intentionally excludes <code>/</code>, <code>.</code>, <code>%</code>, <code>\</code>, <code>\0</code>, and unicode normalization sequences.</p>
-<hr />
-<h2 id="9-development-quick-reference">9. Development quick reference<a class="headerlink" href="#9-development-quick-reference" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># Start backend (from agentic-workflows-v2/)</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>python<span class="w"> </span>-m<span class="w"> </span>uvicorn<span class="w"> </span>agentic_v2.server.app:app<span class="w"> </span>--host<span class="w"> </span><span class="m">127</span>.0.0.1<span class="w"> </span>--port<span class="w"> </span><span class="m">8010</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="c1"># Ports:</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="c1">#   8010  — backend API</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="c1">#   5173  — Vite frontend (npm run dev in ui/)</span>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="c1">#   5183  — Vite hot-module reload WebSocket</span>
-</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>
-</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="c1"># Check if port is in use (Linux/macOS)</span>
-</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>lsof<span class="w"> </span>-i<span class="w"> </span>:8010
-</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>
-</span><span id="__span-7-12"><a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="c1"># Check if port is in use (Windows PowerShell)</span>
-</span><span id="__span-7-13"><a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a>Get-NetTCPConnection<span class="w"> </span>-LocalPort<span class="w"> </span><span class="m">8010</span>
-</span><span id="__span-7-14"><a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a>
-</span><span id="__span-7-15"><a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a><span class="c1"># No-LLM smoke test</span>
-</span><span id="__span-7-16"><a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a><span class="nv">AGENTIC_NO_LLM</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>uvicorn<span class="w"> </span>agentic_v2.server.app:app<span class="w"> </span>--port<span class="w"> </span><span class="m">8010</span>
-</span></code></pre></div>
-<hr />
-<h2 id="module-inventory">Module inventory<a class="headerlink" href="#module-inventory" title="Permanent link">&para;</a></h2>
-<h3 id="__init__py"><code>__init__.py</code><a class="headerlink" href="#__init__py" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Package marker; re-exports FastAPI app factory.</li>
-<li><strong>Exports:</strong> <code>create_app</code> (re-export).</li>
-<li><strong>Used by:</strong> <code>python -m uvicorn agentic_v2.server.app:app</code> entry.</li>
-</ul>
-<h3 id="apppy"><code>app.py</code><a class="headerlink" href="#apppy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> FastAPI application factory. Wires CORS, rate limiting, metrics, tracing, sanitization, and auth middleware; registers routers; mounts <code>/metrics</code> and the SPA.</li>
-<li><strong>Key exports:</strong> <code>create_app() -&gt; FastAPI</code>, <code>app</code> (module-level instance).</li>
-<li><strong>Imports:</strong> <code>fastapi</code>, <code>fastapi.middleware.cors</code>, <code>.auth</code>, <code>.auth_oidc</code>, <code>.lifespan</code>, <code>.middleware.*</code>, <code>.routes</code>, <code>.spa</code>.</li>
-<li><strong>Used by:</strong> uvicorn entry point; tests via <code>from agentic_v2.server.app import create_app</code>.</li>
-<li><strong>Side effects:</strong> builds the module-level <code>app</code> singleton at import time.</li>
-</ul>
-<h3 id="authpy"><code>auth.py</code><a class="headerlink" href="#authpy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> <code>APIKeyMiddleware</code> bearer/<code>X-API-Key</code> authentication with constant-time comparison, per-IP brute-force throttle, CORS origin config, and WebSocket origin/token helpers.</li>
-<li><strong>Key exports:</strong> <code>APIKeyMiddleware</code>, <code>AuthThrottle</code>, <code>is_token_authorized()</code>, <code>is_websocket_origin_allowed()</code>, <code>extract_websocket_token()</code>, <code>websocket_uses_query_token()</code>, <code>get_allowed_origins()</code>.</li>
-<li><strong>Implementation:</strong> reads <code>AGENTIC_API_KEY</code> via <code>get_secret()</code> on each request (rotation without restart); unset key disables auth (dev mode); uses <code>secrets.compare_digest</code> to prevent timing attacks; per-IP 401 throttle returns 429 with <code>Retry-After</code>.</li>
-<li><strong>Risks:</strong> origin allowlist from env — misconfig allows CSRF via WS.</li>
-<li><strong>Suggested tests:</strong> timing-attack unit test (fixed latency); origin allow/deny matrix; lockout threshold/expiry.</li>
-</ul>
-<h3 id="auth_oidcpy"><code>auth_oidc.py</code><a class="headerlink" href="#auth_oidcpy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Opt-in OAuth2/OIDC JWT bearer-token middleware; replaces <code>APIKeyMiddleware</code> when <code>AGENTIC_OIDC_ENABLED</code> is set, keeping <code>AGENTIC_API_KEY</code> as a fallback.</li>
-</ul>
-<h3 id="audit_logpy"><code>audit_log.py</code><a class="headerlink" href="#audit_logpy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Tamper-evident audit logging — structured JSON events linked by a SHA-256 hash chain; records auth successes, failures, and throttle events.</li>
-</ul>
-<h3 id="datasetspy"><code>datasets.py</code><a class="headerlink" href="#datasetspy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Dataset discovery and loading. Supports repository (HuggingFace/GitHub), local JSON files, and predefined eval sets. Flexible sample extraction from top-level list, or dict with <code>tasks</code>/<code>samples</code>/<code>items</code> keys.</li>
-<li><strong>Key exports:</strong> <code>list_repository_datasets()</code>, <code>list_local_datasets()</code>, <code>list_eval_sets()</code>, <code>load_local_dataset_sample()</code>, <code>load_repository_dataset_sample()</code>, <code>adapt_sample_to_workflow_inputs()</code>, <code>match_workflow_dataset()</code>.</li>
-<li><strong>Used by:</strong> <code>routes/evaluation_routes.py</code>, <code>evaluation.py</code>.</li>
-<li><strong>Risks:</strong> path traversal possible if caller doesn't sanitize <code>name</code>; uses <code>is_within_base()</code> guard.</li>
-<li><strong>Suggested tests:</strong> malformed JSON (non-list, non-dict), missing files, symlink escape, network failure for HF/GitHub.</li>
-</ul>
-<h3 id="dataset_matchingpy-moved-to-agentic_v2scoring-adr-032"><code>dataset_matching.py</code> — <strong>moved to <code>agentic_v2.scoring</code></strong> (ADR-032)<a class="headerlink" href="#dataset_matchingpy-moved-to-agentic_v2scoring-adr-032" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Now at <code>agentic_v2/scoring/dataset_matching.py</code>. Heuristic field-name mapping between dataset sample fields and workflow input schema. The <code>server/</code> package imports this from <code>agentic_v2.scoring</code>.</li>
-<li><strong>Risks:</strong> silent failures if sample structure unexpected — prefer explicit field map in workflow YAML.</li>
-</ul>
-<h3 id="evaluationpy"><code>evaluation.py</code><a class="headerlink" href="#evaluationpy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Backward-compatible facade over the evaluation subsystem (hard gates → criterion scoring → LLM judge). It re-exports names from <code>server/datasets.py</code> and <code>agentic_v2.scoring.evaluation_scoring</code> and keeps only the thin <code>score_workflow_result()</code> wrapper.</li>
-<li><strong>Key exports:</strong> <code>score_workflow_result()</code>, <code>JudgeRequiredError</code>, <code>compute_hard_gates()</code>, plus the re-exported dataset helpers.</li>
-<li><strong>Used by:</strong> <code>execution.py</code>, <code>routes/evaluation_routes.py</code>.</li>
-<li><strong>Side effects:</strong> optional LLM call if judge configured.</li>
-</ul>
-<h3 id="evaluation_scoringpy-moved-to-agentic_v2scoring-adr-032"><code>evaluation_scoring.py</code> — <strong>moved to <code>agentic_v2.scoring</code></strong> (ADR-032)<a class="headerlink" href="#evaluation_scoringpy-moved-to-agentic_v2scoring-adr-032" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Extracted to <code>agentic_v2/scoring/evaluation_scoring.py</code>. The <code>server/</code> package imports from <code>agentic_v2.scoring</code> rather than hosting the logic directly. <code>server/evaluation.py</code> remains as a thin orchestration wrapper.</li>
-<li>See <a href="../architecture-runtime/#10-scoring-package">Scoring package</a> in the
-  runtime architecture.</li>
-</ul>
-<h3 id="executionpy"><code>execution.py</code><a class="headerlink" href="#executionpy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Async workflow execution orchestrator. Handles LangGraph runner singleton lifecycle, stream payload materialization, LangGraph streaming orchestration (<code>_stream_and_run</code>), native adapter execution (<code>_run_via_native_adapter</code>), and the full background task lifecycle (<code>_run_and_evaluate</code>).</li>
-<li><strong>Key exports:</strong> <code>_get_lc_runner()</code>, <code>_run_and_evaluate()</code>, <code>_run_via_native_adapter()</code>, <code>_stream_and_run()</code>, <code>_stream_dict</code> (payload materializer).</li>
-<li><strong>Risks:</strong> global <code>_lc_runner</code> singleton — not thread-safe; assumes single event loop.</li>
-<li><strong>Suggested tests:</strong> concurrent run isolation, event ordering under load, adapter fallback.</li>
-</ul>
-<h3 id="_step_eventspy"><code>_step_events.py</code><a class="headerlink" href="#_step_eventspy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Step-event builders and WebSocket broadcast logic for LangGraph streaming. Builds <code>step_start</code>/<code>step_end</code> broadcast payloads, computes step duration, walks node updates and emits per-step events (<code>_broadcast_node_steps</code>, <code>_process_streamed_step</code>).</li>
-<li><strong>Dependency injection:</strong> <code>_stream_dict_ref</code> is injected by <code>execution.py</code> immediately after it defines <code>_stream_dict</code>, avoiding a circular import.</li>
-</ul>
-<h3 id="_stream_mergepy"><code>_stream_merge.py</code><a class="headerlink" href="#_stream_mergepy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Pure, stateless helpers for incrementally merging LangGraph node update payloads into the aggregate run state dict. Merges <code>context</code>, <code>outputs</code>, <code>steps</code>, and <code>errors</code> without side effects.</li>
-<li><strong>Design:</strong> no imports from other server modules — safe to test in complete isolation.</li>
-</ul>
-<h3 id="judgepy-moved-to-agentic_v2scoring-adr-032"><code>judge.py</code> — <strong>moved to <code>agentic_v2.scoring</code></strong> (ADR-032)<a class="headerlink" href="#judgepy-moved-to-agentic_v2scoring-adr-032" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Now at <code>agentic_v2/scoring/judge.py</code>. LLM-as-judge with anchored 1–5 Likert rubric, positional-bias mitigation via deterministic criteria shuffling, optional pairwise consistency check, strict JSON schema validation, temperature clamped [0.0, 0.1].</li>
-<li><strong>Risks:</strong> pairwise 2x LLM calls expensive; positional bias not fully eliminated.</li>
-</ul>
-<h3 id="lifespanpy"><code>lifespan.py</code><a class="headerlink" href="#lifespanpy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> FastAPI lifespan context manager and startup helpers — provider probing, sanitization state, audit logger construction, rate-limit availability enforcement.</li>
-</ul>
-<h3 id="modelspy"><code>models.py</code><a class="headerlink" href="#modelspy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Pydantic v2 schemas for all REST contracts (request + response). Central source of truth for API types.</li>
-<li><strong>Used by:</strong> all <code>routes/</code> modules.</li>
-<li><strong>Risks:</strong> contract models are additive-only — never remove fields.</li>
-<li><strong>Suggested tests:</strong> schema round-trip, optional-field defaults, enum coverage.</li>
-</ul>
-<h3 id="multidimensional_scoringpy-moved-to-agentic_v2scoring-adr-032"><code>multidimensional_scoring.py</code> — <strong>moved to <code>agentic_v2.scoring</code></strong> (ADR-032)<a class="headerlink" href="#multidimensional_scoringpy-moved-to-agentic_v2scoring-adr-032" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Now at <code>agentic_v2/scoring/multidimensional_scoring.py</code>. See the scoring package documentation.</li>
-</ul>
-<h3 id="normalizationpy"><code>normalization.py</code><a class="headerlink" href="#normalizationpy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Thin re-export facade for <code>result_normalization</code> (backward-compat).</li>
-</ul>
-<h3 id="replay_storepy"><code>replay_store.py</code><a class="headerlink" href="#replay_storepy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Durable replay-buffer backends for per-run WebSocket event history, so late-connecting clients can catch up across restarts.</li>
-</ul>
-<h3 id="result_normalizationpy"><code>result_normalization.py</code><a class="headerlink" href="#result_normalizationpy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Converts runner-specific result shapes (LangChain, native engine) to contract <code>WorkflowResult</code>. Handles nested <code>AgentOutput</code>, tool traces, step metadata.</li>
-<li><strong>Key exports:</strong> <code>normalize_workflow_result()</code>, <code>merge_dataset_and_request_inputs()</code>, <code>is_effectively_empty()</code>.</li>
-<li><strong>Risks:</strong> breaking schema drift in runners → silent field loss; add schema version assertions.</li>
-</ul>
-<h3 id="scoring_criteriapy-moved-to-agentic_v2scoring-adr-032"><code>scoring_criteria.py</code> — <strong>moved to <code>agentic_v2.scoring</code></strong> (ADR-032)<a class="headerlink" href="#scoring_criteriapy-moved-to-agentic_v2scoring-adr-032" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Now at <code>agentic_v2/scoring/scoring_criteria.py</code>.</li>
-</ul>
-<h3 id="scoring_profilespy-moved-to-agentic_v2scoring-adr-032"><code>scoring_profiles.py</code> — <strong>moved to <code>agentic_v2.scoring</code></strong> (ADR-032)<a class="headerlink" href="#scoring_profilespy-moved-to-agentic_v2scoring-adr-032" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Now at <code>agentic_v2/scoring/scoring_profiles.py</code>.</li>
-</ul>
-<h3 id="spapy"><code>spa.py</code><a class="headerlink" href="#spapy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> SPA static-file serving helpers — mounts <code>ui/dist/</code> with an <code>index.html</code> fallback and the path-traversal guard shown above.</li>
-</ul>
-<h3 id="websocketpy"><code>websocket.py</code><a class="headerlink" href="#websocketpy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Pub/sub hub. Bounded deque (500 events) for replay; async fan-out to WS + SSE subscribers.</li>
-<li><strong>Key exports:</strong> <code>ConnectionManager</code>, module-level <code>manager</code> singleton, <code>broadcast()</code>, <code>connect()</code>, <code>disconnect()</code>, <code>replay()</code>, <code>register_sse_listener()</code>.</li>
-<li><strong>Risks:</strong> in-memory buffer — server restart loses history unless a durable <code>replay_store</code> backend is configured; deque truncation silently drops old events.</li>
-<li><strong>Suggested tests:</strong> backpressure, subscriber drop mid-stream, replay correctness.</li>
-</ul>
-<h3 id="middleware__init__py"><code>middleware/__init__.py</code><a class="headerlink" href="#middleware__init__py" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> ASGI sanitization wrapper. Applies prompt-sanitization rules from <code>..middleware.sanitization</code>. Sibling modules: <code>rate_limit.py</code> (slowapi), <code>metrics.py</code>, <code>tracing.py</code>.</li>
-<li><strong>Risks:</strong> may redact legitimate model code/pseudocode in prompts.</li>
-</ul>
-<h3 id="routes__init__py"><code>routes/__init__.py</code><a class="headerlink" href="#routes__init__py" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Router package; <code>app.py</code> includes each router module under <code>/api</code> (health, agents, catalog, settings, models, chat, workflows, evaluation, model-finder, runs).</li>
-</ul>
-<h3 id="routesagentspy"><code>routes/agents.py</code><a class="headerlink" href="#routesagentspy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> <code>GET /api/agents</code> — reads <code>config/defaults/agents.yaml</code> on every request and returns name, description and tier.</li>
-</ul>
-<h3 id="routesevaluation_routespy"><code>routes/evaluation_routes.py</code><a class="headerlink" href="#routesevaluation_routespy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Evaluation dataset endpoints — dataset listing, sample browsing, and dataset-field mapping preview.</li>
-</ul>
-<h3 id="routeshealthpy"><code>routes/health.py</code><a class="headerlink" href="#routeshealthpy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> <code>GET /api/health</code> liveness and <code>GET /api/health/ready</code> readiness probes.</li>
-</ul>
-<h3 id="routesmodel_finderpy"><code>routes/model_finder.py</code><a class="headerlink" href="#routesmodel_finderpy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> <code>/api/model-finder/*</code> — hardware profiling, the hardware override, and local-model recommendations.</li>
-</ul>
-<h3 id="routesmodelspy"><code>routes/models.py</code><a class="headerlink" href="#routesmodelspy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> <code>GET /api/models/probe</code> (provider availability and tier mapping) and <code>POST /api/models/lmstudio/load</code>.</li>
-</ul>
-<h3 id="routesrunspy"><code>routes/runs.py</code><a class="headerlink" href="#routesrunspy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Run history, filesystem-backed run log reading, per-run evaluation detail and re-scoring, run-to-run comparison, and the SSE stream. Uses the <code>is_within_base()</code> path guard from <code>agentic_v2/utils/path_safety.py</code>.</li>
-<li><strong>Risks:</strong> path traversal via symlinks — ensure <code>resolve()</code> before <code>is_relative_to()</code>.</li>
-</ul>
-<h3 id="routesworkflowspy"><code>routes/workflows.py</code><a class="headerlink" href="#routesworkflowspy" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Purpose:</strong> Workflow discovery, DAG visualization, capabilities, YAML editor (<code>GET /api/workflows/{name}/editor</code>, <code>PUT /api/workflows/{name}</code>), stateless validation (<code>POST /api/workflows/validate</code>), adapter listing, and <code>POST /api/run</code>.</li>
-<li><strong>Risks:</strong> PUT endpoint writes YAML to disk — YAML injection risk if auth disabled.</li>
-<li><strong>Suggested tests:</strong> YAML round-trip, invalid YAML rejection, adapter enumeration.</li>
-</ul>
-<hr />
-<h2 id="dependency-graph-within-server">Dependency graph (within <code>server/</code>)<a class="headerlink" href="#dependency-graph-within-server" title="Permanent link">&para;</a></h2>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>app.py
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>  ├─ routes/__init__.py
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>  │   ├─ routes/health.py
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>  │   ├─ routes/agents.py
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>  │   ├─ routes/catalog.py
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>  │   ├─ routes/settings_routes.py
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>  │   ├─ routes/models.py
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>  │   ├─ routes/chat.py
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>  │   ├─ routes/model_finder.py
-</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>  │   ├─ routes/workflows.py → models.py
-</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>  │   ├─ routes/runs.py → execution.py → websocket.py, result_normalization.py
-</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a>  │   └─ routes/evaluation_routes.py → datasets.py, evaluation.py
-</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a>  ├─ auth.py / auth_oidc.py
-</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a>  ├─ lifespan.py
-</span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a>  ├─ middleware/ (sanitization, rate_limit, metrics, tracing)
-</span><span id="__span-8-16"><a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a>  ├─ spa.py
-</span><span id="__span-8-17"><a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a>  └─ websocket.py
-</span><span id="__span-8-18"><a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a>
-</span><span id="__span-8-19"><a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a>execution.py
-</span><span id="__span-8-20"><a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a>  ├─ _step_events.py  (step-event builders; receives _stream_dict via injection)
-</span><span id="__span-8-21"><a id="__codelineno-8-21" name="__codelineno-8-21" href="#__codelineno-8-21"></a>  └─ _stream_merge.py (pure state-merge helpers; no server imports)
-</span><span id="__span-8-22"><a id="__codelineno-8-22" name="__codelineno-8-22" href="#__codelineno-8-22"></a>
-</span><span id="__span-8-23"><a id="__codelineno-8-23" name="__codelineno-8-23" href="#__codelineno-8-23"></a>evaluation.py  (thin orchestration wrapper)
-</span><span id="__span-8-24"><a id="__codelineno-8-24" name="__codelineno-8-24" href="#__codelineno-8-24"></a>  └─ agentic_v2.scoring  (domain logic — cross-package import)
-</span><span id="__span-8-25"><a id="__codelineno-8-25" name="__codelineno-8-25" href="#__codelineno-8-25"></a>       ├─ scoring.evaluation_scoring
-</span><span id="__span-8-26"><a id="__codelineno-8-26" name="__codelineno-8-26" href="#__codelineno-8-26"></a>       │   ├─ scoring.scoring_criteria
-</span><span id="__span-8-27"><a id="__codelineno-8-27" name="__codelineno-8-27" href="#__codelineno-8-27"></a>       │   ├─ scoring.scoring_profiles
-</span><span id="__span-8-28"><a id="__codelineno-8-28" name="__codelineno-8-28" href="#__codelineno-8-28"></a>       │   └─ scoring.multidimensional_scoring
-</span><span id="__span-8-29"><a id="__codelineno-8-29" name="__codelineno-8-29" href="#__codelineno-8-29"></a>       ├─ scoring.judge
-</span><span id="__span-8-30"><a id="__codelineno-8-30" name="__codelineno-8-30" href="#__codelineno-8-30"></a>       ├─ scoring.step_scoring
-</span><span id="__span-8-31"><a id="__codelineno-8-31" name="__codelineno-8-31" href="#__codelineno-8-31"></a>       ├─ scoring.dataset_matching
-</span><span id="__span-8-32"><a id="__codelineno-8-32" name="__codelineno-8-32" href="#__codelineno-8-32"></a>       └─ scoring.eval_config
-</span><span id="__span-8-33"><a id="__codelineno-8-33" name="__codelineno-8-33" href="#__codelineno-8-33"></a>
-</span><span id="__span-8-34"><a id="__codelineno-8-34" name="__codelineno-8-34" href="#__codelineno-8-34"></a>normalization.py → result_normalization.py (shim)
-</span></code></pre></div>
-<p>No circular dependencies. <code>models.py</code> is leaf-shared by all route modules.</p>
-<hr />
-<h2 id="data-flow">Data flow<a class="headerlink" href="#data-flow" title="Permanent link">&para;</a></h2>
-<p><strong>Inbound HTTP → response:</strong></p>
+<h2 id="8-known-risks">8. Known risks<a class="headerlink" href="#8-known-risks" title="Permanent link">&para;</a></h2>
 <ol>
-<li>Client → FastAPI → CORS → rate limiting → sanitization middleware → auth middleware → router.</li>
-<li>Router validates request via <code>models.py</code> Pydantic schema.</li>
-<li>For <code>POST /api/run</code>: handler kicks off <code>_run_and_evaluate()</code> (in <code>execution.py</code>) as a <code>BackgroundTask</code>, then returns the run_id immediately with status <code>"pending"</code>.</li>
-<li><code>execution.py</code> invokes <code>WorkflowRunner</code> (LangChain / <code>_stream_and_run</code>) or native engine adapter (<code>_run_via_native_adapter</code>). Per-step events are built by <code>_step_events.py</code> and state is merged by <code>_stream_merge.py</code>.</li>
-<li>Events flow: engine → <code>manager.broadcast()</code> → deque + fan-out to all subscribers.</li>
-<li>On completion: <code>result_normalization</code> → <code>evaluation.evaluate_workflow_result()</code> (delegates to <code>agentic_v2.scoring</code> if evaluation requested) → persisted to run log (<code>RunLogger</code>).</li>
+<li><code>execution.py</code> holds a global <code>_lc_runner</code> singleton. It is not
+   thread-safe and assumes a single event loop.</li>
+<li>The event buffer is in memory and bounded. A restart loses history unless a
+   durable replay-store backend is configured, and a full deque silently drops
+   its oldest events.</li>
+<li>LangChain is an optional extra. Many routes return <code>501</code> without it.</li>
+<li>Dataset field matching (<code>scoring/dataset_matching.py</code>) is heuristic. Check
+   the mapping preview in the UI before a run.</li>
+<li>A single failed hard gate forces grade F
+   (<code>scoring/evaluation_scoring.py</code>).</li>
+<li>The judge's pairwise consistency check doubles LLM calls and does not fully
+   remove positional bias.</li>
+<li><code>routes/runs.py</code> relies on <code>is_within_base()</code> for path safety. Resolve
+   symlinks before the check.</li>
+<li>Sanitization may redact legitimate code or pseudocode in prompts.</li>
+<li><code>PUT /api/workflows/{name}</code> (<code>routes/workflows.py</code>) writes YAML to disk and
+   requires auth. Without auth there is a YAML injection risk.</li>
+<li>Contract models in <code>models.py</code> are additive-only: never drop fields.</li>
 </ol>
-<p><strong>Streaming:</strong></p>
-<ul>
-<li>WebSocket: client subscribes <code>/ws/execution/{run_id}</code> → auth/origin check → subscribe to hub → receive replay buffer + live events.</li>
-<li>SSE: <code>GET /api/runs/{run_id}/stream</code> → same hub, different transport.</li>
-</ul>
-<hr />
-<h2 id="integration-points">Integration points<a class="headerlink" href="#integration-points" title="Permanent link">&para;</a></h2>
-<ul>
-<li><strong><code>..contracts</code></strong>: <code>WorkflowResult</code>, <code>AgentOutput</code>, <code>StepResult</code> (additive-only Pydantic models).</li>
-<li><strong><code>..langchain</code></strong>: <code>WorkflowRunner</code> (LangGraph wrapper) — optional dependency.</li>
-<li><strong><code>..engine.context</code></strong>: <code>ExecutionContext</code> for native DAG executor.</li>
-<li><strong><code>..adapters</code></strong>: <code>AdapterRegistry</code> for pluggable execution backends.</li>
-<li><strong><code>..models</code></strong>: <code>get_client()</code>, <code>get_secret()</code>, <code>SmartModelRouter</code>, model-tier resolution.</li>
-<li><strong><code>..scoring</code></strong>: domain logic for evaluation, judge, scoring criteria, profiles, dataset matching (ADR-032; no transport dependency).</li>
-<li><strong><code>..middleware.sanitization</code></strong>: prompt sanitization rules.</li>
-<li><strong><code>..integrations.otel</code></strong>: OpenTelemetry tracing (optional).</li>
-<li><strong>External</strong>: <code>tools.agents.benchmarks</code>, HuggingFace Datasets, GitHub raw files.</li>
-</ul>
-<hr />
-<h2 id="risks-and-gotchas">Risks and gotchas<a class="headerlink" href="#risks-and-gotchas" title="Permanent link">&para;</a></h2>
-<ol>
-<li><strong>Global <code>_lc_runner</code> singleton</strong> in <code>execution.py</code> — not thread-safe; presumes single-threaded event loop.</li>
-<li><strong>In-memory event buffer</strong> (<code>websocket.py</code>) — bounded deque; server restart loses history unless a durable <code>replay_store</code> backend is configured.</li>
-<li><strong>Optional LangChain dependency</strong> — many routes return 501 if <code>[langchain]</code> extras not installed.</li>
-<li><strong>Heuristic field matching</strong> (<code>scoring/dataset_matching.py</code>) — best-effort; surface mapping preview in UI.</li>
-<li><strong>Hard-gate enforcement</strong> (<code>scoring/evaluation_scoring.py</code>) — any single gate failure forces grade F.</li>
-<li><strong>Judge pairwise consistency</strong> — 2x LLM calls; doesn't fully eliminate positional bias.</li>
-<li><strong>Path traversal</strong> in <code>routes/runs.py</code> — relies on <code>is_within_base()</code>; resolve symlinks before check.</li>
-<li><strong>Sanitization middleware</strong> — may redact legitimate code/pseudocode in prompts.</li>
-<li><strong>YAML editor PUT</strong> (<code>routes/workflows.py</code>) — requires auth; YAML injection risk otherwise.</li>
-<li><strong>Additive-only contracts</strong> — <code>models.py</code> must never drop fields per project convention.</li>
-</ol>
-<hr />
-<h2 id="verification-steps">Verification steps<a class="headerlink" href="#verification-steps" title="Permanent link">&para;</a></h2>
-<p>Before shipping changes to <code>server/</code>:</p>
-<ol>
-<li><code>pip install -e ".[dev,server,langchain]"</code> from <code>agentic-workflows-v2/</code>.</li>
-<li><code>python -m uvicorn agentic_v2.server.app:app --host 127.0.0.1 --port 8010</code> — confirm startup.</li>
-<li><code>curl http://127.0.0.1:8010/api/health</code> — expect <code>200</code> with <code>"status":"ok"</code>.</li>
-<li><code>curl http://127.0.0.1:8010/api/workflows</code> — expect non-empty list.</li>
-<li>Run <code>python -m pytest tests/ -k "server or api or evaluation"</code> — full suite green.</li>
-<li>Hit <code>POST /api/run</code> with a minimal workflow; confirm WS + SSE stream events.</li>
-<li><code>pre-commit run --all-files</code> — mypy strict, ruff, black.</li>
-</ol>
-<hr />
-<h2 id="suggested-tests">Suggested tests<a class="headerlink" href="#suggested-tests" title="Permanent link">&para;</a></h2>
-<ul>
-<li><strong>Auth</strong>: timing-attack fixed-latency assert; malformed <code>Authorization</code> header rejection; lockout threshold and expiry.</li>
-<li><strong>WebSocket</strong>: concurrent subscribers, replay buffer correctness, origin allowlist.</li>
-<li><strong>Execution</strong>: isolated run IDs under load (100+ concurrent <code>POST /api/run</code>).</li>
-<li><strong>Evaluation</strong>: hard-gate strictness, grade band boundaries, judge calibration MAE.</li>
-<li><strong>Datasets</strong>: malformed JSON, path traversal, symlink escape, HF/GitHub network failure.</li>
-<li><strong>Judge</strong>: positional-bias regression test, schema rejection of malformed output.</li>
-<li><strong>Routes/runs</strong>: pagination correctness, symlink traversal rejection.</li>
-<li><strong>Routes/workflows</strong>: YAML round-trip, invalid YAML rejection.</li>
-<li><strong>Middleware</strong>: sanitization preserves legitimate code blocks.</li>
-<li><strong>Result normalization</strong>: schema version assertion on runner output drift.</li>
-</ul>
-<hr />
-<h2 id="related-code-and-reuse-opportunities">Related code and reuse opportunities<a class="headerlink" href="#related-code-and-reuse-opportunities" title="Permanent link">&para;</a></h2>
-<ul>
-<li><strong><code>tools.agents.benchmarks.llm_evaluator</code></strong> mirrors the rubric scoring in <code>agentic_v2/scoring/judge.py</code> — consider unifying.</li>
-<li><strong><code>agentic_v2_eval.runners</code></strong> has a parallel streaming runner — extract shared streaming abstraction.</li>
-<li><strong><code>agentic_v2.adapters</code></strong> <code>AdapterRegistry</code> pattern is reusable for other plugin points (scorer backends, judge backends).</li>
-<li><strong>Event hub</strong> in <code>websocket.py</code> could be generalized into a shared <code>core</code> module for non-HTTP pub/sub.</li>
-<li><strong>Path-guard</strong> <code>is_within_base()</code> already lives in <code>agentic_v2/utils/path_safety.py</code>; keep unit-testing it against symlink attacks.</li>
-<li><strong>Scoring profiles</strong> are YAML-serializable — consider moving them next to the rubric YAML under <code>agentic-v2-eval/src/agentic_v2_eval/rubrics/</code>.</li>
-</ul>
+<h2 id="9-run-it-locally">9. Run it locally<a class="headerlink" href="#9-run-it-locally" title="Permanent link">&para;</a></h2>
+<p>From <code>agentic-workflows-v2/</code>:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>python<span class="w"> </span>-m<span class="w"> </span>uvicorn<span class="w"> </span>agentic_v2.server.app:app<span class="w"> </span>--host<span class="w"> </span><span class="m">127</span>.0.0.1<span class="w"> </span>--port<span class="w"> </span><span class="m">8010</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nv">AGENTIC_NO_LLM</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>uvicorn<span class="w"> </span>agentic_v2.server.app:app<span class="w"> </span>--port<span class="w"> </span><span class="m">8010</span><span class="w">   </span><span class="c1"># no-LLM smoke test</span>
+</span></code></pre></div>
+<p>The backend listens on 8010 and the Vite dev server on 5173 (<code>npm run dev</code> in
+<code>ui/</code>). See the <a href="../development-guide/">Development guide</a> for the full setup.</p>
 
 
 
@@ -5098,7 +3594,7 @@ and <a href="../operations/security-hardening/">security hardening guide</a>.</p
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 18, 2026 16:53:41 UTC">October 18, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
   </span>
 
     

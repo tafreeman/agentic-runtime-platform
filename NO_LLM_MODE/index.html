@@ -897,17 +897,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#when-not-to-use-it" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        When not to use it
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -3113,17 +3102,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#when-not-to-use-it" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        When not to use it
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -3208,6 +3186,8 @@ and message types must be importable:</p>
 <li>latency, retry, fallback, or cost behavior; or</li>
 <li>provider SDK request and response compatibility.</li>
 </ul>
+<p>It is also unsuitable for production or shared deployments and for capacity or
+performance tests.</p>
 <p>Placeholder output is deterministic for the selected path, but its shape is
 not a substitute for a real provider response. A step that requires a specific
 model schema may fail honestly or take a fallback path. That is not evidence
@@ -3226,9 +3206,8 @@ that the same step will fail with a configured model.</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">$env:AGENTIC_NO_LLM</span> <span class="p">=</span> <span class="s2">"1"</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">just</span> <span class="n">dev</span>
 </span></code></pre></div>
-<p>The combined development environment uses FastAPI port <code>8010</code> and Vite port
-<code>5173</code>. A placeholder response is emitted as one chunk, so this mode tests
-event delivery but not gradual token streaming.</p>
+<p>A placeholder response is emitted as one chunk, so this mode tests event
+delivery but not gradual token streaming.</p>
 <h2 id="disable-it">Disable it<a class="headerlink" href="#disable-it" title="Permanent link">&para;</a></h2>
 <p>Start a new process without the variable. In PowerShell:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nb">Remove-Item</span> <span class="n">Env</span><span class="p">:</span><span class="n">AGENTIC_NO_LLM</span>
@@ -3249,14 +3228,6 @@ process.</p>
 <h2 id="accepted-values">Accepted values<a class="headerlink" href="#accepted-values" title="Permanent link">&para;</a></h2>
 <p>The settings parser treats <code>1</code>, <code>true</code>, <code>yes</code>, and <code>on</code> as true, ignoring
 case. It treats <code>0</code>, <code>false</code>, <code>no</code>, <code>off</code>, and an empty value as false.</p>
-<h2 id="when-not-to-use-it">When not to use it<a class="headerlink" href="#when-not-to-use-it" title="Permanent link">&para;</a></h2>
-<ul>
-<li>production or shared deployments;</li>
-<li>live provider integration tests;</li>
-<li>quality or correctness claims based on model content;</li>
-<li>capacity or performance tests; or</li>
-<li>tool-selection and structured-output tests.</li>
-</ul>
 
 
 
@@ -3279,7 +3250,7 @@ case. It treats <code>0</code>, <code>false</code>, <code>no</code>, <code>off</
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="September 4, 2026 01:53:01 UTC">September 4, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
   </span>
 
     

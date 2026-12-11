@@ -1039,10 +1039,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#design-system" class="md-nav__link">
+  <a href="#design-tokens" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Design system
+        Design tokens
       
     </span>
   </a>
@@ -3092,10 +3092,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#design-system" class="md-nav__link">
+  <a href="#design-tokens" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Design system
+        Design tokens
       
     </span>
   </a>
@@ -3203,16 +3203,15 @@
 
 <h1 id="ui-architecture-evidence-ledger">UI architecture — Evidence Ledger<a class="headerlink" href="#ui-architecture-evidence-ledger" title="Permanent link">&para;</a></h1>
 <blockquote>
-<p><strong>Scope:</strong> <code>agentic-workflows-v2/ui/</code>
-<strong>Current:</strong> 2026-10-18
+<p><strong>Scope:</strong> <code>agentic-workflows-v2/ui/</code><br />
 <strong>Decision:</strong> <a href="../adr/ADR-054-evidence-ledger-ui-and-model-packs/">ADR-054</a></p>
 </blockquote>
-<p>The dashboard is the evidence and control surface for workflow execution. It
-uses a light-first editorial system: cool-grey paper with white surfaces, ink
-typography, hairline structure, restrained orange emphasis, blue focus and
-selection, and semantic green/red states. The
-former terminal vocabulary remains only where it communicates genuine CLI,
-log, identifier, or machine-output semantics.</p>
+<p>The dashboard is the evidence and control surface for workflow execution. Its
+visual system is light-first: cool-grey paper, white surfaces, ink text,
+hairline structure, orange emphasis, blue focus and selection, and semantic
+green and red states. Monospace is reserved for CLI text, logs, identifiers, and
+machine output. Colors, type, and components are specified in the
+<a href="../ui/evidence-ledger-design-system/">design-system specification</a>.</p>
 <h2 id="stack-and-boundaries">Stack and boundaries<a class="headerlink" href="#stack-and-boundaries" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3231,26 +3230,26 @@ log, identifier, or machine-output semantics.</p>
 <tr>
 <td>Build</td>
 <td>Vite 8 + route-level dynamic imports</td>
-<td>Every page is an independent production chunk</td>
+<td>Every page is its own production chunk</td>
 </tr>
 <tr>
 <td>Navigation</td>
 <td>React Router 7</td>
-<td>Shareable view state uses paths/query parameters</td>
+<td>Shareable view state lives in paths and query parameters</td>
 </tr>
 <tr>
 <td>Server state</td>
 <td>TanStack Query 5</td>
-<td>No duplicate application-wide server cache</td>
+<td>No second application-wide server cache</td>
 </tr>
 <tr>
 <td>UI primitives</td>
-<td>Owned shadcn/ui source + Radix</td>
+<td>Owned shadcn/ui source + Radix, in <code>src/components/ui/</code></td>
 <td>Customized to Evidence Ledger, not a stock theme</td>
 </tr>
 <tr>
 <td>Workflow graph</td>
-<td>React Flow 12</td>
+<td>React Flow 12 (<code>@xyflow/react</code>)</td>
 <td>Specialized canvas with semantic list equivalents</td>
 </tr>
 <tr>
@@ -3261,12 +3260,12 @@ log, identifier, or machine-output semantics.</p>
 <tr>
 <td>Live execution</td>
 <td>WebSocket reducer</td>
-<td>Bounded retry/history and terminal-state handoff</td>
+<td>Bounded retry and history; terminal-state handoff</td>
 </tr>
 <tr>
 <td>Playground</td>
 <td>Fetch streaming over SSE</td>
-<td>Abortable text and image input/output</td>
+<td>Abortable text and image input and output</td>
 </tr>
 <tr>
 <td>Verification</td>
@@ -3275,34 +3274,20 @@ log, identifier, or machine-output semantics.</p>
 </tr>
 </tbody>
 </table>
-<p>React Flow is intentionally specialized: spatial DAG interaction cannot be
-replaced by a generic card or table without losing capability. Existing raw
-workflow-schema controls and virtualized/log views also remain specialized
-where native browser semantics or performance are stronger. Shared buttons,
-inputs, text areas, tabs, tables, menus, dialogs, sheets, switches, alerts,
-tooltips, skeletons, scroll areas, and notifications use owned primitives in
-<code>src/components/ui/</code>.</p>
+<p>React Flow, the raw workflow-schema controls, and the virtualized log views stay
+specialized because a generic card or table would lose spatial interaction,
+native browser behavior, or performance.</p>
 <h2 id="bootstrap-and-shell">Bootstrap and shell<a class="headerlink" href="#bootstrap-and-shell" title="Permanent link">&para;</a></h2>
-<p><code>main.tsx</code> creates one query client and renders:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>StrictMode
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>└── QueryClientProvider
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    └── BrowserRouter
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>        └── AppErrorBoundary
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>            └── App
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>                ├── skip link
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>                ├── Sidebar / mobile bottom navigation
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>                ├── ConsoleHeader
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>                ├── lazy route boundary
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>                ├── CLI status strip
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>                └── Toaster
-</span></code></pre></div>
-<p>The desktop shell has a 216 px evidence index. Below the <code>md</code> breakpoint it
-becomes a five-item bottom navigation and reserves room above the CLI strip.
-The main landmark is focusable and every routed page has a Suspense fallback.
-The paper (light) theme is the default; a near-black dark theme remains an
-optional operator preference selected with <code>data-theme</code>.</p>
+<p><code>main.tsx</code> creates one query client and renders `StrictMode &gt; QueryClientProvider</p>
+<blockquote>
+<p>BrowserRouter &gt; AppErrorBoundary &gt; App<code>.</code>App<code>holds the skip link, the
+sidebar (a five-item bottom navigation below the</code>md<code>breakpoint), the</code>ConsoleHeader<code>, the lazy route boundary, the CLI status strip, and the toaster.
+Every routed page has a Suspense fallback and the main landmark is focusable.
+The light theme is the default; a near-black dark theme is an operator
+preference selected with</code>data-theme`.</p>
+</blockquote>
 <h2 id="routing">Routing<a class="headerlink" href="#routing" title="Permanent link">&para;</a></h2>
-<p>All page modules are loaded with <code>React.lazy</code> in <code>App.tsx</code>.</p>
+<p>All page modules load with <code>React.lazy</code> in <code>App.tsx</code>.</p>
 <table>
 <thead>
 <tr>
@@ -3329,11 +3314,11 @@ optional operator preference selected with <code>data-theme</code>.</p>
 </tr>
 <tr>
 <td><code>/workflows/:name/edit</code></td>
-<td>Feature-gated visual/YAML editor</td>
+<td>Feature-gated visual and YAML editor</td>
 </tr>
 <tr>
 <td><code>/datasets</code></td>
-<td>Dataset/sample evidence</td>
+<td>Dataset and sample evidence</td>
 </tr>
 <tr>
 <td><code>/evaluations</code></td>
@@ -3345,82 +3330,80 @@ optional operator preference selected with <code>data-theme</code>.</p>
 </tr>
 <tr>
 <td><code>/settings</code></td>
-<td>Compatibility redirect to <code>/models?tab=providers</code></td>
+<td>Redirect to <code>/models?tab=providers</code></td>
 </tr>
 </tbody>
 </table>
-<p>The former <code>/prototypes</code> production route was removed. <code>src/pages/PrototypeLabPage.tsx</code> and <code>src/styles/prototype-lab.css</code> are still tracked as an intentional design lab, but <code>App.tsx</code> does not route them and no production module imports them.</p>
-<h2 id="design-system">Design system<a class="headerlink" href="#design-system" title="Permanent link">&para;</a></h2>
-<p><code>src/styles/tokens.css</code> is the canonical semantic layer. Representative light
-values are canvas <code>#F4F4F5</code>, surface and raised <code>#FFFFFF</code>, ink <code>#161616</code>,
-accent <code>#D9560F</code> and focus/select <code>#0B5BD3</code>; see <a href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md">DESIGN.md</a> for the full table. Status is never encoded by color alone. Georgia supplies
-editorial display headings; Geist supplies interface text; monospace is
-reserved for IDs, versions, commands, JSON/YAML, and telemetry.</p>
-<p>The migration follows a strangler-fig pattern. Canonical <code>el-*</code> values already
-surround every production route. The old <code>b-*</code> names resolve to those values
-while route-specific controls move onto owned primitives. This compatibility
-layer prevents two apps or a capability-losing big-bang rewrite and can be
-removed only after its final consumer is migrated.</p>
-<p>See <a href="../ui/evidence-ledger-design-system/">the design-system specification</a> and
-<a href="../ui/evidence-ledger-migration/">migration record</a>.</p>
+<p><code>src/pages/PrototypeLabPage.tsx</code> and <code>src/styles/prototype-lab.css</code> are tracked
+as a design lab. <code>App.tsx</code> does not route them and no production module imports
+them.</p>
+<h2 id="design-tokens">Design tokens<a class="headerlink" href="#design-tokens" title="Permanent link">&para;</a></h2>
+<p><code>src/styles/tokens.css</code> is the canonical semantic layer. The <code>el-*</code> tokens carry
+the Evidence Ledger values. The <code>b-*</code> names are temporary aliases that resolve
+to them; they get removed once the last consumer moves to <code>el-*</code> or an owned
+primitive, and they must not receive new visual semantics. Status is never
+encoded by color alone. Values are in <a href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md">DESIGN.md</a>
+and the <a href="../ui/evidence-ledger-design-system/">design-system specification</a>; the
+route-by-route history is in the <a href="../ui/evidence-ledger-migration/">migration record</a>.</p>
 <h2 id="data-and-mutation-model">Data and mutation model<a class="headerlink" href="#data-and-mutation-model" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Queries and invalidation use TanStack Query keys scoped to the resource.</li>
 <li>Transient form, selection, and stream state stays local.</li>
-<li>Shareable tab/filter/selection state is URL-backed where implemented.</li>
-<li>Mutations display success/error notifications and invalidate the narrowest
+<li>Tab, filter, and selection state is URL-backed where implemented.</li>
+<li>Mutations show success or error notifications and invalidate the narrowest
   affected keys.</li>
-<li>Lists and event streams retain existing pagination, disclosure, or bounded
-  history; the UI does not fabricate client pagination over incomplete data.</li>
+<li>Lists and event streams keep their existing pagination, disclosure, or bounded
+  history. The UI does not fake client-side pagination over incomplete data.</li>
 <li>Provider credentials are never accepted as values. Only environment-variable
   names cross the wire.</li>
 </ul>
 <h2 id="model-router-and-execution-provenance">Model Router and execution provenance<a class="headerlink" href="#model-router-and-execution-provenance" title="Permanent link">&para;</a></h2>
-<p>The Model Router consolidates the previous finder and settings surfaces. It
-supports provider creation/editing, safe enable/disable, classified probes,
-tier chains with dry-run routing, immutable model packs, model discovery,
-hardware fit, and the chat playground.</p>
-<p>Model packs are exact <code>{id, version}</code> references. The API resolves them in this
-order after higher-authority direct/environment pins: run selection, workflow
-binding, global activation, then existing settings/defaults. Resolution is held
-in a <code>ContextVar</code>, so concurrent runs cannot mutate each other's routing.
-Completed run records retain the source, immutable pack snapshot, requested
-override, and every resolved step model/provider.</p>
+<p>The Model Router covers provider creation and editing, safe enable and disable,
+classified probes, tier chains with dry-run routing, immutable model packs,
+model discovery, hardware fit, and the chat playground.</p>
+<p>A model pack is an exact <code>{id, version}</code> reference. After higher-authority direct
+or environment pins, the API resolves a pack in this order: run selection,
+workflow binding, global activation, then existing settings and defaults. The
+resolution lives in a <code>ContextVar</code>, so concurrent runs cannot change each
+other's routing. A completed run record keeps the source, the immutable pack
+snapshot, the requested override, and the model and provider resolved for every
+step.</p>
 <h2 id="multimodal-playground">Multimodal playground<a class="headerlink" href="#multimodal-playground" title="Permanent link">&para;</a></h2>
-<p><code>POST /api/chat</code> accepts either legacy string content or ordered text/image
-parts. Images must be bounded PNG, JPEG, WebP, or GIF data URLs; SVG and remote
-input URLs are rejected. The UI supports up to four local previews and five
-MiB per image. Output uses a typed <code>media</code> SSE event and renders only validated
-raster data/HTTPS URLs. Streaming remains abortable, model content is rendered
-as text, and error bodies never expose provider credentials.</p>
+<p><code>POST /api/chat</code> takes either string content or ordered text and image parts.
+The UI allows up to four local image previews of at most five MiB each. Output
+arrives as a typed <code>media</code> SSE event and renders only validated raster data or
+HTTPS URLs. Streaming is abortable, model content renders as text, and error
+bodies never expose provider credentials. The wire format and the limits the
+server enforces are in
+<a href="../ui/api-integration/#chat-and-multimodal-wire-format">UI API integration</a>.</p>
 <h2 id="type-and-contract-discipline">Type and contract discipline<a class="headerlink" href="#type-and-contract-discipline" title="Permanent link">&para;</a></h2>
-<p>Pydantic owns wire contracts. <code>scripts/generate_schemas.py</code> writes checked-in
-JSON snapshots and the UI generator writes TypeScript contract files. Chat
-message parts and <code>ChatMediaEvent</code> participate in the ADR-014 drift gate.
-Hand-authored API view types may narrow generated schemas when the generator's
-tuple expansion is less useful, but drift tests still prove the wire shape.</p>
+<p>Pydantic owns the wire contracts. <code>scripts/generate_schemas.py</code> writes the
+checked-in JSON snapshots, and the UI generator writes the TypeScript contract
+files. Chat message parts and <code>ChatMediaEvent</code> are part of the ADR-014 drift
+gate. Hand-written API view types may narrow a generated schema, and the drift
+tests still check the wire shape. See
+<a href="../data-models-runtime/#regenerate-typescript-contracts">Data models</a>.</p>
 <h2 id="accessibility-and-performance">Accessibility and performance<a class="headerlink" href="#accessibility-and-performance" title="Permanent link">&para;</a></h2>
 <ul>
 <li>A skip link targets the focusable main landmark.</li>
-<li>Owned Radix primitives provide dialog/sheet focus containment and escape
-  behavior.</li>
-<li>Focus rings use the blue <code>--el-focus</code> token (at least 3:1 on every surface); orange is never used for focus.</li>
-<li>Forms retain native labels, required state, keyboard operation, and live
-  mutation/stream statuses.</li>
-<li>The DAG exposes an equivalent list/table path for non-spatial use.</li>
-<li>Routes are lazy chunks; graph/editor code is not in the entry bundle.</li>
-<li>Live event lists, run windows, samples, and JSON views keep their existing
-  bounds rather than growing without limit.</li>
+<li>Owned Radix primitives give dialogs and sheets focus containment and Escape
+  handling.</li>
+<li>Focus rings use the blue <code>--el-focus</code> token (at least 3:1 on every surface).
+  Orange is never used for focus.</li>
+<li>Forms keep native labels, required state, keyboard operation, and live status
+  for mutations and streams.</li>
+<li>The DAG has an equivalent list or table view for non-spatial use.</li>
+<li>Routes are lazy chunks, so graph and editor code stays out of the entry bundle.</li>
+<li>Live event lists, run windows, samples, and JSON views stay bounded.</li>
 </ul>
 <h2 id="development-and-verification">Development and verification<a class="headerlink" href="#development-and-verification" title="Permanent link">&para;</a></h2>
-<div class="language-powershell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">npm</span> <span class="p">-</span><span class="n">-prefix</span> <span class="n">agentic-workflows-v2</span><span class="p">/</span><span class="n">ui</span> <span class="n">test</span> <span class="p">--</span> <span class="p">-</span><span class="n">-run</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">npm</span> <span class="p">-</span><span class="n">-prefix</span> <span class="n">agentic-workflows-v2</span><span class="p">/</span><span class="n">ui</span> <span class="n">run</span> <span class="n">build</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">npm</span> <span class="p">-</span><span class="n">-prefix</span> <span class="n">agentic-workflows-v2</span><span class="p">/</span><span class="n">ui</span> <span class="n">run</span> <span class="n">test</span><span class="p">:</span><span class="n">e2e</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="p">.</span><span class="n">venv</span><span class="p">\</span><span class="n">Scripts</span><span class="p">\</span><span class="n">python</span><span class="p">.</span><span class="n">exe</span> <span class="n">-m</span> <span class="n">pytest</span> <span class="n">agentic-workflows-v2</span><span class="p">/</span><span class="n">tests</span> <span class="n">-q</span>
+<div class="language-powershell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">npm</span> <span class="p">-</span><span class="n">-prefix</span> <span class="n">agentic-workflows-v2</span><span class="p">/</span><span class="n">ui</span> <span class="n">test</span> <span class="p">--</span> <span class="p">-</span><span class="n">-run</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">npm</span> <span class="p">-</span><span class="n">-prefix</span> <span class="n">agentic-workflows-v2</span><span class="p">/</span><span class="n">ui</span> <span class="n">run</span> <span class="n">build</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">npm</span> <span class="p">-</span><span class="n">-prefix</span> <span class="n">agentic-workflows-v2</span><span class="p">/</span><span class="n">ui</span> <span class="n">run</span> <span class="n">test</span><span class="p">:</span><span class="n">e2e</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">.</span><span class="n">venv</span><span class="p">\</span><span class="n">Scripts</span><span class="p">\</span><span class="n">python</span><span class="p">.</span><span class="n">exe</span> <span class="n">-m</span> <span class="n">pytest</span> <span class="n">agentic-workflows-v2</span><span class="p">/</span><span class="n">tests</span> <span class="n">-q</span>
 </span></code></pre></div>
-<p>The visual acceptance viewports are 1440×900, 1280×720, 1024×768, and
-390×844. Browser evidence and gate results are recorded in the migration
-record.</p>
+<p>Visual acceptance viewports are 1440x900, 1280x720, 1024x768, and 390x844. For
+the component inventory, see <a href="../component-inventory-ui/">UI components</a>.</p>
 
 
 
@@ -3443,7 +3426,7 @@ record.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 18, 2026 16:53:41 UTC">October 18, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
   </span>
 
     

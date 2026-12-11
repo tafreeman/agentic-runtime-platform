@@ -2623,17 +2623,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#23-code_review-step-references-resolved-to-null-fixed" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2.3 code_review step references resolved to null (fixed)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#24-some-providers-work-on-only-one-engine" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3305,17 +3294,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#23-code_review-step-references-resolved-to-null-fixed" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2.3 code_review step references resolved to null (fixed)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#24-some-providers-work-on-only-one-engine" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3550,59 +3528,53 @@
 <h1 id="known-limitations">Known Limitations<a class="headerlink" href="#known-limitations" title="Permanent link">&para;</a></h1>
 <blockquote>
 <p><strong>Audience:</strong> Operators, auditors, and contributors reading failing CI or trying to understand why something "works but not quite."
-<strong>Outcome:</strong> After reading, you know what is intentionally unfinished and what the next sprint is expected to address.
 <strong>Last verified:</strong> 2026-12-05 (sections 2.1 to 2.4); 2026-10-18 for the rest</p>
 </blockquote>
 <p>This page records limitations confirmed in the current checkout. Some describe
-accepted design boundaries; others describe work that is not complete. Check
-the linked source and tests when a branch has moved beyond the date above.</p>
-<p>Each item includes a <strong>Status</strong> (reflecting how we're treating it today) and an <strong>Upstream fix</strong> field pointing at the relevant ticket, workaround, or follow-up.</p>
-<blockquote>
-<p><strong>Note on item IDs:</strong> entries below cite the Sprint 1 story IDs (<code>S1-n</code>) they shipped under. <a href="../ROADMAP/"><code>ROADMAP.md</code></a> tracks the same work under the two-sprint plan's T-series IDs — e.g. S1-1 = T1-1 (wire-format gate extension), S1-2 = T1-4 (rate limiting + auth throttle), S1-6 = T3-2 (eager adapter validation).</p>
-</blockquote>
+accepted design boundaries; others describe work that is not complete. Check the
+linked source and tests when a branch has moved beyond the date above. Each item
+lists its <strong>Surface</strong>, <strong>Risk</strong>, <strong>Workaround</strong>, <strong>Status</strong>, and where a fix is
+expected.</p>
 <hr />
 <h2 id="1-typed-gates-that-are-not-fully-enforced">1. Typed gates that are not fully enforced<a class="headerlink" href="#1-typed-gates-that-are-not-fully-enforced" title="Permanent link">&para;</a></h2>
 <h3 id="11-python-typescript-wire-format-is-manually-mirrored-partial">1.1 Python ↔ TypeScript wire format is manually mirrored (partial)<a class="headerlink" href="#11-python-typescript-wire-format-is-manually-mirrored-partial" title="Permanent link">&para;</a></h3>
 <p>Python models remain the source for frontend wire contracts, but only selected
-shapes are generated and checked automatically.</p>
-<p>The current drift gate covers eight shapes: <code>ExecutionEvent</code>,
-<code>StepResultRecord</code>, <code>DAGResponse</code>, <code>WorkflowInputSchemaResponse</code>,
-<code>WorkflowEditorStep</code>, <code>RunsSummaryResponse</code>, <code>ChatRequest</code>, and
-<code>ChatStreamEvent</code>. Their JSON schema snapshots are under <code>tests/schemas/</code>, and
-the generated TypeScript files are under <code>ui/src/api/</code>. Other endpoint
-payloads remain manually maintained.</p>
+shapes are generated and checked automatically. The drift gate covers
+<code>ExecutionEvent</code>, <code>StepResultRecord</code>, <code>DAGResponse</code>,
+<code>WorkflowInputSchemaResponse</code>, <code>WorkflowEditorStep</code>, <code>RunsSummaryResponse</code>,
+<code>ChatRequest</code>, and <code>ChatStreamEvent</code>. Their JSON schema snapshots are under
+<code>tests/schemas/</code>, and the generated TypeScript files are under <code>ui/src/api/</code>.
+Other endpoint payloads remain manually maintained.</p>
 <ul>
 <li><strong>Surface:</strong> Any new event field in the uncovered endpoints requires an edit in both files.</li>
 <li><strong>Risk:</strong> Silent shape mismatches between backend emit and frontend decode for endpoints not yet covered by the drift gate.</li>
 <li><strong>Workaround:</strong> When editing <code>contracts/events.py</code> or <code>server/models.py</code>, grep <code>ui/src/api/types.ts</code> for the type name and update in the same PR.</li>
-<li><strong>Status:</strong> Partially resolved (eight shapes are gated). The remaining manual boundary is recorded in <a href="../adr/ADR-014-pydantic-wire-format/">ADR-014</a>.</li>
-<li><strong>Upstream fix:</strong> Future sprint — extend gate coverage to remaining endpoint payloads.</li>
+<li><strong>Status:</strong> Partially resolved. The remaining manual boundary is recorded in <a href="../adr/ADR-014-pydantic-wire-format/">ADR-014</a>.</li>
+<li><strong>Upstream fix:</strong> Extend gate coverage to the remaining endpoint payloads (not yet scheduled).</li>
 </ul>
 <h3 id="12-the-80-coverage-gate-scopes-out-optional-providerplugin-surfaces">1.2 The 80% coverage gate scopes out optional provider/plugin surfaces<a class="headerlink" href="#12-the-80-coverage-gate-scopes-out-optional-providerplugin-surfaces" title="Permanent link">&para;</a></h3>
-<p>The 80% gate (<code>fail_under = 80</code> in <code>[tool.coverage.report]</code>, enforced by a <code>coverage report --fail-under=80</code> step) measures the core runtime only. By design, <code>[tool.coverage.run] omit</code> in <code>agentic-workflows-v2/pyproject.toml</code> excludes specific optional provider and plugin files from the gated number — notably three <strong>LangChain adapter</strong> modules (<code>agentic_v2/langchain/agents.py</code>, <code>model_builders.py</code>, <code>tools.py</code>), the per-provider <strong>model backends and client glue</strong> (<code>agentic_v2/models/backends_*.py</code>, <code>client.py</code>, <code>llm.py</code>, the ExecutionKit bridge modules), MCP integrations (<code>agentic_v2/integrations/mcp/*</code>), <code>workflows/runner.py</code>, the concrete agent implementations, and CLI/prompt scaffolding. Other modules in those packages, including the smart router, are inside the gated figure.</p>
+<p>The 80% gate (<code>fail_under = 80</code> in <code>[tool.coverage.report]</code>, enforced by a <code>coverage report --fail-under=80</code> step) measures the core runtime only. By design, <code>[tool.coverage.run] omit</code> in <code>agentic-workflows-v2/pyproject.toml</code> excludes specific optional provider and plugin files from the gated number: three <strong>LangChain adapter</strong> modules (<code>agentic_v2/langchain/agents.py</code>, <code>model_builders.py</code>, <code>tools.py</code>), the per-provider <strong>model backends and client glue</strong> (<code>agentic_v2/models/backends_*.py</code>, <code>client.py</code>, <code>llm.py</code>, the ExecutionKit bridge modules), MCP integrations (<code>agentic_v2/integrations/mcp/*</code>), <code>workflows/runner.py</code>, the concrete agent implementations, and CLI/prompt scaffolding. Other modules in those packages, including the smart router, are inside the gated figure.</p>
 <ul>
-<li><strong>Why:</strong> These surfaces require external services or extras installs and are exercised by their own targeted suites rather than the core unit run, so folding them into the gated percentage would make the number reflect provider availability rather than core-code health.</li>
-<li><strong>Surface:</strong> The "coverage gate 80%+" badge therefore reflects core coverage, not whole-repo coverage. The omitted files are tested, but not inside the gated figure — explicitly, <code>agentic_v2/langchain/tools.py</code> (the LangChain adapter's own approval-gate re-implementation, see §4.3) and <code>agentic_v2/models/backends_base.py</code> / <code>backends_cloud.py</code> / <code>backends_local.py</code> (per-provider format translation) are listed individually by name in the coverage <code>omit</code> array and covered only by their own targeted suites.</li>
-<li><strong>Status:</strong> Intentional. Documented here so the badge is not read as a whole-repo claim.</li>
-<li><strong>Visibility:</strong> CI now publishes a separate ungated <code>whole-repo-coverage</code> artifact across the runtime, eval package, and shared tools using the same fast test selection without the core-only coverage omit list.</li>
-<li><strong>Upstream fix:</strong> Future sprint — decide whether any optional surface should move from visibility-only reporting into a blocking gate.</li>
+<li><strong>Why:</strong> These surfaces need external services or extras and are exercised by their own targeted suites. Folding them into the gated percentage would make the number reflect provider availability rather than core-code health.</li>
+<li><strong>Surface:</strong> The coverage badge reflects core coverage, not whole-repo coverage. The omitted files are tested but not inside the gated figure; for example <code>agentic_v2/langchain/tools.py</code> (the LangChain adapter's own approval-gate re-implementation, see §4.3) and <code>agentic_v2/models/backends_base.py</code> / <code>backends_cloud.py</code> / <code>backends_local.py</code> (per-provider format translation) are listed by name in the <code>omit</code> array.</li>
+<li><strong>Status:</strong> Intentional. CI publishes a separate ungated <code>whole-repo-coverage</code> artifact across the runtime, eval package, and shared tools for visibility.</li>
+<li><strong>Upstream fix:</strong> Decide whether any optional surface should move from visibility-only reporting into a blocking gate (not yet scheduled).</li>
 </ul>
 <hr />
 <h2 id="2-api-quirks">2. API quirks<a class="headerlink" href="#2-api-quirks" title="Permanent link">&para;</a></h2>
 <h3 id="21-langchain-adapter-requires-a-separate-extras-install">2.1 LangChain adapter requires a separate extras install<a class="headerlink" href="#21-langchain-adapter-requires-a-separate-extras-install" title="Permanent link">&para;</a></h3>
-<p>Running <code>agentic run &lt;workflow&gt; --adapter langchain</code> requires that the package was installed with the <code>[langchain]</code> extras:</p>
+<p>Running <code>agentic run &lt;workflow&gt; --adapter langchain</code> requires the package to be installed with the <code>[langchain]</code> extra:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>-e<span class="w"> </span><span class="s2">"./agentic-workflows-v2[dev,server,langchain]"</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span>-c<span class="w"> </span>ci-constraints.txt
 </span></code></pre></div>
-<p>A runtime install without the <code>langchain</code> extra succeeds, but
-<code>--adapter langchain</code> cannot resolve the adapter.</p>
+<p>A runtime install without the <code>langchain</code> extra succeeds, but <code>--adapter langchain</code> cannot resolve the adapter.</p>
 <ul>
 <li><strong>Surface:</strong> <code>agentic_v2/langchain/</code> imports are guarded with <code>try/except ImportError</code>.</li>
 <li><strong>Risk:</strong> Confusing first-run failure if a contributor installed minimal extras.</li>
-<li><strong>Workaround:</strong> Install with <code>langchain</code> extras (included in <code>just setup</code>), or pass <code>--adapter native</code> explicitly.</li>
-<li><strong>Status:</strong> The <em>late</em> error has been resolved by S1-6: <code>AdapterRegistry.validate_selected()</code> now runs at FastAPI lifespan startup and raises <code>ConfigurationError</code> with an install hint before any request is processed. The optional-extras design is still correct; only the error timing improved. See <a href="../adr/ADR-020-langchain-adapter-eager-validation/">ADR-020</a>.</li>
-<li><strong>Upstream fix:</strong> The CLI path also calls <code>validate_selected()</code> (in <code>agentic_v2/adapters/workflows.py</code>, used by <code>agentic run</code> and <code>agentic compare</code>), so <code>agentic run --adapter langchain</code> fails with an install hint before any step runs. Two rough edges remain. First, the CLI prints that hint through Rich markup, which strips <code>[langchain]</code>, so the user sees <code>pip install -e '.'</code> (the same happens in <code>agentic validate</code>). Second, <code>agentic compare</code> shows only a <code>failed</code> row for the missing adapter, with no hint. The full command, from the repository root, is <code>python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt</code>. Fixing the printed hint is a code change.</li>
+<li><strong>Workaround:</strong> Install with the <code>langchain</code> extra (included in <code>just setup</code>), or pass <code>--adapter native</code> explicitly.</li>
+<li><strong>Status:</strong> The extra stays optional by design; only the error timing improved. The server and CLI now fail early. <code>AdapterRegistry.validate_selected()</code> runs at FastAPI lifespan startup and raises <code>ConfigurationError</code> with an install hint before any request is processed; the CLI path also calls it (in <code>agentic_v2/adapters/workflows.py</code>, used by <code>agentic run</code> and <code>agentic compare</code>), so <code>agentic run --adapter langchain</code> fails before any step runs. See <a href="../adr/ADR-020-langchain-adapter-eager-validation/">ADR-020</a>.</li>
+<li><strong>Upstream fix:</strong> Two rough edges remain, and fixing them is a code change. The CLI prints the install hint through Rich markup, which strips <code>[langchain]</code>, so you see <code>pip install -e '.'</code> (the same happens in <code>agentic validate</code>). And <code>agentic compare</code> shows only a <code>failed</code> row for the missing adapter, with no hint. The full command, from the repository root, is <code>python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt</code>.</li>
 </ul>
 <h3 id="22-a-run-with-placeholder-output-reports-degraded-only-in-the-cli">2.2 A run with placeholder output reports <code>DEGRADED</code> only in the CLI<a class="headerlink" href="#22-a-run-with-placeholder-output-reports-degraded-only-in-the-cli" title="Permanent link">&para;</a></h3>
 <p>In a check on 2026-12-05, a native run of <code>code_review</code> with no model provider configured returned placeholder output, printed <code>Status: SUCCESS</code>, and exited 0. The CLI now reports such a run as <code>Status: DEGRADED</code>, lists the steps that had no model, and exits 1. With <code>AGENTIC_NO_LLM=1</code> the placeholders are expected and the run keeps its normal status.</p>
@@ -3611,14 +3583,6 @@ payloads remain manually maintained.</p>
 <li><strong>Risk:</strong> Callers of the API that trust the status field can treat a placeholder review as a real one.</li>
 <li><strong>Workaround:</strong> Inspect <code>outputs</code> before using an API result. Set a provider credential and confirm which model ran.</li>
 <li><strong>Status:</strong> Resolved for the CLI (<code>agentic run</code>, <code>agentic compare</code>) by PR #493. Open for the API and server.</li>
-</ul>
-<h3 id="23-code_review-step-references-resolved-to-null-fixed">2.3 <code>code_review</code> step references resolved to null (fixed)<a class="headerlink" href="#23-code_review-step-references-resolved-to-null-fixed" title="Permanent link">&para;</a></h3>
-<p>In <code>code_review.yaml</code>, downstream steps read <code>${steps.parse_code.outputs.ast}</code>, <code>${steps.parse_code.outputs.metrics}</code>, and similar references. In the 2026-12-05 check these resolved to null, so <code>style_check</code>, <code>complexity_analysis</code>, and <code>review_code</code> ran with null inputs instead of the parsed code.</p>
-<ul>
-<li><strong>Surface:</strong> <code>agentic_v2/workflows/definitions/code_review.yaml</code> and the output-mapping code for <code>tier0_parser</code>.</li>
-<li><strong>Risk:</strong> The review is not based on the parsed file, even when a real model is configured.</li>
-<li><strong>Workaround:</strong> None needed after PR #493.</li>
-<li><strong>Status:</strong> Resolved by PR #493. <code>code_review</code> and <code>bug_resolution</code> now map the outputs <code>tier0_parser</code> returns, and a tier-0 step that does not return a declared output fails with <code>MissingStepOutputError</code> instead of passing null downstream.</li>
 </ul>
 <h3 id="24-some-providers-work-on-only-one-engine">2.4 Some providers work on only one engine<a class="headerlink" href="#24-some-providers-work-on-only-one-engine" title="Permanent link">&para;</a></h3>
 <p>The two engines build model clients in different places, and their provider lists differ.</p>
@@ -3651,77 +3615,70 @@ configured.</p>
   only where credentials and cost controls are available.</li>
 </ul>
 <h3 id="32-windows-is-a-supported-target-but-has-specific-gotchas">3.2 Windows is a supported target but has specific gotchas<a class="headerlink" href="#32-windows-is-a-supported-target-but-has-specific-gotchas" title="Permanent link">&para;</a></h3>
-<p>Known residual friction:</p>
 <ul>
-<li>use PowerShell for the shipped <code>.ps1</code> lifecycle scripts;</li>
-<li>use <code>npm --prefix agentic-workflows-v2/ui ...</code> from the repository root so
-  the working directory is explicit;</li>
-<li>use Windows paths or resolved <code>Path</code> objects when invoking Python file tools;
-  and</li>
-<li>
-<p>avoid passing PowerShell expressions containing <code>$</code> through another shell,
-  which can expand them before PowerShell receives the command.</p>
-</li>
-<li>
-<p><strong>Surface:</strong> Developer workflow scripts.</p>
-</li>
-<li><strong>Status:</strong> Documented here and in onboarding guidance. No single fix — all require awareness.</li>
+<li>Use PowerShell for the shipped <code>.ps1</code> lifecycle scripts.</li>
+<li>Use <code>npm --prefix agentic-workflows-v2/ui ...</code> from the repository root so
+  the working directory is explicit.</li>
+<li>Use Windows paths or resolved <code>Path</code> objects when invoking Python file tools.</li>
+<li>Avoid passing PowerShell expressions containing <code>$</code> through another shell,
+  which can expand them before PowerShell receives the command.</li>
 </ul>
+<p><strong>Surface:</strong> Developer workflow scripts. <strong>Status:</strong> Documented here and in <a href="../operations/troubleshooting/#windows-notes">Troubleshooting</a>. No single fix; all require awareness.</p>
 <hr />
 <h2 id="4-operational-gaps">4. Operational gaps<a class="headerlink" href="#4-operational-gaps" title="Permanent link">&para;</a></h2>
 <h3 id="41-rate-limiting-is-in-process-only">4.1 Rate limiting is in-process only<a class="headerlink" href="#41-rate-limiting-is-in-process-only" title="Permanent link">&para;</a></h3>
-<p>The <code>slowapi</code> global rate limiter and the <code>AuthThrottle</code> per-IP auth throttle (both introduced in S1-2) store all counters in the server process's memory. In a multi-replica deployment (load balancer distributing across N instances), each replica maintains an independent counter, so the effective per-IP limits are multiplied by N.</p>
+<p>The <code>slowapi</code> global rate limiter and the <code>AuthThrottle</code> per-IP auth throttle store all counters in the server process's memory. In a multi-replica deployment (load balancer distributing across N instances), each replica maintains an independent counter, so the effective per-IP limits are multiplied by N.</p>
 <ul>
 <li><strong>Surface:</strong> <code>agentic_v2/server/app.py</code> (slowapi setup), <code>agentic_v2/server/auth.py</code> (AuthThrottle).</li>
 <li><strong>Risk:</strong> A determined caller can exceed the intended rate cap by distributing requests across replicas.</li>
 <li><strong>Workaround:</strong> Run a single server replica, or enforce rate limits at the reverse proxy / API-gateway tier.</li>
-<li><strong>Status:</strong> Accepted for Sprint 1. Sprint 2's T1-2 shipped the circuit-breaker Redis backend only; <code>slowapi</code> and <code>AuthThrottle</code> counters remain in-process.</li>
-<li><strong>Upstream fix:</strong> Future sprint — add Redis backend for <code>slowapi</code> and <code>AuthThrottle</code>. See <a href="../adr/ADR-018-api-rate-limiting-and-auth-throttle/">ADR-018</a>.</li>
+<li><strong>Status:</strong> Accepted. The Redis backend shipped for the circuit breaker only; <code>slowapi</code> and <code>AuthThrottle</code> counters remain in-process.</li>
+<li><strong>Upstream fix:</strong> Add a Redis backend for <code>slowapi</code> and <code>AuthThrottle</code> (not yet scheduled). See <a href="../adr/ADR-018-api-rate-limiting-and-auth-throttle/">ADR-018</a>.</li>
 </ul>
 <h3 id="42-per-ip-auth-throttle-shares-the-same-multi-replica-caveat">4.2 Per-IP auth throttle shares the same multi-replica caveat<a class="headerlink" href="#42-per-ip-auth-throttle-shares-the-same-multi-replica-caveat" title="Permanent link">&para;</a></h3>
 <p><code>AuthThrottle</code>'s per-IP 401-failure window is in-process for the same reason as §4.1. A distributed attacker who splits authentication-probe requests across replicas can stay under each replica's threshold while collectively exceeding the intended lockout threshold.</p>
 <ul>
 <li><strong>Surface:</strong> <code>agentic_v2/server/auth.py</code> (<code>AuthThrottle</code> class).</li>
 <li><strong>Risk:</strong> Brute-force auth attempts from a distributed source can evade per-replica lockout.</li>
-<li><strong>Workaround:</strong> Same as §4.1 — single replica or ingress-level throttling.</li>
-<li><strong>Status:</strong> Accepted for Sprint 1. Sprint 2's T1-2 covered the circuit-breaker Redis backend only; <code>AuthThrottle</code> remains in-process.</li>
-<li><strong>Upstream fix:</strong> Future sprint — shared Redis store for <code>AuthThrottle</code>. See <a href="../adr/ADR-018-api-rate-limiting-and-auth-throttle/">ADR-018</a>.</li>
+<li><strong>Workaround:</strong> Same as §4.1: single replica or ingress-level throttling.</li>
+<li><strong>Status:</strong> Accepted. <code>AuthThrottle</code> remains in-process.</li>
+<li><strong>Upstream fix:</strong> Shared Redis store for <code>AuthThrottle</code> (not yet scheduled). See <a href="../adr/ADR-018-api-rate-limiting-and-auth-throttle/">ADR-018</a>.</li>
 </ul>
 <h3 id="43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet">4.3 Human approval gates are programmatic only (no UI pause/resume yet)<a class="headerlink" href="#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet" title="Permanent link">&para;</a></h3>
-<p>P1 #12 added real, tested human-approval gates on the tool-execution hot path: an injectable <code>ApprovalProvider</code> (<code>agentic_v2/governance/approval.py</code>) is consulted at <strong>both</strong> dispatch points before any high-impact tool runs, and the gate <strong>fails closed</strong> (a gated tool with no provider registered is denied, never executed). High-impact builtins (<code>shell</code>/<code>shell_exec</code>/<code>execute_python</code>, <code>file_write</code>/<code>file_delete</code>/<code>file_move</code>/<code>file_copy</code>/<code>directory_create</code>, <code>http</code>/<code>http_post</code>, <code>build_app</code>) are gated by default.</p>
-<p>What is <strong>not</strong> built yet is the full UI-driven <em>pause-and-resume</em> flow — suspending a run, surfacing an approval prompt to a human operator in the web UI, and resuming on their click.</p>
+<p>An injectable <code>ApprovalProvider</code> (<code>agentic_v2/governance/approval.py</code>) is consulted at <strong>both</strong> dispatch points before any high-impact tool runs, and the gate <strong>fails closed</strong>: a gated tool with no provider registered is denied, never executed. High-impact builtins (<code>shell</code>/<code>shell_exec</code>/<code>execute_python</code>, <code>file_write</code>/<code>file_delete</code>/<code>file_move</code>/<code>file_copy</code>/<code>directory_create</code>, <code>http</code>/<code>http_post</code>, <code>build_app</code>) are gated by default.</p>
+<p>What is <strong>not</strong> built yet is the UI-driven <em>pause-and-resume</em> flow: suspending a run, showing an approval prompt to an operator in the web UI, and resuming on their click.</p>
 <ul>
 <li><strong>Surface:</strong> <code>agentic_v2/governance/approval.py</code> (gate + providers), <code>agentic_v2/engine/tool_execution.py</code> and <code>agentic_v2/agents/base.py</code> (dispatch-point wiring), <code>agentic_v2/contracts/events.py</code> (<code>approval_required</code> / <code>approval_decision</code> events).</li>
-<li><strong>Current behavior:</strong> approval is decided synchronously by the registered provider. The agent loop emits the contract events on its event bus; the engine tool loop surfaces approval request/decision via the logger (WARNING for request, INFO for decision) and in the serialized result metadata rather than streaming the new events — the engine dispatch point has no clean event channel without threading an emitter through the tool loop.</li>
+<li><strong>Current behavior:</strong> the registered provider decides synchronously. The agent loop emits the contract events on its event bus. The engine tool loop reports approval request and decision through the logger (WARNING for request, INFO for decision) and in the serialized result metadata, not as streamed events, because the engine dispatch point has no clean event channel.</li>
 <li><strong>Risk:</strong> Operators must wire a provider programmatically (<code>set_approval_provider(...)</code>) at process start; there is no web-UI approval queue. Gated tools fail closed until a provider is registered, which is the intended safe default but will block runs that expected those tools to execute unattended.</li>
-<li><strong>Workaround:</strong> Register an <code>ApprovalProvider</code> at startup (<code>AutoApproveProvider</code> for trusted environments, <code>CallbackApprovalProvider</code>/<code>PolicyApprovalProvider</code> for selective approval), or disable the requirement per tool/globally. See <a href="../operations/security-hardening/#approval-gates">Approval gates in security-hardening.md</a>.</li>
-<li><strong>Status:</strong> Programmatic gate shipped and tested (<code>tests/test_approval_gates.py</code>). UI pause/resume is an explicit follow-on; the wire events exist so the server/UI can build on them.</li>
-<li><strong>Upstream fix:</strong> Future sprint — server-side approval queue + WebSocket-driven pause/resume in the UI, streaming the <code>approval_required</code>/<code>approval_decision</code> events from the engine path.</li>
+<li><strong>Workaround:</strong> Register an <code>ApprovalProvider</code> at startup (<code>AutoApproveProvider</code> for trusted environments, <code>CallbackApprovalProvider</code>/<code>PolicyApprovalProvider</code> for selective approval), or disable the requirement per tool or globally. See <a href="../operations/security-hardening/#approval-gates">Approval gates in security-hardening.md</a>.</li>
+<li><strong>Status:</strong> Programmatic gate shipped and tested (<code>tests/test_approval_gates.py</code>). UI pause/resume is an explicit follow-on; the wire events exist so the server and UI can build on them.</li>
+<li><strong>Upstream fix:</strong> A server-side approval queue and WebSocket-driven pause/resume in the UI, streaming <code>approval_required</code>/<code>approval_decision</code> from the engine path (not yet scheduled).</li>
 </ul>
 <h3 id="44-ssrf-guard-cannot-fully-close-dns-rebinding-without-network-layer-egress-control">4.4 SSRF guard cannot fully close DNS rebinding without network-layer egress control<a class="headerlink" href="#44-ssrf-guard-cannot-fully-close-dns-rebinding-without-network-layer-egress-control" title="Permanent link">&para;</a></h3>
 <p>The SSRF guard (<code>agentic_v2/security/url_guard.py</code>) validates a URL's resolved addresses before each request and re-validates every redirect hop. To resist DNS rebinding it also <strong>pins the connection</strong> to a validated address: the aiohttp path wraps the connector in a <code>GuardedResolver</code> that re-checks each address at connect time, and the httpx (LangChain) path rewrites the request URL to the validated IP while carrying the real hostname in the <code>Host</code> header / <code>sni_hostname</code> extension.</p>
 <ul>
 <li><strong>Surface:</strong> <code>agentic_v2/security/url_guard.py</code> (<code>validate_url_pinned</code>, <code>check_resolved_address</code>), <code>agentic_v2/tools/builtin/http_ops.py</code> (<code>GuardedResolver</code>), <code>agentic_v2/langchain/tools.py</code> (<code>_pin_request_target</code>).</li>
 <li><strong>Residual risk:</strong> Pinning relies on the resolver returning the same answer the guard validated, and OS-level resolver caching is outside the application's control. A hostile authoritative DNS server with a near-zero TTL is a real threat model that application-layer checks alone cannot fully defeat. The guard is <strong>defense-in-depth</strong>, not a complete boundary.</li>
-<li><strong>Risk:</strong> In an environment where the server has network reachability to internal services, an attacker controlling DNS for a hostname a workflow fetches could, in principle, steer a connection to a private/metadata address on any code path not covered by pinning.</li>
-<li><strong>Workaround:</strong> For hostile-DNS threat models, add a <strong>network-layer egress control</strong> — an egress firewall, service-mesh authorization policy, or Kubernetes <code>NetworkPolicy</code> — restricting which addresses the server process may reach. Keep <code>AGENTIC_BLOCK_PRIVATE_IPS</code> on (the default).</li>
-<li><strong>Status:</strong> Accepted. Application-layer guard + connection pinning shipped and tested (<code>tests/test_ssrf_guard.py</code>); network-layer egress control is an operator responsibility documented under <a href="../operations/security-hardening/#http-tool-and-ssrf-controls">HTTP tool and SSRF controls in security-hardening.md</a>.</li>
-<li><strong>Upstream fix:</strong> None planned at the application layer — this is an inherent limitation of resolving names in userspace. Operators must apply network controls for hostile-DNS threat models.</li>
+<li><strong>Risk:</strong> Where the server can reach internal services, an attacker controlling DNS for a hostname a workflow fetches could, in principle, steer a connection to a private or metadata address on any code path not covered by pinning.</li>
+<li><strong>Workaround:</strong> For hostile-DNS threat models, add a <strong>network-layer egress control</strong> (an egress firewall, service-mesh authorization policy, or Kubernetes <code>NetworkPolicy</code>) restricting which addresses the server process may reach. Keep <code>AGENTIC_BLOCK_PRIVATE_IPS</code> on (the default).</li>
+<li><strong>Status:</strong> Accepted. Application-layer guard and connection pinning are shipped and tested (<code>tests/test_ssrf_guard.py</code>); network-layer egress control is an operator responsibility, described under <a href="../operations/security-hardening/#http-tool-and-ssrf-controls">HTTP tool and SSRF controls in security-hardening.md</a>.</li>
+<li><strong>Upstream fix:</strong> None planned at the application layer; this is inherent to resolving names in userspace.</li>
 </ul>
 <h3 id="45-x-tenant-id-is-client-supplied-and-spoofable-in-the-default-configuration">4.5 <code>X-Tenant-ID</code> is client-supplied and spoofable in the default configuration<a class="headerlink" href="#45-x-tenant-id-is-client-supplied-and-spoofable-in-the-default-configuration" title="Permanent link">&para;</a></h3>
-<p>Tenant scoping (<a href="../adr/ADR-022-tenant-isolation/">ADR-022</a>) resolves a tenant from OIDC claims first, then falls back to the <code>X-Tenant-ID</code> request header when OIDC is inactive, then to the <code>default</code> tenant. In the shipped default configuration — OIDC disabled (<code>agentic_oidc_enabled</code> defaults to <code>False</code>) and no <code>AGENTIC_API_KEY</code> set (<code>server/auth.py</code>: "all requests pass through unchanged"; <code>server/lifespan.py</code> warns "all API routes are publicly accessible") — nothing authenticates the caller, so <code>X-Tenant-ID</code> is entirely client-supplied and any caller can select any tenant's scope by setting the header. Per ADR-022 this header is a <em>compatibility</em> mechanism, not a hard trust boundary.</p>
+<p>Tenant scoping (<a href="../adr/ADR-022-tenant-isolation/">ADR-022</a>) resolves a tenant from OIDC claims first, then falls back to the <code>X-Tenant-ID</code> request header when OIDC is inactive, then to the <code>default</code> tenant. In the shipped default configuration, OIDC is disabled (<code>agentic_oidc_enabled</code> defaults to <code>False</code>) and no <code>AGENTIC_API_KEY</code> is set (<code>server/auth.py</code>: "all requests pass through unchanged"; <code>server/lifespan.py</code> warns "all API routes are publicly accessible"). Nothing authenticates the caller, so <code>X-Tenant-ID</code> is entirely client-supplied and any caller can select any tenant's scope by setting the header. Per ADR-022 the header is a <em>compatibility</em> mechanism, not a hard trust boundary.</p>
 <ul>
 <li><strong>Surface:</strong> <code>agentic_v2/core/tenant.py</code> (<code>get_tenant_context</code>), <code>agentic_v2/server/auth.py</code> (<code>APIKeyMiddleware</code>, reads <code>AGENTIC_API_KEY</code>), <code>agentic_v2/settings.py</code> (<code>agentic_oidc_enabled</code>).</li>
-<li><strong>Risk:</strong> With OIDC off and no API key, a caller can read or write another tenant's runs/datasets by choosing its <code>X-Tenant-ID</code>. Path-traversal checks still confine access to the <em>selected</em> tenant's directory, but nothing binds the request to the caller's <em>own</em> tenant.</li>
-<li><strong>Workaround:</strong> Enable OIDC (<code>AGENTIC_OIDC_ENABLED=1</code>) so tenant/org claims — not the header — drive scoping, and/or set <code>AGENTIC_API_KEY</code>; or place the server behind an authenticating gateway that strips or validates <code>X-Tenant-ID</code>.</li>
-<li><strong>Status:</strong> Accepted. <code>X-Tenant-ID</code> is a documented compatibility path for local/dev and API-key deployments (ADR-022), not a per-tenant security boundary in the unauthenticated default. <a href="../ROADMAP/">ROADMAP.md</a> E8-2 is worded to match.</li>
-<li><strong>Upstream fix:</strong> None at the header layer — tenant enforcement requires an authenticated identity (<a href="../adr/ADR-021-jwt-oidc-authentication/">ADR-021</a>) or a gateway.</li>
+<li><strong>Risk:</strong> With OIDC off and no API key, a caller can read or write another tenant's runs and datasets by choosing its <code>X-Tenant-ID</code>. Path-traversal checks still confine access to the <em>selected</em> tenant's directory, but nothing binds the request to the caller's <em>own</em> tenant.</li>
+<li><strong>Workaround:</strong> Enable OIDC (<code>AGENTIC_OIDC_ENABLED=1</code>) so tenant/org claims, not the header, drive scoping, and/or set <code>AGENTIC_API_KEY</code>; or place the server behind an authenticating gateway that strips or validates <code>X-Tenant-ID</code>.</li>
+<li><strong>Status:</strong> Accepted. <code>X-Tenant-ID</code> is a documented compatibility path for local/dev and API-key deployments (ADR-022), not a per-tenant security boundary in the unauthenticated default.</li>
+<li><strong>Upstream fix:</strong> None at the header layer. Tenant enforcement needs an authenticated identity (<a href="../adr/ADR-021-jwt-oidc-authentication/">ADR-021</a>) or a gateway.</li>
 </ul>
 <h3 id="412-execute_python-is-a-best-effort-denylist-not-a-sandbox">4.12 <code>execute_python</code> is a best-effort denylist, not a sandbox<a class="headerlink" href="#412-execute_python-is-a-best-effort-denylist-not-a-sandbox" title="Permanent link">&para;</a></h3>
 <p><code>CodeExecutionTool</code> (<code>execute_python</code>) runs model-supplied Python in a child process. Before running, it rejects code matching a denylist of risky imports, attributes and patterns. The <code>denylist=True</code> default enables that pre-flight check (the old <code>sandbox=</code> keyword is a deprecated alias for it); it does not isolate the process.</p>
 <ul>
 <li><strong>Surface:</strong> <code>agentic_v2/tools/builtin/code_execution.py</code> (<code>_check_code_safety</code>, <code>_child_preexec</code>); tests in <code>tests/test_code_execution.py</code>.</li>
-<li><strong>Risk:</strong> The denylist is in-child and bypassable; the child inherits the server's file system and network access and environment. Memory and process rlimits are applied only on POSIX (<code>os.name != "nt"</code>), so on Windows only the timeout bounds the child. There is no Docker or container backend.</li>
+<li><strong>Risk:</strong> The denylist is in-child and bypassable; the child inherits the server's file system, network access, and environment. Memory and process rlimits are applied only on POSIX (<code>os.name != "nt"</code>), so on Windows only the timeout bounds the child. There is no Docker or container backend.</li>
 <li><strong>Workaround:</strong> Keep <code>requires_approval</code> on (it is <code>True</code>, pinned by a test) and register an <code>ApprovalProvider</code>; with none registered the call is denied. For untrusted code, run the server itself inside a container or VM with network-layer egress control.</li>
 <li><strong>Status:</strong> Accepted. Documented as approval-gated and best-effort only.</li>
 <li><strong>Upstream fix:</strong> None planned; a container backend is out of scope.</li>
@@ -3734,11 +3691,11 @@ migration boundary, and historical defects remain recorded in
 <hr />
 <h2 id="5-documentation-and-process">5. Documentation and process<a class="headerlink" href="#5-documentation-and-process" title="Permanent link">&para;</a></h2>
 <h3 id="51-implementation-plans-for-epics-3-5-and-6-are-retrospective">5.1 Implementation plans for Epics 3, 5, and 6 are retrospective<a class="headerlink" href="#51-implementation-plans-for-epics-3-5-and-6-are-retrospective" title="Permanent link">&para;</a></h3>
-<p>Epics 1 and 2 had pre-implementation plans, but those internal planning artifacts are not carried in this repository (see <a href="../ROADMAP/">ROADMAP.md</a>). Epics 3, 5, and 6 shipped without prospective plan docs. Decision history for all of them is reconstructed from the changelog and ADRs rather than dedicated planning artifacts.</p>
+<p>Epics 1 and 2 had pre-implementation plans, but those planning artifacts are not carried in this repository. Epics 3, 5, and 6 shipped without prospective plan docs, so decision history for all of them is reconstructed from the changelog and ADRs.</p>
 <ul>
 <li><strong>Risk:</strong> Decision rationale may be under-documented compared to prospective plans.</li>
 <li><strong>Mitigation:</strong> Load-bearing decisions are captured in ADRs (<code>docs/adr/</code>).</li>
-<li><strong>Status:</strong> Accepted; new epics are expected to ship with prospective plans going forward.</li>
+<li><strong>Status:</strong> Accepted; new epics are expected to ship with prospective plans.</li>
 </ul>
 <h3 id="52-historical-documents-describe-the-version-that-created-them">5.2 Historical documents describe the version that created them<a class="headerlink" href="#52-historical-documents-describe-the-version-that-created-them" title="Permanent link">&para;</a></h3>
 <p>ADRs, design plans, audit reports, prompts, and changelog entries are retained
@@ -3753,9 +3710,9 @@ exist.</p>
 <hr />
 <h2 id="6-how-this-list-is-maintained">6. How this list is maintained<a class="headerlink" href="#6-how-this-list-is-maintained" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Any limitation discovered in the wild should be added here with a Status and a workaround. Do not hide limitations in issue trackers.</li>
+<li>Add any limitation discovered in the wild here with a Status and a workaround. Do not hide limitations in issue trackers.</li>
 <li>When a limitation is fixed, remove the entry and link the fix from <code>CHANGELOG.md</code> under the release it shipped in.</li>
-<li>The "Last verified" date at the top of this document is refreshed whenever an entry is added, resolved, or materially changed.</li>
+<li>Refresh the "Last verified" date at the top whenever an entry is added, resolved, or materially changed.</li>
 </ul>
 
 
@@ -3779,7 +3736,7 @@ exist.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 00:54:16 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
   </span>
 
     

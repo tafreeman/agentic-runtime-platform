@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Every workflow definition shipped with Agentic Runtime Platform — pattern type, agent count, typical use case, and a link to the source YAML.">
+        <meta name="description" content="Every workflow definition shipped with Agentic Runtime Platform — pattern type, agents, typical use case, and a link to the source YAML.">
       
       
       
@@ -68,7 +68,7 @@
   
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Workflow reference - Agentic Runtime Platform" />
-<meta property="og:description" content="Every workflow definition shipped with Agentic Runtime Platform — pattern type, agent count, typical use case, and a link to the source YAML." />
+<meta property="og:description" content="Every workflow definition shipped with Agentic Runtime Platform — pattern type, agents, typical use case, and a link to the source YAML." />
 <meta property="og:image" content="https://tafreeman.github.io/agentic-runtime-platform/assets/images/social/workflows/index.png" />
 <meta property="og:image:type" content="image/png" />
 <meta property="og:image:width" content="1200" />
@@ -76,7 +76,7 @@
 <meta property="og:url" content="https://tafreeman.github.io/agentic-runtime-platform/workflows/" />
 <meta property="twitter:card" content="summary_large_image" />
 <meta property="twitter:title" content="Workflow reference - Agentic Runtime Platform" />
-<meta property="twitter:description" content="Every workflow definition shipped with Agentic Runtime Platform — pattern type, agent count, typical use case, and a link to the source YAML." />
+<meta property="twitter:description" content="Every workflow definition shipped with Agentic Runtime Platform — pattern type, agents, typical use case, and a link to the source YAML." />
 <meta property="twitter:image" content="https://tafreeman.github.io/agentic-runtime-platform/assets/images/social/workflows/index.png" />
 </head>
   
@@ -3093,8 +3093,6 @@ reference.</p>
 <tr>
 <th>Workflow</th>
 <th>Pattern</th>
-<th style="text-align: right;">Steps</th>
-<th style="text-align: right;">Agents</th>
 <th>Typical use case</th>
 </tr>
 </thead>
@@ -3102,77 +3100,56 @@ reference.</p>
 <tr>
 <td><a href="#app_improvement_review"><code>app_improvement_review</code></a></td>
 <td>Evidence-based fan-out / challenge / decision</td>
-<td style="text-align: right;">11</td>
-<td style="text-align: right;">10</td>
 <td>Score an existing app and compare incremental improvement with clean-sheet alternatives</td>
 </tr>
 <tr>
 <td><a href="#code_review"><code>code_review</code></a></td>
 <td>Fan-out / fan-in</td>
-<td style="text-align: right;">5</td>
-<td style="text-align: right;">5</td>
 <td>Multi-perspective review of a single file with synthesis</td>
 </tr>
 <tr>
 <td><a href="#bug_resolution"><code>bug_resolution</code></a></td>
 <td>Sequential with verification</td>
-<td style="text-align: right;">5</td>
-<td style="text-align: right;">4</td>
 <td>Triage → root-cause → fix → regression check → write-up</td>
 </tr>
 <tr>
 <td><a href="#fullstack_generation"><code>fullstack_generation</code></a></td>
 <td>Parallel sub-DAG with rework</td>
-<td style="text-align: right;">10</td>
-<td style="text-align: right;">7</td>
 <td>Generate API + frontend + tests in parallel, then review, rework and re-review</td>
 </tr>
 <tr>
 <td><a href="#iterative_review"><code>iterative_review</code></a></td>
 <td>Bounded loop with rework gate</td>
-<td style="text-align: right;">5</td>
-<td style="text-align: right;">4</td>
 <td>Review/rework until quality gate passes or loop_max trips</td>
 </tr>
 <tr>
 <td><a href="#conditional_branching"><code>conditional_branching</code></a></td>
 <td>Conditional fan-out with assembly</td>
-<td style="text-align: right;">6</td>
-<td style="text-align: right;">4</td>
 <td>Branch on requirements; only execute the gates that matter</td>
 </tr>
 <tr>
 <td><a href="#consensus_review"><code>consensus_review</code></a></td>
 <td>Ensemble with majority vote</td>
-<td style="text-align: right;">5</td>
-<td style="text-align: right;">3</td>
 <td>Three independent reviewers vote; summarize only on agreement</td>
 </tr>
 <tr>
 <td><a href="#plan_tribunal"><code>plan_tribunal</code></a></td>
 <td>Persona judges, research, two votes</td>
-<td style="text-align: right;">20</td>
-<td style="text-align: right;">5</td>
 <td>Five judges research proposed plans, vote on a first candidate, rule on it and synthesize a ranked report</td>
 </tr>
 <tr>
 <td><a href="#test_deterministic"><code>test_deterministic</code></a></td>
 <td>Tier-0 placeholder path</td>
-<td style="text-align: right;">2</td>
-<td style="text-align: right;">2</td>
 <td>Smoke test for the executor; no external provider needed in no-LLM mode</td>
 </tr>
 <tr>
 <td><a href="#test_workflow"><code>test_workflow</code></a></td>
 <td>Tier-0 placeholder path</td>
-<td style="text-align: right;">2</td>
-<td style="text-align: right;">2</td>
 <td>Fixture for server and evaluation tests</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Steps</strong> counts entries under <code>steps:</code>. <strong>Agents</strong> counts unique <code>agent:</code>
-values. <strong>Pattern</strong> names the main control-flow shape.</p>
+<p><strong>Pattern</strong> names the main control-flow shape. Each section below lists the steps and agents.</p>
 <h2 id="app_improvement_review"><code>app_improvement_review</code><a class="headerlink" href="#app_improvement_review" title="Permanent link">&para;</a></h2>
 <p>Builds a shared, evidence-cited inventory of an existing application, then
 runs six independent reviews in parallel: architecture, product/UX,
@@ -3187,7 +3164,10 @@ criteria. Repository inspection is restricted to read-only tools.</p>
   <code>reliability_security_lens</code> ‖ <code>delivery_maintainability_lens</code> ‖
   <code>performance_cost_lens</code> ‖ <code>reinvention_lens</code>) → <code>challenge_analysis</code> →
   <code>score_and_prioritize</code> → <code>build_roadmap</code> → <code>assemble_report</code></li>
-<li><strong>Agents:</strong> 10 agent roles across tiers 2 and 3</li>
+<li><strong>Agents:</strong> <code>tier2_app_analyst</code>, <code>tier2_delivery_analyst</code>,
+  <code>tier2_performance_analyst</code>, <code>tier2_planner</code>, <code>tier2_product_analyst</code>,
+  <code>tier3_app_synthesizer</code>, <code>tier3_architect</code>, <code>tier3_challenger</code>,
+  <code>tier3_product_strategist</code>, <code>tier3_reliability_reviewer</code></li>
 <li><strong>Inputs:</strong> <code>app_path</code>, plus optional context, goal, change appetite, and score weights</li>
 <li><strong>Outputs:</strong> current state, scorecard, recommended direction, ranked changes,
   roadmap, rethink options, evidence gaps, and a complete decision report</li>
@@ -3398,7 +3378,7 @@ with no inputs at all.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 13, 2026 03:07:01 UTC">October 13, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
   </span>
 
     

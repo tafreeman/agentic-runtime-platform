@@ -2879,17 +2879,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#why" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Why
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#what-breaks_5" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2916,17 +2905,6 @@
     <span class="md-ellipsis">
       
         Replacement
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#rollback-posture" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Rollback posture
       
     </span>
   </a>
@@ -3677,17 +3655,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#why" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Why
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#what-breaks_5" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3714,17 +3681,6 @@
     <span class="md-ellipsis">
       
         Replacement
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#rollback-posture" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Rollback posture
       
     </span>
   </a>
@@ -3892,10 +3848,7 @@
 
 
 <h1 id="migrations">Migrations<a class="headerlink" href="#migrations" title="Permanent link">&para;</a></h1>
-<blockquote>
-<p><strong>Last verified against the repository:</strong> 2026-10-18</p>
-</blockquote>
-<p>This document tracks breaking changes since v0.3.0. One entry per migration, newest first. Every entry names what broke, how to detect the break, and the exact replacement path. If a migration is additive-only and safe, it does not belong here — note it in <code>CHANGELOG.md</code> instead.</p>
+<p>This document tracks breaking changes since v0.3.0, newest first. Each entry names what broke and the replacement path. Additive, safe changes belong in <code>CHANGELOG.md</code>, not here.</p>
 <hr />
 <h2 id="1-step-inputs-that-read-an-unknown-step-are-rejected-at-load-time-2026-12-08">1. Step inputs that read an unknown step are rejected at load time (2026-12-08)<a class="headerlink" href="#1-step-inputs-that-read-an-unknown-step-are-rejected-at-load-time-2026-12-08" title="Permanent link">&para;</a></h2>
 <h3 id="what-changed">What changed<a class="headerlink" href="#what-changed" title="Permanent link">&para;</a></h3>
@@ -3949,28 +3902,12 @@ deployment. See
 <hr />
 <h2 id="6-presentation-system-extracted-to-standalone-repo-2026-04-22">6. <code>presentation/</code> system extracted to standalone repo (2026-04-22)<a class="headerlink" href="#6-presentation-system-extracted-to-standalone-repo-2026-04-22" title="Permanent link">&para;</a></h2>
 <h3 id="what-changed_5">What changed<a class="headerlink" href="#what-changed_5" title="Permanent link">&para;</a></h3>
-<p>The presentation / deck / slide builder subsystem was extracted from this monorepo into a separate repository.</p>
-<ul>
-<li><strong>Original commit:</strong> <code>764d86b refactor: extract presentation/ to standalone repo</code>. This repository's public history starts at the squashed root commit <code>d30379cb</code> (2026-05-27), so that hash does not resolve here.</li>
-<li><strong>Files removed from this repo:</strong> 245. The deck builder, its TypeScript sources, the layout registry, and the docs have all moved. The active tree no longer carries the extracted presentation sources or generated theme artifacts.</li>
-<li><strong>New home:</strong> separate repository; check that repository changelog for the first tracked release.</li>
-</ul>
-<h3 id="why">Why<a class="headerlink" href="#why" title="Permanent link">&para;</a></h3>
-<p>The presentation system was accreting mass unrelated to the core agentic-workflows-v2 platform: React slide layouts, theme collection scripts, deck export tooling, and a growing body of TypeScript components. Keeping it co-resident made both CI and docs confusing — contributors landing on this repo for the runtime had to page past deck concerns. The extraction is deliberate and permanent.</p>
+<p>The presentation, deck, and slide builder subsystem (its TypeScript sources, layout registry, theme tooling, and docs) was extracted from this monorepo into a separate, private repository. The extraction is deliberate and permanent. This repository's public history was squashed, so the pre-extraction tree is not in the log.</p>
 <h3 id="what-breaks_5">What breaks<a class="headerlink" href="#what-breaks_5" title="Permanent link">&para;</a></h3>
 <ol>
-<li>
-<p><strong>Imports referencing <code>presentation/…</code></strong> from any tool, script, or doc in this repo will fail. There were no runtime imports from the core packages into <code>presentation/</code>, so <code>agentic-workflows-v2</code>, <code>agentic-v2-eval</code>, and <code>tools</code> are unaffected.</p>
-</li>
-<li>
-<p><strong>Docs that referenced deck or theme concepts.</strong> Any doc that links into
-   <code>presentation/</code>, references <code>raw-themes/</code>, or describes the removed deck
-   system is stale. The active documentation sweep is complete; new
-   references should fail review.</p>
-</li>
-<li>
-<p><strong>Tokens and components previously available under <code>presentation/src/tokens/</code></strong> are no longer importable from here. If you need slide tokens or layouts, pull them from the new repo.</p>
-</li>
+<li><strong>Imports referencing <code>presentation/…</code></strong> from any tool, script, or doc in this repo fail. The core packages (<code>agentic-workflows-v2</code>, <code>agentic-v2-eval</code>, <code>tools</code>) never imported from <code>presentation/</code>, so they are unaffected.</li>
+<li><strong>Docs that reference <code>presentation/</code>, <code>raw-themes/</code>, or the removed deck system</strong> are stale.</li>
+<li><strong>Tokens and components previously under <code>presentation/src/tokens/</code></strong> are no longer importable from here.</li>
 </ol>
 <h3 id="how-to-detect-the-break">How to detect the break<a class="headerlink" href="#how-to-detect-the-break" title="Permanent link">&para;</a></h3>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c"># Returns active paths if a stale reference remains.</span>
@@ -3987,11 +3924,10 @@ may remain because they record the migration.</p>
 <h3 id="replacement_5">Replacement<a class="headerlink" href="#replacement_5" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Building a deck:</strong> use the presentation system's new home, a private standalone repository.</li>
-<li><strong>Referencing theme data from here:</strong> do not. If a workflow genuinely needs theme data, copy it into the workflow's input payload rather than re-introducing a cross-repo dependency.</li>
-<li><strong>Referencing a layout family name in a persona or prompt:</strong> remove the reference. No agent in this repo authors presentation content.</li>
+<li><strong>Theme data:</strong> do not reference it from here. If a workflow needs theme data, copy it into the workflow's input payload instead of re-introducing a cross-repo dependency.</li>
+<li><strong>Layout family names in a persona or prompt:</strong> remove the reference. No agent in this repo authors presentation content.</li>
 </ul>
-<h3 id="rollback-posture">Rollback posture<a class="headerlink" href="#rollback-posture" title="Permanent link">&para;</a></h3>
-<p>This extraction is not reversible without significant rework. Theme data that lived in <code>raw-themes/</code> was preserved in the private standalone repository and is not duplicated here. Do not try to re-import the folder: this repository's public history was squashed at <code>d30379cb</code>, so the pre-extraction tree is not in the log, and the active tree is intentionally free of it.</p>
+<p>The extraction is not reversible without significant rework. Do not try to re-import the folder.</p>
 <hr />
 <h2 id="7-agentprotocolrun-signature-tightened-from-any-to-object-2026-04-21">7. <code>AgentProtocol.run</code> signature tightened from <code>Any</code> to <code>object</code> (2026-04-21)<a class="headerlink" href="#7-agentprotocolrun-signature-tightened-from-any-to-object-2026-04-21" title="Permanent link">&para;</a></h2>
 <h3 id="what-changed_6">What changed<a class="headerlink" href="#what-changed_6" title="Permanent link">&para;</a></h3>
@@ -4000,7 +3936,6 @@ may remain because they record the migration.</p>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="o">...</span>
 </span></code></pre></div>
 <ul>
-<li><strong>Origin:</strong> implemented across Epic 1 (original plan commit <code>19eee83</code> predates this repository's squashed public history and does not resolve here).</li>
 <li><strong>Motivation:</strong> Type checkers were treating agent I/O as opaque; tightening to <code>object</code> preserves permissiveness at call sites while forcing downstream consumers to narrow intentionally.</li>
 </ul>
 <h3 id="what-breaks_6">What breaks<a class="headerlink" href="#what-breaks_6" title="Permanent link">&para;</a></h3>
@@ -4017,7 +3952,7 @@ may remain because they record the migration.</p>
 </span></code></pre></div>
 <p>If you need to type-narrow <code>input_data</code> inside your implementation, use <code>isinstance</code> or <code>TypedDict</code> casts — do not revert to <code>Any</code>.</p>
 <h3 id="out-of-scope">Out of scope<a class="headerlink" href="#out-of-scope" title="Permanent link">&para;</a></h3>
-<p><code>ExecutionEngine.execute</code> still carries <code>workflow: Any</code> because its multi-line signature is not caught by the single-line grep gate the story used. This was explicitly deferred; the Epic 1 plan document is not carried in this repository.</p>
+<p><code>ExecutionEngine.execute</code> still carries <code>workflow: Any</code>; tightening it was deferred.</p>
 <hr />
 <h2 id="8-event-wire-format-contractseventspy-discriminated-union-2026-04-21">8. Event wire format — <code>contracts/events.py</code> discriminated union (2026-04-21)<a class="headerlink" href="#8-event-wire-format-contractseventspy-discriminated-union-2026-04-21" title="Permanent link">&para;</a></h2>
 <h3 id="what-changed_7">What changed<a class="headerlink" href="#what-changed_7" title="Permanent link">&para;</a></h3>
@@ -4028,7 +3963,6 @@ contains workflow, step, token, error, evaluation, and approval events. Read
 the union instead of copying this list into a consumer.</p>
 <p>Both WebSocket broadcasts (<code>/ws/execution/{run_id}</code>) and SSE streams validate emitted events against this union before sending.</p>
 <ul>
-<li><strong>Original commit:</strong> <code>36a60ab feat(contracts): pydantic wire format for execution events</code> (pre-squash; does not resolve here).</li>
 <li><strong>Ratifying ADR:</strong> <a href="../adr/ADR-014-pydantic-wire-format/">ADR-014</a>.</li>
 </ul>
 <h3 id="what-breaks_7">What breaks<a class="headerlink" href="#what-breaks_7" title="Permanent link">&para;</a></h3>
@@ -4055,8 +3989,7 @@ the union instead of copying this list into a consumer.</p>
 <ul>
 <li>Every breaking change gets an entry here in the PR that lands the break.</li>
 <li>Entries are newest-first; do not reorder or coalesce.</li>
-<li>When an entry references a replacement path, the path must be real — if the replacement is not yet written, delay the migration.</li>
-<li>Non-breaking additive changes belong in <code>CHANGELOG.md</code>, not here.</li>
+<li>A replacement path must be real. If it is not written yet, delay the migration.</li>
 </ul>
 
 
@@ -4080,7 +4013,7 @@ the union instead of copying this list into a consumer.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 01:05:35 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
   </span>
 
     

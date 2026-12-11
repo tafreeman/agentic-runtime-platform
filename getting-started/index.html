@@ -2945,28 +2945,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#requirements" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Requirements
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#useful-checks" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Useful checks
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -3015,21 +2993,17 @@
 
 
 <h1 id="getting-started">Getting started<a class="headerlink" href="#getting-started" title="Permanent link">&para;</a></h1>
-<p>Choose the path that matches the work you want to do.</p>
+<p>Choose the path that matches the work you want to do. Requirements and install
+commands are in <a href="installation/">Installation</a>.</p>
 <h2 id="run-an-existing-workflow">Run an existing workflow<a class="headerlink" href="#run-an-existing-workflow" title="Permanent link">&para;</a></h2>
-<p>Start with the <a href="quickstart/">quick start</a> if you want to verify the runtime
-without provider credentials. You will:</p>
-<ol>
-<li>install the workspace;</li>
-<li>create a JSON input file;</li>
-<li>run the deterministic workflow; and</li>
-<li>inspect the result.</li>
-</ol>
-<p><code>AGENTIC_NO_LLM=1</code> is available when you want to run an LLM-backed workflow
-without making provider calls. It returns fixed placeholder text, so it checks
-control flow rather than model quality.</p>
+<p>Start with the <a href="quickstart/">quick start</a> to verify the runtime without
+provider credentials. You will install the workspace, create a JSON input file,
+run the deterministic workflow, and inspect the result.</p>
+<p><code>AGENTIC_NO_LLM=1</code> lets you run an LLM-backed workflow without provider calls.
+It returns fixed placeholder text, so it checks control flow rather than model
+quality.</p>
 <h2 id="write-a-workflow">Write a workflow<a class="headerlink" href="#write-a-workflow" title="Permanent link">&para;</a></h2>
-<p>Start with <a href="first-workflow/">your first workflow</a> if you want to define steps,
+<p>Start with <a href="first-workflow/">your first workflow</a> to define steps,
 dependencies, inputs, and outputs in YAML. Continue with:</p>
 <ul>
 <li><a href="../WORKFLOW_AUTHORING/">Workflow authoring</a> for the full schema;</li>
@@ -3038,19 +3012,12 @@ dependencies, inputs, and outputs in YAML. Continue with:</p>
   review patterns.</li>
 </ul>
 <h2 id="run-the-server-and-dashboard">Run the server and dashboard<a class="headerlink" href="#run-the-server-and-dashboard" title="Permanent link">&para;</a></h2>
-<p>Start with <a href="installation/">installation</a>, then run:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>just<span class="w"> </span>dev
-</span></code></pre></div>
-<p>The development launcher starts:</p>
-<ul>
-<li>FastAPI on <code>http://127.0.0.1:8010</code>;</li>
-<li>Vite on <code>http://127.0.0.1:5173</code>; and</li>
-<li>the UI proxy from <code>/api</code> and <code>/ws</code> to the backend.</li>
-</ul>
-<p>Use <code>just dev-status</code> to inspect the processes and <code>just dev-stop</code> to stop
-them.</p>
+<p>After <a href="installation/">installation</a>, run <code>just dev</code>. It starts FastAPI on
+<code>http://127.0.0.1:8010</code> and Vite on <code>http://127.0.0.1:5173</code>, with the UI
+proxying <code>/api</code> and <code>/ws</code> to the backend. Use <code>just dev-status</code> to inspect the
+processes and <code>just dev-stop</code> to stop them. The <a href="../DEMO/">five-minute demo</a>
+walks through the dashboard.</p>
 <h2 id="integrate-the-platform">Integrate the platform<a class="headerlink" href="#integrate-the-platform" title="Permanent link">&para;</a></h2>
-<p>Read these pages before connecting the runtime to another system:</p>
 <table>
 <thead>
 <tr>
@@ -3089,24 +3056,6 @@ them.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="requirements">Requirements<a class="headerlink" href="#requirements" title="Permanent link">&para;</a></h2>
-<ul>
-<li>Python 3.11 or newer</li>
-<li>Node.js 22.22.2 or newer for the dashboard (CI uses Node 22)</li>
-<li>npm</li>
-<li>Git</li>
-<li><code>just</code> for the repository shortcuts, or the ability to run the equivalent
-  commands manually</li>
-</ul>
-<p>Docker and provider credentials are not required for the deterministic
-workflow. A real model-backed run needs the package extra and credential for
-the provider path you select.</p>
-<h2 id="useful-checks">Useful checks<a class="headerlink" href="#useful-checks" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>agentic<span class="w"> </span>version
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>agentic<span class="w"> </span>list<span class="w"> </span>workflows
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>agentic<span class="w"> </span>list<span class="w"> </span>adapters
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>agentic<span class="w"> </span>validate<span class="w"> </span>test_deterministic
-</span></code></pre></div>
 <p>If a command fails, use the <a href="../operations/troubleshooting/">troubleshooting guide</a>
 and check <a href="../KNOWN_LIMITATIONS/">known limitations</a> before opening an issue.</p>
 
@@ -3131,7 +3080,7 @@ and check <a href="../KNOWN_LIMITATIONS/">known limitations</a> before opening a
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 18, 2026 16:53:41 UTC">October 18, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
   </span>
 
     

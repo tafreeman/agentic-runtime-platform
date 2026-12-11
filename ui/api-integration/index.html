@@ -3136,8 +3136,7 @@
 
 
 <h1 id="ui-api-integration">UI API integration<a class="headerlink" href="#ui-api-integration" title="Permanent link">&para;</a></h1>
-<p><strong>Current:</strong> 2026-10-18
-<strong>Client:</strong> <code>agentic-workflows-v2/ui/src/api/client.ts</code>
+<p><strong>Client:</strong> <code>agentic-workflows-v2/ui/src/api/client.ts</code><br />
 <strong>Types:</strong> <code>ui/src/api/types.ts</code> plus <code>*.generated.ts</code></p>
 <p>The browser calls only <code>/api</code> paths on the same origin. <code>requestJson</code> owns
 status handling, JSON decoding, and safe errors. TanStack Query owns cache and
@@ -3223,69 +3222,17 @@ Redirects are disabled, timeouts are bounded, and the response exposes only a
 classified status, message, latency, model count, and timestamp.</p>
 <h2 id="model-packs">Model packs<a class="headerlink" href="#model-packs" title="Permanent link">&para;</a></h2>
 <p>Model packs are instance-scoped settings records. Each update appends a
-version, and all references are exact <code>{id, version}</code> values.</p>
-<table>
-<thead>
-<tr>
-<th>Method/path</th>
-<th>Behavior</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>GET /api/settings/model-packs</code></td>
-<td>Packs, active ref, workflow bindings</td>
-</tr>
-<tr>
-<td><code>POST /api/settings/model-packs</code></td>
-<td>Create v1 from effective/default/explicit policy</td>
-</tr>
-<tr>
-<td><code>PUT /api/settings/model-packs/{id}</code></td>
-<td>Append an immutable version</td>
-</tr>
-<tr>
-<td><code>POST /api/settings/model-packs/{id}/duplicate</code></td>
-<td>Create a new stable ID at v1</td>
-</tr>
-<tr>
-<td><code>POST /api/settings/model-packs/{id}/validate?version=N</code></td>
-<td>Validate chains/providers/capabilities</td>
-</tr>
-<tr>
-<td><code>POST /api/settings/model-packs/{id}/activate?version=N</code></td>
-<td>Set global exact version</td>
-</tr>
-<tr>
-<td><code>DELETE /api/settings/model-packs/active</code></td>
-<td>Clear the global active pack</td>
-</tr>
-<tr>
-<td><code>PUT /api/settings/model-packs/{id}/bindings/{workflow}?version=N</code></td>
-<td>Bind exact version</td>
-</tr>
-<tr>
-<td><code>DELETE /api/settings/model-packs/bindings/{workflow}</code></td>
-<td>Remove binding</td>
-</tr>
-<tr>
-<td><code>GET /api/settings/model-packs/{id}/dependencies?version=N</code></td>
-<td>Active/binding/recent-run use</td>
-</tr>
-<tr>
-<td><code>POST /api/settings/model-packs/{id}/archive?version=N</code></td>
-<td>Archive after dependency guard</td>
-</tr>
-<tr>
-<td><code>GET /api/settings/model-packs/{id}/export?version=N</code></td>
-<td>Versioned JSON document</td>
-</tr>
-<tr>
-<td><code>POST /api/settings/model-packs/import</code></td>
-<td>Validated import as a new pack</td>
-</tr>
-</tbody>
-</table>
+version, and all references are exact <code>{id, version}</code> values. The routes are
+listed in <a href="../../api-contracts-runtime/#models-chat-and-settings">Runtime API contracts</a>.
+Specifics the list does not show:</p>
+<ul>
+<li><code>POST</code> creates version 1 from the effective, default, or an explicit policy;
+  <code>PUT</code> appends an immutable version; <code>duplicate</code> creates a new stable id at v1.</li>
+<li>The routes that act on one version take <code>?version=N</code>: <code>validate</code>,
+  <code>activate</code>, binding <code>PUT</code>, <code>dependencies</code>, <code>archive</code>, and <code>export</code>.</li>
+<li><code>archive</code> runs only after the dependency guard, and <code>import</code> always creates a
+  new pack.</li>
+</ul>
 <p>The workflow run request accepts <code>model_pack?: ModelPackRef</code>. The server
 resolves the requested/workflow/global pack, enters an execution-context-local
 routing scope, and records source, snapshot, direct override, and resolved
@@ -3323,18 +3270,13 @@ SSE frames, appends text/media to the active assistant message, announces
 status changes, and aborts fetch when Stop is selected or the component
 unmounts.</p>
 <h2 id="generated-contracts-and-drift">Generated contracts and drift<a class="headerlink" href="#generated-contracts-and-drift" title="Permanent link">&para;</a></h2>
-<p>Python Pydantic models own the wire format. Run:</p>
-<div class="language-powershell highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nb">Push-Location</span> <span class="n">agentic-workflows-v2</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="p">..\.</span><span class="n">venv</span><span class="p">\</span><span class="n">Scripts</span><span class="p">\</span><span class="n">python</span><span class="p">.</span><span class="n">exe</span> <span class="n">-m</span> <span class="n">scripts</span><span class="p">.</span><span class="n">generate_ts_types</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">npm</span> <span class="p">-</span><span class="n">-prefix</span> <span class="n">ui</span> <span class="n">run</span> <span class="n">generate</span><span class="p">:</span><span class="n">types</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="p">..\.</span><span class="n">venv</span><span class="p">\</span><span class="n">Scripts</span><span class="p">\</span><span class="n">python</span><span class="p">.</span><span class="n">exe</span> <span class="n">-m</span> <span class="n">pytest</span> <span class="n">tests</span><span class="p">/</span><span class="n">test_schema_drift</span><span class="p">.</span><span class="n">py</span> <span class="n">-q</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="nb">Pop-Location</span>
-</span></code></pre></div>
-<p>The snapshots cover workflow/step events, DAG/editor/input/run shapes, chat
-requests, and every chat stream event including <code>ChatMediaEvent</code>. Generated
-files are committed so drift is reviewable. Chat coverage includes the two
-request constructors and every stream event including <code>ChatRouteEvent</code> and
-<code>ChatMediaEvent</code>.</p>
+<p>Python Pydantic models own the wire format. To regenerate the schemas and
+TypeScript after a contract change, follow
+<a href="../../data-models-runtime/#regenerate-typescript-contracts">Regenerate TypeScript contracts</a>.</p>
+<p>The snapshots cover workflow and step events, DAG, editor, input, and run
+shapes, the two chat request constructors, and every chat stream event
+(including <code>ChatRouteEvent</code> and <code>ChatMediaEvent</code>). Generated files are
+committed so drift shows up in review.</p>
 <h2 id="error-security-and-privacy-rules">Error, security, and privacy rules<a class="headerlink" href="#error-security-and-privacy-rules" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Render API/model/dataset/YAML/JSON content as escaped text; never use unsafe
@@ -3369,7 +3311,7 @@ request constructors and every stream event including <code>ChatRouteEvent</code
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 18, 2026 16:53:41 UTC">October 18, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
   </span>
 
     

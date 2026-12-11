@@ -322,59 +322,10 @@
 </a>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#main-capabilities">
-<span class="md-ellipsis">
-      
-        Main capabilities
-      
-    </span>
-</a>
-<nav aria-label="Main capabilities" class="md-nav">
-<ul class="md-nav__list">
-<li class="md-nav__item">
-<a class="md-nav__link" href="#workflow-execution">
-<span class="md-ellipsis">
-      
-        Workflow execution
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#model-and-tool-control">
-<span class="md-ellipsis">
-      
-        Model and tool control
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#evaluation">
-<span class="md-ellipsis">
-      
-        Evaluation
-      
-    </span>
-</a>
-</li>
-</ul>
-</nav>
-</li>
-<li class="md-nav__item">
 <a class="md-nav__link" href="#repository-numbers">
 <span class="md-ellipsis">
       
         Repository numbers
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#development-commands">
-<span class="md-ellipsis">
-      
-        Development commands
       
     </span>
 </a>
@@ -1381,59 +1332,10 @@
 </a>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#main-capabilities">
-<span class="md-ellipsis">
-      
-        Main capabilities
-      
-    </span>
-</a>
-<nav aria-label="Main capabilities" class="md-nav">
-<ul class="md-nav__list">
-<li class="md-nav__item">
-<a class="md-nav__link" href="#workflow-execution">
-<span class="md-ellipsis">
-      
-        Workflow execution
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#model-and-tool-control">
-<span class="md-ellipsis">
-      
-        Model and tool control
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#evaluation">
-<span class="md-ellipsis">
-      
-        Evaluation
-      
-    </span>
-</a>
-</li>
-</ul>
-</nav>
-</li>
-<li class="md-nav__item">
 <a class="md-nav__link" href="#repository-numbers">
 <span class="md-ellipsis">
       
         Repository numbers
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#development-commands">
-<span class="md-ellipsis">
-      
-        Development commands
       
     </span>
 </a>
@@ -1465,15 +1367,13 @@
 directed acyclic graph: steps declare their inputs, outputs, and dependencies;
 the runtime schedules ready steps, runs independent work concurrently, and
 prevents downstream steps from using failed or missing outputs.</p>
-<p>The repository includes a Python runtime and CLI, a FastAPI server, a React
-dashboard, an evaluation package, and shared model utilities. It supports
-local development without provider credentials and real provider calls when
-credentials are configured.</p>
+<p>You get a Python runtime and CLI, a FastAPI server, a React dashboard, an
+evaluation package, and shared model utilities. You can develop locally without
+provider credentials; real model calls need them.</p>
 <p><a class="md-button md-button--primary" href="getting-started/quickstart/">Run the quick start</a>
 <a class="md-button" href="ARCHITECTURE/">Read the architecture</a>
 <a class="md-button" href="KNOWN_LIMITATIONS/">Check known limitations</a></p>
 <h2 id="quick-start">Quick start<a class="headerlink" href="#quick-start" title="Permanent link">¶</a></h2>
-<p>Install the workspace:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a href="#__codelineno-0-1" id="__codelineno-0-1" name="__codelineno-0-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/tafreeman/agentic-runtime-platform.git
 </span><span id="__span-0-2"><a href="#__codelineno-0-2" id="__codelineno-0-2" name="__codelineno-0-2"></a><span class="nb">cd</span><span class="w"> </span>agentic-runtime-platform
 </span><span id="__span-0-3"><a href="#__codelineno-0-3" id="__codelineno-0-3" name="__codelineno-0-3"></a>just<span class="w"> </span>setup
@@ -1489,12 +1389,10 @@ credentials are configured.</p>
 </span><span id="__span-2-3"><a href="#__codelineno-2-3" id="__codelineno-2-3" name="__codelineno-2-3"></a><span class="nv">$env:AGENTIC_NO_LLM</span> <span class="p">=</span> <span class="s2">"1"</span>
 </span><span id="__span-2-4"><a href="#__codelineno-2-4" id="__codelineno-2-4" name="__codelineno-2-4"></a><span class="n">agentic</span> <span class="n">run</span> <span class="n">test_deterministic</span> <span class="p">-</span><span class="n">-input</span> <span class="p">.\</span><span class="n">agentic-input</span><span class="p">.</span><span class="n">json</span>
 </span></code></pre></div>
-<p>Expected result: <code>Status: SUCCESS</code>. The input option accepts a file path, not
-inline JSON.</p>
-<p><code>AGENTIC_NO_LLM=1</code> replaces model calls with a fixed response. It verifies
-workflow structure, server integration, and event streaming. It does not
-verify response quality or structured model output.</p>
-<p><a href="getting-started/quickstart/">Detailed quick start</a></p>
+<p>Expected result: <code>Status: SUCCESS</code>. The input option takes a file path, not
+inline JSON. <code>AGENTIC_NO_LLM=1</code> replaces model calls with a fixed response, so
+it checks workflow structure and event streaming, not response quality. See the
+<a href="getting-started/quickstart/">detailed quick start</a>.</p>
 <h2 id="choose-a-starting-point">Choose a starting point<a class="headerlink" href="#choose-a-starting-point" title="Permanent link">¶</a></h2>
 <table>
 <thead>
@@ -1540,6 +1438,10 @@ verify response quality or structured model output.</p>
 <td>Deploy or troubleshoot the service</td>
 <td><a href="operations/">Operations</a></td>
 </tr>
+<tr>
+<td>Contribute a change</td>
+<td><a href="CONTRIBUTING/">Contributing</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="how-a-run-works">How a run works<a class="headerlink" href="#how-a-run-works" title="Permanent link">¶</a></h2>
@@ -1557,38 +1459,10 @@ verify response quality or structured model output.</p>
 </code></pre>
 <p>Named YAML workflows default to the LangGraph adapter. Pass
 <code>--adapter native</code> for the built-in DAG engine. Runtime-generated <code>DAG</code> and
-<code>Pipeline</code> objects use the native engine. Both engines remain supported.</p>
-<h2 id="main-capabilities">Main capabilities<a class="headerlink" href="#main-capabilities" title="Permanent link">¶</a></h2>
-<h3 id="workflow-execution">Workflow execution<a class="headerlink" href="#workflow-execution" title="Permanent link">¶</a></h3>
-<ul>
-<li>YAML input and output contracts</li>
-<li>Dependency-aware scheduling</li>
-<li>Concurrent branches and fan-in</li>
-<li>Conditional steps and bounded loops</li>
-<li>Retries, timeouts, and failure propagation</li>
-<li>Run records plus SSE and WebSocket events</li>
-</ul>
-<h3 id="model-and-tool-control">Model and tool control<a class="headerlink" href="#model-and-tool-control" title="Permanent link">¶</a></h3>
-<ul>
-<li>Capability-tier routing across configured providers</li>
-<li>Health tracking, fallback chains, and circuit breakers</li>
-<li>Explicit tool allowlists</li>
-<li>Approval checks for high-impact tools</li>
-<li>File path containment and outbound URL checks</li>
-</ul>
-<p>Approval-required calls are denied when no approval provider is registered.
-This is safer than silently running the tool, but it also means a deployment
-must connect an approval provider before those calls can succeed.</p>
-<h3 id="evaluation">Evaluation<a class="headerlink" href="#evaluation" title="Permanent link">¶</a></h3>
-<ul>
-<li>YAML-defined rubrics</li>
-<li>Objective metrics that run without a model</li>
-<li>Batch and streaming runners</li>
-<li>Optional LLM-as-judge scoring</li>
-<li>JSON, Markdown, and HTML reports</li>
-</ul>
+<code>Pipeline</code> objects use the native engine. Both engines remain supported. See
+the <a href="project-overview/">project overview</a> for capabilities and the repository
+map.</p>
 <h2 id="repository-numbers">Repository numbers<a class="headerlink" href="#repository-numbers" title="Permanent link">¶</a></h2>
-<p>These values are generated from the current source tree:</p>
 <div class="stat-strip">
 <div class="stat-item">
 <div class="stat-value">80%</div>
@@ -1603,31 +1477,23 @@ must connect an approval provider before those calls can succeed.</p>
 <div class="stat-label">Production workflows</div>
 </div>
 </div>
+<p>The ADR and workflow counts are generated from the source tree by
+<code>scripts/generate_doc_stats.py</code>, and CI fails if they drift. The coverage gate
+is the <code>fail_under</code> value in <code>agentic-workflows-v2/pyproject.toml</code>; it covers
+the core runtime only (see <a href="KNOWN_LIMITATIONS/">Known limitations</a>).</p>
 <p>57 architecture decision records capture accepted, rejected, superseded, and
 proposed choices. The <a href="adr/ADR-INDEX/">ADR index</a> is the source of truth for
-their status.</p>
-<p>The test count is a static count of Python test functions. It is not a claim
-that every test passed in the latest local run. Check the repository's
-<a href="https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/ci.yml">CI workflow</a>
-for current hosted results.</p>
-<h2 id="development-commands">Development commands<a class="headerlink" href="#development-commands" title="Permanent link">¶</a></h2>
-<p>Run these from the repository root:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a>just<span class="w"> </span><span class="nb">test</span>
-</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a>just<span class="w"> </span>docs
-</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a>pre-commit<span class="w"> </span>run<span class="w"> </span>--all-files
-</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a>npm<span class="w"> </span>--prefix<span class="w"> </span>agentic-workflows-v2/ui<span class="w"> </span>run<span class="w"> </span>build
-</span></code></pre></div>
-<p>The docs check validates selected file references and verifies that the numbers
-above match the source. The published site is also built with MkDocs strict
-mode in the documentation workflow.</p>
+their status. For test results, see the
+<a href="https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/ci.yml">CI workflow</a>.</p>
 <h2 id="scope-and-limitations">Scope and limitations<a class="headerlink" href="#scope-and-limitations" title="Permanent link">¶</a></h2>
-<p>The repository includes controls needed for serious development and testing,
-but deployment still requires operator decisions:</p>
+<p>The repository includes controls for serious development and testing, but a
+deployment still needs operator decisions:</p>
 <ul>
 <li>configure API-key or OIDC authentication;</li>
 <li>place shared rate limiting at the edge for multiple replicas;</li>
 <li>choose durable stores for run records and replay data;</li>
-<li>register an approval provider for approval-required tools;</li>
+<li>register an approval provider for approval-required tools (those calls are
+  denied until one is registered);</li>
 <li>apply network-level egress controls for high-assurance environments;</li>
 <li>run provider-specific integration tests for every configured provider.</li>
 </ul>
@@ -1639,7 +1505,7 @@ but deployment still requires operator decisions:</p>
 <span class="md-icon" title="Last update">
 <svg viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
 </span>
-<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 30, 2026 08:37:56 UTC">November 30, 2026</span>
+<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
 </span>
 <span class="md-source-file__fact">
 <span class="md-icon" title="Created">

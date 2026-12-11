@@ -2767,54 +2767,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#identity" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Identity
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#packages" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Packages
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#architecture-rules" class="md-nav__link">
     <span class="md-ellipsis">
       
         Architecture rules
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#runtime-source-map" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Runtime source map
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#entry-points" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Entry points
       
     </span>
   </a>
@@ -2844,21 +2800,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#development" class="md-nav__link">
+  <a href="#where-to-find-things" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Development
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#documentation-sources" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Documentation sources
+        Where to find things
       
     </span>
   </a>
@@ -3048,54 +2993,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#identity" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Identity
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#packages" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Packages
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#architecture-rules" class="md-nav__link">
     <span class="md-ellipsis">
       
         Architecture rules
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#runtime-source-map" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Runtime source map
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#entry-points" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Entry points
       
     </span>
   </a>
@@ -3125,21 +3026,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#development" class="md-nav__link">
+  <a href="#where-to-find-things" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Development
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#documentation-sources" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Documentation sources
+        Where to find things
       
     </span>
   </a>
@@ -3180,77 +3070,10 @@
 
 
 <h1 id="project-context">Project context<a class="headerlink" href="#project-context" title="Permanent link">&para;</a></h1>
-<p>This page is a compact repository map for tools and contributors that need
-orientation before reading source. It avoids counts that become stale.</p>
-<p>Updated: 2026-10-18.</p>
-<h2 id="identity">Identity<a class="headerlink" href="#identity" title="Permanent link">&para;</a></h2>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Value</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Repository</td>
-<td><code>tafreeman/agentic-runtime-platform</code></td>
-</tr>
-<tr>
-<td>Primary branch</td>
-<td><code>main</code></td>
-</tr>
-<tr>
-<td>Python</td>
-<td>3.11 or newer</td>
-</tr>
-<tr>
-<td>Node.js</td>
-<td>22.22.2 or newer (CI uses Node 22)</td>
-</tr>
-<tr>
-<td>Workspace</td>
-<td>Root <code>agentic-tools</code> project plus two Python workspace members</td>
-</tr>
-<tr>
-<td>UI</td>
-<td>React 19 and Vite 8</td>
-</tr>
-</tbody>
-</table>
-<h2 id="packages">Packages<a class="headerlink" href="#packages" title="Permanent link">&para;</a></h2>
-<table>
-<thead>
-<tr>
-<th>ID</th>
-<th>Path</th>
-<th>Responsibility</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>tools</code></td>
-<td>repository root and <code>tools/</code></td>
-<td>Shared provider, benchmark, cache, and error utilities; installs as <code>agentic-tools</code></td>
-</tr>
-<tr>
-<td><code>runtime</code></td>
-<td><code>agentic-workflows-v2/</code></td>
-<td>Workflow runtime, CLI, server, agents, model routing, and tools</td>
-</tr>
-<tr>
-<td><code>ui</code></td>
-<td><code>agentic-workflows-v2/ui/</code></td>
-<td>Browser dashboard</td>
-</tr>
-<tr>
-<td><code>eval</code></td>
-<td><code>agentic-v2-eval/</code></td>
-<td>Offline rubrics, evaluators, runners, metrics, and reports</td>
-</tr>
-</tbody>
-</table>
-<p><code>tests/e2e/</code> checks behavior across package boundaries.</p>
+<p>A compact orientation page for tools and contributors that need the working
+rules before reading source. It avoids counts that become stale. For what the
+repository contains, the package map, and entry points, see the
+<a href="../project-overview/">project overview</a>.</p>
 <h2 id="architecture-rules">Architecture rules<a class="headerlink" href="#architecture-rules" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Keep package boundaries intact.</li>
@@ -3267,119 +3090,27 @@ orientation before reading source. It avoids counts that become stale.</p>
 <li>Accepted ADRs are historical records; supersede them with a new ADR rather
   than rewriting the old decision.</li>
 </ul>
-<h2 id="runtime-source-map">Runtime source map<a class="headerlink" href="#runtime-source-map" title="Permanent link">&para;</a></h2>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>agentic-workflows-v2/agentic_v2/
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>|-- adapters/          engine discovery and wrappers
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>|-- agents/            agent classes and orchestration
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>|-- cli/               Typer CLI
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>|-- contracts/         public request, result, and event models
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>|-- core/              protocols, memory, and common errors
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>|-- engine/            native DAG and pipeline execution
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>|-- governance/        approval and escalation
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>|-- integrations/      telemetry and MCP
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>|-- langchain/         LangGraph compilation and execution
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>|-- models/            model routing, health, and provider state
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>|-- prompts/           persona prompt assets
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>|-- scoring/           runtime run scoring and judge logic
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>|-- security/          request and egress controls
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>|-- server/            FastAPI, routes, streaming, replay, and persistence
-</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>|-- tools/             runtime tools
-</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>`-- workflows/         workflow loading and bundled YAML definitions
-</span></code></pre></div>
-<h2 id="entry-points">Entry points<a class="headerlink" href="#entry-points" title="Permanent link">&para;</a></h2>
-<table>
-<thead>
-<tr>
-<th>Surface</th>
-<th>Entry</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>CLI executable</td>
-<td><code>agentic</code></td>
-</tr>
-<tr>
-<td>CLI module</td>
-<td><code>agentic_v2.cli:main</code></td>
-</tr>
-<tr>
-<td>FastAPI app</td>
-<td><code>agentic_v2.server.app:app</code></td>
-</tr>
-<tr>
-<td>App factory</td>
-<td><code>agentic_v2.server.app:create_app</code></td>
-</tr>
-<tr>
-<td>Native executor</td>
-<td><code>agentic_v2.engine.dag_executor:DAGExecutor</code></td>
-</tr>
-<tr>
-<td>Adapter registry</td>
-<td><code>agentic_v2.adapters.registry:AdapterRegistry</code></td>
-</tr>
-<tr>
-<td>Model router</td>
-<td><code>agentic_v2.models.smart_router:SmartModelRouter</code></td>
-</tr>
-<tr>
-<td>Offline evaluation CLI</td>
-<td><code>agentic-v2-eval</code></td>
-</tr>
-</tbody>
-</table>
 <h2 id="cli-commands">CLI commands<a class="headerlink" href="#cli-commands" title="Permanent link">&para;</a></h2>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>agentic run
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>agentic compare
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>agentic orchestrate
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>agentic resume
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>agentic list
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>agentic validate
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>agentic serve
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>agentic version
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>agentic devex
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>agentic run
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>agentic compare
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>agentic orchestrate
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>agentic resume
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>agentic list
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>agentic validate
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>agentic serve
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>agentic version
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>agentic devex
 </span></code></pre></div>
-<p>There is no <code>agentic eval</code> command. Offline evaluation uses
-<code>agentic-v2-eval</code>; server evaluation uses <code>/api/eval/*</code> and run evaluation
-routes.</p>
-<p>The default <code>run</code> adapter is <code>langchain</code>. <code>agentic serve</code> defaults to port
-<code>8000</code>; the combined development environment uses backend port <code>8010</code> and UI
-port <code>5173</code>.</p>
+<p>There is no <code>agentic eval</code> command. Offline evaluation uses <code>agentic-v2-eval</code>;
+server evaluation uses <code>/api/eval/*</code> and run evaluation routes. The default <code>run</code>
+adapter is <code>langchain</code>. <code>agentic serve</code> defaults to port <code>8000</code>; the combined
+development environment uses backend port <code>8010</code> and UI port <code>5173</code>.</p>
 <h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
 <p>Settings load from constructor overrides, environment variables, <code>.env</code>, and
 model defaults in that order. Some credentials are read again at call time
-through the secret-provider layer.</p>
-<p>Use:</p>
-<ul>
-<li><code>.env.example</code> for a safe template;</li>
-<li><code>docs/configuration.md</code> for behavior and variables; and</li>
-<li><code>docs/KNOWN_LIMITATIONS.md</code> for unsupported or incomplete paths.</li>
-</ul>
-<p>Do not copy quotas or provider availability into this file.</p>
-<h2 id="development">Development<a class="headerlink" href="#development" title="Permanent link">&para;</a></h2>
-<p>On Windows:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>just setup
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>just dev
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>just test
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>just docs
-</span></code></pre></div>
-<p>The root <code>justfile</code> selects <code>powershell.exe</code>. Other operating systems should use
-the manual commands in <code>docs/getting-started/installation.md</code>.</p>
-<p>Focused checks from the repository root:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>python -m pytest agentic-workflows-v2/tests -q
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>python -m pytest agentic-v2-eval/tests -q
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>python -m pytest tools/tests -q
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>python -m pytest tests/e2e -q
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>npm --prefix agentic-workflows-v2/ui test
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>npm --prefix agentic-workflows-v2/ui run build
-</span></code></pre></div>
-<p>The runtime and offline evaluation packages configure 80% coverage floors. UI
-thresholds are defined in <code>agentic-workflows-v2/ui/vitest.config.ts</code>.</p>
-<p>Provider-backed and live evaluation checks are separate from the deterministic
-unit path. <code>AGENTIC_NO_LLM=1</code> is useful for local runtime flow but does not
-prove provider behavior.</p>
-<h2 id="documentation-sources">Documentation sources<a class="headerlink" href="#documentation-sources" title="Permanent link">&para;</a></h2>
+through the secret-provider layer. Do not copy quotas or provider availability
+into documentation.</p>
+<h2 id="where-to-find-things">Where to find things<a class="headerlink" href="#where-to-find-things" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
@@ -3391,6 +3122,10 @@ prove provider behavior.</p>
 <tr>
 <td>How do I install and run it?</td>
 <td><code>docs/getting-started/</code></td>
+</tr>
+<tr>
+<td>What should a contributor run?</td>
+<td><code>CONTRIBUTING.md</code></td>
 </tr>
 <tr>
 <td>What commands exist?</td>
@@ -3406,7 +3141,7 @@ prove provider behavior.</p>
 </tr>
 <tr>
 <td>Which settings are current?</td>
-<td><code>docs/configuration.md</code></td>
+<td><code>.env.example</code> (safe template) and <code>docs/configuration.md</code></td>
 </tr>
 <tr>
 <td>What is not supported?</td>
@@ -3415,10 +3150,6 @@ prove provider behavior.</p>
 <tr>
 <td>Which decisions were accepted?</td>
 <td><code>docs/adr/ADR-INDEX.md</code></td>
-</tr>
-<tr>
-<td>What should a contributor run?</td>
-<td><code>CONTRIBUTING.md</code></td>
 </tr>
 </tbody>
 </table>
@@ -3446,7 +3177,7 @@ verify facts that can drift.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 18, 2026 16:53:41 UTC">October 18, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
   </span>
 
     

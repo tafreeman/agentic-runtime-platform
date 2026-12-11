@@ -1442,22 +1442,22 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#endpoint-reference" class="md-nav__link">
+  <a href="#endpoint-notes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Endpoint reference
+        Endpoint notes
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Endpoint reference">
+    <nav class="md-nav" aria-label="Endpoint notes">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#health" class="md-nav__link">
+  <a href="#get-apihealthready" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Health
+        GET /api/health/ready
       
     </span>
   </a>
@@ -1465,10 +1465,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#agents" class="md-nav__link">
+  <a href="#get-apimodelsprobe" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Agents
+        GET /api/models/probe
       
     </span>
   </a>
@@ -1476,10 +1476,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#models" class="md-nav__link">
+  <a href="#post-apichat" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Models
+        POST /api/chat
       
     </span>
   </a>
@@ -1487,10 +1487,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#workflows" class="md-nav__link">
+  <a href="#put-apiworkflowsname-and-post-apiworkflowsvalidate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Workflows
+        PUT /api/workflows/{name} and POST /api/workflows/validate
       
     </span>
   </a>
@@ -1498,10 +1498,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#runs" class="md-nav__link">
+  <a href="#post-apirun" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Runs
+        POST /api/run
       
     </span>
   </a>
@@ -1509,10 +1509,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#evaluation" class="md-nav__link">
+  <a href="#get-apirunsfilename" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Evaluation
+        GET /api/runs/{filename}
       
     </span>
   </a>
@@ -1520,10 +1520,32 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#websocket" class="md-nav__link">
+  <a href="#get-apirunsfilenameevaluation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        WebSocket
+        GET /api/runs/{filename}/evaluation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#get-apirunsrun_idstream-sse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GET /api/runs/{run_id}/stream (SSE)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ws-wsexecutionrun_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WS /ws/execution/{run_id}
       
     </span>
   </a>
@@ -1536,10 +1558,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#error-response-format" class="md-nav__link">
+  <a href="#error-format" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Error response format
+        Error format
       
     </span>
   </a>
@@ -1547,32 +1569,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#rate-limiting-and-safety" class="md-nav__link">
+  <a href="#wire-format-drift" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Rate limiting and safety
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#spa-fallback" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        SPA fallback
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#wire-format-drift-gate" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Wire-format drift gate
+        Wire-format drift
       
     </span>
   </a>
@@ -3231,22 +3231,22 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#endpoint-reference" class="md-nav__link">
+  <a href="#endpoint-notes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Endpoint reference
+        Endpoint notes
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Endpoint reference">
+    <nav class="md-nav" aria-label="Endpoint notes">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#health" class="md-nav__link">
+  <a href="#get-apihealthready" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Health
+        GET /api/health/ready
       
     </span>
   </a>
@@ -3254,10 +3254,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#agents" class="md-nav__link">
+  <a href="#get-apimodelsprobe" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Agents
+        GET /api/models/probe
       
     </span>
   </a>
@@ -3265,10 +3265,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#models" class="md-nav__link">
+  <a href="#post-apichat" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Models
+        POST /api/chat
       
     </span>
   </a>
@@ -3276,10 +3276,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#workflows" class="md-nav__link">
+  <a href="#put-apiworkflowsname-and-post-apiworkflowsvalidate" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Workflows
+        PUT /api/workflows/{name} and POST /api/workflows/validate
       
     </span>
   </a>
@@ -3287,10 +3287,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#runs" class="md-nav__link">
+  <a href="#post-apirun" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Runs
+        POST /api/run
       
     </span>
   </a>
@@ -3298,10 +3298,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#evaluation" class="md-nav__link">
+  <a href="#get-apirunsfilename" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Evaluation
+        GET /api/runs/{filename}
       
     </span>
   </a>
@@ -3309,10 +3309,32 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#websocket" class="md-nav__link">
+  <a href="#get-apirunsfilenameevaluation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        WebSocket
+        GET /api/runs/{filename}/evaluation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#get-apirunsrun_idstream-sse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GET /api/runs/{run_id}/stream (SSE)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ws-wsexecutionrun_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WS /ws/execution/{run_id}
       
     </span>
   </a>
@@ -3325,10 +3347,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#error-response-format" class="md-nav__link">
+  <a href="#error-format" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Error response format
+        Error format
       
     </span>
   </a>
@@ -3336,32 +3358,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#rate-limiting-and-safety" class="md-nav__link">
+  <a href="#wire-format-drift" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Rate limiting and safety
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#spa-fallback" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        SPA fallback
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#wire-format-drift-gate" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Wire-format drift gate
+        Wire-format drift
       
     </span>
   </a>
@@ -3402,27 +3402,27 @@
 
 
 <h1 id="runtime-api-contracts">Runtime API contracts<a class="headerlink" href="#runtime-api-contracts" title="Permanent link">&para;</a></h1>
-<p>This page explains the runtime backend routes used by the dashboard and other
-clients. In the standard development environment, the base URL is
-<code>http://localhost:8010</code>.</p>
+<p>The runtime backend routes used by the dashboard and other clients. In the
+standard development setup the base URL is <code>http://localhost:8010</code>.</p>
 <ul>
-<li>OpenAPI document: <code>GET /openapi.json</code></li>
+<li>OpenAPI document: <code>GET /openapi.json</code>. It is the source of truth for request
+  and response schemas.</li>
 <li>Swagger UI: <code>GET /docs</code></li>
 <li>ReDoc: <code>GET /redoc</code></li>
 </ul>
-<p><strong>Authentication:</strong> When <code>AGENTIC_API_KEY</code> is set, protected endpoints require one of:</p>
+<p><strong>Authentication.</strong> When <code>AGENTIC_API_KEY</code> is set, protected endpoints need one
+of:</p>
 <ul>
-<li><code>Authorization: Bearer &lt;key&gt;</code> header</li>
-<li><code>X-API-Key: &lt;key&gt;</code> header</li>
+<li><code>Authorization: Bearer &lt;key&gt;</code></li>
+<li><code>X-API-Key: &lt;key&gt;</code></li>
 </ul>
-<p>The <code>/api/health</code> prefix, <code>/docs</code>, <code>/openapi.json</code>, and <code>/redoc</code> bypass API-key
-authentication. This includes <code>/api/health/ready</code>. So does every path outside
-<code>/api/</code> (the static UI, <code>/metrics</code> and <code>/ws/*</code>); WebSocket connections are
-authenticated by their own handler. If OIDC is enabled, use the
-OIDC settings described in <a href="../configuration/#http-authentication">Configuration</a>.</p>
+<p>The <code>/api/health</code> prefix (including <code>/api/health/ready</code>), <code>/docs</code>,
+<code>/openapi.json</code>, and <code>/redoc</code> skip API-key auth. So does every path outside
+<code>/api/</code>: the static UI, <code>/metrics</code>, and <code>/ws/*</code>. WebSocket handlers
+authenticate for themselves. For OIDC, see
+<a href="../configuration/#http-authentication">Configuration</a>. How auth, throttling,
+and sanitization work is in <a href="../deep-dive-server/">Server internals</a>.</p>
 <h2 id="route-map">Route map<a class="headerlink" href="#route-map" title="Permanent link">&para;</a></h2>
-<p>The OpenAPI document is the machine-readable source of truth for request and
-response schemas. This table gives the complete route inventory.</p>
 <h3 id="health-and-catalogs">Health and catalogs<a class="headerlink" href="#health-and-catalogs" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -3436,12 +3436,12 @@ response schemas. This table gives the complete route inventory.</p>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/health</code></td>
-<td>Check whether the process is running</td>
+<td>Liveness: is the process running</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/health/ready</code></td>
-<td>Check whether required runtime dependencies are ready</td>
+<td>Readiness: are required dependencies ready</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
@@ -3543,7 +3543,7 @@ response schemas. This table gives the complete route inventory.</p>
 <tr>
 <td><code>DELETE</code></td>
 <td><code>/api/settings/model-packs/bindings/{workflow_name}</code></td>
-<td>Clear a workflow-specific model-pack binding</td>
+<td>Clear a workflow-specific binding</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
@@ -3567,9 +3567,9 @@ response schemas. This table gives the complete route inventory.</p>
 </tr>
 </tbody>
 </table>
-<p>Provider and tier settings are stored in <code>~/.agentic/ui-settings.json</code>. Secrets
-remain in environment variables; the settings API does not return secret
-values.</p>
+<p>Provider and tier settings are stored in <code>.agentic_ui_settings.json</code> at the
+repository root (override with <code>AGENTIC_UI_SETTINGS_PATH</code>). Secrets stay in
+environment variables, and the settings API never returns secret values.</p>
 <h3 id="model-finder">Model finder<a class="headerlink" href="#model-finder" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -3620,12 +3620,12 @@ values.</p>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/workflows/{name}/dag</code></td>
-<td>Return the workflow graph</td>
+<td>Return the workflow graph, plus the input schema for the run form</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/workflows/{name}/capabilities</code></td>
-<td>Return the workflow's declared input and output capabilities (used for dataset matching, not engine support)</td>
+<td>Return declared input and output capabilities (used for dataset matching, not engine support)</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
@@ -3635,7 +3635,7 @@ values.</p>
 <tr>
 <td><code>PUT</code></td>
 <td><code>/api/workflows/{name}</code></td>
-<td>Save a workflow document</td>
+<td>Validate and save a workflow document</td>
 </tr>
 <tr>
 <td><code>POST</code></td>
@@ -3650,7 +3650,7 @@ values.</p>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/workflows/{workflow_name}/preview-dataset-inputs</code></td>
-<td>Preview how dataset samples map to workflow inputs</td>
+<td>Preview how a dataset sample maps to workflow inputs</td>
 </tr>
 <tr>
 <td><code>WS</code></td>
@@ -3672,17 +3672,17 @@ values.</p>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/runs</code></td>
-<td>List saved runs</td>
+<td>List saved runs (newest first; query <code>workflow</code>, <code>limit</code> default 50)</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/runs/summary</code></td>
-<td>Return aggregate run counts</td>
+<td>Return aggregate run counts (optional <code>workflow</code> filter)</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/runs/{filename}</code></td>
-<td>Read one saved run</td>
+<td>Read one saved run, by filename or run id</td>
 </tr>
 <tr>
 <td><code>POST</code></td>
@@ -3697,7 +3697,7 @@ values.</p>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/runs/{run_id}/stream</code></td>
-<td>Stream saved run events over SSE</td>
+<td>Stream run events over SSE</td>
 </tr>
 <tr>
 <td><code>POST</code></td>
@@ -3707,12 +3707,12 @@ values.</p>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/eval/datasets</code></td>
-<td>List evaluation datasets</td>
+<td>List evaluation datasets (optional <code>workflow</code> filter)</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/eval/datasets/{source}/{dataset_id:path}/samples</code></td>
-<td>List dataset samples</td>
+<td>List dataset samples (<code>offset</code>, <code>limit</code>)</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
@@ -3722,251 +3722,67 @@ values.</p>
 </tbody>
 </table>
 <p>The query-string routes <code>/api/eval/datasets/sample-list</code> and
-<code>/api/eval/datasets/sample-detail</code> remain available for older clients. New
-clients should use the path-based routes in the table.</p>
+<code>/api/eval/datasets/sample-detail</code> are deprecated and remain for older
+clients. New clients should use the path-based routes.</p>
 <hr />
-<h2 id="endpoint-reference">Endpoint reference<a class="headerlink" href="#endpoint-reference" title="Permanent link">&para;</a></h2>
-<h3 id="health">Health<a class="headerlink" href="#health" title="Permanent link">&para;</a></h3>
-<hr />
-<h4 id="get-apihealth"><code>GET /api/health</code><a class="headerlink" href="#get-apihealth" title="Permanent link">&para;</a></h4>
-<p>Liveness probe. No authentication required.</p>
-<p><strong>Response <code>200</code></strong></p>
+<h2 id="endpoint-notes">Endpoint notes<a class="headerlink" href="#endpoint-notes" title="Permanent link">&para;</a></h2>
+<h3 id="get-apihealthready"><code>GET /api/health/ready</code><a class="headerlink" href="#get-apihealthready" title="Permanent link">&para;</a></h3>
+<p>Readiness probe for deployments; use <code>/api/health</code> for liveness. It returns
+<code>503</code> when a required dependency is unavailable.</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ok"</span><span class="p">,</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.1.0"</span><span class="p">,</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="nt">"no_llm_mode"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="p">}</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ready"</span><span class="p">,</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">"dependencies"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"redis"</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"skipped"</span><span class="p">,</span><span class="w"> </span><span class="nt">"detail"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">}],</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="nt">"degraded_selection_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span><span class="nt">"open_circuit_breakers"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="p">}</span>
 </span></code></pre></div>
-<p><code>no_llm_mode</code> is <code>true</code> when the server runs under <code>AGENTIC_NO_LLM=1</code>; it is read
-from the environment on every request.</p>
-<h4 id="get-apihealthready"><code>GET /api/health/ready</code><a class="headerlink" href="#get-apihealthready" title="Permanent link">&para;</a></h4>
-<p>Readiness probe. It checks the state needed to accept work and returns <code>503</code>
-when a required dependency is unavailable. Use this route for deployment
-readiness checks; use <code>/api/health</code> for liveness checks.</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ready"</span><span class="p">,</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="nt">"dependencies"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"redis"</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"skipped"</span><span class="p">,</span><span class="w"> </span><span class="nt">"detail"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">}],</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="nt">"degraded_selection_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span><span class="nt">"open_circuit_breakers"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="p">}</span>
+<p><code>status</code> is <code>ready</code> (HTTP 200) or <code>not_ready</code> (HTTP 503). Redis is the only
+critical dependency, and only when <code>REDIS_URL</code> is set (<code>ok</code>, <code>down</code>, or
+<code>skipped</code>). Open circuit breakers are reported but do not cause <code>503</code> by
+themselves.</p>
+<h3 id="get-apimodelsprobe"><code>GET /api/models/probe</code><a class="headerlink" href="#get-apimodelsprobe" title="Permanent link">&para;</a></h3>
+<p>Re-runs the provider availability check and returns the tier-to-model mapping,
+so you can pick up a rotated key or a new provider without a restart. It
+needs the LangChain extra and returns <code>503</code> without it.</p>
+<h3 id="post-apichat"><code>POST /api/chat</code><a class="headerlink" href="#post-apichat" title="Permanent link">&para;</a></h3>
+<p>Streams inference over SSE. Send exactly one of <code>model</code> or <code>tier</code>:</p>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lmstudio:qwen2.5-0.5b-instruct"</span><span class="p">,</span><span class="w"> </span><span class="nt">"messages"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"role"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user"</span><span class="p">,</span><span class="w"> </span><span class="nt">"content"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Reply with ok"</span><span class="p">}],</span><span class="w"> </span><span class="nt">"temperature"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2</span><span class="p">}</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="p">{</span><span class="nt">"tier"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"messages"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"role"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user"</span><span class="p">,</span><span class="w"> </span><span class="nt">"content"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Reply with ok"</span><span class="p">}],</span><span class="w"> </span><span class="nt">"temperature"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2</span><span class="p">}</span>
 </span></code></pre></div>
-<p><code>status</code> is <code>ready</code> (HTTP 200) or <code>not_ready</code> (HTTP 503). Today the only critical
-dependency is Redis, and only when <code>REDIS_URL</code> is set (<code>ok</code>, <code>down</code>, or
-<code>skipped</code>). Open circuit breakers are reported but do not by themselves cause
-<code>503</code>.</p>
-<hr />
-<h3 id="agents">Agents<a class="headerlink" href="#agents" title="Permanent link">&para;</a></h3>
-<hr />
-<h4 id="get-apiagents"><code>GET /api/agents</code><a class="headerlink" href="#get-apiagents" title="Permanent link">&para;</a></h4>
-<p>List all agents discovered from <code>config/defaults/agents.yaml</code>. Loaded on every request (no caching) to support live config edits during development.</p>
-<p><strong>Response <code>200</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">"agents"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="p">{</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Coder"</span><span class="p">,</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">      </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Generates and modifies code"</span><span class="p">,</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">      </span><span class="nt">"tier"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2"</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">  </span><span class="p">]</span>
-</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">}</span>
+<p>Tiers <code>1</code> to <code>5</code> resolve through the model-router overrides, the probed default,
+and the ordered fallback chain. A tier request emits the chosen model first:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>data: {"type":"route","requested_tier":2,"model":"lmstudio:qwen2.5-0.5b-instruct"}
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>data: {"type":"token","delta":"ok"}
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>data: {"type":"done","model":"lmstudio:qwen2.5-0.5b-instruct"}
 </span></code></pre></div>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Type</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>name</code></td>
-<td><code>string</code></td>
-<td>Display name</td>
-</tr>
-<tr>
-<td><code>description</code></td>
-<td><code>string</code></td>
-<td>Human-readable role summary</td>
-</tr>
-<tr>
-<td><code>tier</code></td>
-<td><code>string</code></td>
-<td>Model tier (e.g. <code>"1"</code>, <code>"2"</code>, <code>"3"</code>)</td>
-</tr>
-</tbody>
-</table>
-<hr />
-<h3 id="models">Models<a class="headerlink" href="#models" title="Permanent link">&para;</a></h3>
-<hr />
-<h4 id="get-apimodelsprobe"><code>GET /api/models/probe</code><a class="headerlink" href="#get-apimodelsprobe" title="Permanent link">&para;</a></h4>
-<p>Re-run the LLM provider availability check and return the current tier-to-model mapping. Useful after rotating API keys or bringing a new provider online without a server restart. Requires LangChain extras.</p>
-<p><strong>Response <code>200</code></strong></p>
+<p>Provider failures arrive as terminal in-stream <code>error</code> events on an HTTP <code>200</code>.
+Validation failures return <code>422</code>; missing LangChain extras return <code>503</code>.
+Message parts and media events are covered in
+<a href="../ui/api-integration/#chat-and-multimodal-wire-format">UI API integration</a>.</p>
+<h3 id="put-apiworkflowsname-and-post-apiworkflowsvalidate"><code>PUT /api/workflows/{name}</code> and <code>POST /api/workflows/validate</code><a class="headerlink" href="#put-apiworkflowsname-and-post-apiworkflowsvalidate" title="Permanent link">&para;</a></h3>
+<p>Both accept either <code>document</code> (a JSON object) or <code>yaml_text</code> (raw YAML).
+<code>validate</code> also compiles the graph (cycles, missing dependencies) without
+saving. <code>PUT</code> clears the workflow config cache after saving. Errors: <code>404</code> if
+the workflow file is missing, <code>422</code> when parsing or validation fails (detail
+holds the schema errors), <code>503</code> when the definitions directory is not writable.</p>
+<h3 id="post-apirun"><code>POST /api/run</code><a class="headerlink" href="#post-apirun" title="Permanent link">&para;</a></h3>
+<p>Starts a workflow in a background task and returns immediately.</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">"available_providers"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"github"</span><span class="p">,</span><span class="w"> </span><span class="s2">"openai"</span><span class="p">],</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="nt">"unavailable_providers"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"anthropic"</span><span class="p">,</span><span class="w"> </span><span class="s2">"gemini"</span><span class="p">],</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nt">"tier_defaults"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="nt">"1"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ollama:phi4"</span><span class="p">,</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="nt">"2"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gh:gpt-4o-mini"</span><span class="p">,</span>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">    </span><span class="nt">"3"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gh:gpt-4o"</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">}</span>
-</span></code></pre></div>
-<p><strong>Error <code>503</code></strong> — LangChain extras not installed.</p>
-<hr />
-<h4 id="post-apichat"><code>POST /api/chat</code><a class="headerlink" href="#post-apichat" title="Permanent link">&para;</a></h4>
-<p>Stream inference over SSE. The request has two mutually exclusive overloads:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lmstudio:qwen2.5-0.5b-instruct"</span><span class="p">,</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="nt">"messages"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"role"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user"</span><span class="p">,</span><span class="w"> </span><span class="nt">"content"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Reply with ok"</span><span class="p">}],</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="nt">"temperature"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="p">}</span>
-</span></code></pre></div>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="p">{</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">"tier"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span><span class="nt">"messages"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"role"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user"</span><span class="p">,</span><span class="w"> </span><span class="nt">"content"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Reply with ok"</span><span class="p">}],</span>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">  </span><span class="nt">"temperature"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2</span>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="p">}</span>
-</span></code></pre></div>
-<p>Exactly one of <code>model</code> or <code>tier</code> is required. Tiers <code>1</code>–<code>5</code> resolve through
-the configured model-router overrides, probed default, and ordered fallback
-chain. A tier request emits the selected model before completion output:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>data: {"type":"route","requested_tier":2,"model":"lmstudio:qwen2.5-0.5b-instruct"}
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>data: {"type":"token","delta":"ok"}
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>data: {"type":"done","model":"lmstudio:qwen2.5-0.5b-instruct"}
-</span></code></pre></div>
-<p>Provider failures remain terminal in-stream <code>error</code> events on an HTTP <code>200</code>
-response. Request validation failures return HTTP <code>422</code>; missing LangChain
-extras return <code>503</code>.</p>
-<hr />
-<h3 id="workflows">Workflows<a class="headerlink" href="#workflows" title="Permanent link">&para;</a></h3>
-<hr />
-<h4 id="get-apiworkflows"><code>GET /api/workflows</code><a class="headerlink" href="#get-apiworkflows" title="Permanent link">&para;</a></h4>
-<p>List all available workflow definitions discovered from the YAML definitions directory.</p>
-<p><strong>Response <code>200</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="p">{</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="nt">"workflows"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"bug_resolution"</span><span class="p">,</span><span class="w"> </span><span class="s2">"code_review"</span><span class="p">,</span><span class="w"> </span><span class="s2">"test_deterministic"</span><span class="p">]</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="p">}</span>
-</span></code></pre></div>
-<hr />
-<h4 id="get-apiadapters"><code>GET /api/adapters</code><a class="headerlink" href="#get-apiadapters" title="Permanent link">&para;</a></h4>
-<p>List all registered execution engine adapters.</p>
-<p><strong>Response <code>200</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="p">{</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="nt">"adapters"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"native"</span><span class="p">,</span><span class="w"> </span><span class="s2">"langchain"</span><span class="p">]</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="p">}</span>
-</span></code></pre></div>
-<hr />
-<h4 id="get-apiworkflowsnamedag"><code>GET /api/workflows/{name}/dag</code><a class="headerlink" href="#get-apiworkflowsnamedag" title="Permanent link">&para;</a></h4>
-<p>Return the DAG structure for React Flow visualization. Includes nodes, edges, and the workflow's input schema so the UI can render a run form.</p>
-<p><strong>Path parameters:</strong> <code>name</code> — workflow name (e.g. <code>code_review</code>)</p>
-<p><strong>Response <code>200</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="p">{</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review"</span><span class="p">,</span>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Multi-step code review workflow"</span><span class="p">,</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">  </span><span class="nt">"nodes"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">    </span><span class="p">{</span>
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"load_code"</span><span class="p">,</span>
-</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">      </span><span class="nt">"agent"</span><span class="p">:</span><span class="w"> </span><span class="s2">"coder"</span><span class="p">,</span>
-</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">      </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Load the source file"</span><span class="p">,</span>
-</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="w">      </span><span class="nt">"depends_on"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">      </span><span class="nt">"tier"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span>
-</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="w">  </span><span class="p">],</span>
-</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="w">  </span><span class="nt">"edges"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="s2">"load_code"</span><span class="p">,</span><span class="w"> </span><span class="nt">"target"</span><span class="p">:</span><span class="w"> </span><span class="s2">"review_code"</span><span class="w"> </span><span class="p">}</span>
-</span><span id="__span-9-15"><a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a><span class="w">  </span><span class="p">],</span>
-</span><span id="__span-9-16"><a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a><span class="w">  </span><span class="nt">"inputs"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-9-17"><a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a><span class="w">    </span><span class="p">{</span>
-</span><span id="__span-9-18"><a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a><span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"file_path"</span><span class="p">,</span>
-</span><span id="__span-9-19"><a id="__codelineno-9-19" name="__codelineno-9-19" href="#__codelineno-9-19"></a><span class="w">      </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="p">,</span>
-</span><span id="__span-9-20"><a id="__codelineno-9-20" name="__codelineno-9-20" href="#__codelineno-9-20"></a><span class="w">      </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Path to the file to review"</span><span class="p">,</span>
-</span><span id="__span-9-21"><a id="__codelineno-9-21" name="__codelineno-9-21" href="#__codelineno-9-21"></a><span class="w">      </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-</span><span id="__span-9-22"><a id="__codelineno-9-22" name="__codelineno-9-22" href="#__codelineno-9-22"></a><span class="w">      </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-9-23"><a id="__codelineno-9-23" name="__codelineno-9-23" href="#__codelineno-9-23"></a><span class="w">      </span><span class="nt">"enum"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span>
-</span><span id="__span-9-24"><a id="__codelineno-9-24" name="__codelineno-9-24" href="#__codelineno-9-24"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-9-25"><a id="__codelineno-9-25" name="__codelineno-9-25" href="#__codelineno-9-25"></a><span class="w">  </span><span class="p">]</span>
-</span><span id="__span-9-26"><a id="__codelineno-9-26" name="__codelineno-9-26" href="#__codelineno-9-26"></a><span class="p">}</span>
-</span></code></pre></div>
-<p><strong>Error <code>404</code></strong> — Workflow not found.</p>
-<hr />
-<h4 id="get-apiworkflowsnamecapabilities"><code>GET /api/workflows/{name}/capabilities</code><a class="headerlink" href="#get-apiworkflowsnamecapabilities" title="Permanent link">&para;</a></h4>
-<p>Return the I/O capability declarations for a workflow (declared inputs/outputs from YAML).</p>
-<p><strong>Response <code>200</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="p">{</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">"workflow"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review"</span><span class="p">,</span>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nt">"capabilities"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">    </span><span class="nt">"inputs"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"file_path"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
-</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">    </span><span class="nt">"outputs"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"review_report"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
-</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="p">}</span>
-</span></code></pre></div>
-<hr />
-<h4 id="get-apiworkflowsnameeditor"><code>GET /api/workflows/{name}/editor</code><a class="headerlink" href="#get-apiworkflowsnameeditor" title="Permanent link">&para;</a></h4>
-<p>Retrieve the raw YAML workflow document for in-browser editing. Returns the parsed document alongside the raw YAML text.</p>
-<p><strong>Response <code>200</code> — <code>WorkflowEditorResponse</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="p">{</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review"</span><span class="p">,</span>
-</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">  </span><span class="nt">"path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/app/agentic_v2/workflows/definitions/code_review.yaml"</span><span class="p">,</span>
-</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">  </span><span class="nt">"yaml_text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"name: code_review\n..."</span><span class="p">,</span>
-</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="w">  </span><span class="nt">"document"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review"</span><span class="p">,</span><span class="w"> </span><span class="nt">"steps"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span><span class="w"> </span><span class="p">},</span>
-</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">  </span><span class="nt">"step_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span>
-</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="p">}</span>
-</span></code></pre></div>
-<p><strong>Error <code>404</code></strong> — Workflow YAML file not found.
-<strong>Error <code>422</code></strong> — YAML parses but fails schema validation.</p>
-<hr />
-<h4 id="put-apiworkflowsname"><code>PUT /api/workflows/{name}</code><a class="headerlink" href="#put-apiworkflowsname" title="Permanent link">&para;</a></h4>
-<p>Validate and persist a modified workflow document. Clears the workflow config cache after a successful save.</p>
-<p><strong>Request body — <code>WorkflowEditorRequest</code></strong></p>
-<p>Provide either <code>document</code> (JSON object) or <code>yaml_text</code> (raw YAML string). The model validates both and normalizes to <code>document</code> internally.</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="p">{</span>
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">"yaml_text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"name: my_workflow\nsteps:\n  ..."</span>
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="p">}</span>
-</span></code></pre></div>
-<p><strong>Response <code>200</code></strong> — Same as <code>GET /api/workflows/{name}/editor</code> after save.</p>
-<p><strong>Error <code>422</code></strong> — Validation failed (detail contains schema errors).
-<strong>Error <code>503</code></strong> — Workflow definitions directory is not writable.</p>
-<hr />
-<h4 id="post-apiworkflowsvalidate"><code>POST /api/workflows/validate</code><a class="headerlink" href="#post-apiworkflowsvalidate" title="Permanent link">&para;</a></h4>
-<p>Validate a workflow document without persisting it. Also performs graph topology compilation (cycle detection, missing dependency check).</p>
-<p><strong>Request body</strong> — Same as <code>PUT /api/workflows/{name}</code>.</p>
-<p><strong>Response <code>200</code> — <code>WorkflowValidationResponse</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="p">{</span>
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="nt">"valid"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"my_workflow"</span><span class="p">,</span>
-</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">  </span><span class="nt">"step_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
-</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">  </span><span class="nt">"yaml_text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"name: my_workflow\n..."</span>
-</span><span id="__span-13-6"><a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="p">}</span>
-</span></code></pre></div>
-<p><strong>Error <code>422</code></strong> — Validation failed (invalid YAML, missing required fields, cycle detected, or LangChain graph compilation error).</p>
-<hr />
-<h4 id="post-apirun"><code>POST /api/run</code><a class="headerlink" href="#post-apirun" title="Permanent link">&para;</a></h4>
-<p>Execute a workflow asynchronously. Returns immediately with a run ID; execution proceeds in a background task.</p>
-<p><strong>Request body — <code>WorkflowRunRequest</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="p">{</span>
-</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nt">"workflow"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review"</span><span class="p">,</span>
-</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="nt">"input_data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">    </span><span class="nt">"file_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"src/main.py"</span><span class="p">,</span>
-</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">    </span><span class="nt">"language"</span><span class="p">:</span><span class="w"> </span><span class="s2">"python"</span>
-</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="w">  </span><span class="p">},</span>
-</span><span id="__span-14-7"><a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="w">  </span><span class="nt">"run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"my-run-001"</span><span class="p">,</span>
-</span><span id="__span-14-8"><a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="w">  </span><span class="nt">"adapter"</span><span class="p">:</span><span class="w"> </span><span class="s2">"langchain"</span><span class="p">,</span>
-</span><span id="__span-14-9"><a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a><span class="w">  </span><span class="nt">"model_override"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ollama:qwen3-coder:30b"</span><span class="p">,</span>
-</span><span id="__span-14-10"><a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a><span class="w">  </span><span class="nt">"model_pack"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"my-pack"</span><span class="p">,</span><span class="w"> </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">},</span>
-</span><span id="__span-14-11"><a id="__codelineno-14-11" name="__codelineno-14-11" href="#__codelineno-14-11"></a><span class="w">  </span><span class="nt">"evaluation"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-14-12"><a id="__codelineno-14-12" name="__codelineno-14-12" href="#__codelineno-14-12"></a><span class="w">    </span><span class="nt">"enabled"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-14-13"><a id="__codelineno-14-13" name="__codelineno-14-13" href="#__codelineno-14-13"></a><span class="w">    </span><span class="nt">"dataset_source"</span><span class="p">:</span><span class="w"> </span><span class="s2">"repository"</span><span class="p">,</span>
-</span><span id="__span-14-14"><a id="__codelineno-14-14" name="__codelineno-14-14" href="#__codelineno-14-14"></a><span class="w">    </span><span class="nt">"dataset_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"humaneval"</span><span class="p">,</span>
-</span><span id="__span-14-15"><a id="__codelineno-14-15" name="__codelineno-14-15" href="#__codelineno-14-15"></a><span class="w">    </span><span class="nt">"sample_index"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-</span><span id="__span-14-16"><a id="__codelineno-14-16" name="__codelineno-14-16" href="#__codelineno-14-16"></a><span class="w">    </span><span class="nt">"rubric_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code"</span>
-</span><span id="__span-14-17"><a id="__codelineno-14-17" name="__codelineno-14-17" href="#__codelineno-14-17"></a><span class="w">  </span><span class="p">},</span>
-</span><span id="__span-14-18"><a id="__codelineno-14-18" name="__codelineno-14-18" href="#__codelineno-14-18"></a><span class="w">  </span><span class="nt">"execution_profile"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-14-19"><a id="__codelineno-14-19" name="__codelineno-14-19" href="#__codelineno-14-19"></a><span class="w">    </span><span class="nt">"runtime"</span><span class="p">:</span><span class="w"> </span><span class="s2">"subprocess"</span><span class="p">,</span>
-</span><span id="__span-14-20"><a id="__codelineno-14-20" name="__codelineno-14-20" href="#__codelineno-14-20"></a><span class="w">    </span><span class="nt">"max_attempts"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
-</span><span id="__span-14-21"><a id="__codelineno-14-21" name="__codelineno-14-21" href="#__codelineno-14-21"></a><span class="w">    </span><span class="nt">"max_duration_minutes"</span><span class="p">:</span><span class="w"> </span><span class="mi">30</span>
-</span><span id="__span-14-22"><a id="__codelineno-14-22" name="__codelineno-14-22" href="#__codelineno-14-22"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-14-23"><a id="__codelineno-14-23" name="__codelineno-14-23" href="#__codelineno-14-23"></a><span class="p">}</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">"workflow"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review"</span><span class="p">,</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="nt">"input_data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"file_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"src/main.py"</span><span class="p">,</span><span class="w"> </span><span class="nt">"language"</span><span class="p">:</span><span class="w"> </span><span class="s2">"python"</span><span class="p">},</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nt">"run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"my-run-001"</span><span class="p">,</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="nt">"adapter"</span><span class="p">:</span><span class="w"> </span><span class="s2">"langchain"</span><span class="p">,</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span><span class="nt">"model_override"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ollama:qwen3-coder:30b"</span><span class="p">,</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">  </span><span class="nt">"model_pack"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"my-pack"</span><span class="p">,</span><span class="w"> </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">},</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">  </span><span class="nt">"evaluation"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">    </span><span class="nt">"enabled"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">    </span><span class="nt">"dataset_source"</span><span class="p">:</span><span class="w"> </span><span class="s2">"repository"</span><span class="p">,</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">    </span><span class="nt">"dataset_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"humaneval"</span><span class="p">,</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="w">    </span><span class="nt">"sample_index"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="w">    </span><span class="nt">"rubric_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code"</span>
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">  </span><span class="p">},</span>
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="w">  </span><span class="nt">"execution_profile"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"runtime"</span><span class="p">:</span><span class="w"> </span><span class="s2">"subprocess"</span><span class="p">,</span><span class="w"> </span><span class="nt">"max_attempts"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">"max_duration_minutes"</span><span class="p">:</span><span class="w"> </span><span class="mi">30</span><span class="p">}</span>
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="p">}</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -3981,38 +3797,38 @@ extras return <code>503</code>.</p>
 <tbody>
 <tr>
 <td><code>workflow</code></td>
-<td><code>string</code></td>
+<td>string</td>
 <td>Yes</td>
-<td>—</td>
+<td>none</td>
 <td>Workflow name or YAML path</td>
 </tr>
 <tr>
 <td><code>input_data</code></td>
-<td><code>object</code></td>
+<td>object</td>
 <td>No</td>
 <td><code>{}</code></td>
-<td>Key-value workflow inputs</td>
+<td>Workflow inputs</td>
 </tr>
 <tr>
 <td><code>run_id</code></td>
-<td><code>string</code></td>
+<td>string</td>
 <td>No</td>
-<td>auto</td>
-<td>1–128 chars: <code>[a-zA-Z0-9_-]</code></td>
+<td>generated</td>
+<td>1-128 characters of <code>[a-zA-Z0-9_-]</code></td>
 </tr>
 <tr>
 <td><code>adapter</code></td>
-<td><code>string</code></td>
+<td>string</td>
 <td>No</td>
 <td><code>"langchain"</code></td>
 <td><code>"langchain"</code> or <code>"native"</code></td>
 </tr>
 <tr>
 <td><code>model_override</code></td>
-<td><code>string</code></td>
+<td>string</td>
 <td>No</td>
 <td><code>null</code></td>
-<td>Full prefixed model id applied to every step (max 200 chars; <code>langchain</code> adapter only, else <code>422</code>)</td>
+<td>Full prefixed model id applied to every step (max 200 characters; <code>langchain</code> adapter only, else <code>422</code>)</td>
 </tr>
 <tr>
 <td><code>model_pack</code></td>
@@ -4023,21 +3839,25 @@ extras return <code>503</code>.</p>
 </tr>
 <tr>
 <td><code>evaluation</code></td>
-<td><code>object</code></td>
+<td>object</td>
 <td>No</td>
 <td><code>null</code></td>
 <td>Evaluation settings</td>
 </tr>
 <tr>
 <td><code>execution_profile</code></td>
-<td><code>object</code></td>
+<td>object</td>
 <td>No</td>
 <td><code>null</code></td>
 <td>Runtime controls</td>
 </tr>
 </tbody>
 </table>
-<p><strong><code>execution_profile</code> fields:</strong></p>
+<p><code>evaluation</code> fields: <code>enabled</code> (default <code>false</code>), <code>enforce_hard_gates</code> (default
+<code>true</code>), <code>dataset_source</code> (<code>none</code>, <code>repository</code>, or <code>local</code>), <code>dataset_id</code>,
+<code>local_dataset_path</code>, <code>sample_index</code> (0 or more), <code>rubric_id</code>, and the
+deprecated <code>rubric</code>.</p>
+<p><code>execution_profile</code> fields:</p>
 <table>
 <thead>
 <tr>
@@ -4050,365 +3870,135 @@ extras return <code>503</code>.</p>
 <tbody>
 <tr>
 <td><code>runtime</code></td>
-<td><code>"subprocess"</code> | <code>"docker"</code></td>
+<td><code>"subprocess"</code> or <code>"docker"</code></td>
 <td><code>"subprocess"</code></td>
 <td>Execution isolation</td>
 </tr>
 <tr>
 <td><code>max_attempts</code></td>
-<td><code>int</code> (&gt;= 1)</td>
+<td>integer (1 or more)</td>
 <td><code>null</code></td>
-<td>Max retry attempts per step</td>
+<td>Maximum retry attempts per step</td>
 </tr>
 <tr>
 <td><code>max_duration_minutes</code></td>
-<td><code>int</code> (&gt;= 1)</td>
+<td>integer (1 or more)</td>
 <td><code>null</code></td>
-<td>Hard timeout for entire run</td>
+<td>Hard timeout for the whole run</td>
 </tr>
 <tr>
 <td><code>container_image</code></td>
-<td><code>string</code></td>
+<td>string</td>
 <td><code>null</code></td>
-<td>Docker image (when <code>runtime="docker"</code>)</td>
+<td>Docker image when <code>runtime="docker"</code></td>
 </tr>
 </tbody>
 </table>
-<p><code>evaluation</code> fields: <code>enabled</code> (default <code>false</code>), <code>enforce_hard_gates</code> (default
-<code>true</code>), <code>dataset_source</code> (<code>none</code>, <code>repository</code>, or <code>local</code>), <code>dataset_id</code>,
-<code>local_dataset_path</code>, <code>sample_index</code> (&gt;= 0), <code>rubric_id</code>, and the deprecated
-<code>rubric</code>.</p>
-<p><strong>Response <code>200</code> — <code>WorkflowRunResponse</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="p">{</span>
-</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="nt">"run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review-a3f12b89"</span><span class="p">,</span>
-</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pending"</span>
-</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="p">}</span>
-</span></code></pre></div>
-<p><strong>Error <code>400</code></strong> — A workflow input value was blocked by the sanitization policy.
-<strong>Error <code>409</code></strong> — <code>run_id</code> is already in use.
-<strong>Error <code>422</code></strong> — Unknown adapter, invalid <code>run_id</code> format, a required workflow input missing or empty, <code>model_override</code> or <code>model_pack</code> with a non-<code>langchain</code> adapter, or an invalid model pack.
-<strong>Error <code>500</code></strong> — Unexpected server error. An unknown workflow name currently also surfaces as <code>500</code>, with the available names in <code>detail</code>.
-<strong>Error <code>501</code></strong> — LangChain extras not installed (when <code>adapter="langchain"</code>).
-<strong>Error <code>503</code></strong> — Sanitization layer not initialized.</p>
-<hr />
-<h3 id="runs">Runs<a class="headerlink" href="#runs" title="Permanent link">&para;</a></h3>
-<hr />
-<h4 id="get-apiruns"><code>GET /api/runs</code><a class="headerlink" href="#get-apiruns" title="Permanent link">&para;</a></h4>
-<p>List past workflow runs with summary metadata. Results are returned newest-first up to <code>limit</code>.</p>
-<p><strong>Query parameters:</strong></p>
+<p>The response is <code>{"run_id": "code_review-a3f12b89", "status": "pending"}</code>.</p>
 <table>
 <thead>
 <tr>
-<th>Parameter</th>
-<th>Type</th>
-<th>Default</th>
-<th>Description</th>
+<th>Status</th>
+<th>Cause</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>workflow</code></td>
-<td><code>string</code></td>
-<td><code>null</code></td>
-<td>Filter by workflow name</td>
+<td><code>400</code></td>
+<td>A workflow input value was blocked by the sanitization policy</td>
 </tr>
 <tr>
-<td><code>limit</code></td>
-<td><code>int</code></td>
-<td><code>50</code></td>
-<td>Maximum runs to return</td>
+<td><code>409</code></td>
+<td><code>run_id</code> is already in use</td>
+</tr>
+<tr>
+<td><code>422</code></td>
+<td>Unknown adapter; invalid <code>run_id</code>; a required input missing or empty; <code>model_override</code> or <code>model_pack</code> with a non-<code>langchain</code> adapter; or an invalid model pack</td>
+</tr>
+<tr>
+<td><code>500</code></td>
+<td>Unexpected server error. An unknown workflow name currently also surfaces as <code>500</code>, with the available names in <code>detail</code></td>
+</tr>
+<tr>
+<td><code>501</code></td>
+<td>LangChain extras not installed (<code>adapter="langchain"</code>)</td>
+</tr>
+<tr>
+<td><code>503</code></td>
+<td>Sanitization layer not initialized</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Response <code>200</code> — <code>list[RunSummaryModel]</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="p">[</span>
-</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="p">{</span>
-</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">    </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review-a3f12b89-2026-05-01T14:32:00.json"</span><span class="p">,</span>
-</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">    </span><span class="nt">"run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review-a3f12b89"</span><span class="p">,</span>
-</span><span id="__span-16-5"><a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="w">    </span><span class="nt">"workflow_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review"</span><span class="p">,</span>
-</span><span id="__span-16-6"><a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="w">    </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"success"</span><span class="p">,</span>
-</span><span id="__span-16-7"><a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="w">    </span><span class="nt">"success_rate"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span>
-</span><span id="__span-16-8"><a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="w">    </span><span class="nt">"total_duration_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">4230.5</span><span class="p">,</span>
-</span><span id="__span-16-9"><a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="w">    </span><span class="nt">"step_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span>
-</span><span id="__span-16-10"><a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a><span class="w">    </span><span class="nt">"failed_step_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-</span><span id="__span-16-11"><a id="__codelineno-16-11" name="__codelineno-16-11" href="#__codelineno-16-11"></a><span class="w">    </span><span class="nt">"start_time"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-05-01T14:32:00Z"</span><span class="p">,</span>
-</span><span id="__span-16-12"><a id="__codelineno-16-12" name="__codelineno-16-12" href="#__codelineno-16-12"></a><span class="w">    </span><span class="nt">"end_time"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-05-01T14:32:04Z"</span><span class="p">,</span>
-</span><span id="__span-16-13"><a id="__codelineno-16-13" name="__codelineno-16-13" href="#__codelineno-16-13"></a><span class="w">    </span><span class="nt">"evaluation_score"</span><span class="p">:</span><span class="w"> </span><span class="mf">87.5</span><span class="p">,</span>
-</span><span id="__span-16-14"><a id="__codelineno-16-14" name="__codelineno-16-14" href="#__codelineno-16-14"></a><span class="w">    </span><span class="nt">"evaluation_grade"</span><span class="p">:</span><span class="w"> </span><span class="s2">"B"</span>
-</span><span id="__span-16-15"><a id="__codelineno-16-15" name="__codelineno-16-15" href="#__codelineno-16-15"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-16-16"><a id="__codelineno-16-16" name="__codelineno-16-16" href="#__codelineno-16-16"></a><span class="p">]</span>
+<h3 id="get-apirunsfilename"><code>GET /api/runs/{filename}</code><a class="headerlink" href="#get-apirunsfilename" title="Permanent link">&para;</a></h3>
+<p>Returns the raw run log: <code>run_id</code>, <code>workflow_name</code>, <code>status</code>, <code>steps[]</code>,
+<code>final_output</code>, and <code>extra.evaluation</code> when the run was scored. <code>filename</code> can
+be the JSON filename on disk or the run id. It returns <code>404</code> if the run is
+missing or a path-traversal attempt is detected.</p>
+<h3 id="get-apirunsfilenameevaluation"><code>GET /api/runs/{filename}/evaluation</code><a class="headerlink" href="#get-apirunsfilenameevaluation" title="Permanent link">&para;</a></h3>
+<p>Returns the rubric breakdown for a scored run: criterion scores, hard-gate
+results, and floor violations. Field meanings are in
+<a href="../evaluation/gating/">Runtime evaluation gates</a>.</p>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review-a3f12b89-2026-05-01.json"</span><span class="p">,</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="nt">"run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review-a3f12b89"</span><span class="p">,</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="nt">"workflow_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review"</span><span class="p">,</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"success"</span><span class="p">,</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span><span class="nt">"evaluation_requested"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span><span class="nt">"dataset"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">  </span><span class="nt">"evaluation"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">    </span><span class="nt">"rubric_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code"</span><span class="p">,</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">    </span><span class="nt">"weighted_score"</span><span class="p">:</span><span class="w"> </span><span class="mf">87.5</span><span class="p">,</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">    </span><span class="nt">"grade"</span><span class="p">:</span><span class="w"> </span><span class="s2">"B"</span><span class="p">,</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">    </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">    </span><span class="nt">"pass_threshold"</span><span class="p">:</span><span class="w"> </span><span class="mf">70.0</span><span class="p">,</span>
+</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">    </span><span class="nt">"criteria"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"criterion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"correctness"</span><span class="p">,</span><span class="w"> </span><span class="nt">"weight"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.4</span><span class="p">,</span><span class="w"> </span><span class="nt">"raw_score"</span><span class="p">:</span><span class="w"> </span><span class="mi">90</span><span class="p">}],</span>
+</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="w">    </span><span class="nt">"hard_gates"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"required_outputs_present"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"overall_status_success"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"no_critical_step_failures"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">},</span>
+</span><span id="__span-4-16"><a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="w">    </span><span class="nt">"floor_violations"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
+</span><span id="__span-4-17"><a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-4-18"><a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="p">}</span>
 </span></code></pre></div>
-<hr />
-<h4 id="get-apirunssummary"><code>GET /api/runs/summary</code><a class="headerlink" href="#get-apirunssummary" title="Permanent link">&para;</a></h4>
-<p>Aggregate statistics across all (or filtered) workflow runs.</p>
-<p><strong>Query parameters:</strong> <code>workflow</code> (optional filter)</p>
-<p><strong>Response <code>200</code> — <code>RunsSummaryResponse</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="p">{</span>
-</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">  </span><span class="nt">"total_runs"</span><span class="p">:</span><span class="w"> </span><span class="mi">42</span><span class="p">,</span>
-</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">  </span><span class="nt">"success"</span><span class="p">:</span><span class="w"> </span><span class="mi">38</span><span class="p">,</span>
-</span><span id="__span-17-4"><a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="w">  </span><span class="nt">"failed"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span>
-</span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="w">  </span><span class="nt">"avg_duration_ms"</span><span class="p">:</span><span class="w"> </span><span class="mf">3812.0</span><span class="p">,</span>
-</span><span id="__span-17-6"><a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="w">  </span><span class="nt">"workflows"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"code_review"</span><span class="p">,</span><span class="w"> </span><span class="s2">"research_report"</span><span class="p">],</span>
-</span><span id="__span-17-7"><a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="w">  </span><span class="nt">"tokens_30d"</span><span class="p">:</span><span class="w"> </span><span class="mi">1450000</span>
-</span><span id="__span-17-8"><a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="p">}</span>
+<p>The example is abridged.</p>
+<h3 id="get-apirunsrun_idstream-sse"><code>GET /api/runs/{run_id}/stream</code> (SSE)<a class="headerlink" href="#get-apirunsrun_idstream-sse" title="Permanent link">&para;</a></h3>
+<p>A <code>text/event-stream</code> of execution events for a running or recently finished
+run of the caller's tenant. An unknown run, or another tenant's run, returns
+<code>404</code>.</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>data: {"type": "workflow_start", "run_id": "...", "workflow_name": "code_review", "timestamp": "..."}
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>data: {"type": "step_start", "run_id": "...", "step": "load_code", "timestamp": "..."}
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>data: {"type": "step_end", "run_id": "...", "step": "load_code", "status": "success", "duration_ms": 120.3}
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>data: {"type": "workflow_end", "run_id": "...", "status": "success", "timestamp": "..."}
 </span></code></pre></div>
-<hr />
-<h4 id="get-apirunsfilename"><code>GET /api/runs/{filename}</code><a class="headerlink" href="#get-apirunsfilename" title="Permanent link">&para;</a></h4>
-<p>Full run detail including per-step results, token usage, and model identification. The <code>filename</code> can be the full JSON filename on disk or the <code>run_id</code>.</p>
-<p><strong>Path parameters:</strong> <code>filename</code> — run filename or run ID.</p>
-<p><strong>Response <code>200</code></strong> — Raw run log object with <code>run_id</code>, <code>workflow_name</code>, <code>status</code>, <code>steps[]</code>, <code>final_output</code>, and optional <code>extra.evaluation</code>.</p>
-<p><strong>Error <code>404</code></strong> — Run not found or path traversal detected.</p>
-<hr />
-<h4 id="get-apirunsfilenameevaluation"><code>GET /api/runs/{filename}/evaluation</code><a class="headerlink" href="#get-apirunsfilenameevaluation" title="Permanent link">&para;</a></h4>
-<p>Full rubric breakdown for a scored workflow run. Returns criterion-level scores, score layers, hard gate results, and floor violations.</p>
-<p><strong>Response <code>200</code> — <code>RunEvaluationDetailResponse</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="p">{</span>
-</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">  </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review-a3f12b89-2026-05-01.json"</span><span class="p">,</span>
-</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">  </span><span class="nt">"run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review-a3f12b89"</span><span class="p">,</span>
-</span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="w">  </span><span class="nt">"workflow_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review"</span><span class="p">,</span>
-</span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"success"</span><span class="p">,</span>
-</span><span id="__span-18-6"><a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="w">  </span><span class="nt">"evaluation_requested"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-18-7"><a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="w">  </span><span class="nt">"dataset"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-</span><span id="__span-18-8"><a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a><span class="w">  </span><span class="nt">"evaluation"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-18-9"><a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a><span class="w">    </span><span class="nt">"rubric"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Code Quality"</span><span class="p">,</span>
-</span><span id="__span-18-10"><a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a><span class="w">    </span><span class="nt">"rubric_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code"</span><span class="p">,</span>
-</span><span id="__span-18-11"><a id="__codelineno-18-11" name="__codelineno-18-11" href="#__codelineno-18-11"></a><span class="w">    </span><span class="nt">"overall_score"</span><span class="p">:</span><span class="w"> </span><span class="mf">82.5</span><span class="p">,</span>
-</span><span id="__span-18-12"><a id="__codelineno-18-12" name="__codelineno-18-12" href="#__codelineno-18-12"></a><span class="w">    </span><span class="nt">"weighted_score"</span><span class="p">:</span><span class="w"> </span><span class="mf">87.5</span><span class="p">,</span>
-</span><span id="__span-18-13"><a id="__codelineno-18-13" name="__codelineno-18-13" href="#__codelineno-18-13"></a><span class="w">    </span><span class="nt">"grade"</span><span class="p">:</span><span class="w"> </span><span class="s2">"B"</span><span class="p">,</span>
-</span><span id="__span-18-14"><a id="__codelineno-18-14" name="__codelineno-18-14" href="#__codelineno-18-14"></a><span class="w">    </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-18-15"><a id="__codelineno-18-15" name="__codelineno-18-15" href="#__codelineno-18-15"></a><span class="w">    </span><span class="nt">"pass_threshold"</span><span class="p">:</span><span class="w"> </span><span class="mf">70.0</span><span class="p">,</span>
-</span><span id="__span-18-16"><a id="__codelineno-18-16" name="__codelineno-18-16" href="#__codelineno-18-16"></a><span class="w">    </span><span class="nt">"criteria"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-18-17"><a id="__codelineno-18-17" name="__codelineno-18-17" href="#__codelineno-18-17"></a><span class="w">      </span><span class="p">{</span>
-</span><span id="__span-18-18"><a id="__codelineno-18-18" name="__codelineno-18-18" href="#__codelineno-18-18"></a><span class="w">        </span><span class="nt">"criterion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"correctness"</span><span class="p">,</span>
-</span><span id="__span-18-19"><a id="__codelineno-18-19" name="__codelineno-18-19" href="#__codelineno-18-19"></a><span class="w">        </span><span class="nt">"weight"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.4</span><span class="p">,</span>
-</span><span id="__span-18-20"><a id="__codelineno-18-20" name="__codelineno-18-20" href="#__codelineno-18-20"></a><span class="w">        </span><span class="nt">"raw_score"</span><span class="p">:</span><span class="w"> </span><span class="mi">90</span><span class="p">,</span>
-</span><span id="__span-18-21"><a id="__codelineno-18-21" name="__codelineno-18-21" href="#__codelineno-18-21"></a><span class="w">        </span><span class="nt">"normalized_score"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.9</span><span class="p">,</span>
-</span><span id="__span-18-22"><a id="__codelineno-18-22" name="__codelineno-18-22" href="#__codelineno-18-22"></a><span class="w">        </span><span class="nt">"weighted_contribution"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.36</span>
-</span><span id="__span-18-23"><a id="__codelineno-18-23" name="__codelineno-18-23" href="#__codelineno-18-23"></a><span class="w">      </span><span class="p">}</span>
-</span><span id="__span-18-24"><a id="__codelineno-18-24" name="__codelineno-18-24" href="#__codelineno-18-24"></a><span class="w">    </span><span class="p">],</span>
-</span><span id="__span-18-25"><a id="__codelineno-18-25" name="__codelineno-18-25" href="#__codelineno-18-25"></a><span class="w">    </span><span class="nt">"hard_gates"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-18-26"><a id="__codelineno-18-26" name="__codelineno-18-26" href="#__codelineno-18-26"></a><span class="w">      </span><span class="nt">"required_outputs_present"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-18-27"><a id="__codelineno-18-27" name="__codelineno-18-27" href="#__codelineno-18-27"></a><span class="w">      </span><span class="nt">"overall_status_success"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-18-28"><a id="__codelineno-18-28" name="__codelineno-18-28" href="#__codelineno-18-28"></a><span class="w">      </span><span class="nt">"no_critical_step_failures"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
-</span><span id="__span-18-29"><a id="__codelineno-18-29" name="__codelineno-18-29" href="#__codelineno-18-29"></a><span class="w">    </span><span class="p">},</span>
-</span><span id="__span-18-30"><a id="__codelineno-18-30" name="__codelineno-18-30" href="#__codelineno-18-30"></a><span class="w">    </span><span class="nt">"floor_violations"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
-</span><span id="__span-18-31"><a id="__codelineno-18-31" name="__codelineno-18-31" href="#__codelineno-18-31"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-18-32"><a id="__codelineno-18-32" name="__codelineno-18-32" href="#__codelineno-18-32"></a><span class="p">}</span>
-</span></code></pre></div>
-<hr />
-<h4 id="get-apirunsrun_idstream"><code>GET /api/runs/{run_id}/stream</code><a class="headerlink" href="#get-apirunsrun_idstream" title="Permanent link">&para;</a></h4>
-<p>Server-Sent Events stream of real-time execution events for a running (or recently completed) workflow of the caller's tenant; an unknown run or another tenant's run returns <code>404</code>. The stream ends after an <code>error</code> event, an <code>evaluation_complete</code> event, or a <code>workflow_end</code> event with no evaluation pending (<code>evaluation_enabled</code> false). While idle it sends a <code>keepalive</code> event every 30 seconds and stays open.</p>
-<p><strong>Response</strong> — <code>text/event-stream</code></p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>data: {"type": "workflow_start", "run_id": "...", "workflow_name": "code_review", "timestamp": "..."}
-</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>
-</span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>data: {"type": "step_start", "run_id": "...", "step": "load_code", "timestamp": "..."}
-</span><span id="__span-19-4"><a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>
-</span><span id="__span-19-5"><a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>data: {"type": "step_end", "run_id": "...", "step": "load_code", "status": "success", "duration_ms": 120.3, ...}
-</span><span id="__span-19-6"><a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>
-</span><span id="__span-19-7"><a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>data: {"type": "workflow_end", "run_id": "...", "status": "success", "timestamp": "..."}
-</span></code></pre></div>
-<p>Keepalive events (no-op; sent after every 30 seconds of silence, the stream stays open):
-<div class="language-text highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>data: {"type": "keepalive"}
-</span></code></pre></div></p>
-<hr />
-<h3 id="evaluation">Evaluation<a class="headerlink" href="#evaluation" title="Permanent link">&para;</a></h3>
-<hr />
-<h4 id="get-apievaldatasets"><code>GET /api/eval/datasets</code><a class="headerlink" href="#get-apievaldatasets" title="Permanent link">&para;</a></h4>
-<p>List all evaluation dataset options available for the evaluation picker UI. Returns repository datasets, local datasets, and predefined evaluation sets.</p>
-<p><strong>Query parameters:</strong> <code>workflow</code> (optional — filter datasets compatible with a specific workflow)</p>
-<p><strong>Response <code>200</code> — <code>ListEvaluationDatasetsResponse</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="p">{</span>
-</span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="w">  </span><span class="nt">"repository"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-21-3"><a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="w">    </span><span class="p">{</span>
-</span><span id="__span-21-4"><a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"humaneval"</span><span class="p">,</span>
-</span><span id="__span-21-5"><a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"HumanEval"</span><span class="p">,</span>
-</span><span id="__span-21-6"><a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="w">      </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="s2">"repository"</span><span class="p">,</span>
-</span><span id="__span-21-7"><a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a><span class="w">      </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"164 hand-crafted Python programming problems"</span><span class="p">,</span>
-</span><span id="__span-21-8"><a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="w">      </span><span class="nt">"sample_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">164</span>
-</span><span id="__span-21-9"><a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-21-10"><a id="__codelineno-21-10" name="__codelineno-21-10" href="#__codelineno-21-10"></a><span class="w">  </span><span class="p">],</span>
-</span><span id="__span-21-11"><a id="__codelineno-21-11" name="__codelineno-21-11" href="#__codelineno-21-11"></a><span class="w">  </span><span class="nt">"local"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-</span><span id="__span-21-12"><a id="__codelineno-21-12" name="__codelineno-21-12" href="#__codelineno-21-12"></a><span class="w">  </span><span class="nt">"eval_sets"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-21-13"><a id="__codelineno-21-13" name="__codelineno-21-13" href="#__codelineno-21-13"></a><span class="w">    </span><span class="p">{</span>
-</span><span id="__span-21-14"><a id="__codelineno-21-14" name="__codelineno-21-14" href="#__codelineno-21-14"></a><span class="w">      </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code-quality-suite"</span><span class="p">,</span>
-</span><span id="__span-21-15"><a id="__codelineno-21-15" name="__codelineno-21-15" href="#__codelineno-21-15"></a><span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Code Quality Suite"</span><span class="p">,</span>
-</span><span id="__span-21-16"><a id="__codelineno-21-16" name="__codelineno-21-16" href="#__codelineno-21-16"></a><span class="w">      </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Combined dataset for code evaluation"</span><span class="p">,</span>
-</span><span id="__span-21-17"><a id="__codelineno-21-17" name="__codelineno-21-17" href="#__codelineno-21-17"></a><span class="w">      </span><span class="nt">"datasets"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"humaneval"</span><span class="p">,</span><span class="w"> </span><span class="s2">"mbpp"</span><span class="p">]</span>
-</span><span id="__span-21-18"><a id="__codelineno-21-18" name="__codelineno-21-18" href="#__codelineno-21-18"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-21-19"><a id="__codelineno-21-19" name="__codelineno-21-19" href="#__codelineno-21-19"></a><span class="w">  </span><span class="p">]</span>
-</span><span id="__span-21-20"><a id="__codelineno-21-20" name="__codelineno-21-20" href="#__codelineno-21-20"></a><span class="p">}</span>
-</span></code></pre></div>
-<hr />
-<h4 id="get-apievaldatasetssample-list"><code>GET /api/eval/datasets/sample-list</code><a class="headerlink" href="#get-apievaldatasetssample-list" title="Permanent link">&para;</a></h4>
-<blockquote>
-<p><strong>Deprecated.</strong> Use <code>GET /api/eval/datasets/{source}/{dataset_id}/samples</code> instead; it returns the same <code>DatasetSampleListResponse</code> with the source and dataset id as path segments.</p>
-</blockquote>
-<p>Paginated list of compact sample summaries for a dataset.</p>
-<p><strong>Query parameters:</strong></p>
-<table>
-<thead>
-<tr>
-<th>Parameter</th>
-<th>Type</th>
-<th>Required</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>dataset_source</code></td>
-<td><code>"repository"</code> | <code>"local"</code></td>
-<td>Yes</td>
-<td>Dataset origin</td>
-</tr>
-<tr>
-<td><code>dataset_id</code></td>
-<td><code>string</code></td>
-<td>Yes</td>
-<td>Dataset identifier</td>
-</tr>
-<tr>
-<td><code>offset</code></td>
-<td><code>int</code></td>
-<td>No (0)</td>
-<td>Pagination offset</td>
-</tr>
-<tr>
-<td><code>limit</code></td>
-<td><code>int</code></td>
-<td>No (50)</td>
-<td>Page size</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Response <code>200</code> — <code>DatasetSampleListResponse</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="p">{</span>
-</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">  </span><span class="nt">"dataset_source"</span><span class="p">:</span><span class="w"> </span><span class="s2">"repository"</span><span class="p">,</span>
-</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="w">  </span><span class="nt">"dataset_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"humaneval"</span><span class="p">,</span>
-</span><span id="__span-22-4"><a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="w">  </span><span class="nt">"sample_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">164</span><span class="p">,</span>
-</span><span id="__span-22-5"><a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a><span class="w">  </span><span class="nt">"offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-</span><span id="__span-22-6"><a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a><span class="w">  </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mi">50</span><span class="p">,</span>
-</span><span id="__span-22-7"><a id="__codelineno-22-7" name="__codelineno-22-7" href="#__codelineno-22-7"></a><span class="w">  </span><span class="nt">"samples"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-22-8"><a id="__codelineno-22-8" name="__codelineno-22-8" href="#__codelineno-22-8"></a><span class="w">    </span><span class="p">{</span>
-</span><span id="__span-22-9"><a id="__codelineno-22-9" name="__codelineno-22-9" href="#__codelineno-22-9"></a><span class="w">      </span><span class="nt">"sample_index"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-</span><span id="__span-22-10"><a id="__codelineno-22-10" name="__codelineno-22-10" href="#__codelineno-22-10"></a><span class="w">      </span><span class="nt">"sample_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"HumanEval/0"</span><span class="p">,</span>
-</span><span id="__span-22-11"><a id="__codelineno-22-11" name="__codelineno-22-11" href="#__codelineno-22-11"></a><span class="w">      </span><span class="nt">"task_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"HumanEval/0"</span><span class="p">,</span>
-</span><span id="__span-22-12"><a id="__codelineno-22-12" name="__codelineno-22-12" href="#__codelineno-22-12"></a><span class="w">      </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"has_close_elements"</span><span class="p">,</span>
-</span><span id="__span-22-13"><a id="__codelineno-22-13" name="__codelineno-22-13" href="#__codelineno-22-13"></a><span class="w">      </span><span class="nt">"summary"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Check whether in given list of numbers..."</span><span class="p">,</span>
-</span><span id="__span-22-14"><a id="__codelineno-22-14" name="__codelineno-22-14" href="#__codelineno-22-14"></a><span class="w">      </span><span class="nt">"field_names"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"task_id"</span><span class="p">,</span><span class="w"> </span><span class="s2">"prompt"</span><span class="p">,</span><span class="w"> </span><span class="s2">"canonical_solution"</span><span class="p">,</span><span class="w"> </span><span class="s2">"test"</span><span class="p">,</span><span class="w"> </span><span class="s2">"entry_point"</span><span class="p">]</span>
-</span><span id="__span-22-15"><a id="__codelineno-22-15" name="__codelineno-22-15" href="#__codelineno-22-15"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-22-16"><a id="__codelineno-22-16" name="__codelineno-22-16" href="#__codelineno-22-16"></a><span class="w">  </span><span class="p">]</span>
-</span><span id="__span-22-17"><a id="__codelineno-22-17" name="__codelineno-22-17" href="#__codelineno-22-17"></a><span class="p">}</span>
-</span></code></pre></div>
-<hr />
-<h4 id="get-apievaldatasetssample-detail"><code>GET /api/eval/datasets/sample-detail</code><a class="headerlink" href="#get-apievaldatasetssample-detail" title="Permanent link">&para;</a></h4>
-<blockquote>
-<p><strong>Deprecated.</strong> Use <code>GET /api/eval/datasets/{source}/{dataset_id}/samples/{sample_index}</code> instead; it returns the same <code>DatasetSampleDetailResponse</code> with path parameters.</p>
-</blockquote>
-<p>Full detail for a single dataset sample, including all fields and an optional workflow input preview.</p>
-<p><strong>Query parameters:</strong> <code>dataset_source</code>, <code>dataset_id</code>, <code>sample_index</code></p>
-<p><strong>Response <code>200</code> — <code>DatasetSampleDetailResponse</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="p">{</span>
-</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="w">  </span><span class="nt">"dataset_source"</span><span class="p">:</span><span class="w"> </span><span class="s2">"repository"</span><span class="p">,</span>
-</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="w">  </span><span class="nt">"dataset_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"humaneval"</span><span class="p">,</span>
-</span><span id="__span-23-4"><a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="w">  </span><span class="nt">"sample_index"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-</span><span id="__span-23-5"><a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="w">  </span><span class="nt">"sample_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"HumanEval/0"</span><span class="p">,</span>
-</span><span id="__span-23-6"><a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="w">  </span><span class="nt">"task_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"HumanEval/0"</span><span class="p">,</span>
-</span><span id="__span-23-7"><a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="w">  </span><span class="nt">"field_names"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"task_id"</span><span class="p">,</span><span class="w"> </span><span class="s2">"prompt"</span><span class="p">,</span><span class="w"> </span><span class="s2">"canonical_solution"</span><span class="p">,</span><span class="w"> </span><span class="s2">"test"</span><span class="p">],</span>
-</span><span id="__span-23-8"><a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a><span class="w">  </span><span class="nt">"summary"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Check whether in given list of numbers..."</span><span class="p">,</span>
-</span><span id="__span-23-9"><a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a><span class="w">  </span><span class="nt">"sample"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-23-10"><a id="__codelineno-23-10" name="__codelineno-23-10" href="#__codelineno-23-10"></a><span class="w">    </span><span class="nt">"task_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"HumanEval/0"</span><span class="p">,</span>
-</span><span id="__span-23-11"><a id="__codelineno-23-11" name="__codelineno-23-11" href="#__codelineno-23-11"></a><span class="w">    </span><span class="nt">"prompt"</span><span class="p">:</span><span class="w"> </span><span class="s2">"from typing import List\n\ndef has_close_elements..."</span><span class="p">,</span>
-</span><span id="__span-23-12"><a id="__codelineno-23-12" name="__codelineno-23-12" href="#__codelineno-23-12"></a><span class="w">    </span><span class="nt">"canonical_solution"</span><span class="p">:</span><span class="w"> </span><span class="s2">"    for idx, elem in enumerate(numbers):\n..."</span>
-</span><span id="__span-23-13"><a id="__codelineno-23-13" name="__codelineno-23-13" href="#__codelineno-23-13"></a><span class="w">  </span><span class="p">},</span>
-</span><span id="__span-23-14"><a id="__codelineno-23-14" name="__codelineno-23-14" href="#__codelineno-23-14"></a><span class="w">  </span><span class="nt">"dataset_meta"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="s2">"openai/human-eval"</span><span class="p">,</span><span class="w"> </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.0"</span><span class="w"> </span><span class="p">},</span>
-</span><span id="__span-23-15"><a id="__codelineno-23-15" name="__codelineno-23-15" href="#__codelineno-23-15"></a><span class="w">  </span><span class="nt">"workflow_preview"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-23-16"><a id="__codelineno-23-16" name="__codelineno-23-16" href="#__codelineno-23-16"></a><span class="w">    </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"from typing import List\n\ndef has_close_elements..."</span>
-</span><span id="__span-23-17"><a id="__codelineno-23-17" name="__codelineno-23-17" href="#__codelineno-23-17"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-23-18"><a id="__codelineno-23-18" name="__codelineno-23-18" href="#__codelineno-23-18"></a><span class="p">}</span>
-</span></code></pre></div>
-<hr />
-<h4 id="get-apiworkflowsworkflow_namepreview-dataset-inputs"><code>GET /api/workflows/{workflow_name}/preview-dataset-inputs</code><a class="headerlink" href="#get-apiworkflowsworkflow_namepreview-dataset-inputs" title="Permanent link">&para;</a></h4>
-<p>Preview how a dataset sample would be mapped to workflow inputs before executing a run.</p>
-<p><strong>Query parameters:</strong> <code>dataset_source</code>, <code>dataset_id</code>, <code>sample_index</code></p>
-<p><strong>Response <code>200</code></strong></p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="p">{</span>
-</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="w">  </span><span class="nt">"workflow"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review"</span><span class="p">,</span>
-</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="w">  </span><span class="nt">"dataset_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"humaneval"</span><span class="p">,</span>
-</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="w">  </span><span class="nt">"sample_index"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="w">  </span><span class="nt">"adapted_inputs"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-24-6"><a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a><span class="w">    </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"from typing import List\n\ndef has_close_elements..."</span><span class="p">,</span>
-</span><span id="__span-24-7"><a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="w">    </span><span class="nt">"language"</span><span class="p">:</span><span class="w"> </span><span class="s2">"python"</span>
-</span><span id="__span-24-8"><a id="__codelineno-24-8" name="__codelineno-24-8" href="#__codelineno-24-8"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-24-9"><a id="__codelineno-24-9" name="__codelineno-24-9" href="#__codelineno-24-9"></a><span class="p">}</span>
-</span></code></pre></div>
-<hr />
-<h3 id="websocket">WebSocket<a class="headerlink" href="#websocket" title="Permanent link">&para;</a></h3>
-<hr />
-<h4 id="ws-wsexecutionrun_id"><code>WS /ws/execution/{run_id}</code><a class="headerlink" href="#ws-wsexecutionrun_id" title="Permanent link">&para;</a></h4>
-<p>WebSocket endpoint for real-time execution streaming. Preferred over SSE for bidirectional control or when the client needs to receive events as they are generated during a run rather than polling.</p>
-<p><strong>Connection sequence:</strong></p>
+<p>While idle, the server sends <code>data: {"type": "keepalive"}</code> every 30 seconds and
+keeps the stream open. The stream ends after an <code>error</code> event, an
+<code>evaluation_complete</code> event, or a <code>workflow_end</code> event with no evaluation
+pending.</p>
+<h3 id="ws-wsexecutionrun_id"><code>WS /ws/execution/{run_id}</code><a class="headerlink" href="#ws-wsexecutionrun_id" title="Permanent link">&para;</a></h3>
+<p>Real-time execution events. Use it instead of SSE when the client wants
+events as they happen with reconnect support.</p>
 <ol>
-<li>Validate browser origin (when <code>Origin</code> header is present).</li>
-<li>Validate API key via <code>Authorization: Bearer &lt;key&gt;</code> or <code>X-API-Key: &lt;key&gt;</code> header. Query-string tokens are <strong>rejected</strong> (close code 1008).</li>
-<li>Resolve the caller's tenant and confirm the run exists for it; the socket does not start a run, so connect after <code>POST /api/run</code>.</li>
-<li>Accept the connection (when tracing is enabled the first message carries the W3C trace context) and replay all buffered events (up to 500 events) so late-connecting clients can reconstruct current state.</li>
-<li>Receive live events as the engine broadcasts them.</li>
-<li>Client may send any text (ping); server ignores content.</li>
-<li>On disconnect: connection is removed; replay buffer is retained until <code>clear_buffer()</code> is called.</li>
+<li>The server checks the browser <code>Origin</code> header when one is present.</li>
+<li>It validates the API key from <code>Authorization: Bearer &lt;key&gt;</code> or
+   <code>X-API-Key: &lt;key&gt;</code>. Query-string tokens are rejected.</li>
+<li>It resolves the caller's tenant and confirms the run exists for it. The
+   socket does not start a run, so connect after <code>POST /api/run</code>.</li>
+<li>It accepts the connection (with tracing on, the first message carries the
+   W3C trace context) and replays up to 500 buffered events.</li>
+<li>It then streams live events. Anything the client sends is ignored.</li>
+<li>On disconnect the connection is removed. The replay buffer stays until
+   <code>clear_buffer()</code> is called.</li>
 </ol>
-<p><strong>Close codes:</strong></p>
-<table>
-<thead>
-<tr>
-<th>Code</th>
-<th>Reason</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>1008</td>
-<td>Origin not in allowlist</td>
-</tr>
-<tr>
-<td>1008</td>
-<td>Query-string API key rejected</td>
-</tr>
-<tr>
-<td>1008</td>
-<td>Invalid or missing API key</td>
-</tr>
-<tr>
-<td>1008</td>
-<td>Too many failed authentication attempts from this IP</td>
-</tr>
-<tr>
-<td>1008</td>
-<td>Run not found (unknown run, or owned by another tenant)</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Event payloads</strong> — see
-<a href="../data-models-runtime/#execution-events">Runtime data contracts</a> for the full
-discriminated union.</p>
+<p>Failures close with code <code>1008</code>: origin not allowed, a query-string key, an
+invalid or missing key, too many failed authentication attempts from the IP, or
+a run that is unknown or owned by another tenant. Code <code>1013</code> means the OIDC
+provider is unavailable.</p>
+<p>Event payloads are defined in
+<a href="../data-models-runtime/#execution-events">Runtime data contracts</a>.</p>
 <hr />
-<h2 id="error-response-format">Error response format<a class="headerlink" href="#error-response-format" title="Permanent link">&para;</a></h2>
-<p>All error responses use the standard FastAPI JSON format:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="p">{</span>
-</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="w">  </span><span class="nt">"detail"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Human-readable error description"</span>
-</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="p">}</span>
+<h2 id="error-format">Error format<a class="headerlink" href="#error-format" title="Permanent link">&para;</a></h2>
+<p>Errors use FastAPI's JSON shape:</p>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span><span class="nt">"detail"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Human-readable error description"</span><span class="p">}</span>
 </span></code></pre></div>
-<p>For <code>422 Unprocessable Entity</code> (request body validation failures), FastAPI returns a structured body with per-field details:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="p">{</span>
-</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="w">  </span><span class="nt">"detail"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="w">    </span><span class="p">{</span>
-</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="w">      </span><span class="nt">"loc"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"body"</span><span class="p">,</span><span class="w"> </span><span class="s2">"workflow"</span><span class="p">],</span>
-</span><span id="__span-26-5"><a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="w">      </span><span class="nt">"msg"</span><span class="p">:</span><span class="w"> </span><span class="s2">"field required"</span><span class="p">,</span>
-</span><span id="__span-26-6"><a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a><span class="w">      </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"value_error.missing"</span>
-</span><span id="__span-26-7"><a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-26-8"><a id="__codelineno-26-8" name="__codelineno-26-8" href="#__codelineno-26-8"></a><span class="w">  </span><span class="p">]</span>
-</span><span id="__span-26-9"><a id="__codelineno-26-9" name="__codelineno-26-9" href="#__codelineno-26-9"></a><span class="p">}</span>
-</span></code></pre></div>
+<p>For <code>422</code> body-validation failures, <code>detail</code> is a list of per-field errors
+(<code>loc</code>, <code>msg</code>, <code>type</code>).</p>
 <table>
 <thead>
 <tr>
@@ -4435,11 +4025,11 @@ discriminated union.</p>
 </tr>
 <tr>
 <td>422</td>
-<td>Validation error (invalid schema, cycle in DAG, missing required input, etc.) or a request body blocked by the sanitization middleware</td>
+<td>Validation error (invalid schema, DAG cycle, missing required input) or a request body blocked by the sanitization middleware</td>
 </tr>
 <tr>
 <td>429</td>
-<td>Global rate limit exceeded, or per-IP auth throttle active. Check the <code>Retry-After</code> header.</td>
+<td>Global rate limit exceeded, or per-IP auth throttle active; check <code>Retry-After</code></td>
 </tr>
 <tr>
 <td>500</td>
@@ -4451,54 +4041,25 @@ discriminated union.</p>
 </tr>
 <tr>
 <td>503</td>
-<td>External dependency unavailable (LLM probe failed, directory not writable)</td>
+<td>External dependency unavailable (provider probe failed, directory not writable), or the sanitization layer is not initialized</td>
 </tr>
 </tbody>
 </table>
-<hr />
-<h2 id="rate-limiting-and-safety">Rate limiting and safety<a class="headerlink" href="#rate-limiting-and-safety" title="Permanent link">&para;</a></h2>
-<p>The runtime server enforces HTTP-level rate limiting at the application layer via <code>slowapi</code>. Production deployments may stack an additional reverse-proxy or API-gateway layer on top.</p>
-<table>
-<thead>
-<tr>
-<th>Control</th>
-<th>Mechanism</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Global rate limiting</td>
-<td><code>slowapi</code> per-IP sliding-window limit (default <code>60/minute</code>). Configurable via <code>AGENTIC_RATE_LIMIT_DEFAULT</code>. Exceeding the limit returns <code>429 Too Many Requests</code> with a <code>Retry-After</code> header. In-process only — multi-replica deployments share no state.</td>
-</tr>
-<tr>
-<td>Per-IP auth throttle</td>
-<td><code>AuthThrottle</code> in <code>server/auth.py</code> tracks consecutive 401 failures per source IP. Five failures within a 60-second window trigger a 300-second lockout (429 with <code>Retry-After</code>). All thresholds configurable via <code>AGENTIC_AUTH_LOCKOUT_WINDOW_SECONDS</code>, <code>AGENTIC_AUTH_LOCKOUT_THRESHOLD</code>, and <code>AGENTIC_AUTH_LOCKOUT_DURATION_SECONDS</code>. In-process only — same multi-replica caveat as above. See <a href="../adr/ADR-018-api-rate-limiting-and-auth-throttle/">ADR-018</a>.</td>
-</tr>
-<tr>
-<td>Input sanitization</td>
-<td>JSON request bodies pass through the sanitization middleware pipeline (secrets, PII, prompt injection, Unicode normalization, content classification) before reaching route handlers</td>
-</tr>
-<tr>
-<td>Path containment</td>
-<td>Run log file access (<code>GET /api/runs/{filename}</code>) enforces directory boundary checks to prevent traversal attacks</td>
-</tr>
-<tr>
-<td>Timing-safe key comparison</td>
-<td>API key validation uses <code>secrets.compare_digest()</code> to mitigate timing-based key enumeration</td>
-</tr>
-</tbody>
-</table>
-<hr />
-<h2 id="spa-fallback">SPA fallback<a class="headerlink" href="#spa-fallback" title="Permanent link">&para;</a></h2>
-<p>For any request path that does not match a defined API endpoint, the server attempts to serve the compiled frontend application:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>GET /{path:path}  →  ui/dist/index.html
-</span></code></pre></div>
-<p>This catch-all route is active only when <code>ui/dist/index.html</code> exists on the filesystem. If the file is absent (e.g., in a backend-only deployment), unmatched paths return <code>404 Not Found</code>.</p>
-<p>This pattern enables client-side routing in the React SPA without requiring server-side route configuration for each UI page.</p>
-<hr />
-<h2 id="wire-format-drift-gate">Wire-format drift gate<a class="headerlink" href="#wire-format-drift-gate" title="Permanent link">&para;</a></h2>
-<p>The Pydantic contracts in <code>agentic_v2/contracts/</code> and several <code>server/models</code> types are the source of truth for the committed JSON schemas under <code>tests/schemas/</code> and the generated TypeScript in <code>ui/src/api/</code>. The <code>wire-format-drift</code> CI job fails any PR where the committed artifacts diverge from the regenerated output. Regenerate deliberately with <code>python -m scripts.generate_ts_types</code> (backend) followed by <code>npm run generate:types</code> in <code>ui/</code>, and commit the result. See <a href="../adr/ADR-014-pydantic-wire-format/">ADR-014</a>.</p>
-<p><strong>Note on <code>depends_on</code>:</strong> <code>DAGNodeModel.depends_on</code> and <code>WorkflowEditorStep.depends_on</code> are required fields (no default). Consumers that construct these models from dicts must supply <code>depends_on</code> explicitly — even as an empty list — to avoid a <code>ValidationError</code>. The generated TypeScript types require the field.</p>
+<p>Rate limits default to <code>60/minute</code> per IP and are in-process only
+(<code>AGENTIC_RATE_LIMIT_DEFAULT</code>). See <a href="../deep-dive-server/">Server internals</a> and
+<a href="../adr/ADR-018-api-rate-limiting-and-auth-throttle/">ADR-018</a>.</p>
+<h2 id="wire-format-drift">Wire-format drift<a class="headerlink" href="#wire-format-drift" title="Permanent link">&para;</a></h2>
+<p>The Pydantic contracts in <code>agentic_v2/contracts/</code> and several <code>server/models</code>
+types are the source for the committed JSON schemas under <code>tests/schemas/</code> and
+the generated TypeScript in <code>ui/src/api/</code>. The <code>wire-format-drift</code> CI job fails
+a PR when the committed artifacts differ from regenerated output. To
+regenerate, see
+<a href="../data-models-runtime/#regenerate-typescript-contracts">Data models</a> and
+<a href="../adr/ADR-014-pydantic-wire-format/">ADR-014</a>.</p>
+<p><code>DAGNodeModel.depends_on</code> and <code>WorkflowEditorStep.depends_on</code> are required
+fields with no default. Code that builds these models from dicts must pass
+<code>depends_on</code> explicitly, even as an empty list, or it raises <code>ValidationError</code>.
+The generated TypeScript types require the field too.</p>
 
 
 
@@ -4521,7 +4082,7 @@ discriminated union.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 18, 2026 16:53:41 UTC">October 18, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
   </span>
 
     

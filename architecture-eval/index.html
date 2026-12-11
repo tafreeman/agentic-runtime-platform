@@ -5,7 +5,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
-<meta content="Complete architectural reference for the agentic-v2-eval evaluation framework — components, data flow, design decisions, and integration points." name="description"/>
+<meta content="Architecture overview of the agentic-v2-eval evaluation framework — components, data flow, design decisions, and integration points." name="description"/>
 <link href="https://tafreeman.github.io/agentic-runtime-platform/architecture-eval/" rel="canonical"/>
 <link href="../workflows/" rel="prev"/>
 <link href="../evaluation/rubrics/" rel="next"/>
@@ -23,7 +23,7 @@
 <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
 <meta content="website" property="og:type"/>
 <meta content="Architecture — agentic-v2-eval - Agentic Runtime Platform" property="og:title"/>
-<meta content="Complete architectural reference for the agentic-v2-eval evaluation framework — components, data flow, design decisions, and integration points." property="og:description"/>
+<meta content="Architecture overview of the agentic-v2-eval evaluation framework — components, data flow, design decisions, and integration points." property="og:description"/>
 <meta content="https://tafreeman.github.io/agentic-runtime-platform/assets/images/social/architecture-eval.png" property="og:image"/>
 <meta content="image/png" property="og:image:type"/>
 <meta content="1200" property="og:image:width"/>
@@ -31,7 +31,7 @@
 <meta content="https://tafreeman.github.io/agentic-runtime-platform/architecture-eval/" property="og:url"/>
 <meta content="summary_large_image" property="twitter:card"/>
 <meta content="Architecture — agentic-v2-eval - Agentic Runtime Platform" property="twitter:title"/>
-<meta content="Complete architectural reference for the agentic-v2-eval evaluation framework — components, data flow, design decisions, and integration points." property="twitter:description"/>
+<meta content="Architecture overview of the agentic-v2-eval evaluation framework — components, data flow, design decisions, and integration points." property="twitter:description"/>
 <meta content="https://tafreeman.github.io/agentic-runtime-platform/assets/images/social/architecture-eval.png" property="twitter:image"/>
 </head>
 <body data-md-color-accent="cyan" data-md-color-primary="black" data-md-color-scheme="slate" dir="ltr">
@@ -481,47 +481,20 @@
     </label>
 <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
 <li class="md-nav__item">
-<a class="md-nav__link" href="#executive-summary">
+<a class="md-nav__link" href="#pipeline">
 <span class="md-ellipsis">
       
-        Executive summary
+        Pipeline
       
     </span>
 </a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#technology-stack">
-<span class="md-ellipsis">
-      
-        Technology stack
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#system-architecture">
-<span class="md-ellipsis">
-      
-        System architecture
-      
-    </span>
-</a>
-<nav aria-label="System architecture" class="md-nav">
+<nav aria-label="Pipeline" class="md-nav">
 <ul class="md-nav__list">
 <li class="md-nav__item">
-<a class="md-nav__link" href="#pipeline-overview">
+<a class="md-nav__link" href="#design-decisions">
 <span class="md-ellipsis">
       
-        Pipeline overview
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#key-design-decisions">
-<span class="md-ellipsis">
-      
-        Key design decisions
+        Design decisions
       
     </span>
 </a>
@@ -530,65 +503,29 @@
 </nav>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#package-structure">
+<a class="md-nav__link" href="#package-layout">
 <span class="md-ellipsis">
       
-        Package structure
+        Package layout
       
     </span>
 </a>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#evaluator-system">
+<a class="md-nav__link" href="#evaluators">
 <span class="md-ellipsis">
       
-        Evaluator system
+        Evaluators
       
     </span>
 </a>
-<nav aria-label="Evaluator system" class="md-nav">
+<nav aria-label="Evaluators" class="md-nav">
 <ul class="md-nav__list">
 <li class="md-nav__item">
-<a class="md-nav__link" href="#class-hierarchy">
+<a class="md-nav__link" href="#patternevaluator-dimensions">
 <span class="md-ellipsis">
       
-        Class hierarchy
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#llmevaluator">
-<span class="md-ellipsis">
-      
-        LLMEvaluator
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#patternevaluator">
-<span class="md-ellipsis">
-      
-        PatternEvaluator
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#qualityevaluator">
-<span class="md-ellipsis">
-      
-        QualityEvaluator
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#standardevaluator">
-<span class="md-ellipsis">
-      
-        StandardEvaluator
+        PatternEvaluator dimensions
       
     </span>
 </a>
@@ -597,71 +534,13 @@
 </nav>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#scoring-engine">
+<a class="md-nav__link" href="#scoring-runners-and-reporters">
 <span class="md-ellipsis">
       
-        Scoring engine
+        Scoring, runners, and reporters
       
     </span>
 </a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#runner-architecture">
-<span class="md-ellipsis">
-      
-        Runner architecture
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#reporter-architecture">
-<span class="md-ellipsis">
-      
-        Reporter architecture
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#metrics-modules">
-<span class="md-ellipsis">
-      
-        Metrics modules
-      
-    </span>
-</a>
-<nav aria-label="Metrics modules" class="md-nav">
-<ul class="md-nav__list">
-<li class="md-nav__item">
-<a class="md-nav__link" href="#accuracypy">
-<span class="md-ellipsis">
-      
-        accuracy.py
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#performancepy">
-<span class="md-ellipsis">
-      
-        performance.py
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#qualitypy-metrics">
-<span class="md-ellipsis">
-      
-        quality.py (metrics)
-      
-    </span>
-</a>
-</li>
-</ul>
-</nav>
 </li>
 <li class="md-nav__item">
 <a class="md-nav__link" href="#sandbox">
@@ -682,19 +561,19 @@
 </a>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#server-side-integration">
+<a class="md-nav__link" href="#cli">
 <span class="md-ellipsis">
       
-        Server-side integration
+        CLI
       
     </span>
 </a>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#cli-reference">
+<a class="md-nav__link" href="#server-side-integration">
 <span class="md-ellipsis">
       
-        CLI reference
+        Server-side integration
       
     </span>
 </a>
@@ -1014,47 +893,20 @@
     </label>
 <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
 <li class="md-nav__item">
-<a class="md-nav__link" href="#executive-summary">
+<a class="md-nav__link" href="#pipeline">
 <span class="md-ellipsis">
       
-        Executive summary
+        Pipeline
       
     </span>
 </a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#technology-stack">
-<span class="md-ellipsis">
-      
-        Technology stack
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#system-architecture">
-<span class="md-ellipsis">
-      
-        System architecture
-      
-    </span>
-</a>
-<nav aria-label="System architecture" class="md-nav">
+<nav aria-label="Pipeline" class="md-nav">
 <ul class="md-nav__list">
 <li class="md-nav__item">
-<a class="md-nav__link" href="#pipeline-overview">
+<a class="md-nav__link" href="#design-decisions">
 <span class="md-ellipsis">
       
-        Pipeline overview
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#key-design-decisions">
-<span class="md-ellipsis">
-      
-        Key design decisions
+        Design decisions
       
     </span>
 </a>
@@ -1063,65 +915,29 @@
 </nav>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#package-structure">
+<a class="md-nav__link" href="#package-layout">
 <span class="md-ellipsis">
       
-        Package structure
+        Package layout
       
     </span>
 </a>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#evaluator-system">
+<a class="md-nav__link" href="#evaluators">
 <span class="md-ellipsis">
       
-        Evaluator system
+        Evaluators
       
     </span>
 </a>
-<nav aria-label="Evaluator system" class="md-nav">
+<nav aria-label="Evaluators" class="md-nav">
 <ul class="md-nav__list">
 <li class="md-nav__item">
-<a class="md-nav__link" href="#class-hierarchy">
+<a class="md-nav__link" href="#patternevaluator-dimensions">
 <span class="md-ellipsis">
       
-        Class hierarchy
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#llmevaluator">
-<span class="md-ellipsis">
-      
-        LLMEvaluator
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#patternevaluator">
-<span class="md-ellipsis">
-      
-        PatternEvaluator
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#qualityevaluator">
-<span class="md-ellipsis">
-      
-        QualityEvaluator
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#standardevaluator">
-<span class="md-ellipsis">
-      
-        StandardEvaluator
+        PatternEvaluator dimensions
       
     </span>
 </a>
@@ -1130,71 +946,13 @@
 </nav>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#scoring-engine">
+<a class="md-nav__link" href="#scoring-runners-and-reporters">
 <span class="md-ellipsis">
       
-        Scoring engine
+        Scoring, runners, and reporters
       
     </span>
 </a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#runner-architecture">
-<span class="md-ellipsis">
-      
-        Runner architecture
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#reporter-architecture">
-<span class="md-ellipsis">
-      
-        Reporter architecture
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#metrics-modules">
-<span class="md-ellipsis">
-      
-        Metrics modules
-      
-    </span>
-</a>
-<nav aria-label="Metrics modules" class="md-nav">
-<ul class="md-nav__list">
-<li class="md-nav__item">
-<a class="md-nav__link" href="#accuracypy">
-<span class="md-ellipsis">
-      
-        accuracy.py
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#performancepy">
-<span class="md-ellipsis">
-      
-        performance.py
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#qualitypy-metrics">
-<span class="md-ellipsis">
-      
-        quality.py (metrics)
-      
-    </span>
-</a>
-</li>
-</ul>
-</nav>
 </li>
 <li class="md-nav__item">
 <a class="md-nav__link" href="#sandbox">
@@ -1215,19 +973,19 @@
 </a>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#server-side-integration">
+<a class="md-nav__link" href="#cli">
 <span class="md-ellipsis">
       
-        Server-side integration
+        CLI
       
     </span>
 </a>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#cli-reference">
+<a class="md-nav__link" href="#server-side-integration">
 <span class="md-ellipsis">
       
-        CLI reference
+        Server-side integration
       
     </span>
 </a>
@@ -1755,47 +1513,20 @@
     </label>
 <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
 <li class="md-nav__item">
-<a class="md-nav__link" href="#executive-summary">
+<a class="md-nav__link" href="#pipeline">
 <span class="md-ellipsis">
       
-        Executive summary
+        Pipeline
       
     </span>
 </a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#technology-stack">
-<span class="md-ellipsis">
-      
-        Technology stack
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#system-architecture">
-<span class="md-ellipsis">
-      
-        System architecture
-      
-    </span>
-</a>
-<nav aria-label="System architecture" class="md-nav">
+<nav aria-label="Pipeline" class="md-nav">
 <ul class="md-nav__list">
 <li class="md-nav__item">
-<a class="md-nav__link" href="#pipeline-overview">
+<a class="md-nav__link" href="#design-decisions">
 <span class="md-ellipsis">
       
-        Pipeline overview
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#key-design-decisions">
-<span class="md-ellipsis">
-      
-        Key design decisions
+        Design decisions
       
     </span>
 </a>
@@ -1804,65 +1535,29 @@
 </nav>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#package-structure">
+<a class="md-nav__link" href="#package-layout">
 <span class="md-ellipsis">
       
-        Package structure
+        Package layout
       
     </span>
 </a>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#evaluator-system">
+<a class="md-nav__link" href="#evaluators">
 <span class="md-ellipsis">
       
-        Evaluator system
+        Evaluators
       
     </span>
 </a>
-<nav aria-label="Evaluator system" class="md-nav">
+<nav aria-label="Evaluators" class="md-nav">
 <ul class="md-nav__list">
 <li class="md-nav__item">
-<a class="md-nav__link" href="#class-hierarchy">
+<a class="md-nav__link" href="#patternevaluator-dimensions">
 <span class="md-ellipsis">
       
-        Class hierarchy
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#llmevaluator">
-<span class="md-ellipsis">
-      
-        LLMEvaluator
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#patternevaluator">
-<span class="md-ellipsis">
-      
-        PatternEvaluator
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#qualityevaluator">
-<span class="md-ellipsis">
-      
-        QualityEvaluator
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#standardevaluator">
-<span class="md-ellipsis">
-      
-        StandardEvaluator
+        PatternEvaluator dimensions
       
     </span>
 </a>
@@ -1871,71 +1566,13 @@
 </nav>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#scoring-engine">
+<a class="md-nav__link" href="#scoring-runners-and-reporters">
 <span class="md-ellipsis">
       
-        Scoring engine
+        Scoring, runners, and reporters
       
     </span>
 </a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#runner-architecture">
-<span class="md-ellipsis">
-      
-        Runner architecture
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#reporter-architecture">
-<span class="md-ellipsis">
-      
-        Reporter architecture
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#metrics-modules">
-<span class="md-ellipsis">
-      
-        Metrics modules
-      
-    </span>
-</a>
-<nav aria-label="Metrics modules" class="md-nav">
-<ul class="md-nav__list">
-<li class="md-nav__item">
-<a class="md-nav__link" href="#accuracypy">
-<span class="md-ellipsis">
-      
-        accuracy.py
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#performancepy">
-<span class="md-ellipsis">
-      
-        performance.py
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#qualitypy-metrics">
-<span class="md-ellipsis">
-      
-        quality.py (metrics)
-      
-    </span>
-</a>
-</li>
-</ul>
-</nav>
 </li>
 <li class="md-nav__item">
 <a class="md-nav__link" href="#sandbox">
@@ -1956,19 +1593,19 @@
 </a>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#server-side-integration">
+<a class="md-nav__link" href="#cli">
 <span class="md-ellipsis">
       
-        Server-side integration
+        CLI
       
     </span>
 </a>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#cli-reference">
+<a class="md-nav__link" href="#server-side-integration">
 <span class="md-ellipsis">
       
-        CLI reference
+        Server-side integration
       
     </span>
 </a>
@@ -2009,80 +1646,35 @@
 <svg viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M17 18c.56 0 1 .44 1 1s-.44 1-1 1-1-.44-1-1 .44-1 1-1m0-3c-2.73 0-5.06 1.66-6 4 .94 2.34 3.27 4 6 4s5.06-1.66 6-4c-.94-2.34-3.27-4-6-4m0 6.5a2.5 2.5 0 0 1-2.5-2.5 2.5 2.5 0 0 1 2.5-2.5 2.5 2.5 0 0 1 2.5 2.5 2.5 2.5 0 0 1-2.5 2.5M9.27 20H6V4h7v5h5v4.07c.7.08 1.36.25 2 .49V8l-6-6H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h4.5a8.2 8.2 0 0 1-1.23-2"></path></svg>
 </a>
 <h1 id="architecture-agentic-v2-eval">Architecture: agentic-v2-eval<a class="headerlink" href="#architecture-agentic-v2-eval" title="Permanent link">¶</a></h1>
-<h2 id="executive-summary">Executive summary<a class="headerlink" href="#executive-summary" title="Permanent link">¶</a></h2>
-<p><code>agentic-v2-eval</code> (v0.3.0) is the offline evaluation package in the
-<code>agentic-runtime-platform</code> monorepo. It turns structured metrics and model
-outputs into weighted scores and JSON, Markdown, or HTML reports.</p>
-<p>The framework provides four complementary scoring paths:</p>
+<p><code>agentic-v2-eval</code> is the offline evaluation package in the monorepo. It turns
+structured metrics and model outputs into weighted scores and JSON, Markdown,
+or HTML reports. It requires Python 3.11 or later; build, lint, type-check, and
+coverage settings are in <code>agentic-v2-eval/pyproject.toml</code>.</p>
+<p>It has four scoring paths:</p>
 <ol>
-<li><strong>Rubric scoring</strong> — YAML-defined criteria with explicit weights, applied by the <code>Scorer</code> engine.</li>
-<li><strong>LLM-as-judge</strong> — Choice-anchored prompts sent to an LLM; the judge returns a normalized 0–1 score per criterion.</li>
-<li><strong>Structural pattern evaluation</strong> — Conformance testing for agentic prompt patterns (ReAct, CoVe, Reflexion, RAG) with hard-gate pass/fail conditions.</li>
-<li><strong>Static quality metrics</strong> — AST-based code quality, cyclomatic complexity, lint scores, and classification accuracy computed without any LLM call.</li>
+<li><strong>Rubric scoring</strong>: YAML criteria with weights, applied by <code>Scorer</code>.</li>
+<li><strong>LLM-as-judge</strong>: choice-anchored prompts; the judge returns a normalized
+   0-1 score per criterion.</li>
+<li><strong>Structural pattern evaluation</strong>: conformance checks for ReAct, CoVe,
+   Reflexion, and RAG prompts, with hard-gate pass or fail conditions.</li>
+<li><strong>Static metrics</strong>: AST-based code quality, complexity, lint heuristics, and
+   classification accuracy, with no LLM call.</li>
 </ol>
-<p>All evaluator implementations depend only on <code>LLMClientProtocol</code> — a structural (duck-typed) protocol. Tests inject mocks that satisfy the protocol; no live API calls are made in the test suite.</p>
+<p>Every evaluator depends only on <code>LLMClientProtocol</code>, a structural (duck-typed)
+protocol. The test suite injects fakes that satisfy it and makes no live API
+calls.</p>
 <p>The package is a <code>uv</code> workspace member and declares <code>agentic-tools</code> as a
-dependency. Its concrete LLM adapter loads the shared client only when needed.
-The legacy protocol adapter remains in the runtime, but optional step scoring
-now uses the external EvalKit bridge and runtime-owned rubric resources
-(ADR-042 Slice C). Missing criterion evidence is reported as unavailable, not
-a numeric quality score. The evaluation package does not import the runtime.</p>
+dependency. The concrete LLM adapter and the dataset bridge import it only when
+used. The package never imports the runtime. The runtime imports the protocol
+and uses the external EvalKit bridge and runtime-owned rubric resources for
+optional step scoring (ADR-042, Slice C). It reports missing criterion
+evidence as unavailable instead of as a numeric quality score.</p>
+<p>For task-focused guides, see <a href="../evaluation/runners/">Runners</a>,
+<a href="../evaluation/judge/">Judges</a>, <a href="../evaluation/rubrics/">Rubrics</a>,
+<a href="../evaluation/datasets/">Datasets</a>, and <a href="../evaluation/gating/">Gating</a>. For
+implementation details, see the <a href="../deep-dive-agentic-v2-eval/">deep dive</a>.</p>
 <hr/>
-<h2 id="technology-stack">Technology stack<a class="headerlink" href="#technology-stack" title="Permanent link">¶</a></h2>
-<table>
-<thead>
-<tr>
-<th>Component</th>
-<th>Technology</th>
-<th>Notes</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Language</td>
-<td>Python 3.11+</td>
-<td><code>requires-python = "&gt;=3.11"</code></td>
-</tr>
-<tr>
-<td>Build backend</td>
-<td>hatchling</td>
-<td><code>pyproject.toml</code> as single config source</td>
-</tr>
-<tr>
-<td>Rubric format</td>
-<td>YAML (PyYAML 6.0+)</td>
-<td><code>Scorer</code> rubrics load at construction; evaluator prompt YAML loads when the evaluator module is imported</td>
-</tr>
-<tr>
-<td>LLM access</td>
-<td><code>agentic-tools</code> workspace dependency</td>
-<td>Concrete client loaded by the adapter when needed</td>
-</tr>
-<tr>
-<td>Test runner</td>
-<td>pytest + pytest-asyncio</td>
-<td><code>asyncio_mode = "auto"</code></td>
-</tr>
-<tr>
-<td>Coverage gate</td>
-<td>pytest-cov</td>
-<td><code>fail_under = 80</code>, branch coverage on</td>
-</tr>
-<tr>
-<td>Static analysis</td>
-<td>mypy <code>--strict</code></td>
-<td>Zero findings on <code>src/agentic_v2_eval/</code></td>
-</tr>
-<tr>
-<td>Linting</td>
-<td>ruff</td>
-<td>Rules: E, F, W, I, N, UP, S, B, A, C4, SIM, TCH, RUF</td>
-</tr>
-</tbody>
-</table>
-<hr/>
-<h2 id="system-architecture">System architecture<a class="headerlink" href="#system-architecture" title="Permanent link">¶</a></h2>
-<h3 id="pipeline-overview">Pipeline overview<a class="headerlink" href="#pipeline-overview" title="Permanent link">¶</a></h3>
+<h2 id="pipeline">Pipeline<a class="headerlink" href="#pipeline" title="Permanent link">¶</a></h2>
 <pre class="mermaid"><code>graph LR
     subgraph Inputs["Inputs"]
         RUNS["Run artifacts<br/><i>runs/*.json from the runtime</i>"]
@@ -2111,103 +1703,138 @@ a numeric quality score. The evaluation package does not import the runtime.</p>
     SCORER --&gt; REPORTERS
     REPORTERS --&gt; REPORTS
 </code></pre>
-<h3 id="key-design-decisions">Key design decisions<a class="headerlink" href="#key-design-decisions" title="Permanent link">¶</a></h3>
-<p><strong>Structural protocol for the LLM boundary.</strong> <code>LLMClientProtocol</code> uses
-<code>typing.Protocol</code> with <code>@runtime_checkable</code>. Any object whose <code>generate_text</code>
-method matches the signature can be injected into an evaluator. Tests use
-small fakes instead of calling a provider.</p>
-<p><strong>Scorer rubrics loaded at construction.</strong> A <code>Scorer</code> opens its rubric YAML when it is constructed (<code>load_rubric()</code> reads the file on each call), so test code can pass any path or dict. The evaluator prompt files (<code>quality.yaml</code>, <code>prompt_standard.yaml</code>, <code>prompt_pattern.yaml</code>) are read once when <code>evaluators.quality</code>, <code>evaluators.standard</code> and <code>evaluators.pattern</code> are imported, which the package <code>__init__.py</code> does; a load failure prints a warning and leaves the affected definitions empty.</p>
-<p><strong>EvaluatorRegistry as a classvar singleton.</strong> The registry is a class-level dict rather than a module-level global. Evaluators register themselves at class-definition time via the <code>@EvaluatorRegistry.register("name")</code> decorator. Discovery is automatic: importing any evaluator module is sufficient for it to appear in the registry.</p>
-<p><strong>Median aggregation over multiple judge runs.</strong> <code>PatternEvaluator</code> and
-<code>StandardEvaluator</code> can run a judge prompt more than once and report the median.
-Both constructors default to one run. Increasing <code>runs</code> may reduce the effect
-of one unusual response, but it also increases provider calls and does not make
-an LLM judge deterministic.</p>
-<p><strong>Discriminated union return type for async evaluation.</strong> <code>AsyncStreamingRunner._eval_one</code> returns <code>tuple[Literal[True], R] | tuple[Literal[False], Exception]</code> — a discriminated union that avoids raising exceptions across <code>asyncio.Task</code> boundaries. This pattern keeps the runner fully typed under <code>mypy --strict</code>.</p>
+<h3 id="design-decisions">Design decisions<a class="headerlink" href="#design-decisions" title="Permanent link">¶</a></h3>
+<ul>
+<li><strong>Structural protocol at the LLM boundary.</strong> <code>LLMClientProtocol</code> is a
+  <code>@runtime_checkable</code> <code>typing.Protocol</code>. Any object with a matching
+  <code>generate_text</code> method can be injected, so tests need no provider.</li>
+<li><strong>Rubrics load at construction.</strong> A <code>Scorer</code> reads its rubric YAML when you
+  build it, and accepts a path or a dict. The evaluator prompt files
+  (<code>quality.yaml</code>, <code>prompt_standard.yaml</code>, <code>prompt_pattern.yaml</code>) load once,
+  when <code>evaluators.quality</code>, <code>evaluators.standard</code>, and <code>evaluators.pattern</code>
+  are imported (the package <code>__init__.py</code> imports them). A load failure prints
+  a warning and leaves the affected definitions empty.</li>
+<li><strong><code>EvaluatorRegistry</code> is a class-level dict.</strong> Evaluators register at
+  class-definition time with <code>@EvaluatorRegistry.register("name")</code>, so
+  importing an evaluator module is enough to make it discoverable.</li>
+<li><strong>Median over repeated judge runs.</strong> <code>PatternEvaluator</code> and
+  <code>StandardEvaluator</code> can run the judge prompt several times and report the
+  median. Both default to one run. More runs may damp one unusual response, but
+  they add provider calls and do not make a judge deterministic.</li>
+<li><strong>No exceptions across task boundaries.</strong> <code>AsyncStreamingRunner._eval_one</code>
+  returns <code>tuple[Literal[True], R] | tuple[Literal[False], Exception]</code>, which
+  keeps the runner fully typed under <code>mypy --strict</code>.</li>
+</ul>
 <hr/>
-<h2 id="package-structure">Package structure<a class="headerlink" href="#package-structure" title="Permanent link">¶</a></h2>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a href="#__codelineno-0-1" id="__codelineno-0-1" name="__codelineno-0-1"></a>agentic-v2-eval/
-</span><span id="__span-0-2"><a href="#__codelineno-0-2" id="__codelineno-0-2" name="__codelineno-0-2"></a>├── src/agentic_v2_eval/
-</span><span id="__span-0-3"><a href="#__codelineno-0-3" id="__codelineno-0-3" name="__codelineno-0-3"></a>│   ├── __init__.py          # 17 public exports; version 0.3.0
-</span><span id="__span-0-4"><a href="#__codelineno-0-4" id="__codelineno-0-4" name="__codelineno-0-4"></a>│   ├── __main__.py          # CLI: evaluate + report subcommands
-</span><span id="__span-0-5"><a href="#__codelineno-0-5" id="__codelineno-0-5" name="__codelineno-0-5"></a>│   ├── interfaces.py        # LLMClientProtocol + Evaluator protocols
-</span><span id="__span-0-6"><a href="#__codelineno-0-6" id="__codelineno-0-6" name="__codelineno-0-6"></a>│   ├── scorer.py            # YAML-rubric weighted scoring engine
-</span><span id="__span-0-7"><a href="#__codelineno-0-7" id="__codelineno-0-7" name="__codelineno-0-7"></a>│   ├── datasets.py          # Lazy bridge to tools.agents.benchmarks
-</span><span id="__span-0-8"><a href="#__codelineno-0-8" id="__codelineno-0-8" name="__codelineno-0-8"></a>│   ├── adapters/
-</span><span id="__span-0-9"><a href="#__codelineno-0-9" id="__codelineno-0-9" name="__codelineno-0-9"></a>│   │   └── llm_client.py    # Lazy-loading bridge to agentic-tools LLMClient
-</span><span id="__span-0-10"><a href="#__codelineno-0-10" id="__codelineno-0-10" name="__codelineno-0-10"></a>│   ├── evaluators/
-</span><span id="__span-0-11"><a href="#__codelineno-0-11" id="__codelineno-0-11" name="__codelineno-0-11"></a>│   │   ├── base.py          # Abstract Evaluator + EvaluatorRegistry
-</span><span id="__span-0-12"><a href="#__codelineno-0-12" id="__codelineno-0-12" name="__codelineno-0-12"></a>│   │   ├── llm.py           # LLMEvaluator — choice-anchored 5-point judge
-</span><span id="__span-0-13"><a href="#__codelineno-0-13" id="__codelineno-0-13" name="__codelineno-0-13"></a>│   │   ├── pattern.py       # PatternEvaluator — agentic pattern conformance
-</span><span id="__span-0-14"><a href="#__codelineno-0-14" id="__codelineno-0-14" name="__codelineno-0-14"></a>│   │   ├── quality.py       # QualityEvaluator — 5 output quality dimensions
-</span><span id="__span-0-15"><a href="#__codelineno-0-15" id="__codelineno-0-15" name="__codelineno-0-15"></a>│   │   └── standard.py      # StandardEvaluator — prompt quality 0-10 grading
-</span><span id="__span-0-16"><a href="#__codelineno-0-16" id="__codelineno-0-16" name="__codelineno-0-16"></a>│   ├── metrics/
-</span><span id="__span-0-17"><a href="#__codelineno-0-17" id="__codelineno-0-17" name="__codelineno-0-17"></a>│   │   ├── accuracy.py      # accuracy, precision/recall, F1, confusion matrix
-</span><span id="__span-0-18"><a href="#__codelineno-0-18" id="__codelineno-0-18" name="__codelineno-0-18"></a>│   │   ├── performance.py   # execution time, memory, throughput, latency percentiles
-</span><span id="__span-0-19"><a href="#__codelineno-0-19" id="__codelineno-0-19" name="__codelineno-0-19"></a>│   │   └── quality.py       # code_quality (AST), lint_score, complexity_score
-</span><span id="__span-0-20"><a href="#__codelineno-0-20" id="__codelineno-0-20" name="__codelineno-0-20"></a>│   ├── reporters/
-</span><span id="__span-0-21"><a href="#__codelineno-0-21" id="__codelineno-0-21" name="__codelineno-0-21"></a>│   │   ├── _summary.py      # Shared calculate_summary() utility
-</span><span id="__span-0-22"><a href="#__codelineno-0-22" id="__codelineno-0-22" name="__codelineno-0-22"></a>│   │   ├── json.py          # JsonReporter + generate_json_report()
-</span><span id="__span-0-23"><a href="#__codelineno-0-23" id="__codelineno-0-23" name="__codelineno-0-23"></a>│   │   ├── markdown.py      # MarkdownReporter + generate_markdown_report()
-</span><span id="__span-0-24"><a href="#__codelineno-0-24" id="__codelineno-0-24" name="__codelineno-0-24"></a>│   │   └── html.py          # HtmlReporter (self-contained CSS) + generate_html_report()
-</span><span id="__span-0-25"><a href="#__codelineno-0-25" id="__codelineno-0-25" name="__codelineno-0-25"></a>│   ├── rubrics/
-</span><span id="__span-0-26"><a href="#__codelineno-0-26" id="__codelineno-0-26" name="__codelineno-0-26"></a>│   │   ├── __init__.py      # load_rubric(), list_rubrics(), get_rubric_path()
-</span><span id="__span-0-27"><a href="#__codelineno-0-27" id="__codelineno-0-27" name="__codelineno-0-27"></a>│   │   ├── default.yaml     # 3 criteria: Accuracy/Completeness/Efficiency
-</span><span id="__span-0-28"><a href="#__codelineno-0-28" id="__codelineno-0-28" name="__codelineno-0-28"></a>│   │   ├── agent.yaml       # 6 criteria: general agent output scoring
-</span><span id="__span-0-29"><a href="#__codelineno-0-29" id="__codelineno-0-29" name="__codelineno-0-29"></a>│   │   ├── code.yaml        # 5 criteria: code generation quality
-</span><span id="__span-0-30"><a href="#__codelineno-0-30" id="__codelineno-0-30" name="__codelineno-0-30"></a>│   │   ├── coding_standards.yaml  # 8 criteria: Python/ML coding standards
-</span><span id="__span-0-31"><a href="#__codelineno-0-31" id="__codelineno-0-31" name="__codelineno-0-31"></a>│   │   ├── pattern.yaml     # 6 criteria + hard gates: pattern adherence
-</span><span id="__span-0-32"><a href="#__codelineno-0-32" id="__codelineno-0-32" name="__codelineno-0-32"></a>│   │   ├── quality.yaml     # 5 LLM judge definitions for QualityEvaluator
-</span><span id="__span-0-33"><a href="#__codelineno-0-33" id="__codelineno-0-33" name="__codelineno-0-33"></a>│   │   ├── prompt_standard.yaml   # Judge prompt for StandardEvaluator
-</span><span id="__span-0-34"><a href="#__codelineno-0-34" id="__codelineno-0-34" name="__codelineno-0-34"></a>│   │   └── prompt_pattern.yaml    # Judge prompts + pattern data (ReAct/CoVe/Reflexion/RAG)
-</span><span id="__span-0-35"><a href="#__codelineno-0-35" id="__codelineno-0-35" name="__codelineno-0-35"></a>│   ├── runners/
-</span><span id="__span-0-36"><a href="#__codelineno-0-36" id="__codelineno-0-36" name="__codelineno-0-36"></a>│   │   ├── batch.py         # BatchRunner[T,R] + run_batch_evaluation()
-</span><span id="__span-0-37"><a href="#__codelineno-0-37" id="__codelineno-0-37" name="__codelineno-0-37"></a>│   │   └── streaming.py     # StreamingRunner + AsyncStreamingRunner + run_streaming_evaluation()
-</span><span id="__span-0-38"><a href="#__codelineno-0-38" id="__codelineno-0-38" name="__codelineno-0-38"></a>│   └── sandbox/
-</span><span id="__span-0-39"><a href="#__codelineno-0-39" id="__codelineno-0-39" name="__codelineno-0-39"></a>│       ├── base.py          # Sandbox abstract class + ExecutionResult
-</span><span id="__span-0-40"><a href="#__codelineno-0-40" id="__codelineno-0-40" name="__codelineno-0-40"></a>│       └── local.py         # LocalSubprocessSandbox (subprocess isolation, safe_mode)
-</span><span id="__span-0-41"><a href="#__codelineno-0-41" id="__codelineno-0-41" name="__codelineno-0-41"></a>└── tests/                   # Package tests
-</span><span id="__span-0-42"><a href="#__codelineno-0-42" id="__codelineno-0-42" name="__codelineno-0-42"></a>    ├── conftest.py
-</span><span id="__span-0-43"><a href="#__codelineno-0-43" id="__codelineno-0-43" name="__codelineno-0-43"></a>    ├── test_adapters.py
-</span><span id="__span-0-44"><a href="#__codelineno-0-44" id="__codelineno-0-44" name="__codelineno-0-44"></a>    ├── test_benchmarks.py
-</span><span id="__span-0-45"><a href="#__codelineno-0-45" id="__codelineno-0-45" name="__codelineno-0-45"></a>    ├── test_datasets_bridge.py
-</span><span id="__span-0-46"><a href="#__codelineno-0-46" id="__codelineno-0-46" name="__codelineno-0-46"></a>    ├── test_eval.py
-</span><span id="__span-0-47"><a href="#__codelineno-0-47" id="__codelineno-0-47" name="__codelineno-0-47"></a>    ├── test_evaluator_parse_caps.py
-</span><span id="__span-0-48"><a href="#__codelineno-0-48" id="__codelineno-0-48" name="__codelineno-0-48"></a>    ├── test_llm_evaluator.py
-</span><span id="__span-0-49"><a href="#__codelineno-0-49" id="__codelineno-0-49" name="__codelineno-0-49"></a>    ├── test_metrics.py
-</span><span id="__span-0-50"><a href="#__codelineno-0-50" id="__codelineno-0-50" name="__codelineno-0-50"></a>    ├── test_pattern_evaluator.py
-</span><span id="__span-0-51"><a href="#__codelineno-0-51" id="__codelineno-0-51" name="__codelineno-0-51"></a>    ├── test_quality_evaluator.py
-</span><span id="__span-0-52"><a href="#__codelineno-0-52" id="__codelineno-0-52" name="__codelineno-0-52"></a>    ├── test_reporters.py
-</span><span id="__span-0-53"><a href="#__codelineno-0-53" id="__codelineno-0-53" name="__codelineno-0-53"></a>    ├── test_rubrics.py
-</span><span id="__span-0-54"><a href="#__codelineno-0-54" id="__codelineno-0-54" name="__codelineno-0-54"></a>    ├── test_sandbox.py
-</span><span id="__span-0-55"><a href="#__codelineno-0-55" id="__codelineno-0-55" name="__codelineno-0-55"></a>    ├── test_standard_evaluator.py
-</span><span id="__span-0-56"><a href="#__codelineno-0-56" id="__codelineno-0-56" name="__codelineno-0-56"></a>    └── verify_p2.py
-</span></code></pre></div>
+<h2 id="package-layout">Package layout<a class="headerlink" href="#package-layout" title="Permanent link">¶</a></h2>
+<p>All source is under <code>agentic-v2-eval/src/agentic_v2_eval/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>__init__.py</code>, <code>__main__.py</code></td>
+<td>Public exports; CLI (<code>evaluate</code> and <code>report</code> subcommands)</td>
+</tr>
+<tr>
+<td><code>interfaces.py</code></td>
+<td><code>LLMClientProtocol</code> and the <code>Evaluator</code> protocol</td>
+</tr>
+<tr>
+<td><code>scorer.py</code></td>
+<td><code>Scorer</code>, <code>ScoringResult</code>: YAML-rubric weighted scoring</td>
+</tr>
+<tr>
+<td><code>evaluators/</code></td>
+<td><code>base.py</code> (abstract <code>Evaluator</code>, <code>EvaluatorRegistry</code>), <code>llm.py</code>, <code>pattern.py</code>, <code>quality.py</code>, <code>standard.py</code></td>
+</tr>
+<tr>
+<td><code>metrics/</code></td>
+<td><code>accuracy.py</code>, <code>performance.py</code>, <code>quality.py</code></td>
+</tr>
+<tr>
+<td><code>reporters/</code></td>
+<td><code>json.py</code>, <code>markdown.py</code>, <code>html.py</code>, shared <code>_summary.py</code></td>
+</tr>
+<tr>
+<td><code>rubrics/</code></td>
+<td>Scoring rubrics and judge-prompt YAML, plus <code>load_rubric()</code>, <code>list_rubrics()</code>, <code>get_rubric_path()</code></td>
+</tr>
+<tr>
+<td><code>runners/</code></td>
+<td><code>batch.py</code>, <code>streaming.py</code></td>
+</tr>
+<tr>
+<td><code>sandbox/</code></td>
+<td><code>base.py</code> (<code>Sandbox</code>, <code>ExecutionResult</code>), <code>local.py</code> (<code>LocalSubprocessSandbox</code>)</td>
+</tr>
+<tr>
+<td><code>adapters/llm_client.py</code></td>
+<td>Lazy bridge to the <code>agentic-tools</code> <code>LLMClient</code></td>
+</tr>
+<tr>
+<td><code>datasets.py</code></td>
+<td>Lazy bridge to <code>tools.agents.benchmarks</code></td>
+</tr>
+</tbody>
+</table>
 <hr/>
-<h2 id="evaluator-system">Evaluator system<a class="headerlink" href="#evaluator-system" title="Permanent link">¶</a></h2>
-<h3 id="class-hierarchy">Class hierarchy<a class="headerlink" href="#class-hierarchy" title="Permanent link">¶</a></h3>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a>abc.ABC
-</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>└── Evaluator (base.py)
-</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>    └── LLMEvaluator (llm.py)  @dataclass, registered as "llm"
-</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>
-</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>EvaluatorRegistry.register("pattern") → PatternEvaluator (pattern.py)
-</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>EvaluatorRegistry.register("quality") → QualityEvaluator (quality.py)
-</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>EvaluatorRegistry.register("standard") → StandardEvaluator (standard.py)
-</span></code></pre></div>
-<p>Note: <code>PatternEvaluator</code>, <code>QualityEvaluator</code>, and <code>StandardEvaluator</code> do not extend the abstract <code>Evaluator</code> base class directly — they satisfy the duck-typed <code>Evaluator</code> protocol from <code>interfaces.py</code> while being accepted by the registry's wider <code>type[Any]</code> parameter.</p>
-<h3 id="llmevaluator">LLMEvaluator<a class="headerlink" href="#llmevaluator" title="Permanent link">¶</a></h3>
-<p>The general-purpose choice-anchored judge. Constructs a prompt from <code>prompt_template</code> and <code>system_prompt</code>, sends it to the LLM, then maps the response to a score using <code>STANDARD_CHOICES = [(1, 0.0), (2, 0.25), (3, 0.5), (4, 0.75), (5, 1.0)]</code>.</p>
-<p>Score extraction reads the <strong>last line</strong> of the response first (exact match), then falls back to scanning the last three lines (containment match). If no choice is matched, the score is 0.0 and <code>passed = False</code>.</p>
-<p>Temperature is set to 0.0 for deterministic output.</p>
-<h3 id="patternevaluator">PatternEvaluator<a class="headerlink" href="#patternevaluator" title="Permanent link">¶</a></h3>
-<p>Evaluates whether a prompt or output correctly follows an agentic reasoning pattern. The evaluation sends a structured judge prompt loaded from <code>rubrics/prompt_pattern.yaml</code> that defines two layers of scoring:</p>
-<p><strong>Universal dimensions (7 total, 0–5 scale each):</strong></p>
+<h2 id="evaluators">Evaluators<a class="headerlink" href="#evaluators" title="Permanent link">¶</a></h2>
+<p><code>LLMEvaluator</code> subclasses the abstract <code>Evaluator</code> and registers as <code>"llm"</code>.
+<code>PatternEvaluator</code>, <code>QualityEvaluator</code>, and <code>StandardEvaluator</code> register under
+<code>"pattern"</code>, <code>"quality"</code>, and <code>"standard"</code> but do not subclass it. They satisfy
+the duck-typed protocol in <code>interfaces.py</code>, which is why <code>register()</code> accepts
+<code>type[Any]</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Evaluator</th>
+<th>Scores</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LLMEvaluator</code></td>
+<td>One response against caller-defined choices (built-in 1-5 maps to 0.0-1.0)</td>
+<td><code>dict</code> with <code>score</code>, <code>passed</code>, <code>raw_response</code></td>
+</tr>
+<tr>
+<td><code>QualityEvaluator</code></td>
+<td>One output on five dimensions, one judge call each</td>
+<td><code>float</code> per dimension</td>
+</tr>
+<tr>
+<td><code>StandardEvaluator</code></td>
+<td>A prompt template on five 0-10 dimensions</td>
+<td><code>StandardScore</code> with grade</td>
+</tr>
+<tr>
+<td><code>PatternEvaluator</code></td>
+<td>Whether a prompt or output follows an agentic pattern</td>
+<td><code>PatternScore</code> with hard-gate verdict</td>
+</tr>
+</tbody>
+</table>
+<p>Usage examples are in <a href="../evaluation/judge/">Judges</a>.</p>
+<p><strong><code>QualityEvaluator</code> dimensions</strong> (definitions load from <code>rubrics/quality.yaml</code>):
+<code>COHERENCE</code>, <code>FLUENCY</code>, <code>RELEVANCE</code>, <code>GROUNDEDNESS</code>, <code>SIMILARITY</code>. All use the
+1-5 to 0.0-1.0 choice scale; the caller picks which to run.</p>
+<p><strong><code>StandardEvaluator</code> dimensions:</strong> clarity, effectiveness, structure,
+specificity, and completeness, each 0-10.</p>
+<h3 id="patternevaluator-dimensions"><code>PatternEvaluator</code> dimensions<a class="headerlink" href="#patternevaluator-dimensions" title="Permanent link">¶</a></h3>
+<p>The judge prompt in <code>rubrics/prompt_pattern.yaml</code> scores seven universal
+dimensions (0-5 each) plus three pattern-specific ones.</p>
 <table>
 <thead>
 <tr>
 <th>Code</th>
-<th>Dimension</th>
-<th>Hard Gate</th>
+<th>Universal dimension</th>
+<th>Hard gate</th>
 </tr>
 </thead>
 <tbody>
@@ -2238,7 +1865,7 @@ an LLM judge deterministic.</p>
 </tr>
 <tr>
 <td>PR</td>
-<td>Pattern Robustness</td>
+<td>Pattern Robustness (0-1 scale)</td>
 <td>Yes (min 0.75)</td>
 </tr>
 <tr>
@@ -2248,7 +1875,6 @@ an LLM judge deterministic.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Pattern-specific dimensions (3 per pattern, 0–5 scale):</strong></p>
 <table>
 <thead>
 <tr>
@@ -2259,446 +1885,188 @@ an LLM judge deterministic.</p>
 <tbody>
 <tr>
 <td>ReAct</td>
-<td>R1 (Thought/Action Separation), R2 (Observation Binding), R3 (Termination Discipline)</td>
+<td>R1 Thought/Action Separation, R2 Observation Binding, R3 Termination Discipline</td>
 </tr>
 <tr>
 <td>CoVe</td>
-<td>C1 (Verification Question Quality), C2 (Evidence Independence), C3 (Revision Delta)</td>
+<td>C1 Verification Question Quality, C2 Evidence Independence, C3 Revision Delta</td>
 </tr>
 <tr>
 <td>Reflexion</td>
-<td>F1 (Critique Specificity), F2 (Memory Utilization), F3 (Improvement Signal)</td>
+<td>F1 Critique Specificity, F2 Memory Utilization, F3 Improvement Signal</td>
 </tr>
 <tr>
 <td>RAG</td>
-<td>G1 (Retrieval Trigger Accuracy), G2 (Evidence Grounding), G3 (Citation Discipline)</td>
+<td>G1 Retrieval Trigger Accuracy, G2 Evidence Grounding, G3 Citation Discipline</td>
 </tr>
 </tbody>
 </table>
-<p>Scores are aggregated using <strong>median</strong> across <code>runs</code> invocations. Hard gates are evaluated on the aggregated medians, not per-run.</p>
-<h3 id="qualityevaluator">QualityEvaluator<a class="headerlink" href="#qualityevaluator" title="Permanent link">¶</a></h3>
-<p>Scores output quality across five independent LLM judge calls. Each call uses an <code>LLMEvaluatorDefinition</code> loaded from <code>rubrics/quality.yaml</code>:</p>
-<table>
-<thead>
-<tr>
-<th>Constant</th>
-<th>Dimension</th>
-<th>Key Input Variable</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>COHERENCE</code></td>
-<td>Logical flow and consistency</td>
-<td><code>{{input}}</code>, <code>{{completion}}</code></td>
-</tr>
-<tr>
-<td><code>FLUENCY</code></td>
-<td>Grammar, spelling, natural language</td>
-<td><code>{{completion}}</code></td>
-</tr>
-<tr>
-<td><code>RELEVANCE</code></td>
-<td>On-topic alignment with query</td>
-<td><code>{{input}}</code>, <code>{{completion}}</code></td>
-</tr>
-<tr>
-<td><code>GROUNDEDNESS</code></td>
-<td>Claims supported by provided context</td>
-<td><code>{{context}}</code>, <code>{{completion}}</code></td>
-</tr>
-<tr>
-<td><code>SIMILARITY</code></td>
-<td>Semantic overlap with reference</td>
-<td><code>{{expected}}</code>, <code>{{completion}}</code></td>
-</tr>
-</tbody>
-</table>
-<p>All five use <code>STANDARD_CHOICES</code> (1–5 → 0.0–1.0). The caller selects which dimensions to evaluate and accumulates scores.</p>
-<h3 id="standardevaluator">StandardEvaluator<a class="headerlink" href="#standardevaluator" title="Permanent link">¶</a></h3>
-<p>Evaluates prompt templates on five 0–10 dimensions using a judge prompt from <code>rubrics/prompt_standard.yaml</code>. The judge returns JSON:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="p">{</span>
-</span><span id="__span-2-2"><a href="#__codelineno-2-2" id="__codelineno-2-2" name="__codelineno-2-2"></a><span class="w">  </span><span class="nt">"scores"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-2-3"><a href="#__codelineno-2-3" id="__codelineno-2-3" name="__codelineno-2-3"></a><span class="w">    </span><span class="nt">"clarity"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span>
-</span><span id="__span-2-4"><a href="#__codelineno-2-4" id="__codelineno-2-4" name="__codelineno-2-4"></a><span class="w">    </span><span class="nt">"effectiveness"</span><span class="p">:</span><span class="w"> </span><span class="mi">7</span><span class="p">,</span>
-</span><span id="__span-2-5"><a href="#__codelineno-2-5" id="__codelineno-2-5" name="__codelineno-2-5"></a><span class="w">    </span><span class="nt">"structure"</span><span class="p">:</span><span class="w"> </span><span class="mi">9</span><span class="p">,</span>
-</span><span id="__span-2-6"><a href="#__codelineno-2-6" id="__codelineno-2-6" name="__codelineno-2-6"></a><span class="w">    </span><span class="nt">"specificity"</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span>
-</span><span id="__span-2-7"><a href="#__codelineno-2-7" id="__codelineno-2-7" name="__codelineno-2-7"></a><span class="w">    </span><span class="nt">"completeness"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span>
-</span><span id="__span-2-8"><a href="#__codelineno-2-8" id="__codelineno-2-8" name="__codelineno-2-8"></a><span class="w">  </span><span class="p">},</span>
-</span><span id="__span-2-9"><a href="#__codelineno-2-9" id="__codelineno-2-9" name="__codelineno-2-9"></a><span class="w">  </span><span class="nt">"improvements"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"Add output format section"</span><span class="p">,</span><span class="w"> </span><span class="s2">"Include examples"</span><span class="p">],</span>
-</span><span id="__span-2-10"><a href="#__codelineno-2-10" id="__codelineno-2-10" name="__codelineno-2-10"></a><span class="w">  </span><span class="nt">"confidence"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.92</span>
-</span><span id="__span-2-11"><a href="#__codelineno-2-11" id="__codelineno-2-11" name="__codelineno-2-11"></a><span class="p">}</span>
-</span></code></pre></div>
-<p>Grade mapping: A (≥ 90%), B (≥ 80%), C (≥ 70%), D (≥ 60%), F (&lt; 60%). Pass threshold: <code>overall_score &gt;= 7.0</code>.</p>
-<p>Input content longer than 18,000 characters is truncated: the first 16,000 characters are preserved along with the last 1,000 characters, separated by a truncation marker.</p>
 <hr/>
-<h2 id="scoring-engine">Scoring engine<a class="headerlink" href="#scoring-engine" title="Permanent link">¶</a></h2>
-<p><code>scorer.py</code> implements <code>Scorer</code> and <code>ScoringResult</code>. The scorer:</p>
-<ol>
-<li>Loads a rubric from a YAML file path or an in-memory dict.</li>
-<li>Parses <code>criteria</code> entries into <code>Criterion</code> dataclasses (name, weight, description, min_value, max_value).</li>
-<li>On <code>score(results: dict[str, float])</code>: clamps each input value to <code>[min_value, max_value]</code>, normalizes to <code>[0, 1]</code>, multiplies by weight, sums, and divides by total weight.</li>
-<li>Returns <code>ScoringResult(total_score, weighted_score, criterion_scores, missing_criteria)</code>.</li>
-</ol>
-<p><code>total_score</code> is the unweighted mean. <code>weighted_score</code> is the weight-adjusted aggregate in <code>[0.0, 1.0]</code>. Criteria absent from the input are recorded in <code>missing_criteria</code> without failing the call.</p>
-<hr/>
-<h2 id="runner-architecture">Runner architecture<a class="headerlink" href="#runner-architecture" title="Permanent link">¶</a></h2>
-<p>All runners are generic over <code>T</code> (test case type) and <code>R</code> (result type), accepting any callable <code>evaluator: Callable[[T], R]</code>.</p>
+<h2 id="scoring-runners-and-reporters">Scoring, runners, and reporters<a class="headerlink" href="#scoring-runners-and-reporters" title="Permanent link">¶</a></h2>
+<p><strong><code>Scorer</code></strong> clamps each input value to its criterion's <code>[min_value, max_value]</code>,
+normalizes it to <code>[0, 1]</code>, and returns a weighted mean. Criteria missing from the
+input are listed in <code>ScoringResult.missing_criteria</code> and do not fail the call.
+See the <a href="../deep-dive-agentic-v2-eval/#scorer">deep dive</a> for the exact formulas.</p>
+<p><strong>Runners</strong> are generic over test-case type <code>T</code> and result type <code>R</code> and take
+any <code>Callable[[T], R]</code>. Usage and error behavior are in
+<a href="../evaluation/runners/">Runners</a>.</p>
 <table>
 <thead>
 <tr>
 <th>Runner</th>
-<th>Execution Model</th>
-<th>Result Order</th>
-<th>Use Case</th>
+<th>Model</th>
+<th>Result order</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>BatchRunner[T,R]</code></td>
-<td>Sync, sequential</td>
+<td><code>BatchRunner</code></td>
+<td>Sync, sequential; returns <code>BatchResult</code></td>
 <td>Submission order</td>
-<td>CI pipelines, finite datasets, all results required before reporting</td>
 </tr>
 <tr>
-<td><code>StreamingRunner[T,R]</code></td>
+<td><code>StreamingRunner</code></td>
 <td>Sync iterator</td>
 <td>Submission order</td>
-<td>Terminal progress display without async complexity</td>
 </tr>
 <tr>
-<td><code>AsyncStreamingRunner[T,R]</code></td>
-<td>Async, <code>asyncio.Semaphore(max_concurrency)</code></td>
-<td>Completion order (FIRST_COMPLETED)</td>
-<td>I/O-bound LLM scoring, up to N concurrent calls</td>
+<td><code>AsyncStreamingRunner</code></td>
+<td>Async, bounded by <code>asyncio.Semaphore(max_concurrency)</code>; takes sync or async evaluators</td>
+<td>Completion order</td>
 </tr>
 </tbody>
 </table>
-<p><code>BatchRunner.run()</code> returns <code>BatchResult[R]</code> with <code>.results</code>, <code>.errors</code>, <code>.total</code>, <code>.successful</code>, <code>.failed</code>, and <code>.success_rate</code>.</p>
-<p><code>StreamingRunner.run()</code> returns <code>StreamingStats</code>. <code>StreamingRunner.iter_results()</code> is a generator that yields each result as it completes.</p>
-<p><code>AsyncStreamingRunner.iter_results()</code> is an <code>AsyncIterator[R]</code>. It accepts both sync and async evaluator functions (detected via <code>inspect.isawaitable</code>). Concurrency is bounded by a semaphore; results are drained as tasks complete.</p>
-<hr/>
-<h2 id="reporter-architecture">Reporter architecture<a class="headerlink" href="#reporter-architecture" title="Permanent link">¶</a></h2>
-<p>All reporters share <code>calculate_summary()</code> from <code>reporters/_summary.py</code>, which computes mean/min/max for numeric fields plus a total count.</p>
+<p><strong>Reporters</strong> share <code>calculate_summary()</code> (mean, min, and max of numeric fields
+plus a count). <code>JsonReporter</code>, <code>MarkdownReporter</code>, and <code>HtmlReporter</code> each have
+a class API and a <code>generate_*_report(results, path)</code> function. The HTML output
+is self-contained with embedded CSS and colors scores by configurable
+<code>score_thresholds</code>.</p>
+<p><strong>Metrics</strong> need no LLM:</p>
 <table>
 <thead>
 <tr>
-<th>Reporter</th>
-<th>Function API</th>
-<th>Class API</th>
-<th>Output Format</th>
+<th>Module</th>
+<th>Functions</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>JsonReporter</code></td>
-<td><code>generate_json_report(results, path)</code></td>
-<td><code>JsonReporter(config).generate(results, path)</code></td>
-<td><code>{metadata, results, summary}</code></td>
+<td><code>metrics/accuracy.py</code></td>
+<td><code>calculate_accuracy</code>, <code>calculate_precision_recall</code>, <code>calculate_f1_score</code>, <code>calculate_confusion_matrix</code></td>
 </tr>
 <tr>
-<td><code>MarkdownReporter</code></td>
-<td><code>generate_markdown_report(results, path)</code></td>
-<td><code>MarkdownReporter(config).generate(results, path)</code></td>
-<td>Heading + ToC + summary stats + pipe table</td>
+<td><code>metrics/performance.py</code></td>
+<td><code>execution_time_score</code>, <code>memory_usage_score</code>, <code>throughput_score</code>, <code>measure_time</code>, <code>benchmark</code>, <code>latency_percentiles</code></td>
 </tr>
 <tr>
-<td><code>HtmlReporter</code></td>
-<td><code>generate_html_report(results, path)</code></td>
-<td><code>HtmlReporter(config).generate(results, path)</code></td>
-<td>Self-contained HTML with embedded CSS</td>
+<td><code>metrics/quality.py</code></td>
+<td><code>code_quality_score</code>, <code>lint_score</code>, <code>complexity_score</code> (cyclomatic, via <code>ast.walk</code>)</td>
 </tr>
 </tbody>
 </table>
-<p><code>HtmlReporter</code> applies score color coding: cells are styled <code>score-high</code> (green, ≥ 0.8), <code>score-medium</code> (amber, ≥ 0.5), or <code>score-low</code> (red, &lt; 0.5) based on configurable <code>score_thresholds</code>.</p>
-<hr/>
-<h2 id="metrics-modules">Metrics modules<a class="headerlink" href="#metrics-modules" title="Permanent link">¶</a></h2>
-<h3 id="accuracypy">accuracy.py<a class="headerlink" href="#accuracypy" title="Permanent link">¶</a></h3>
-<ul>
-<li><code>calculate_accuracy(predictions, ground_truth)</code> — element-wise equality, returns float in [0, 1].</li>
-<li><code>calculate_precision_recall(predictions, ground_truth, positive_label)</code> — binary classification precision and recall.</li>
-<li><code>calculate_f1_score(predictions, ground_truth, positive_label)</code> — harmonic mean of precision and recall.</li>
-<li><code>calculate_confusion_matrix(predictions, ground_truth, labels)</code> — nested dict <code>matrix[actual][predicted]</code>.</li>
-</ul>
-<h3 id="performancepy">performance.py<a class="headerlink" href="#performancepy" title="Permanent link">¶</a></h3>
-<ul>
-<li><code>execution_time_score(time_seconds, threshold, penalty_factor)</code> — score 1.0 at or below threshold; exponential decay above.</li>
-<li><code>memory_usage_score(memory_bytes, threshold_mb)</code> — score 1.0 at or below threshold; linear decay above.</li>
-<li><code>throughput_score(items_per_second, target_throughput)</code> — <code>min(1.0, rate/target)</code>.</li>
-<li><code>measure_time()</code> — context manager; populates <code>result["elapsed"]</code> on exit.</li>
-<li><code>benchmark(func, *args, iterations, warmup)</code> — multi-iteration timing returning <code>(last_result, stats_dict)</code>.</li>
-<li><code>latency_percentiles(latencies, percentiles)</code> — P50/P90/P95/P99 from a latency sample list.</li>
-</ul>
-<h3 id="qualitypy-metrics">quality.py (metrics)<a class="headerlink" href="#qualitypy-metrics" title="Permanent link">¶</a></h3>
-<ul>
-<li><code>code_quality_score(code, language)</code> — combines structure, common issues, and Python AST validity checks into a single [0, 1] score.</li>
-<li><code>lint_score(code, language)</code> — heuristic checks (spacing, line length, trailing whitespace, TODO comments, print statements) with per-issue deductions from 1.0.</li>
-<li><code>complexity_score(code, language, max_complexity)</code> — cyclomatic complexity via <code>ast.walk</code>; score 1.0 at or below <code>max_complexity</code>, linear decay above.</li>
-</ul>
 <hr/>
 <h2 id="sandbox">Sandbox<a class="headerlink" href="#sandbox" title="Permanent link">¶</a></h2>
-<p><code>LocalSubprocessSandbox</code> (in <code>sandbox/local.py</code>) runs commands in a subprocess with a configurable timeout (default 30 s) and an optional blocked-command list (<code>safe_mode=True</code>).</p>
-<p>Blocked commands in safe mode include: <code>rm</code>, <code>wget</code>, <code>curl</code>, <code>nc</code>, <code>kill</code>, <code>dd</code>, <code>mkfs</code>, and other destructive or network-accessing commands.</p>
-<p>The sandbox prevents path-escape by rejecting a working directory, or a file read/write path, that resolves outside the sandbox root. It does not provide container-level isolation; for higher assurance, wrap the evaluator in a Docker image.</p>
+<p><code>LocalSubprocessSandbox</code> runs commands in a subprocess with a configurable
+timeout (default 30 seconds). With <code>safe_mode=True</code> (the default) it blocks 20
+destructive or network-capable commands (for example <code>rm</code>, <code>curl</code>, <code>kill</code>) and
+rejects any working directory or file path that resolves outside the sandbox
+root.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p><code>safe_mode</code> scans command text. It is not syscall interception and not
+container isolation. For stronger isolation, run the evaluator inside a
+Docker image.</p>
+</div>
 <hr/>
 <h2 id="dataset-bridge">Dataset bridge<a class="headerlink" href="#dataset-bridge" title="Permanent link">¶</a></h2>
-<p><code>datasets.py</code> provides a lazy facade over <code>tools.agents.benchmarks</code>. The benchmark modules are imported only on first access, not at package import time.</p>
-<p>Available benchmarks:</p>
-<table>
-<thead>
-<tr>
-<th>ID</th>
-<th>Name</th>
-<th>Tasks</th>
-<th>Notes</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>swe-bench</code></td>
-<td>SWE-bench</td>
-<td>Full</td>
-<td>Real GitHub issues</td>
-</tr>
-<tr>
-<td><code>swe-bench-lite</code></td>
-<td>SWE-bench Lite</td>
-<td>300</td>
-<td>Quick evaluation subset</td>
-</tr>
-<tr>
-<td><code>swe-bench-verified</code></td>
-<td>SWE-bench Verified</td>
-<td>Subset</td>
-<td>Human-validated</td>
-</tr>
-<tr>
-<td><code>humaneval</code></td>
-<td>HumanEval</td>
-<td>164</td>
-<td>Python function-level tasks</td>
-</tr>
-<tr>
-<td><code>humaneval-plus</code></td>
-<td>HumanEval+</td>
-<td>164</td>
-<td>HumanEval with additional tests</td>
-</tr>
-<tr>
-<td><code>mbpp</code></td>
-<td>MBPP</td>
-<td>974</td>
-<td>Basic Python programming</td>
-</tr>
-<tr>
-<td><code>mbpp-sanitized</code></td>
-<td>MBPP Sanitized</td>
-<td>427</td>
-<td>Cleaned MBPP subset</td>
-</tr>
-<tr>
-<td><code>codeclash</code></td>
-<td>CodeClash</td>
-<td>Variable</td>
-<td>Competitive programming</td>
-</tr>
-<tr>
-<td><code>custom-local</code></td>
-<td>Custom Local</td>
-<td>Variable</td>
-<td>User-defined tasks</td>
-</tr>
-</tbody>
-</table>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">agentic_v2_eval.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_benchmark</span><span class="p">,</span> <span class="n">list_benchmarks</span>
-</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a>
-</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a><span class="n">tasks</span> <span class="o">=</span> <span class="n">load_benchmark</span><span class="p">(</span><span class="s2">"humaneval"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
-</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a><span class="k">for</span> <span class="n">task</span> <span class="ow">in</span> <span class="n">tasks</span><span class="p">:</span>
-</span><span id="__span-3-5"><a href="#__codelineno-3-5" id="__codelineno-3-5" name="__codelineno-3-5"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">task</span><span class="o">.</span><span class="n">task_id</span><span class="p">,</span> <span class="n">task</span><span class="o">.</span><span class="n">prompt</span><span class="p">[:</span><span class="mi">60</span><span class="p">])</span>
+<p><code>datasets.py</code> is a lazy facade over <code>tools.agents.benchmarks</code>; the benchmark
+modules import on first access, not at package import. It needs <code>agentic-tools</code>
+to be importable. The benchmark list and loader usage are in
+<a href="../evaluation/datasets/">Datasets</a>.</p>
+<h2 id="cli">CLI<a class="headerlink" href="#cli" title="Permanent link">¶</a></h2>
+<p>The entry point is <code>python -m agentic_v2_eval</code> or the <code>agentic-v2-eval</code> console
+script, with two subcommands:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a href="#__codelineno-0-1" id="__codelineno-0-1" name="__codelineno-0-1"></a>python<span class="w"> </span>-m<span class="w"> </span>agentic_v2_eval<span class="w"> </span>evaluate<span class="w"> </span>results.json<span class="w"> </span>--rubric<span class="w"> </span>rubrics/code.yaml<span class="w"> </span>--output<span class="w"> </span>scored.json
+</span><span id="__span-0-2"><a href="#__codelineno-0-2" id="__codelineno-0-2" name="__codelineno-0-2"></a>python<span class="w"> </span>-m<span class="w"> </span>agentic_v2_eval<span class="w"> </span>report<span class="w"> </span>results.json<span class="w"> </span>--format<span class="w"> </span>html<span class="w"> </span>--output<span class="w"> </span>report.html<span class="w">   </span><span class="c1"># markdown is the default</span>
 </span></code></pre></div>
-<hr/>
+<p><code>evaluate</code> reads a JSON list of result dicts, or an object with a <code>"results"</code>
+list, scores each dict against the rubric, and prints the average weighted
+score. It never calls an LLM. To score with a judge, build an evaluator in
+Python.</p>
 <h2 id="server-side-integration">Server-side integration<a class="headerlink" href="#server-side-integration" title="Permanent link">¶</a></h2>
-<p>The <code>agentic-workflows-v2</code> server runs its own three-stage evaluation pipeline that is architecturally parallel to but distinct from the standalone <code>agentic-v2-eval</code> package. The integration point is the <code>GET /api/runs/{filename}/evaluation</code> API endpoint.</p>
-<p>See <code>docs/evaluation/gating.md</code> for the full server-side scoring pipeline, scoring profiles, and hard gate specification.</p>
-<hr/>
-<h2 id="cli-reference">CLI reference<a class="headerlink" href="#cli-reference" title="Permanent link">¶</a></h2>
-<p>The CLI is the <code>__main__.py</code> entry point, available as <code>python -m agentic_v2_eval</code> or via the <code>agentic-v2-eval</code> console script registered in <code>pyproject.toml</code>.</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a href="#__codelineno-4-1" id="__codelineno-4-1" name="__codelineno-4-1"></a><span class="c1"># Score results.json against the built-in default rubric</span>
-</span><span id="__span-4-2"><a href="#__codelineno-4-2" id="__codelineno-4-2" name="__codelineno-4-2"></a>python<span class="w"> </span>-m<span class="w"> </span>agentic_v2_eval<span class="w"> </span>evaluate<span class="w"> </span>results.json
-</span><span id="__span-4-3"><a href="#__codelineno-4-3" id="__codelineno-4-3" name="__codelineno-4-3"></a>
-</span><span id="__span-4-4"><a href="#__codelineno-4-4" id="__codelineno-4-4" name="__codelineno-4-4"></a><span class="c1"># Score against a custom rubric and save scored output</span>
-</span><span id="__span-4-5"><a href="#__codelineno-4-5" id="__codelineno-4-5" name="__codelineno-4-5"></a>python<span class="w"> </span>-m<span class="w"> </span>agentic_v2_eval<span class="w"> </span>evaluate<span class="w"> </span>results.json<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-4-6"><a href="#__codelineno-4-6" id="__codelineno-4-6" name="__codelineno-4-6"></a><span class="w">  </span>--rubric<span class="w"> </span>rubrics/code.yaml<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-4-7"><a href="#__codelineno-4-7" id="__codelineno-4-7" name="__codelineno-4-7"></a><span class="w">  </span>--output<span class="w"> </span>scored.json
-</span><span id="__span-4-8"><a href="#__codelineno-4-8" id="__codelineno-4-8" name="__codelineno-4-8"></a>
-</span><span id="__span-4-9"><a href="#__codelineno-4-9" id="__codelineno-4-9" name="__codelineno-4-9"></a><span class="c1"># Generate an HTML report</span>
-</span><span id="__span-4-10"><a href="#__codelineno-4-10" id="__codelineno-4-10" name="__codelineno-4-10"></a>python<span class="w"> </span>-m<span class="w"> </span>agentic_v2_eval<span class="w"> </span>report<span class="w"> </span>results.json<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-4-11"><a href="#__codelineno-4-11" id="__codelineno-4-11" name="__codelineno-4-11"></a><span class="w">  </span>--format<span class="w"> </span>html<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-4-12"><a href="#__codelineno-4-12" id="__codelineno-4-12" name="__codelineno-4-12"></a><span class="w">  </span>--output<span class="w"> </span>report.html
-</span><span id="__span-4-13"><a href="#__codelineno-4-13" id="__codelineno-4-13" name="__codelineno-4-13"></a>
-</span><span id="__span-4-14"><a href="#__codelineno-4-14" id="__codelineno-4-14" name="__codelineno-4-14"></a><span class="c1"># Generate a Markdown report (default format)</span>
-</span><span id="__span-4-15"><a href="#__codelineno-4-15" id="__codelineno-4-15" name="__codelineno-4-15"></a>python<span class="w"> </span>-m<span class="w"> </span>agentic_v2_eval<span class="w"> </span>report<span class="w"> </span>results.json<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-4-16"><a href="#__codelineno-4-16" id="__codelineno-4-16" name="__codelineno-4-16"></a><span class="w">  </span>--format<span class="w"> </span>markdown<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-4-17"><a href="#__codelineno-4-17" id="__codelineno-4-17" name="__codelineno-4-17"></a><span class="w">  </span>--output<span class="w"> </span>report.md
-</span></code></pre></div>
-<p>The <code>evaluate</code> command accepts a JSON file containing either a list of result dicts or a dict with a <code>"results"</code> key containing a list. Each dict is scored against the rubric; the average weighted score is printed to stdout.</p>
-<hr/>
+<p><code>agentic-workflows-v2</code> runs its own evaluation pipeline, separate from this
+package. The integration point is <code>GET /api/runs/{filename}/evaluation</code>. See
+<a href="../evaluation/gating/">Runtime evaluation gates</a> for the pipeline, scoring
+profiles, and hard gates.</p>
 <h2 id="public-api">Public API<a class="headerlink" href="#public-api" title="Permanent link">¶</a></h2>
-<p>The package exports 17 symbols from its top-level <code>__init__.py</code>:</p>
+<p>The top-level <code>__init__.py</code> exports:</p>
 <table>
 <thead>
 <tr>
 <th>Symbol</th>
-<th>Type</th>
 <th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>COHERENCE</code></td>
-<td><code>LLMEvaluatorDefinition \| None</code></td>
-<td>Built-in coherence quality dimension definition</td>
-</tr>
-<tr>
-<td><code>FLUENCY</code></td>
-<td><code>LLMEvaluatorDefinition \| None</code></td>
-<td>Built-in fluency quality dimension definition</td>
-</tr>
-<tr>
-<td><code>GROUNDEDNESS</code></td>
-<td><code>LLMEvaluatorDefinition \| None</code></td>
-<td>Built-in groundedness quality dimension definition</td>
-</tr>
-<tr>
-<td><code>RELEVANCE</code></td>
-<td><code>LLMEvaluatorDefinition \| None</code></td>
-<td>Built-in relevance quality dimension definition</td>
-</tr>
-<tr>
-<td><code>SIMILARITY</code></td>
-<td><code>LLMEvaluatorDefinition \| None</code></td>
-<td>Built-in similarity quality dimension definition</td>
+<td><code>COHERENCE</code>, <code>FLUENCY</code>, <code>GROUNDEDNESS</code>, <code>RELEVANCE</code>, <code>SIMILARITY</code></td>
+<td>Quality-dimension <code>LLMEvaluatorDefinition</code> objects (<code>None</code> if <code>rubrics/quality.yaml</code> fails to load)</td>
 </tr>
 <tr>
 <td><code>Evaluator</code></td>
-<td>Protocol</td>
-<td>Structural protocol: <code>evaluate(output, expected, **kwargs) -&gt; dict</code></td>
+<td>Protocol: <code>evaluate(output, expected, **kwargs) -&gt; dict</code></td>
 </tr>
 <tr>
 <td><code>EvaluatorRegistry</code></td>
-<td>Class</td>
-<td>Singleton registry; evaluators register via <code>@EvaluatorRegistry.register("name")</code></td>
+<td>Registry; register with <code>@EvaluatorRegistry.register("name")</code></td>
 </tr>
 <tr>
 <td><code>LLMClientProtocol</code></td>
-<td>Protocol</td>
-<td>Structural protocol: <code>generate_text(model_name, prompt, temperature, max_tokens) -&gt; str</code></td>
+<td>Protocol: <code>generate_text(model_name, prompt, temperature, max_tokens) -&gt; str</code></td>
 </tr>
 <tr>
 <td><code>LLMEvaluatorDefinition</code></td>
-<td>Dataclass</td>
-<td>Configuration for a quality evaluator: prompts, choices, model</td>
+<td>Quality-evaluator configuration: prompts, choices, model</td>
 </tr>
 <tr>
-<td><code>PatternEvaluator</code></td>
-<td>Class</td>
-<td>Structural conformance for ReAct/CoVe/Reflexion/RAG</td>
-</tr>
-<tr>
-<td><code>PatternScore</code></td>
-<td>Dataclass</td>
-<td>17-field result from pattern evaluation</td>
+<td><code>PatternEvaluator</code>, <code>PatternScore</code></td>
+<td>Pattern conformance evaluator and its result</td>
 </tr>
 <tr>
 <td><code>QualityEvaluator</code></td>
-<td>Class</td>
 <td>Five-dimension output quality evaluator</td>
 </tr>
 <tr>
-<td><code>Scorer</code></td>
-<td>Class</td>
-<td>YAML-rubric weighted scoring engine</td>
+<td><code>Scorer</code>, <code>ScoringResult</code></td>
+<td>YAML-rubric scoring engine and its result</td>
 </tr>
 <tr>
-<td><code>ScoringResult</code></td>
-<td>Dataclass</td>
-<td><code>(total_score, weighted_score, criterion_scores, missing_criteria)</code></td>
-</tr>
-<tr>
-<td><code>StandardEvaluator</code></td>
-<td>Class</td>
-<td>Five-dimension prompt quality evaluator with letter grade</td>
-</tr>
-<tr>
-<td><code>StandardScore</code></td>
-<td>Dataclass</td>
-<td><code>(prompt_file, scores, overall_score, grade, passed, improvements, ...)</code></td>
+<td><code>StandardEvaluator</code>, <code>StandardScore</code></td>
+<td>Prompt quality evaluator and its result</td>
 </tr>
 <tr>
 <td><code>__version__</code></td>
-<td><code>str</code></td>
-<td>Package version string</td>
+<td>Package version</td>
 </tr>
 </tbody>
 </table>
-<hr/>
 <h2 id="testing">Testing<a class="headerlink" href="#testing" title="Permanent link">¶</a></h2>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a href="#__codelineno-5-1" id="__codelineno-5-1" name="__codelineno-5-1"></a><span class="nb">cd</span><span class="w"> </span>agentic-v2-eval
-</span><span id="__span-5-2"><a href="#__codelineno-5-2" id="__codelineno-5-2" name="__codelineno-5-2"></a>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">".[dev]"</span>
-</span><span id="__span-5-3"><a href="#__codelineno-5-3" id="__codelineno-5-3" name="__codelineno-5-3"></a>
-</span><span id="__span-5-4"><a href="#__codelineno-5-4" id="__codelineno-5-4" name="__codelineno-5-4"></a><span class="c1"># Run full test suite</span>
-</span><span id="__span-5-5"><a href="#__codelineno-5-5" id="__codelineno-5-5" name="__codelineno-5-5"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>-v
-</span><span id="__span-5-6"><a href="#__codelineno-5-6" id="__codelineno-5-6" name="__codelineno-5-6"></a>
-</span><span id="__span-5-7"><a href="#__codelineno-5-7" id="__codelineno-5-7" name="__codelineno-5-7"></a><span class="c1"># Run with coverage</span>
-</span><span id="__span-5-8"><a href="#__codelineno-5-8" id="__codelineno-5-8" name="__codelineno-5-8"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>--cov<span class="o">=</span>agentic_v2_eval<span class="w"> </span>--cov-report<span class="o">=</span>term-missing
-</span><span id="__span-5-9"><a href="#__codelineno-5-9" id="__codelineno-5-9" name="__codelineno-5-9"></a>
-</span><span id="__span-5-10"><a href="#__codelineno-5-10" id="__codelineno-5-10" name="__codelineno-5-10"></a><span class="c1"># Skip integration tests (no LLM required)</span>
-</span><span id="__span-5-11"><a href="#__codelineno-5-11" id="__codelineno-5-11" name="__codelineno-5-11"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not integration"</span>
-</span><span id="__span-5-12"><a href="#__codelineno-5-12" id="__codelineno-5-12" name="__codelineno-5-12"></a>
-</span><span id="__span-5-13"><a href="#__codelineno-5-13" id="__codelineno-5-13" name="__codelineno-5-13"></a><span class="c1"># Static analysis</span>
-</span><span id="__span-5-14"><a href="#__codelineno-5-14" id="__codelineno-5-14" name="__codelineno-5-14"></a>mypy<span class="w"> </span>--strict<span class="w"> </span>src/agentic_v2_eval/
-</span><span id="__span-5-15"><a href="#__codelineno-5-15" id="__codelineno-5-15" name="__codelineno-5-15"></a>ruff<span class="w"> </span>check<span class="w"> </span>src/agentic_v2_eval/
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a><span class="nb">cd</span><span class="w"> </span>agentic-v2-eval
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">".[dev]"</span>
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>-v
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>--cov<span class="o">=</span>agentic_v2_eval<span class="w"> </span>--cov-report<span class="o">=</span>term-missing
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not integration"</span><span class="w">     </span><span class="c1"># skip tests that need an LLM</span>
+</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>mypy<span class="w"> </span>--strict<span class="w"> </span>src/agentic_v2_eval/
+</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>ruff<span class="w"> </span>check<span class="w"> </span>src/agentic_v2_eval/
 </span></code></pre></div>
-<table>
-<thead>
-<tr>
-<th>Property</th>
-<th>Value</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Test files</td>
-<td>13</td>
-</tr>
-<tr>
-<td>Approximate test count</td>
-<td>~275</td>
-</tr>
-<tr>
-<td>asyncio mode</td>
-<td>auto</td>
-</tr>
-<tr>
-<td>Coverage gate</td>
-<td>80%, branch coverage on</td>
-</tr>
-<tr>
-<td>Live API calls in tests</td>
-<td>None — all mock <code>LLMClientProtocol</code></td>
-</tr>
-<tr>
-<td>mypy findings</td>
-<td>0</td>
-</tr>
-</tbody>
-</table>
+<p>The test suite uses <code>asyncio_mode = "auto"</code> and a coverage floor enforced by
+<code>fail_under</code> in <code>pyproject.toml</code>.</p>
 <aside class="md-source-file">
 <span class="md-source-file__fact">
 <span class="md-icon" title="Last update">
 <svg viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
 </span>
-<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 18, 2026 16:53:41 UTC">October 18, 2026</span>
+<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
 </span>
 <span class="md-source-file__fact">
 <span class="md-icon" title="Created">
