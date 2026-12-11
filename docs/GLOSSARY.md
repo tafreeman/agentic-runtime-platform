@@ -25,9 +25,11 @@ See `agentic_v2/engine/agent_resolver.py`.
 **Agent tier**
 
 A number from 0 through 5 used to select model capacity, output limits, and
-available tools. Tier 0 is intended for deterministic or lowest-capability
-work, but the current resolver can still pass a tier-0 agent through the model
-client. A tier number alone does not prove that no provider path is involved.
+available tools. Tier 0 means no model, and the six tier-0 agents in the resolver's
+registry (`tier0_parser`, `tier0_process`, `tier0_counter`, `tier0_consensus`,
+`tier0_overlay` and `tier0_integrity`) run deterministic Python functions. A
+`tier0_` name outside that registry still resolves to a model-backed step, so a
+tier number alone does not prove that no provider path is involved.
 
 **Checkpoint**
 
@@ -171,8 +173,9 @@ Input cases and expected values used by an evaluation runner.
 
 **Evaluator**
 
-Code that scores a result. The evaluation package includes structural,
-pattern-based, standard, quality, and model-backed evaluators.
+Code that scores a result. The `agentic-v2-eval` package registers four
+evaluators: `LLMEvaluator` (model-backed judge), `PatternEvaluator`,
+`QualityEvaluator` and `StandardEvaluator`.
 
 **LLM judge**
 
@@ -181,8 +184,9 @@ score is evidence from that judge configuration, not a human verdict.
 
 **Rubric**
 
-A set of weighted criteria used to score output. Criterion weights must sum to
-1.0 within the loader's tolerance.
+A set of weighted criteria used to score output. When a workflow declares
+criterion weights, the workflow loader requires them to sum to 1.0, give or
+take 0.01.
 
 **Runner**
 

@@ -1,15 +1,16 @@
 # Local ONNX models
 
 `tools.llm.local_model.LocalModel` runs a local text-generation model through
-ONNX Runtime GenAI. The model weights must already exist on disk.
+ONNX Runtime GenAI, and it does not download anything, so the model weights
+must already exist on disk.
 
-Local execution avoids a hosted model request. It does not guarantee that
-prompts, logs, or generated files stay private; that depends on the rest of the
-application and operating environment.
+Local execution avoids a request to a hosted model, but it does not guarantee
+that prompts, logs or generated files stay private, because that depends on the rest
+of the application and the operating environment.
 
 ## Install a runtime
 
-Install one package that matches the target:
+Install the one runtime package that matches your target hardware:
 
 ```powershell
 # CPU
@@ -43,15 +44,15 @@ Check discovery without loading a model:
 python -m tools.llm.local_model_cli --check
 ```
 
-The command exits `0` when a model directory is found and `1` otherwise. The
-result also reports whether `onnxruntime_genai` is importable.
+The command exits `0` when a model directory is found and `1` otherwise, and
+the result also reports whether `onnxruntime_genai` is importable.
 
-Discovery is a filesystem check. It does not prove that the model can load on
-the current hardware.
+Discovery is a filesystem check, so it does not prove that the model can load
+on the current hardware or fit in its memory.
 
 ## Generate text
 
-Use an explicit model directory when repeatability matters:
+Pass an explicit model directory when you need the same model on every run:
 
 ```python
 from tools.llm.local_model import LocalModel
@@ -79,16 +80,18 @@ Constructor options:
 | `model_key` | Known discovery key such as `phi4mini`, `phi3.5`, `phi3`, or `mistral` |
 | `verbose` | Enable load and generation diagnostics |
 
-If neither path nor key is supplied, discovery selects the first known model it
-finds in a stable search order.
+Without a path, discovery tries the key's directory first and then falls back to
+the first known model it finds, in the order `phi4mini`, `phi3.5`, `phi3`,
+`mistral`. A mistyped or missing key therefore loads a different model without
+an error, so pass `model_path` when the exact model matters.
 
-`generate()` defaults to `max_tokens=1024`, `temperature=0.7`, and
-`top_p=0.9`.
+`generate()` defaults to `max_tokens=1024`, `temperature=0.7` and `top_p=0.9`,
+so pass lower sampling values when you need repeatable output.
 
 The wrapper currently formats every text prompt with Mistral-style
-`<s>[INST] ... [/INST]` markers. Verify that format against the tokenizer and
-chat template of the selected model. A model can load successfully and still
-produce poor output when the template is wrong.
+`<s>[INST] ... [/INST]` markers, so verify that format against the tokenizer
+and chat template of the selected model. A model can load successfully and
+still produce poor output when the template is wrong.
 
 ## Command line
 
@@ -125,8 +128,8 @@ python -m tools.llm.local_model_cli `
   --batch-evaluate .\prompt-files.json
 ```
 
-The evaluation modes use model-generated scoring. Treat their output as judge
-evidence, not an objective measurement.
+The evaluation modes use model-generated scoring, so treat their output as
+judge evidence rather than an objective measurement.
 
 ## Shared client
 
@@ -146,7 +149,8 @@ maps. Pass an explicit path to `LocalModel` when a catalog alias is ambiguous.
 
 ## Operational checks
 
-Before using a local model in a benchmark or workflow:
+Before you use a local model in a benchmark or workflow, work through these
+checks:
 
 1. Record the full model directory and weight hashes.
 2. Confirm the execution provider matches the hardware.

@@ -1,28 +1,30 @@
 # Windows AI and Phi Silica
 
-`tools.llm.windows_ai.WindowsAIModel` calls Phi Silica through the repository's
-.NET bridge:
+`tools.llm.windows_ai.WindowsAIModel` runs Phi Silica, the small language model
+behind the Windows AI APIs, through the repository's .NET bridge:
 
 ```text
 tools/llm/windows_ai_bridge/PhiSilicaBridge.csproj
 ```
 
-Python does not call the Windows AI API directly. For each check or generation
-request it starts the bridge with `dotnet run`.
+Python does not call the Windows AI API directly. It starts the bridge with
+`dotnet run` for every availability check and every generation request, so each
+call starts a new .NET process and pays that start-up time again.
 
 ## Prerequisites
 
-The integration requires:
+The integration needs every one of these prerequisites before the bridge can
+load Phi Silica:
 
-- Windows;
-- a device and Windows configuration that expose Phi Silica;
-- a compatible .NET SDK on `PATH`;
-- the bridge project and its Windows App SDK dependencies; and
-- Limited Access Feature settings when required by the installed Windows/App
-  SDK channel.
+- Windows
+- a device and Windows configuration that expose Phi Silica
+- a compatible .NET SDK on `PATH`
+- the bridge project and its Windows App SDK dependencies
+- Limited Access Feature settings, when the installed Windows or App SDK channel
+  requires them
 
-The repository cannot infer that a machine is supported from its processor name
-alone. Use the bridge check.
+The processor name alone does not tell you whether a machine is supported, so
+run the bridge check below before you plan any work around Phi Silica.
 
 ## Check availability
 
@@ -44,14 +46,15 @@ print(check_windows_ai_available())
 print(get_model_info())
 ```
 
-The check runs:
+The availability check runs this command and parses the bridge's JSON output:
 
 ```text
 dotnet run --project <bridge-project> -- --info
 ```
 
-and parses the bridge's JSON output. `available: true` is stronger evidence than
-the project merely building, but a real generation smoke test is still needed.
+A result of `available: true` tells you more than a successful build does, but
+only a real generation request proves that the model answers on this device,
+so follow the check with one short request.
 
 ## Generate text
 
@@ -68,20 +71,24 @@ response = model.generate(
 print(response)
 ```
 
-Important current behavior:
+Four behaviors of the wrapper affect how you call it and how you handle the
+returned text:
 
-- construction runs an availability check;
-- generation has a 120-second bridge subprocess timeout;
-- `temperature` and `max_tokens` are logged in verbose mode but are not passed
-  as separate bridge command-line arguments;
-- generation failures are returned as strings beginning with `[ERROR]` instead
-  of being raised.
+- The constructor runs the availability check and raises when Phi Silica is not
+  available.
+- Each generation request has a 120-second subprocess timeout.
+- `temperature` and `max_tokens` are only logged in verbose mode. The bridge
+  never receives them.
+- `generate()` catches every failure and returns a string that starts with
+  `[ERROR]` instead of raising.
 
-Check for the error prefix before treating the response as model output.
+Check for the `[ERROR]` prefix before you treat a response as model output,
+because a failed call returns normally and would otherwise read as an answer.
 
 ## Shared client
 
-The root shared client exposes the bridge through a model prefix:
+The root shared client routes the `windows-ai:` prefix to this wrapper, so a
+script that already uses `LLMClient` can reach Phi Silica by model name:
 
 ```python
 from tools.llm.llm_client import LLMClient
@@ -92,9 +99,12 @@ response = LLMClient.generate_text(
 )
 ```
 
-The shared client wraps bridge failures in `LLMClientError`, but the underlying
-Windows wrapper may still return an `[ERROR]` string. Test the failure paths
-used by your caller.
+The text after the prefix is ignored, because the bridge exposes one model.
+The adapter imports a top-level module named `windows_ai`, so it finds the
+wrapper only when `tools/llm` is on `sys.path`. Otherwise the call fails with an
+`LLMClientError` that says the Windows AI integration is not available. When the
+wrapper does load, a failed generation still comes back as an `[ERROR]` string
+rather than an exception, so test the failure paths your caller depends on.
 
 ## Limited Access Feature settings
 
@@ -107,12 +117,13 @@ PHI_SILICA_LAF_TOKEN=<token>
 PHI_SILICA_LAF_ATTESTATION=<attestation>
 ```
 
-Treat these values as secrets. Do not commit them or print them in diagnostic
-output.
+Treat these values as credentials, which means you do not commit them to the
+repository or print them in diagnostic output.
 
 ## Diagnose a failure
 
-Run checks in this order:
+Run these diagnostic checks in order, because each one depends on the previous
+check passing:
 
 1. `dotnet --info`
 2. `dotnet build .\tools\llm\windows_ai_bridge\PhiSilicaBridge.csproj`
@@ -131,5 +142,6 @@ Common results:
 | `Bridge --info timed out` | The .NET or Windows AI initialization did not finish in the check timeout |
 | `[ERROR] Phi Silica request timed out (120s)` | Generation exceeded the Python subprocess timeout |
 
-Keep the full `--info` result, Windows build, bridge revision, and device model
-with benchmark evidence.
+Keep the full `--info` result, the Windows build, the bridge revision and the
+device model with any benchmark evidence, because whether Phi Silica runs on a
+machine depends on all four.
