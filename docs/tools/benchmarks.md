@@ -1,23 +1,26 @@
 # Model and agent benchmarks
 
-The repository has two separate benchmark tools:
+The repository has two separate benchmark tools, one for picking a model and
+one for running task datasets:
 
 - `tools.llm.model_bakeoff` compares a small set of models on four fixed prompts.
 - `tools.agents.benchmarks.runner` runs task datasets through a model or an
   agent workflow.
 
 Use the model bakeoff to choose a model for local development. Use the
-benchmark runner when you need task-level results.
+benchmark runner when you need task-level results, and read its limits below
+first, because only the direct single-model path works today.
 
 ## Model bakeoff
 
-Start by checking which models are runnable:
+Start with a dry run, which probes and selects models and prints the runnable
+ones without sending any benchmark prompt:
 
 ```powershell
 python -m tools.llm.model_bakeoff --dry-run
 ```
 
-Run the four built-in tasks:
+Then run the four built-in tasks against the models you want to compare:
 
 ```powershell
 python -m tools.llm.model_bakeoff `
@@ -35,7 +38,7 @@ By default, discovery looks for `local_onnx`, `ollama`, `ai_toolkit`, and
 `openai` providers. Remote OpenAI, Gemini, and Anthropic calls remain disabled
 unless you pass `--allow-remote`.
 
-Useful options:
+These options control which models run and how the run is reported:
 
 ```text
 --providers <comma-separated names>
@@ -52,8 +55,9 @@ Useful options:
 
 Each completed run writes timestamped JSON and Markdown reports. `--write-env`
 also writes suggested `DEEP_RESEARCH_*` and `AGENTIC_MODEL_TIER_*` values to
-the requested file. Review those suggestions before using them; the selection
-is based only on this small bakeoff.
+the file you name, and because it replaces that whole file, point it at a new
+file rather than your `.env`. The suggestions come only from this small bakeoff, so
+review them before you use them.
 
 ## Task benchmark runner
 
@@ -63,7 +67,8 @@ List the registered datasets without calling a model:
 python -m tools.agents.benchmarks.runner --list
 ```
 
-The current registry includes:
+The current registry includes these dataset IDs, the same ones that the
+evaluation package lists:
 
 - `swe-bench`, `swe-bench-verified`, and `swe-bench-lite`
 - `humaneval` and `humaneval-plus`
@@ -71,67 +76,80 @@ The current registry includes:
 - `codeclash`
 - `custom-local`
 
-Run a small sample:
+Run a small sample first, and always pass `--model` and `--workflow`, because
+neither the default model nor the default workflow works today:
 
 ```powershell
 python -m tools.agents.benchmarks.runner `
   --benchmark humaneval `
-  --model gh:gpt-4o-mini `
+  --model ollama:qwen2.5-coder `
   --limit 5 `
   --workflow single-agent
 ```
 
-The accepted model prefixes are `gh:`, `local:`, `ollama:`, `aitk:`,
-`openai:`, and `anthropic:`. A prefix identifies the client route; it does not
-guarantee that the provider, credentials, or model are available.
+The default model is `gh:gpt-4o-mini`, a GitHub Models ID, and GitHub Models
+was retired upstream on 2026-07-30. Running the command with no arguments
+starts an interactive prompt instead of a run, so scripts and CI jobs should
+always pass `--benchmark` and the options above.
 
-The workflow choices are:
+Configuration validation accepts the prefixes `gh:`, `local:`, `ollama:`,
+`aitk:`, `openai:` and `anthropic:`. The runner sends tasks through the shared
+`LLMClient`, which has no route for `aitk:` or `anthropic:`, so use `local:`,
+`ollama:` or a hosted model name that `LLMClient` accepts. A valid prefix does
+not mean the provider, credentials or model are available.
 
-- `single-agent`: send each task directly to the selected model.
-- `multi-agent`: run the repository's benchmark orchestrator.
-- `react`: use the named ReAct workflow implementation.
-- `chain-of-thought`: use the legacy workflow mode with this name.
+The `--workflow` choices behave like this, and only the direct path produces
+results today:
 
-The last option is a configuration label in the existing runner. Benchmark
-artifacts should contain results and evidence, not private model reasoning.
+- `single-agent` sends each task directly to the selected model, although the
+  runner still prints a "not yet implemented" warning for it.
+- `multi-agent` is the default, but it imports
+  `tools.agents.multi_agent_orchestrator`, which is not in the repository, so
+  the run fails before the first task.
+- `react` and `chain-of-thought` are not implemented yet. The runner prints a
+  warning and falls back to the same direct call as `single-agent`.
+
+Each task is then scored by an LLM evaluator that uses the same model as the
+task, on a 0 to 10 scale, so a weak model also grades its own answers.
 
 ### Presets
 
-Inspect presets before running them:
+Inspect the presets before you run one, because each preset sets the model,
+benchmark and workflow for you:
 
 ```powershell
 python -m tools.agents.benchmarks.runner --presets
 ```
 
-The current presets are `quick-test`, `swe-bench-eval`, `local-dev`, and
-`full-eval`. They select concrete models and can make network calls. Confirm
-provider access, expected cost, and dataset size first.
+The current presets are `quick-test`, `swe-bench-eval`, `local-dev` and
+`full-eval`. All four use the `multi-agent` workflow, so none of them runs as
+shipped, and three of them also name `gh:` models. `--model`, `--benchmark`
+and `--limit` override a preset, but `--workflow` does not. Until the
+orchestrator exists, copy a preset's settings into a `BenchmarkConfig` with
+`workflow="single-agent"` (see the Python API below).
 
-Run a preset:
-
-```powershell
-python -m tools.agents.benchmarks.runner --preset quick-test
-```
+Presets can download large datasets, such as 50 SWE-bench Lite tasks, and make
+network calls, so check provider access, cost and dataset size first.
 
 ### Results
 
-Every run creates a timestamped directory under `benchmark_results/` unless
-`BenchmarkConfig.output_dir` supplies another base path. It writes
-`results_summary.json` and, when available, per-task output, evaluation, and
+Every run creates `results/benchmark_runs/<benchmark>_<timestamp>/` at the
+repository root. `BenchmarkConfig.output_dir` is not used. The directory holds
+`results_summary.json` and, when available, per-task output, evaluation and
 workflow files.
 
-`--output <path>` writes an additional copy of the returned results JSON. It
+`--output <path>` writes an additional copy of the returned results JSON and
 does not replace the timestamped run directory.
 
-Task success means the configured execution path produced output without
-reporting failure. LLM-based evaluator scores are model judgments. Before
-using results for a release decision:
+On the direct path, task success only means the model returned non-empty
+text, and evaluator scores are model judgments rather than test results.
+Before you use results for a release decision, work through these checks:
 
-1. confirm that the expected tasks loaded;
-2. inspect failed and empty outputs;
-3. record the exact model, workflow, and configuration;
-4. review the generated task artifacts;
-5. repeat material comparisons to measure variance.
+1. Confirm that the expected tasks loaded.
+2. Inspect failed and empty outputs.
+3. Record the exact model, workflow and configuration.
+4. Review the generated task artifacts.
+5. Repeat important comparisons to measure variance.
 
 ## Python API
 
@@ -144,7 +162,6 @@ config = BenchmarkConfig(
     model="ollama:qwen2.5-coder",
     workflow="single-agent",
     limit=3,
-    timeout_seconds=120,
 )
 
 results = run_benchmark(config)
@@ -152,12 +169,15 @@ print(results["summary"])
 ```
 
 Validate programmatic configurations with
-`BenchmarkRegistry.validate_config(config)` before running them.
+`BenchmarkRegistry.validate_config(config)` before you run them. The runner
+does not enforce `timeout_seconds`, `parallel` or `max_workers`, and the CLI
+`--timeout` flag has no effect, so a slow model can hold a task for as long as
+its provider allows.
 
 ## Safety and reproducibility
 
-- A benchmark may download datasets or send prompts to model providers.
-- Do not include secrets, customer data, or private source code in prompts.
+- A benchmark can download datasets or send prompts to model providers.
+- Do not include secrets, customer data or private source code in prompts.
 - Keep generated reports out of commits unless they are intentional evidence.
 - Record model versions and local server configuration alongside results.
 - Do not compare scores from different task sets or evaluator settings as if

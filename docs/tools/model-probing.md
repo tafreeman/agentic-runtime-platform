@@ -1,43 +1,49 @@
 # Model probing
 
-Model probing checks whether a configured model appears usable before a longer
-evaluation or benchmark. A successful probe is a point-in-time connectivity
-check, not a guarantee that a later request will succeed.
+Model probing sends a small request to each model you name, so you find a
+missing key, a stopped server or a retired model before a long evaluation or
+benchmark fails halfway. A successful probe is a point-in-time check, and a
+later request to the same model can still fail.
 
 ## Check explicit models
 
 ```powershell
 python -m tools.llm.model_probe `
-  gh:openai/gpt-4o-mini `
   ollama:llama3 `
   local:phi4
 ```
 
-Write the report to JSON:
+Add `--output` to write the same report to a JSON file that you can keep with
+your results:
 
 ```powershell
 python -m tools.llm.model_probe `
-  gh:openai/gpt-4o-mini `
   ollama:llama3 `
+  local:phi4 `
   --output .\runs\probe-results.json
 ```
 
-Useful options:
+The command exits `0` when every selected model is usable and `1` when any
+model fails or no model was selected, so a CI step can gate on the exit code
+directly.
+
+These options change which models the command probes and how it uses its cache:
 
 | Option | Purpose |
 | --- | --- |
-| `--force` | Ignore cached results |
-| `--verbose` | Show probe diagnostics |
+| `--force` | Accepted, but the CLI does not apply it yet, so cached results are still used |
+| `-v`, `--verbose` | Show probe diagnostics |
 | `--cache-info` | Print cache statistics |
 | `--clear-cache` | Remove cached probe entries |
-| `--all-github` | Probe the command's built-in GitHub model list |
-| `--all-local` | Probe known local ONNX model keys |
-| `--all-azure` | Probe configured Azure models |
-| `--all-ollama` | Probe configured Ollama models |
-| `--all-aitk` | Probe AI Toolkit models |
+| `--all-github` | Probe a fixed list of GitHub Models IDs, which now fail because the service is retired |
+| `--all-local` | Probe five known local ONNX model keys |
+| `--all-azure` | Probe the `azure-foundry:default` and `azure-openai:default` settings |
+| `--all-ollama` | Probe the models that discovery finds in Ollama |
+| `--all-aitk` | Probe the AI Toolkit models that discovery finds |
 
-Provider probes can make network calls, consume quota, or start local model
-processes. Review the selected options before running them in CI.
+To get fresh results from the CLI, run `--clear-cache` first. Provider probes
+can make network calls, use quota or start local model processes, so review
+the selected options before you run them in CI.
 
 ## Use the Python API
 
@@ -54,36 +60,36 @@ print(result.error_message)
 print(result.cached)
 ```
 
-`ProbeResult` contains:
+`ProbeResult` contains these fields, which let you tell a missing credential
+from a temporary outage that a retry may fix:
 
-- `model` and `provider`;
-- `usable`;
-- normalized error code and message;
-- whether retry may help;
-- probe timestamp and duration; and
-- whether the result came from cache.
+- `model` and `provider`
+- `usable`
+- normalized error code and message
+- whether retry may help
+- probe timestamp and duration
+- whether the result came from cache
 
-Filter a candidate list:
+To keep only the models that pass, filter a candidate list:
 
 ```python
 runnable = probe.filter_runnable(
     [
         "ollama:llama3",
         "local:phi4",
-        "gh:openai/gpt-4o-mini",
     ]
 )
 ```
 
 ## Probe cache
 
-The persistent cache is:
+The probe keeps results between runs in this persistent cache file:
 
 ```text
 ~/.cache/prompts-eval/model-probes/probe_cache.json
 ```
 
-Current time-to-live values are:
+How long a cached result lasts depends on what the probe found:
 
 | Result | Cache lifetime |
 | --- | ---: |
@@ -91,10 +97,10 @@ Current time-to-live values are:
 | Permission denied or unavailable model | 24 hours |
 | Other failures, including rate limit or timeout | 5 minutes |
 
-The process also keeps a session cache. Use `force_probe=True` or `--force`
-when current availability matters.
-
-Do not use a cached success as current health evidence.
+The process also keeps a session cache. When current availability matters,
+pass `force_probe=True` to `check_model()` or `filter_runnable()`, or clear the
+cache before you run the CLI, because a cached success is not evidence of
+current health.
 
 ## Discover configured providers
 
@@ -104,25 +110,29 @@ python -m tools.llm.model_probe `
   --output .\runs\model-discovery.json
 ```
 
-Discovery checks these provider groups:
+Discovery checks these provider groups, in this order:
 
-1. local ONNX;
-2. GitHub Models;
-3. local Ollama;
-4. Ollama Cloud;
-5. Azure Foundry;
-6. Azure OpenAI;
-7. OpenAI;
-8. Gemini;
-9. Anthropic;
-10. Windows AI;
-11. AI Toolkit;
-12. LM Studio and other local OpenAI-compatible servers; and
-13. NVIDIA NIM.
+1. local ONNX
+2. GitHub Models, retired upstream on 2026-07-30
+3. local Ollama
+4. Ollama Cloud
+5. Azure Foundry
+6. Azure OpenAI
+7. OpenAI
+8. Gemini
+9. Anthropic
+10. Windows AI
+11. AI Toolkit
+12. LM Studio
+13. other local OpenAI-compatible servers
+14. NVIDIA NIM
+15. OpenRouter
 
-Each group reports its own configured, available, and error fields. Not every
-provider can list models, so "configured" and "model list returned" are
-different outcomes.
+Each group reports its own configured, available and error fields. Not every
+provider can list its models, so "configured" and "model list returned" are
+different outcomes. A file written with `--output` passes through
+`redact_inventory()` first, which replaces values under sensitive keys with
+`[REDACTED]`.
 
 ### Local endpoint defaults
 
@@ -131,21 +141,27 @@ different outcomes.
 | Ollama | `http://localhost:11434` |
 | LM Studio in this tool | `http://127.0.0.1:12340` |
 
-Many LM Studio installations use port `1234`. Set `LMSTUDIO_HOST` explicitly
-when the default does not match the local server.
-
-Discovery also checks common local OpenAI-compatible ports. Do not run active
-discovery on an untrusted network.
+Many LM Studio installations use port `1234`, so set `LMSTUDIO_HOST` (or
+`LM_STUDIO_HOST`) when the default does not match your server. Discovery also
+tries ports `12340`, `1234`, `5000`, `5001`, `8080` and `8081` for other
+OpenAI-compatible servers, so do not run active discovery on an untrusted
+network.
 
 ## Inventory
 
-`tools.llm.model_inventory` creates a passive or active capability inventory:
+`tools.llm.model_inventory` builds a capability inventory from environment
+variables and local files, and loads the repository `.env` for any variable the
+process does not already have. Add `--active` to let it make a few network
+calls, such as model listings, which can use quota:
 
 ```powershell
 python -m tools.llm.model_inventory
+python -m tools.llm.model_inventory --active
 ```
 
-Use `model_probe --discover` for live, repository-wide discovery.
+Use `model_probe --discover` for live discovery across every provider group,
+because the inventory mostly reads configuration rather than calling each
+provider.
 
 ## Interpret results
 
@@ -157,5 +173,6 @@ Use `model_probe --discover` for live, repository-wide discovery.
   execution provider is compatible.
 - Provider catalogs can change without a repository change.
 
-Save the JSON report, exact command, environment name, and timestamp with any
-model-selection decision.
+Save the JSON report, the exact command, the environment name and the timestamp
+with any model-selection decision, so that someone can repeat the same check
+later and compare.

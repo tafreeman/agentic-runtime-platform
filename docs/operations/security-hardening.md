@@ -1,15 +1,16 @@
 # Security hardening
 
 This guide covers the security controls built into the FastAPI server and its
-tools. It does not replace a deployment threat model, network policy, secret
-manager, or incident-response plan.
+tools, so you know what to turn on before anyone else can reach the server. It
+does not replace a deployment threat model, network policy, secret manager or
+incident-response plan.
 
 See [Configuration](../configuration.md) for every setting and
 [Known limitations](../KNOWN_LIMITATIONS.md) for remaining gaps.
 
 ## Before exposing the server
 
-At minimum:
+Do at least these things first:
 
 1. Enable API-key or OIDC authentication.
 2. Put TLS and an ingress or API gateway in front of the server.
@@ -19,18 +20,19 @@ At minimum:
 6. Register an approval provider before enabling tools with side effects.
 7. Keep private-address blocking enabled for HTTP tools.
 8. Add gateway-level rate limits for multi-replica deployments.
-9. Choose durable, access-controlled storage for runs, replay events, and
+9. Choose durable, access-controlled storage for runs, replay events and
    audit records.
-10. Decide which prompt, output, trace, and audit fields may be retained.
+10. Decide which prompt, output, trace and audit fields you may keep.
 
-The defaults support local development. They are not a complete
-internet-facing deployment policy.
+These steps matter because the defaults are set for local development, with
+open API routes and localhost CORS origins, not for a server on the internet.
 
 ## Authentication
 
 ### API key
 
-Set `AGENTIC_API_KEY` to protect `/api/*` routes:
+Set `AGENTIC_API_KEY` to require a key on every `/api/*` route except the
+public paths listed below:
 
 ```dotenv
 AGENTIC_API_KEY=<secret-from-your-secret-manager>
@@ -46,10 +48,11 @@ Authorization: Bearer <key>
 X-API-Key: <key>
 ```
 
-The server uses constant-time comparison. When no key is configured and OIDC
-is disabled, API routes are open.
+The server compares keys in constant time, so response timing does not reveal
+how much of a guessed key was right. When no key is configured and OIDC is
+disabled, API routes are open to anyone who can reach the server.
 
-The following remain public:
+These paths stay public:
 
 - `/api/health` and paths below it, including `/api/health/ready`
 - `/docs`
@@ -58,17 +61,20 @@ The following remain public:
 - `/metrics`, when enabled
 - non-API static UI paths
 
-The WebSocket endpoint validates the browser origin and uses the same API key.
-Send the key in a header. Query-string WebSocket tokens are rejected.
+The WebSocket endpoint checks the browser origin and accepts the same API key,
+or an OIDC bearer token when OIDC is on. Send the credential in a header,
+because the server closes a WebSocket that passes a token in the query string.
 
-The key lookup occurs for each request, but changing a running process's
-environment is deployment-platform specific. Use a secret provider or restart
-strategy that you have tested before relying on live rotation.
+The server reads the key on every request, but how you change a running
+process's environment depends on your platform, so test your secret provider
+or restart process before you rely on live key rotation.
 
 ### OIDC
 
-OIDC mode validates JWT signatures, issuer, audience, expiry, subject, and the
-configured signing-algorithm allowlist.
+OIDC mode checks the JWT signature, issuer, audience, expiry and subject, and
+accepts only the algorithms in the allowlist, which defaults to `RS256`. It
+allows 60 seconds of clock skew and caches the JWKS, the identity provider's
+published set of signing keys, for 300 seconds.
 
 ```dotenv
 AGENTIC_OIDC_ENABLED=1
@@ -78,11 +84,14 @@ AGENTIC_OIDC_JWKS_URL=https://identity.example.com/.well-known/jwks.json
 AGENTIC_OIDC_ALGORITHMS=RS256
 ```
 
-Startup fails if OIDC is enabled without issuer, audience, or JWKS URL.
-`AGENTIC_API_KEY` remains a compatibility fallback in OIDC mode.
+Startup fails if OIDC is enabled without an issuer, audience or JWKS URL, so a
+missing setting shows up at deploy time rather than as rejected logins.
+`AGENTIC_API_KEY` still works as a compatibility fallback in OIDC mode, so a
+client holding the key is accepted alongside token holders.
 
-Keep the signing-algorithm list narrow. Test key rotation, JWKS outage, expired
-tokens, incorrect audiences, and clock skew.
+Keep the algorithm list narrow, because each extra algorithm is another way a
+forged token might be accepted. Test key rotation, a JWKS outage, expired
+tokens, wrong audiences and clock skew before you depend on OIDC.
 
 ## Tenant scope
 
@@ -90,41 +99,46 @@ OIDC-authenticated requests can derive tenant scope from validated tenant or
 organization claims. Without OIDC, the compatibility header `X-Tenant-ID`
 selects the run and dataset directory.
 
-`X-Tenant-ID` is client supplied. It is not an authorization boundary. Do not
-use header-based tenant scope as isolation between untrusted customers.
+`X-Tenant-ID` is supplied by the client and is not an authorization boundary.
+Do not use header-based tenant scope to isolate untrusted customers from each
+other, because any client can set the header to another tenant's ID.
 
-For multi-tenant deployments:
+For multi-tenant deployments, do these things yourself:
 
-- derive tenant identity from validated credentials;
-- enforce authorization before reading or writing tenant data;
-- isolate storage and encryption keys as required;
-- test cross-tenant filenames and dataset IDs; and
-- include tenant-aware audit review.
+- Derive tenant identity from validated credentials.
+- Enforce authorization before anyone reads or writes tenant data.
+- Isolate storage and encryption keys as your policy requires.
+- Test cross-tenant filenames and dataset IDs.
+- Review audit records per tenant.
 
 ## Rate limits and failed-login lockout
 
-The default global limit is `60/minute` per client IP:
+The application applies a global limit of `60/minute` per client IP by default,
+and this setting changes it:
 
 ```dotenv
 AGENTIC_RATE_LIMIT_DEFAULT=60/minute
 ```
 
-The counter is in-process. Several replicas do not share one limit, and the
-address seen by the application may be a proxy unless forwarding is configured
-correctly. Enforce the authoritative limit at the ingress or API gateway.
+The counter is in-process, so several replicas do not share one limit, and the
+address the application sees may be a proxy's unless forwarding is configured
+correctly. Enforce the authoritative limit at the ingress or API gateway for
+those reasons.
 
-These test and exception flags remove the application limit:
+Two flags remove the application limit, and both exist for tests and
+short-term exceptions:
 
 ```dotenv
 AGENTIC_RATE_LIMIT_DISABLED=1
 AGENTIC_DISABLE_RATE_LIMITING=1
 ```
 
-Do not set them in a normal production deployment. The first disables the
-middleware. The second explicitly accepts startup without the optional rate
-limit dependency.
+Do not set them in a normal production deployment. The first turns off the
+middleware, and the second lets the server start without the optional
+`slowapi` package, which it otherwise refuses to do.
 
-Failed API-key authentication is also tracked per IP:
+Failed authentication is also tracked per client IP address, for API keys and
+OIDC tokens alike, and repeated failures lock that address out:
 
 | Setting | Default |
 | --- | ---: |
@@ -132,43 +146,58 @@ Failed API-key authentication is also tracked per IP:
 | `AGENTIC_AUTH_LOCKOUT_THRESHOLD` | `5` |
 | `AGENTIC_AUTH_LOCKOUT_DURATION_SECONDS` | `300` |
 
-The threshold-triggering request and later locked requests receive HTTP 429
-with `Retry-After`. A successful authentication clears that IP's failure
-history. This state is also in-process.
+The request that reaches the threshold and every request during the lockout
+get HTTP 429 with `Retry-After`, and a successful authentication clears that
+IP's failure history. Like the rate limit, this state is kept per process, so
+each replica counts failures on its own.
 
 ## Request and model-loop sanitization
 
-JSON request bodies pass through sanitization middleware. It can classify
-content as clean, requiring approval, redacted, or blocked. Blocked input
-returns HTTP 422.
+JSON request bodies pass through sanitization middleware, which sorts each
+body into one of four classes:
 
-The middleware fails closed when it is unavailable or raises unexpectedly.
-`AGENTIC_SANITIZER_FAIL_OPEN=1` bypasses that behavior and should be limited to
+| Class | Result |
+| --- | --- |
+| clean | Passes through unchanged |
+| requiring approval | Passes through unchanged, so this class adds no gate by itself |
+| redacted | The body is replaced with the sanitized text |
+| blocked | HTTP 422 |
+
+The middleware fails closed, so a sanitizer problem rejects requests instead of
+letting them through unchecked. The server refuses to start when the sanitizer
+cannot initialize, and at request time a body that cannot be decoded gets HTTP
+400, an uninitialized sanitizer returns 503 and any other error returns 500.
+`AGENTIC_SANITIZER_FAIL_OPEN=1` turns all of this off, so use it only for
 isolated diagnosis.
 
-Model-client sanitization is enabled by default:
+Sanitization of the agent's model loop is a separate control, and it is enabled
+by default:
 
 ```dotenv
 AGENTIC_SANITIZE_AGENT_LOOP=1
 ```
 
-This also checks content returned by tools or retrieval before it is sent back
-to supported model-client paths. Sanitization reduces risk; it cannot prove
-that an instruction is safe or true.
+This setting checks content returned by tools or retrieval before it goes back
+to supported model-client paths, which is where an instruction hidden in a
+fetched page or file would reach the model. An unrecognized value counts as
+on, so a typo in the setting cannot turn it off, and the check is skipped in
+no-LLM mode, where no model receives the content. Sanitization reduces risk, but it cannot prove that an instruction is safe or
+true.
 
 ## File, Git, and shell tools
 
-File and Git tools refuse operations until a sandbox root is configured:
+File and Git tools refuse operations until a sandbox root is configured, and
+they keep every path inside that root once it is set:
 
 ```dotenv
 AGENTIC_FILE_BASE_DIR=C:\agentic-data
 ```
 
-Use a dedicated directory that contains no application source, credentials, or
-system files. Apply operating-system permissions in addition to the
-application path check.
+Use a dedicated directory that holds no application source, credentials or
+system files, and apply operating-system permissions as well as the
+application's path check.
 
-Shell commands are disabled when the allowlist is empty:
+Shell commands are disabled while the allowlist is empty, which is the default:
 
 ```dotenv
 AGENTIC_SHELL_ALLOWED_COMMANDS=
@@ -181,48 +210,54 @@ AGENTIC_SHELL_ALLOWED_COMMANDS=python,git
 ```
 
 An allowlist entry permits the executable, not a safe subset of its arguments.
-Interpreters and Git can still read, write, execute, or contact remote systems.
-Run the server with a restricted OS account and container or host controls.
+Interpreters and Git can still read, write, run code or contact remote systems,
+so run the server with a restricted OS account and container or host controls.
+
+The `execute_python` tool is separate from the shell allowlist, so an empty
+allowlist does not disable it. It runs code in a child process with the
+server's own file and network access, and its denylist can be bypassed, so it
+is not a security boundary and its only real control is the approval gate.
 
 ## HTTP tool and SSRF controls
 
-Private, loopback, link-local, reserved, and known cloud-metadata addresses are
+Private, loopback, link-local, reserved and known cloud-metadata addresses are
 blocked by default:
 
 ```dotenv
 AGENTIC_BLOCK_PRIVATE_IPS=1
 ```
 
-The HTTP tools validate DNS results and redirect targets. Metadata addresses
-remain blocked even when private-address blocking is disabled.
+The HTTP tools validate DNS results and redirect targets, so a public hostname
+that resolves or redirects to a blocked address is still refused. Metadata
+addresses remain blocked even when private-address blocking is disabled.
 
 Application checks cannot replace egress controls. Restrict outbound network
-destinations at the firewall, container network, service mesh, or cloud policy.
+destinations at the firewall, container network, service mesh or cloud policy.
 Set `AGENTIC_BLOCK_PRIVATE_IPS=0` only when a reviewed workflow must contact
 internal services and compensating controls are in place.
 
 ## Approval gates
 
-A tool call requires approval when any of these is true:
+A tool call needs approval when the tool declares `requires_approval=True`,
+when `AGENTIC_REQUIRE_TOOL_APPROVAL=1` is set, or when the tool name appears in
+`AGENTIC_APPROVAL_REQUIRED_TOOLS`.
 
-- the tool declares `requires_approval=True`;
-- `AGENTIC_REQUIRE_TOOL_APPROVAL=1`; or
-- the tool name appears in `AGENTIC_APPROVAL_REQUIRED_TOOLS`.
+High-impact built-ins, such as command execution, file changes and
+state-changing HTTP calls, need approval by default.
 
-High-impact built-ins such as command execution, file mutation, and
-state-changing HTTP operations require approval by default.
-
-If a gated tool has no registered provider, the call is denied. The default
-approval timeout is 1,800 seconds:
+If a gated tool has no registered provider, the call is denied, so turning on
+a gate without a provider blocks that tool instead of letting it run. The
+default approval timeout is 1,800 seconds, and a value of `0` or less waits
+with no limit:
 
 ```dotenv
 AGENTIC_APPROVAL_TIMEOUT_SECONDS=1800
 ```
 
-The current gate is programmatic. The dashboard does not provide a complete
-pause, approve, and resume workflow. Register an `ApprovalProvider` during
-application startup and test deny, timeout, provider failure, and duplicate
-request behavior.
+The gate is programmatic today, and the dashboard has no full pause, approve
+and resume flow. Register an `ApprovalProvider` at application startup, and
+test how it handles a denial, a timeout, a provider failure and a duplicate
+request.
 
 Do not use `AutoApproveProvider` as a substitute for reviewing whether a tool
 needs a gate.
@@ -235,11 +270,13 @@ Set only the deployed browser origins:
 AGENTIC_CORS_ORIGINS=https://app.example.com
 ```
 
-Multiple origins are comma-separated. The local defaults include development
-ports and should not be reused as a production policy.
+Separate several origins with commas. The defaults allow `localhost` and
+`127.0.0.1` on ports 5173, 8000 and 8010 for the development servers, so
+replace them with your real frontend origins in production.
 
-CORS controls which browser pages can read responses. It is not authentication,
-and it does not restrict non-browser clients.
+CORS controls which browser pages can read responses, so it is not
+authentication and it does not restrict clients outside a browser, such as a
+script or another server.
 
 ## Audit, tracing, and metrics
 
@@ -251,10 +288,11 @@ AUDIT_LOG_BACKEND=file
 AUDIT_LOG_FILE_PATH=C:\agentic-data\audit.jsonl
 ```
 
-The supported backends are `file` and `redis`. File records are append-only
-from the application's perspective, but filesystem administrators can still
-change or delete them. Protect, ship, retain, and verify audit records outside
-the process.
+The supported backends are `file` and `redis`. Without a path, the file
+backend writes `.agentic_audit.jsonl` in the working directory. The application
+only appends to that file, but anyone with filesystem access can still change
+or delete it, so protect, ship, retain and verify audit records outside the
+process.
 
 Tracing and metrics are also opt-in:
 
@@ -264,13 +302,15 @@ AGENTIC_TRACE_SENSITIVE=0
 AGENTIC_METRICS=1
 ```
 
-`/metrics` is public so a scraper can reach it. Protect it at the network layer
-if metric names or labels are sensitive. Keep sensitive trace content disabled
-unless collection and retention have been approved.
+`/metrics` is public so that a scraper can reach it without credentials, which
+means you protect it at the network layer if metric names or labels are
+sensitive. Keep sensitive trace content disabled with
+`AGENTIC_TRACE_SENSITIVE=0` unless collection and retention have been approved.
 
 ## Middleware order
 
-Inbound HTTP requests pass through:
+Inbound HTTP requests pass through these layers in order, with CORS outermost so
+that preflight responses return before any other layer can reject the request:
 
 1. CORS
 2. global rate limiting
@@ -284,19 +324,19 @@ described above. Network controls still apply.
 
 ## Verification
 
-Before release, verify the deployed instance rather than only the source
+Before release, check the deployed instance, not only the source
 configuration:
 
-- unauthenticated protected route returns 401;
-- invalid tokens trigger lockout and `Retry-After`;
-- liveness and readiness probes have the intended network exposure;
-- unapproved file, shell, and HTTP mutations are denied;
-- file traversal and private-address requests are rejected;
-- a tenant cannot read another tenant's runs or datasets;
-- audit events arrive in durable storage;
-- traces omit disallowed content;
-- ingress rate limits work across replicas; and
-- provider, Redis, and approval-service failures produce the intended response.
+- An unauthenticated request to a protected route returns 401.
+- Invalid tokens trigger lockout and `Retry-After`.
+- Liveness and readiness probes have the network exposure you intend.
+- Unapproved file, shell and HTTP changes are denied.
+- File traversal and private-address requests are rejected.
+- A tenant cannot read another tenant's runs or datasets.
+- Audit events arrive in durable storage.
+- Traces leave out content you have not approved for collection.
+- Ingress rate limits work across replicas.
+- Provider, Redis and approval-service failures produce the response you expect.
 
 Use [Troubleshooting](troubleshooting.md) for diagnostics and
 [Deployment](../deployment-guide.md) for the runtime setup.

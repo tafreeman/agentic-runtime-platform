@@ -8,9 +8,10 @@ tags:
 
 # First workflow
 
-This guide creates a two-step workflow that runs without a model. It uses the
-same tier-0 agents as the repository's deterministic smoke test, so you can
-focus on the YAML contract.
+You will write a two-step workflow that runs without a model, validate it, and
+run it on both execution engines. It uses the same tier-0 agents as the
+repository's deterministic smoke test, so you can focus on the YAML contract
+instead of provider setup.
 
 ## 1. Create the definition
 
@@ -52,7 +53,7 @@ steps:
       count: count_value
 ```
 
-The top-level sections have distinct jobs:
+Each top-level section of the definition has a distinct job:
 
 | Section | Meaning |
 |---|---|
@@ -61,43 +62,48 @@ The top-level sections have distinct jobs:
 | `outputs` | Values returned from the completed workflow |
 | `steps` | Work to execute and the dependencies between steps |
 
-Each step has a unique `name` and an `agent`. `depends_on` creates a graph
-edge. Here, `count` cannot run until `process` succeeds.
+Each step has a unique `name` and an `agent`, and `depends_on` creates a graph
+edge, so here `count` cannot run until `process` succeeds.
 
-Expressions connect values:
+Expressions connect the values that flow between the workflow and its steps:
 
 - `${inputs.input_text}` reads a workflow input.
 - `${steps.process.outputs.result}` reads an earlier step output.
 - top-level `outputs` select the values returned in `final_output`.
 
-The mapping under a step's `outputs` declares the public output name and its
-internal context alias. Downstream expressions use the public name on the left.
+The mapping under a step's `outputs` declares the public output name on the
+left and its internal context alias on the right, and downstream expressions
+always use the public name.
 
 ## 2. Validate
+
+Validate the file before you run it, so structural mistakes show up without
+executing any step:
 
 ```bash
 agentic validate ./my-first-workflow.yaml --verbose
 ```
 
-Validation checks:
+Validation checks these things across its two stages:
 
-- YAML syntax;
-- required workflow fields;
-- duplicate or missing step names;
-- dependency references;
-- cycles; and
-- LangGraph compilation.
+- YAML syntax
+- required workflow and step fields
+- duplicate step names
+- references to steps that do not exist
+- LangGraph compilation
 
-The final compilation check requires the `langchain` extra even if you later
-run with `--adapter native`.
-
-Expected result:
+The compilation check requires the `langchain` extra even if you later run
+with `--adapter native`, because validation always compiles the graph through
+LangGraph. A valid file prints this line:
 
 ```text
 OK Workflow 'my_first_workflow' is valid!
 ```
 
 ## 3. Create an input file
+
+The workflow declares `input_text` as required, so put that value in a JSON
+file that you pass to the run command.
 
 Bash:
 
@@ -131,14 +137,16 @@ agentic run .\my-first-workflow.yaml `
   --verbose
 ```
 
-Expected status:
+The `AGENTIC_NO_LLM=1` setting keeps the run free of any provider call, and a
+successful run prints this status line:
 
 ```text
 Status: SUCCESS
 ```
 
-The resolved output should contain the processed text and its character count.
-Save the full result when you want to inspect the contract:
+The resolved output should contain the processed text and its character
+count. To inspect the result as JSON, write the run summary to a file with
+`--output`, which records the status, outputs and per-step results:
 
 ```bash
 agentic run ./my-first-workflow.yaml \
@@ -148,8 +156,8 @@ agentic run ./my-first-workflow.yaml \
 
 ## 5. Run through the native engine
 
-The default named-workflow adapter is LangGraph. Select the native engine
-explicitly:
+`agentic run` uses the LangGraph adapter by default, so select the native
+engine explicitly to compare them:
 
 ```bash
 agentic run ./my-first-workflow.yaml \
@@ -157,12 +165,13 @@ agentic run ./my-first-workflow.yaml \
   --adapter native
 ```
 
-For this simple workflow, both adapters should return the same output.
+Both adapters should return the same output for this workflow, because tier-0
+agents run deterministic Python handlers on both engines.
 
 ## 6. Add a parallel branch
 
-Steps with the same satisfied dependencies are eligible to run at the same
-time. Add this step after `count`:
+Steps whose dependencies are all satisfied can run at the same time, which is
+how a workflow fans out work. Add this step after `count`:
 
 ```yaml
   - name: second_count
@@ -174,8 +183,8 @@ time. Add this step after `count`:
       count: original_count
 ```
 
-`second_count` has no dependency, so it can run at the same time as `process`.
-Add its result to the top-level outputs:
+`second_count` has no dependency, so it can run at the same time as
+`process`. Next, add its result to the top-level outputs:
 
 ```yaml
 outputs:
@@ -187,7 +196,8 @@ outputs:
     from: ${steps.second_count.outputs.count}
 ```
 
-Validate again after every graph change:
+Validate again after every change to the graph, so that a wrong step or output
+name shows up before you run the workflow:
 
 ```bash
 agentic validate ./my-first-workflow.yaml --verbose
@@ -197,23 +207,25 @@ agentic validate ./my-first-workflow.yaml --verbose
 
 ### Input is missing
 
-`agentic validate` does not read your input file. If the input JSON omits
-`input_text`, `agentic run` rejects it with an input-validation error before any
-step executes. Compare the file with the top-level `inputs` block.
+`agentic validate` does not read your input file, so a missing input shows up
+only at run time. If the input JSON omits `input_text`, `agentic run` rejects
+it with an input-validation error before any step executes, and you fix it by
+comparing the file with the top-level `inputs` block.
 
 ### Dependency name is wrong
 
-`depends_on` uses step names, not agent names. A dependency such as
+`depends_on` uses step names, not agent names, so a dependency such as
 `depends_on: [tier0_process]` is invalid unless a step is actually named
 `tier0_process`.
 
 ### Output cannot be resolved
 
-Check all three names:
+An unresolved output usually means one of three names does not match, so check
+each of them:
 
-1. the producer step name;
-2. the step's public output name; and
-3. the top-level `from` expression.
+1. the producer step name
+2. the step's public output name
+3. the top-level `from` expression
 
 An expression for this file must use
 `${steps.process.outputs.result}`, not the internal alias
@@ -221,10 +233,10 @@ An expression for this file must use
 
 ### LLM-backed step returns placeholder text
 
-Tier-1 and higher agents call a model. Under `AGENTIC_NO_LLM=1`, they receive
-fixed placeholder text. That text may not satisfy JSON or typed-artifact
-contracts. Use tier-0 steps while learning the graph, then configure a real
-provider before testing model-dependent output.
+Tier-1 and higher agents call a model, and under `AGENTIC_NO_LLM=1` they
+receive fixed placeholder text that may not satisfy JSON or typed-artifact
+contracts. Use tier-0 steps while you learn the graph, then configure a real
+provider before you test model-dependent output.
 
 ## Next
 
