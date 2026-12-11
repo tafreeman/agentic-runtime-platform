@@ -220,6 +220,12 @@ business output. The placeholder is fixed text. Workflows that require JSON,
 source code, tool calls, or typed artifacts can fail or produce unresolved
 outputs by design.
 
+With no model configured and `AGENTIC_NO_LLM` unset, the CLI reports
+`Status: DEGRADED` and exits 1, so a run that never called a model is not
+read as a success. API and server runs do not report `DEGRADED` yet, so read
+the `outputs` in their results. See
+[Known limitations](../KNOWN_LIMITATIONS.md) section 2.
+
 For a real model-backed run:
 
 1. copy `.env.example` to `.env`;
