@@ -2612,10 +2612,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#22-a-run-can-report-success-with-placeholder-output" class="md-nav__link">
+  <a href="#22-a-run-with-placeholder-output-reports-degraded-only-in-the-cli" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2.2 A run can report success with placeholder output
+        2.2 A run with placeholder output reports DEGRADED only in the CLI
       
     </span>
   </a>
@@ -2623,10 +2623,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#23-code_review-step-references-resolve-to-null" class="md-nav__link">
+  <a href="#23-code_review-step-references-resolved-to-null-fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2.3 code_review step references resolve to null
+        2.3 code_review step references resolved to null (fixed)
       
     </span>
   </a>
@@ -3294,10 +3294,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#22-a-run-can-report-success-with-placeholder-output" class="md-nav__link">
+  <a href="#22-a-run-with-placeholder-output-reports-degraded-only-in-the-cli" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2.2 A run can report success with placeholder output
+        2.2 A run with placeholder output reports DEGRADED only in the CLI
       
     </span>
   </a>
@@ -3305,10 +3305,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#23-code_review-step-references-resolve-to-null" class="md-nav__link">
+  <a href="#23-code_review-step-references-resolved-to-null-fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2.3 code_review step references resolve to null
+        2.3 code_review step references resolved to null (fixed)
       
     </span>
   </a>
@@ -3604,23 +3604,21 @@ payloads remain manually maintained.</p>
 <li><strong>Status:</strong> The <em>late</em> error has been resolved by S1-6: <code>AdapterRegistry.validate_selected()</code> now runs at FastAPI lifespan startup and raises <code>ConfigurationError</code> with an install hint before any request is processed. The optional-extras design is still correct; only the error timing improved. See <a href="../adr/ADR-020-langchain-adapter-eager-validation/">ADR-020</a>.</li>
 <li><strong>Upstream fix:</strong> The CLI path also calls <code>validate_selected()</code> (in <code>agentic_v2/adapters/workflows.py</code>, used by <code>agentic run</code> and <code>agentic compare</code>), so <code>agentic run --adapter langchain</code> fails with an install hint before any step runs. Two rough edges remain. First, the CLI prints that hint through Rich markup, which strips <code>[langchain]</code>, so the user sees <code>pip install -e '.'</code> (the same happens in <code>agentic validate</code>). Second, <code>agentic compare</code> shows only a <code>failed</code> row for the missing adapter, with no hint. The full command, from the repository root, is <code>python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt</code>. Fixing the printed hint is a code change.</li>
 </ul>
-<h3 id="22-a-run-can-report-success-with-placeholder-output">2.2 A run can report success with placeholder output<a class="headerlink" href="#22-a-run-can-report-success-with-placeholder-output" title="Permanent link">&para;</a></h3>
-<p>The CLI exits 1 only when the run's overall status is <code>failed</code>. It does not check whether step outputs are real. In a check on 2026-12-05, a native run of <code>code_review</code> with no model provider configured returned placeholder output, printed <code>Status: SUCCESS</code>, and exited 0.</p>
+<h3 id="22-a-run-with-placeholder-output-reports-degraded-only-in-the-cli">2.2 A run with placeholder output reports <code>DEGRADED</code> only in the CLI<a class="headerlink" href="#22-a-run-with-placeholder-output-reports-degraded-only-in-the-cli" title="Permanent link">&para;</a></h3>
+<p>In a check on 2026-12-05, a native run of <code>code_review</code> with no model provider configured returned placeholder output, printed <code>Status: SUCCESS</code>, and exited 0. The CLI now reports such a run as <code>Status: DEGRADED</code>, lists the steps that had no model, and exits 1. With <code>AGENTIC_NO_LLM=1</code> the placeholders are expected and the run keeps its normal status.</p>
 <ul>
-<li><strong>Surface:</strong> <code>agentic_v2/cli/main.py</code> (<code>run</code>), the native model fallback path.</li>
-<li><strong>Risk:</strong> Scripts and CI jobs that trust the exit code or the status line can treat an empty or placeholder review as a real one.</li>
-<li><strong>Workaround:</strong> Inspect <code>outputs</code> in the <code>--output</code> JSON before using the result. Set a provider credential and confirm which model ran.</li>
-<li><strong>Status:</strong> Open. Needs a code change so a run with no real model either fails or reports a distinct status.</li>
-<li><strong>Upstream fix:</strong> Not yet scheduled.</li>
+<li><strong>Surface:</strong> API and server runs, which do not report <code>DEGRADED</code> yet.</li>
+<li><strong>Risk:</strong> Callers of the API that trust the status field can treat a placeholder review as a real one.</li>
+<li><strong>Workaround:</strong> Inspect <code>outputs</code> before using an API result. Set a provider credential and confirm which model ran.</li>
+<li><strong>Status:</strong> Resolved for the CLI (<code>agentic run</code>, <code>agentic compare</code>) by PR #493. Open for the API and server.</li>
 </ul>
-<h3 id="23-code_review-step-references-resolve-to-null">2.3 <code>code_review</code> step references resolve to null<a class="headerlink" href="#23-code_review-step-references-resolve-to-null" title="Permanent link">&para;</a></h3>
+<h3 id="23-code_review-step-references-resolved-to-null-fixed">2.3 <code>code_review</code> step references resolved to null (fixed)<a class="headerlink" href="#23-code_review-step-references-resolved-to-null-fixed" title="Permanent link">&para;</a></h3>
 <p>In <code>code_review.yaml</code>, downstream steps read <code>${steps.parse_code.outputs.ast}</code>, <code>${steps.parse_code.outputs.metrics}</code>, and similar references. In the 2026-12-05 check these resolved to null, so <code>style_check</code>, <code>complexity_analysis</code>, and <code>review_code</code> ran with null inputs instead of the parsed code.</p>
 <ul>
 <li><strong>Surface:</strong> <code>agentic_v2/workflows/definitions/code_review.yaml</code> and the output-mapping code for <code>tier0_parser</code>.</li>
 <li><strong>Risk:</strong> The review is not based on the parsed file, even when a real model is configured.</li>
-<li><strong>Workaround:</strong> None in configuration. Treat <code>code_review</code> output as unverified.</li>
-<li><strong>Status:</strong> Open. Needs a code or workflow-definition fix.</li>
-<li><strong>Upstream fix:</strong> Not yet scheduled.</li>
+<li><strong>Workaround:</strong> None needed after PR #493.</li>
+<li><strong>Status:</strong> Resolved by PR #493. <code>code_review</code> and <code>bug_resolution</code> now map the outputs <code>tier0_parser</code> returns, and a tier-0 step that does not return a declared output fails with <code>MissingStepOutputError</code> instead of passing null downstream.</li>
 </ul>
 <h3 id="24-some-providers-work-on-only-one-engine">2.4 Some providers work on only one engine<a class="headerlink" href="#24-some-providers-work-on-only-one-engine" title="Permanent link">&para;</a></h3>
 <p>The two engines build model clients in different places, and their provider lists differ.</p>
@@ -3781,7 +3779,7 @@ exist.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 10, 2026 22:28:56 UTC">December 10, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 00:54:16 UTC">December 11, 2026</span>
   </span>
 
     
