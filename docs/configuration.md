@@ -1,7 +1,8 @@
 # Configuration reference
 
-The runtime reads configuration from process environment variables and a
-repository-root `.env` file. Copy the template:
+The runtime reads its configuration from process environment variables and from
+a `.env` file at the repository root. To create your own file, copy the provided
+template:
 
 ```bash
 cp .env.example .env
@@ -17,19 +18,19 @@ Do not commit `.env`.
 
 ## Loading and precedence
 
-Most runtime settings are fields on `agentic_v2.settings.Settings`, backed by
-`pydantic-settings`.
+Most runtime configuration values are fields on `agentic_v2.settings.Settings`,
+which is backed by `pydantic-settings`.
 
-Precedence, from highest to lowest:
+When the same value is defined in several places, the precedence from highest to
+lowest is:
 
 1. process environment;
 2. values loaded from `.env`; and
 3. the field default.
 
-The `Settings` object is cached. Treat its values as startup configuration
-unless a section below says otherwise.
-
-Some subsystems read variables directly:
+The `Settings` object is cached, so treat its values as startup configuration
+unless a section below says otherwise. Some subsystems instead read environment
+variables directly, and the following table shows when each of them is read:
 
 | Variables | Read behavior |
 |---|---|
@@ -41,20 +42,21 @@ Some subsystems read variables directly:
 | `AGENTIC_CORS_ORIGINS` | Read when the FastAPI application is created |
 | Provider credentials | Resolved when a provider or call needs them |
 
-The environment-backed secret provider loads `.env` once. Editing the `.env`
-file does not automatically refresh a running process. Changing
-`os.environ` in the running process is visible to per-call lookups; normal
-deployments should update the secret source and restart unless they explicitly
-call the secret provider's refresh path.
+The environment-backed secret provider loads `.env` only once, so editing the
+`.env` file does not automatically refresh a running process. A change to
+`os.environ` inside the running process is visible to per-call lookups. Normal
+deployments should update the secret source and restart, unless they explicitly
+call the refresh path of the secret provider.
 
-Boolean `Settings` fields accept `1`, `true`, `yes`, or `on` for true and
-`0`, `false`, `no`, `off`, or an empty value for false. A few direct-read flags
-accept only the exact value `1`; those are marked below.
+Boolean `Settings` fields accept `1`, `true`, `yes`, or `on` for true, and `0`,
+`false`, `no`, `off`, or an empty value for false. A few flags that are read
+directly accept only the exact value `1`, and the tables below mark them.
 
 ## Model providers
 
-Set only the providers you use. Model availability still depends on the
-selected adapter, installed extras, endpoint access, and configured model IDs.
+Set variables only for the providers that you actually use. Even with valid
+credentials, model availability still depends on the selected adapter, the
+installed dependency extras, endpoint access, and the configured model IDs.
 
 | Provider | Variables |
 |---|---|
@@ -72,45 +74,48 @@ selected adapter, installed extras, endpoint access, and configured model IDs.
 | LM Studio discovery | `LMSTUDIO_HOST`; optional `LM_API_TOKEN` |
 | ONNX discovery tools | `ONNX_MODEL_DIR`, `AIGALLERY_CACHE`, or `LOCAL_MODEL_PATH`, depending on the tool path |
 
-The runtime Ollama backend uses `OLLAMA_BASE_URL`. Some repository-level model
-inventory and benchmark tools use `OLLAMA_HOST`. Set both to the same URL when
-you use both surfaces.
+The runtime Ollama backend uses `OLLAMA_BASE_URL`, but some repository-level
+model inventory and benchmark tools use `OLLAMA_HOST`. Set both variables to the
+same URL when you use the runtime and those tools together.
 
-Provider quotas and model catalogs change outside this repository. Check the
-provider account or official documentation instead of relying on a copied
+Provider quotas and model catalogs change outside this repository, so check the
+provider account or the official documentation instead of relying on a copied
 quota table.
 
 ### Model overrides
 
-`AGENTIC_MODEL_TIER_<N>` forces a model ID for a capability tier. LangChain-path
-ids are provider-prefixed with a colon:
+Model overrides let you replace the model that the router would otherwise choose.
+`AGENTIC_MODEL_TIER_<N>` forces a model ID for a capability tier, and model IDs
+on the LangChain path carry a provider prefix followed by a colon:
 
 ```bash
 AGENTIC_MODEL_TIER_2=gemini:gemini-2.5-flash
 ```
 
 An override does not install a provider package or supply its credential.
-`AGENTIC_JUDGE_MODEL` pins the model the server uses for evaluation-judge scoring;
-when unset the judge uses the run's model-pack `judge_model`, then
-`AGENTIC_MODEL_TIER_2`, then `AGENTIC_MODEL_TIER_1`. `AGENTIC_UI_SETTINGS_PATH` relocates the JSON store the
-dashboard writes provider endpoints and tier reranks to.
+`AGENTIC_JUDGE_MODEL` pins the model that the server uses for evaluation-judge
+scoring. When it is unset, the judge uses the `judge_model` of the run's model
+pack, then `AGENTIC_MODEL_TIER_2`, and then `AGENTIC_MODEL_TIER_1`.
+`AGENTIC_UI_SETTINGS_PATH` relocates the JSON store to which the dashboard writes
+provider endpoints and tier rerankings.
 
-`AGENTIC_REGISTRY_STRICT=1` makes quarantined model-registry entries fatal
-instead of warnings. `AGENTIC_STRICT_MODEL_VERIFY=1` enables strict local model
-hash verification. `AGENTIC_TRUSTED_MODEL_HASHES` may point to an operator
-override for trusted model hashes.
+Setting `AGENTIC_REGISTRY_STRICT=1` makes quarantined model-registry entries
+fatal errors instead of warnings, and `AGENTIC_STRICT_MODEL_VERIFY=1` enables
+strict verification of local model hashes. `AGENTIC_TRUSTED_MODEL_HASHES` may
+point to an operator override for the trusted model hashes.
 
-`AGENTIC_MAX_COST_LANE=local|free|paid` caps the candidate models a tier may
-route to by curated `cost_lane` (see `model_registry.yaml`), filtering the
-candidate list rather than reordering it -- a pinned `model_override` is
-filtered too. Default `paid` (unset) filters nothing, matching prior
-behavior. If every candidate is filtered out, the request fails with
-`CostLaneCeilingExceededError` naming the ceiling rather than silently
-returning nothing or falling back to an unfiltered chain. That refusal is
-the behavior of `ModelRouter` and the LangChain model builder;
-`SmartModelRouter` instead excludes over-ceiling models within a tier,
-degrades to another tier, and records it on `last_selection` (it raises only
-when every tier is exhausted). See
+`AGENTIC_MAX_COST_LANE=local|free|paid` caps the candidate models that a tier may
+route to, based on the curated `cost_lane` of each model (see
+`model_registry.yaml`). The ceiling filters the candidate list rather than
+reordering it, so a pinned `model_override` is filtered too. The default, `paid`
+(unset), filters nothing and matches prior behavior.
+
+If every candidate is filtered out, `ModelRouter` and the LangChain model builder
+fail the request with `CostLaneCeilingExceededError`, which names the ceiling.
+They do not silently return nothing or fall back to an unfiltered chain.
+`SmartModelRouter` instead excludes over-ceiling models within a tier, degrades
+to another tier, and records that on `last_selection`, and it raises only when
+every tier is exhausted. See
 [ADR-059](adr/ADR-059-model-cost-lane-ceiling.md) and the
 [integration recipes](getting-started/adapter-recipes.md).
 
@@ -126,12 +131,12 @@ when every tier is exhausted). See
 | `AGENTIC_EXTERNAL_AGENTS_DIR` | unset | Directory containing additional agent definitions |
 | `SHELL` | `/bin/bash` | Shell executable used by shell-enabled paths |
 
-`AGENTIC_TOKEN_BUDGET` is process-wide, not per run or tenant. The shared
-client accumulates usage until the process ends. Placeholder calls do not
-consume the budget.
+Note that `AGENTIC_TOKEN_BUDGET` applies to the whole process rather than to a
+single run or tenant, because the shared client accumulates usage until the
+process ends. Placeholder calls do not consume the budget.
 
-Named YAML workflows default to LangGraph. Runtime-generated `DAG` and
-`Pipeline` objects use the native engine.
+Named YAML workflows default to the LangGraph engine, while `DAG` and `Pipeline`
+objects that are generated at runtime use the native engine.
 
 ## Tool approval and agent-loop safety
 
@@ -142,13 +147,12 @@ Named YAML workflows default to LangGraph. Runtime-generated `DAG` and
 | `AGENTIC_APPROVAL_TIMEOUT_SECONDS` | `1800` | Maximum wait for an approval decision; zero or negative disables the timeout |
 | `AGENTIC_SANITIZE_AGENT_LOOP` | `1` | Sanitize model output on both engines, and model input inside the native agent loop |
 
-High-impact built-in tools can require approval even when the global flag is
-off. A required approval with no registered provider is denied.
+High-impact built-in tools can require approval even when the global flag is off,
+and a required approval with no registered provider is denied.
 
-`AGENTIC_SANITIZE_AGENT_LOOP` fails safe: an unrecognized value leaves
-sanitization enabled. It is skipped under `AGENTIC_NO_LLM`.
-
-What it covers differs by engine:
+`AGENTIC_SANITIZE_AGENT_LOOP` fails safe, which means that an unrecognized value
+leaves sanitization enabled. Sanitization is skipped under `AGENTIC_NO_LLM`, and
+what it covers differs between the two engines:
 
 - **Native engine:** the shared LLM client sanitizes every prompt and every
   response, including each turn inside the tool loop.
@@ -165,7 +169,8 @@ What it covers differs by engine:
 |---|---|---|
 | `AGENTIC_API_KEY` | unset | Require this key on protected `/api/*` routes |
 
-Clients may send:
+When the key is set, clients may authenticate with either of two request
+headers. The first is the standard bearer header:
 
 ```http
 Authorization: Bearer <key>
@@ -177,18 +182,20 @@ or:
 X-API-Key: <key>
 ```
 
-When the variable is unset, protected API routes are open. Set authentication
-before exposing the server.
+When the variable is unset, the protected API routes are open to any caller, so
+set authentication before you expose the server.
 
 Within `/api/`, only `/api/health` is public. OpenAPI (`/openapi.json`), Swagger
-UI (`/docs`), ReDoc (`/redoc`) and `/metrics` are public too, and so is every
-other path outside `/api/` (the static UI and `/ws/*`): the HTTP key middleware
-and the rate limiter both skip them. WebSocket connections are checked by the
-WebSocket handler itself, not by this middleware.
+UI (`/docs`), ReDoc (`/redoc`), and `/metrics` are public too, and so is every
+other path outside `/api/`, such as the static UI and `/ws/*`. The HTTP key
+middleware and the rate limiter both skip these paths. WebSocket connections are
+checked by the WebSocket handler itself rather than by this middleware.
 
 ### OIDC
 
-OIDC validates a bearer JWT and preserves the static API key as a fallback.
+OIDC (OpenID Connect) lets the server validate a bearer JWT (JSON Web Token)
+from your identity provider, and the static API key remains available as a
+fallback.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -201,8 +208,8 @@ OIDC validates a bearer JWT and preserves the static API key as a fallback.
 | `AGENTIC_OIDC_JWKS_TIMEOUT_SECONDS` | `5` | JWKS request timeout |
 | `AGENTIC_OIDC_LEEWAY_SECONDS` | `60` | Allowed clock skew for time claims |
 
-The server stops at startup if OIDC is enabled without issuer, audience, or
-JWKS URL. The `server` extra supplies the JWT dependency.
+The server stops at startup if OIDC is enabled without an issuer, an audience, or
+a JWKS URL. The `server` dependency extra supplies the JWT library.
 
 ## CORS, rate limiting, and lockout
 
@@ -216,16 +223,16 @@ JWKS URL. The `server` extra supplies the JWT dependency.
 | `AGENTIC_AUTH_LOCKOUT_THRESHOLD` | `5` | Failures in the window before lockout |
 | `AGENTIC_AUTH_LOCKOUT_DURATION_SECONDS` | `300` | Lockout duration |
 
-The default CORS list includes `localhost` and `127.0.0.1` on ports `5173`,
-`8000`, and `8010`. The implementation also permits loopback origins for local
-development. Set an explicit deployment origin at the edge and in this
-variable.
+CORS (cross-origin resource sharing) controls which browser origins may call the
+server. The default list includes `localhost` and `127.0.0.1` on ports `5173`,
+`8000`, and `8010`, and the implementation also permits loopback origins for
+local development. For a deployment, set an explicit origin at the edge and in
+this variable.
 
-Rate-limit and auth-throttle state are process-local. Multiple replicas multiply
-the effective allowance unless an external gateway enforces a shared limit.
-
-The rate limiter exempts the same public paths as authentication (see
-[HTTP authentication](#http-authentication)).
+Rate-limit and authentication-throttle state is local to each process. Multiple
+replicas therefore multiply the effective allowance unless an external gateway
+enforces a shared limit. The rate limiter exempts the same public paths as
+authentication does (see [HTTP authentication](#http-authentication)).
 
 ## File, shell, HTTP, and MCP boundaries
 
@@ -238,22 +245,23 @@ The rate limiter exempts the same public paths as authentication (see
 | `MAX_MCP_OUTPUT_TOKENS` | unset | Cap MCP tool output before it reaches model context |
 | `AGENTIC_SANITIZER_FAIL_OPEN` | unset | Exact `1` permits requests when sanitization is unavailable; every other value fails closed |
 
-Set `AGENTIC_FILE_BASE_DIR` to the smallest directory tools need. Paths are
-resolved before containment checks, including symlinks.
+Set `AGENTIC_FILE_BASE_DIR` to the smallest directory that your tools need. Paths,
+including symlinks, are resolved before the containment check runs.
 
-`AGENTIC_SHELL_ALLOWED_COMMANDS` is an allowlist, not a sandbox. The tool also
-blocks selected destructive commands and flags, but a deployment should still
-use OS, container, and identity boundaries.
+`AGENTIC_SHELL_ALLOWED_COMMANDS` is an allowlist, not a sandbox. The shell tool
+also blocks selected destructive commands and flags, but your deployment should
+still enforce operating system, container, and identity boundaries.
 
 Disabling `AGENTIC_BLOCK_PRIVATE_IPS` is appropriate only when workflows need
-internal endpoints and another egress control covers SSRF and DNS-rebinding
-risk.
+internal endpoints and another egress control covers the risk of server-side
+request forgery (SSRF) and DNS rebinding.
 
 Do not set `AGENTIC_SANITIZER_FAIL_OPEN=1` on an exposed deployment.
 
 ## Tracing and metrics
 
-Install the tracing extra:
+Tracing requires additional dependencies, which you install with the tracing
+extra:
 
 ```bash
 python -m pip install \
@@ -270,11 +278,11 @@ python -m pip install \
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `grpc` | `grpc` or `http/protobuf` |
 | `OTEL_SERVICE_NAME` | `agentic-workflows-v2` | Service name in traces |
 
-`AGENTIC_TRACE_SENSITIVE=1` can send prompts, responses, tool arguments, and
-retrieval queries to the tracing backend. Apply access control and retention
-rules before enabling it.
+Be careful with `AGENTIC_TRACE_SENSITIVE=1`, because it can send prompts,
+responses, tool arguments, and retrieval queries to the tracing backend. Apply
+access control and retention rules before you enable it.
 
-Example:
+The following command starts the server with tracing enabled:
 
 ```bash
 AGENTIC_TRACING=1 \
@@ -294,9 +302,10 @@ agentic serve --port 8010 --no-open
 | `AUDIT_LOG_REDIS_STREAM` | `agentic:audit` | Redis stream name |
 | `AUDIT_LOG_MAX_EVENTS` | `10000` | Bound for stores that enforce a maximum |
 
-The audit format uses chained hashes to make later modification detectable. It
-is not an immutable external ledger. Protect the storage and export it when
-your retention policy requires stronger guarantees.
+The audit format uses chained hashes, which make later modification of a record
+detectable. It is not an immutable external ledger, however, so protect the
+storage and export the records when your retention policy requires stronger
+guarantees.
 
 ## Redis and replay storage
 
@@ -311,12 +320,10 @@ your retention policy requires stronger guarantees.
 | `REPLAY_SQLITE_PATH` | repository `.agentic_replay.db` | SQLite replay database path |
 | `REPLAY_STORE_RETENTION_SECONDS` | `3600` | Post-terminal retention for memory and SQLite replay data |
 
-`auto` tries Redis, then SQLite, then process memory according to installed
-dependencies and configuration. Install the matching `redis` or `sqlite`
-extra when selecting it explicitly.
-
-Redis does not make the built-in API rate limiter or authentication throttle
-cluster-wide.
+With `auto`, the server tries Redis, then SQLite, and then process memory,
+depending on the installed dependencies and the configuration. If you select a
+backend explicitly, install the matching `redis` or `sqlite` extra. Redis does
+not make the built-in API rate limiter or authentication throttle cluster-wide.
 
 ## LangGraph checkpointing
 
@@ -324,7 +331,8 @@ cluster-wide.
 |---|---|---|
 | `AGENTIC_CHECKPOINTER_URL` | unset | PostgreSQL connection URL for the LangGraph checkpointer |
 
-Install the `postgres` extra and set the URL:
+To keep LangGraph checkpoints in PostgreSQL, install the `postgres` extra and
+set the connection URL:
 
 ```bash
 python -m pip install \
@@ -333,11 +341,12 @@ python -m pip install \
 AGENTIC_CHECKPOINTER_URL=postgresql://user:pass@host:5432/database
 ```
 
-When unset, LangGraph uses its in-memory checkpoint path.
+When the variable is unset, LangGraph uses its in-memory checkpoint path.
 
 ## UI variables
 
-Vite reads frontend variables at build or development-server start.
+Vite reads the frontend variables when it builds the application or starts the
+development server.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -346,7 +355,7 @@ Vite reads frontend variables at build or development-server start.
 | `VITE_OTEL_ENDPOINT` | unset | OTLP/HTTP endpoint for browser spans |
 | `VITE_AGENTIC_ENABLE_WORKFLOW_BUILDER` / `AGENTIC_ENABLE_WORKFLOW_BUILDER` | on in `vite` dev, off in builds | Compile-time flag for the `/workflows/:name/edit` editor route; a production build needs it set to `1` (dev can opt out with `0`) |
 
-Restart Vite after changing these values.
+Because of this, you need to restart Vite after changing any of these values.
 
 ## Minimal local configurations
 
@@ -356,8 +365,8 @@ Restart Vite after changing these values.
 AGENTIC_NO_LLM=1 agentic serve --port 8010 --no-open
 ```
 
-Placeholder mode checks application flow only; see
-[No-LLM mode](NO_LLM_MODE.md) for what it does not prove.
+Placeholder mode checks only the flow of the application.
+[No-LLM mode](NO_LLM_MODE.md) explains what it does not prove.
 
 ### Native engine without LangGraph
 
@@ -365,14 +374,14 @@ Placeholder mode checks application flow only; see
 AGENTIC_DEFAULT_ADAPTER=native agentic serve --port 8010 --no-open
 ```
 
-This only lets the server start without the `langchain` extra. A `POST /api/run`
-request still defaults to `adapter: "langchain"` and fails unless the client
-sends `"adapter": "native"`. The `agentic validate` command still performs
-LangGraph compilation and needs the `langchain` extra.
+This configuration only lets the server start without the `langchain` extra. A
+`POST /api/run` request still defaults to `adapter: "langchain"`, so it fails
+unless the client sends `"adapter": "native"`. The `agentic validate` command
+also still performs LangGraph compilation, which needs the `langchain` extra.
 
 ### Exposed service baseline
 
-At minimum:
+Before you expose the service to other users, set at least the following values:
 
 ```bash
 AGENTIC_API_KEY=<random-secret>
@@ -383,8 +392,8 @@ AGENTIC_BLOCK_PRIVATE_IPS=1
 AGENTIC_SANITIZER_FAIL_OPEN=0
 ```
 
-Also configure TLS, an edge rate limiter, storage, network egress, and secret
-management outside the process. See
+You should also configure TLS, an edge rate limiter, storage, network egress
+controls, and secret management outside the application process. See
 [Security hardening](operations/security-hardening.md).
 
 ## See also

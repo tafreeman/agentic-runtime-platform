@@ -27,24 +27,24 @@ git clone https://github.com/tafreeman/agentic-runtime-platform.git
 cd agentic-runtime-platform
 ```
 
-On Windows, the repository shortcut creates `.venv`, installs all Python
+On Windows, the repository shortcut creates `.venv`, installs all of the Python
 packages, and installs the UI dependencies:
 
 ```bash
 just setup
 ```
 
-`just setup` installs into `.venv` but does not activate it in your shell.
-Activate it before using the `agentic` command:
+The `just setup` command installs into `.venv` but does not activate it in your
+shell, so activate it before you use the `agentic` command:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-The current `justfile` selects `powershell.exe`. Use the manual setup below on
-Linux or macOS.
+The current `justfile` selects `powershell.exe`, so on Linux or macOS you should
+use the manual setup below instead.
 
-Verify the installation:
+To confirm that the installation worked, run:
 
 ```bash
 agentic version
@@ -84,17 +84,19 @@ python -m pip install -e "./agentic-v2-eval[dev]" -c ci-constraints.txt
 npm --prefix agentic-workflows-v2/ui install
 ```
 
-Installing the root package first matters: both child packages resolve shared
-code through the workspace's `agentic-tools` package.
+Install the root package first, because both child packages resolve shared code
+through the workspace's `agentic-tools` package.
 
 The root `agentic-tools` package pulls in `langchain-core`, `anthropic`,
-`openai`, and `numpy` as base dependencies, so every install gets them, even one
-that skips the `langchain` extra. `ci-constraints.txt` is generated from
-`uv.lock`; using it keeps local dependency versions aligned with CI.
+`openai`, and `numpy` as base dependencies, so every installation gets them, even
+one that skips the `langchain` extra. The `ci-constraints.txt` file is generated
+from `uv.lock`, and using it keeps your local dependency versions aligned with
+CI.
 
 ## Runtime extras
 
-Extras are declared in `agentic-workflows-v2/pyproject.toml`.
+Extras are optional groups of dependencies that turn on specific runtime
+features, and they are declared in `agentic-workflows-v2/pyproject.toml`.
 
 | Extra | Use it for |
 |---|---|
@@ -112,7 +114,7 @@ Extras are declared in `agentic-workflows-v2/pyproject.toml`.
 | `postgres` | PostgreSQL LangGraph checkpointer |
 | `claude` | Claude Agent SDK integration |
 
-Add extras to the same editable install:
+To add more features, list their extras in the same editable install command:
 
 ```bash
 python -m pip install \
@@ -120,9 +122,9 @@ python -m pip install \
   -c ci-constraints.txt
 ```
 
-Optional packages fail when their feature is selected, not when the base
-runtime is imported. For example, requesting the PostgreSQL checkpointer
-without the `postgres` extra raises an install hint.
+A missing optional package causes a failure only when you select its feature, not
+when the base runtime is imported. For example, if you request the PostgreSQL
+checkpointer without the `postgres` extra, the runtime raises an install hint.
 
 The `langchain` extra is the one most people miss, because named workflows
 use the LangGraph engine by default. Without it, `agentic run` (with no
@@ -137,13 +139,15 @@ python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.t
 
 ## Verify with a deterministic run
 
-Run the `test_deterministic` workflow as shown in the [quick start](quickstart.md).
-It does not call a model. Setting `AGENTIC_NO_LLM=1` also protects you if you
-continue with an LLM-backed workflow before configuring provider credentials.
+Run the `test_deterministic` workflow as shown in the
+[quick start](quickstart.md), which does not call a model. Setting
+`AGENTIC_NO_LLM=1` also protects you if you continue with an LLM-backed workflow
+before you have configured provider credentials.
 
 ## Provider configuration
 
-Copy the environment template and set only the providers you intend to use:
+To use a real model, copy the environment template and set only the providers you
+intend to use:
 
 ```bash
 cp .env.example .env
@@ -162,7 +166,7 @@ controls. Do not commit `.env` or provider credentials.
 
 ## Dashboard
 
-After installing the UI dependencies:
+Once the UI dependencies are installed, you can start the dashboard with:
 
 ```bash
 just dev
@@ -202,12 +206,13 @@ The runtime package also includes a Windows setup script:
 .\agentic-workflows-v2\scripts\setup-dev.ps1
 ```
 
-Run it from the repository root. Use `-SkipFrontend` to skip the UI and
+Run it from the repository root, and add `-SkipFrontend` to skip the UI or
 `-SkipSmokeTest` to skip its workflow smoke check.
 
 ## Evaluation package
 
-The full setup installs the evaluation package. Verify its command:
+The full setup also installs the evaluation package, and you can verify that its
+command works with:
 
 ```bash
 agentic-v2-eval --help

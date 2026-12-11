@@ -1,7 +1,7 @@
 # Contributor onboarding
 
-A path from a clean checkout to a verified workflow run and your first change.
-Each step links to the page that owns the details.
+Follow these steps to get from a clean checkout to a verified workflow run and
+your first change, with a link at each step to the page that holds the details.
 
 ## What is in this repository
 
@@ -14,18 +14,18 @@ Each step links to the page that owns the details.
 | `tests/e2e/` | Checks that cross package boundaries |
 | `docs/` | Maintained guides, reference material, and ADRs |
 
-The runtime has two execution engines. `native` implements the
-platform-specific DAG behavior. `langchain` compiles compatible workflows to
-LangGraph and is the default for `agentic run`. Use `agentic compare` to check
-whether both produce compatible results; not every native-only feature is
-supported by the LangGraph adapter. The [project overview](project-overview.md)
+The runtime has two execution engines. The `native` engine implements the
+platform-specific behavior for directed acyclic graphs (DAGs), while `langchain`
+compiles compatible workflows to LangGraph and is the default for `agentic run`.
+You can use `agentic compare` to check whether both produce compatible results,
+but the LangGraph adapter does not support every native-only feature. The [project overview](project-overview.md)
 has the full repository map.
 
 ## 1. Install the workspace
 
 You need Python 3.11 or newer, Node.js 22.22.2 or newer, Git, and PowerShell for
-the repository's `just` recipes. Provider keys are optional. From the repository
-root on Windows:
+the repository's `just` recipes, and provider keys are optional. On Windows, run
+this from the repository root:
 
 ```text
 just setup
@@ -33,7 +33,7 @@ just setup
 
 On Linux and macOS, or on Windows without `just`, follow the
 [manual installation commands](getting-started/installation.md#manual-setup).
-Then verify the entry points:
+Once installation finishes, verify that the command-line entry points work:
 
 ```text
 agentic version
@@ -46,27 +46,28 @@ PowerShell: `.\.venv\Scripts\agentic.exe version`.
 
 ## 2. Run a workflow without a provider
 
-Follow the [quick start](getting-started/quickstart.md). It runs
-`test_deterministic` with `AGENTIC_NO_LLM=1` and expects `Status: SUCCESS`. This
-confirms workflow discovery, JSON input loading, dependency ordering, and result
-construction. It does not test a provider. `--input` always takes a JSON file
-path. For every command, see the [CLI reference](cli-reference.md).
+Follow the [quick start](getting-started/quickstart.md), which runs
+`test_deterministic` with `AGENTIC_NO_LLM=1` and expects `Status: SUCCESS`. That
+result confirms workflow discovery, JSON input loading, dependency ordering, and
+result construction, but it does not test a provider. Note that `--input` always
+takes the path to a JSON file. For every command, see the
+[CLI reference](cli-reference.md).
 
 ## 3. Start the backend and dashboard
 
-Run `just dev` on Windows, or start the two processes manually. Ports, health
-endpoints, and lifecycle commands are in the
+On Windows, run `just dev`, or start the two processes manually on any system.
+You can find the ports, health endpoints, and lifecycle commands in the
 [development guide](development-guide.md#start-the-development-services).
 
 ## 4. Understand one workflow
 
 Start with
 `agentic-workflows-v2/agentic_v2/workflows/definitions/test_deterministic.yaml`.
-It has two tier-0 agent steps. Tier-0 agents run deterministic Python handlers on
-both engines, so this workflow never calls a model, with or without
+It has two tier-0 agent steps, and tier-0 agents run deterministic Python
+handlers on both engines, so this workflow never calls a model, with or without
 `AGENTIC_NO_LLM=1`.
 
-Then read `code_review.yaml`:
+Next, read `code_review.yaml` and follow how a run moves through it:
 
 1. the workflow declares an input schema;
 2. each step names an agent and its dependencies;
@@ -82,10 +83,10 @@ the [first workflow tutorial](getting-started/first-workflow.md),
 
 ## 5. Configure a provider only when needed
 
-Copy `.env.example` to `.env` and set the credential for the one provider you
-intend to use. The variable for each provider is listed in
-[Configuration](configuration.md#model-providers). With the backend running,
-probe the current routing:
+When you need live inference, copy `.env.example` to `.env` and set the
+credential for the one provider you intend to use. The variable for each provider
+is listed in [Configuration](configuration.md#model-providers). With the backend
+running, you can then probe the current routing:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8010/api/models/probe
@@ -96,8 +97,8 @@ inference works.
 
 ## 6. Run an evaluation
 
-The evaluation package scores structured results. It does not run a workflow
-for you. Create `results.json`:
+The evaluation package scores structured results, but it does not run a workflow
+for you. To try it, create a file named `results.json`:
 
 ```json
 [
@@ -116,8 +117,8 @@ agentic-v2-eval evaluate results.json --output scored.json
 agentic-v2-eval report scored.json --format markdown --output report.md
 ```
 
-Use `--fail-under <0.0-1.0>` when a script or CI job should fail below a
-threshold. See the
+Add `--fail-under <0.0-1.0>` when you want a script or CI job to fail if the
+score falls below a threshold. See the
 [evaluation package README](https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-v2-eval/README.md)
 for its exit codes and Python API.
 
@@ -138,14 +139,15 @@ a cross-package dependency. Paths in this table are relative to
 | Shared provider or benchmark code | `tools/` |
 | Persona prompt | `agentic_v2/prompts/` |
 
-Add a focused regression test beside the package you change. If a Pydantic
-wire contract changes, regenerate its JSON Schema and TypeScript types as
+Add a focused regression test beside the package you
+edit. If a Pydantic wire contract changes, regenerate its JSON Schema and TypeScript types as
 described in [Contributing](CONTRIBUTING.md#change-generated-contracts).
 
 ## 8. Validate before review
 
-Use the narrow test commands in the [development guide](development-guide.md#choose-the-right-test)
-while editing. Before requesting review, run the checks in
+While you are editing, use the narrow test commands in the
+[development guide](development-guide.md#choose-the-right-test) for fast
+feedback. Before you request a review, run the checks in
 [Contributing](CONTRIBUTING.md#run-checks), which also covers the branch,
 commit, and pull request rules.
 

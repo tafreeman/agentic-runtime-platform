@@ -1,8 +1,8 @@
 # Deployment guide
 
-This guide covers building and running the platform in containers, the settings
-a production deployment needs, ports, a pre-deployment checklist, security
-scanning, and the release workflows.
+Use this guide to build and run the platform in containers and to configure it
+for a production deployment. It also lists the network ports, a pre-deployment
+checklist, the security scanning tools, and the release workflows.
 
 ## Docker builds
 
@@ -23,8 +23,9 @@ docker build --target frontend -t prompts-ui:latest -f Dockerfile.ui .
 ```
 
 The `frontend` target runs `npm ci && npm run build` and serves the resulting
-SPA from a non-root nginx container on port 8080. Production ingress must route
-same-origin `/api` and `/ws` traffic to the backend.
+single-page application (SPA) from a non-root nginx container on port 8080. Your
+production ingress must route same-origin `/api` and `/ws` traffic to the
+backend.
 
 ### Full stack with Docker Compose
 
@@ -32,7 +33,8 @@ same-origin `/api` and `/ws` traffic to the backend.
 docker compose up
 ```
 
-`docker-compose.yml` is a development stack. It starts four services:
+The `docker-compose.yml` file defines a development stack, not a production one,
+and it starts these four services:
 
 - `backend`: FastAPI server on port 8010 (uvicorn with `--reload`)
 - `frontend`: Vite dev server on port 5173, proxying API calls to `backend`
@@ -41,10 +43,10 @@ docker compose up
 
 ## Production settings
 
-Set these in your deployment environment (Kubernetes secrets, a cloud secrets
-manager, or a `.env` file for Docker Compose). The
-[configuration reference](configuration.md) documents every variable; the ones
-a production deployment must decide are:
+Set these variables in your deployment environment, for example through
+Kubernetes secrets, a cloud secrets manager, or a `.env` file for Docker Compose.
+The [configuration reference](configuration.md) documents every variable, and
+the ones you must decide for a production deployment are:
 
 | Variable | Why | Requirement |
 |---|---|---|
@@ -56,11 +58,11 @@ a production deployment must decide are:
 | `AGENTIC_MEMORY_PATH` | File path for the persistent memory store. When unset, memory is in-process only and lost on restart | Set if memory must survive restarts |
 | `AGENTIC_TRACING`, `AGENTIC_TRACE_SENSITIVE`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` | OpenTelemetry export. `AGENTIC_TRACE_SENSITIVE=1` adds prompts, outputs, and tool arguments to spans, so do not enable it where data-retention or PII rules apply | Tracing is off by default |
 
-Azure OpenAI supports indexed failover pairs (`AZURE_OPENAI_API_KEY_0`,
-`AZURE_OPENAI_ENDPOINT_0`, and so on). Windows AI (Phi Silica) variables are
-covered in [Windows AI](tools/windows-ai.md). See
-[Security hardening](operations/security-hardening.md) for how each control
-behaves.
+Azure OpenAI also supports indexed failover pairs of keys and endpoints
+(`AZURE_OPENAI_API_KEY_0`, `AZURE_OPENAI_ENDPOINT_0`, and so on). The variables
+for Windows AI (Phi Silica) are covered in [Windows AI](tools/windows-ai.md). To
+learn how each security control behaves, see
+[Security hardening](operations/security-hardening.md).
 
 ## Ports
 
@@ -110,9 +112,10 @@ Before deploying to a production or shared environment, verify the following.
 
 ## Security scanning
 
-- **SAST (bandit).** `bandit` scans Python source for common anti-patterns. It
-  is not wired into a CI job, so run it manually during security audits. `-ll`
-  reports MEDIUM severity and above; still review LOW findings in an audit.
+- **SAST (bandit).** `bandit` performs static analysis of the Python source for
+  common security anti-patterns. No CI job runs it, so run it manually during
+  security audits. The `-ll` flag reports findings of MEDIUM severity and above,
+  but you should still review LOW findings during an audit.
 
   ```bash
   bandit -r agentic-workflows-v2/agentic_v2/ agentic-v2-eval/src/agentic_v2_eval/ tools/ -ll -q

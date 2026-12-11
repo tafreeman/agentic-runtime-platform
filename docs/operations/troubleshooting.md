@@ -1,8 +1,8 @@
 # Troubleshooting
 
-Start with the symptom, confirm the cause, and change one setting at a time.
-For behavior that is intentionally unsupported, see
-[Known limitations](../KNOWN_LIMITATIONS.md).
+Start with the symptom, confirm the cause, and then change one setting at a time
+so you know which change fixed it. For behavior that is intentionally
+unsupported, see [Known limitations](../KNOWN_LIMITATIONS.md).
 
 ## Collect basic state
 
@@ -13,16 +13,16 @@ just dev-status
 agentic devex port-guard --backend-port 8010 --frontend-port 5173
 ```
 
-Check the backend separately:
+You can also check the backend on its own:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8010/api/health
 Invoke-RestMethod http://127.0.0.1:8010/api/health/ready
 ```
 
-`/api/health` confirms that the process is running. `/api/health/ready` also
-checks configured required dependencies, including Redis when a Redis URL is
-set.
+The `/api/health` endpoint confirms that the process is running, while
+`/api/health/ready` also checks the required dependencies you have configured,
+including Redis when a Redis URL is set.
 
 When reporting a problem, include:
 
@@ -72,7 +72,7 @@ python -m pip install -e .
 
 ### LangGraph or LangChain extra is missing
 
-The default `agentic run` adapter is `langchain`. Install the extra:
+The default `agentic run` adapter is `langchain`, so install its extra:
 
 ```text
 python -m pip install -e "./agentic-workflows-v2[langchain]"
@@ -106,10 +106,10 @@ The standalone `agentic serve` command defaults to port `8000`, while
 
 ### Sanitization initialization fails
 
-The server fails closed when the sanitization layer cannot initialize. Fix the
-startup error or missing dependency. `AGENTIC_SANITIZER_FAIL_OPEN=1` bypasses
-sanitization and is only suitable for isolated debugging; do not use it on an
-exposed service.
+The server fails closed when the sanitization layer cannot initialize, so fix the
+startup error or the missing dependency. Setting `AGENTIC_SANITIZER_FAIL_OPEN=1`
+bypasses sanitization and is only suitable for isolated debugging. Do not use it
+on an exposed service.
 
 ## Authentication and request limits
 
@@ -122,8 +122,8 @@ Authorization: Bearer <key>
 X-API-Key: <key>
 ```
 
-Health and API-documentation routes remain public. If OIDC is enabled, verify
-the issuer, audience, and JWKS settings in
+The health and API-documentation routes remain public. If OIDC is enabled, check
+that the issuer, audience, and JWKS settings are correct, as described in
 [Configuration](../configuration.md#http-authentication).
 
 ### HTTP 429
@@ -135,14 +135,14 @@ There are two independent limits:
 - the failed-authentication lockout, configured by the
   `AGENTIC_AUTH_LOCKOUT_*` variables.
 
-Inspect the response body and server log to determine which limit rejected the
-request. Honor `Retry-After` rather than retrying immediately. The disable
-flags are for tests or an explicitly accepted deployment risk, not a normal
-fix.
+Inspect the response body and the server log to find out which limit rejected the
+request, and honor `Retry-After` rather than retrying immediately. The disable
+flags are meant for tests or for a deployment risk you have explicitly accepted,
+so they are not a normal fix.
 
-Authentication failure counters are in-process and are not shared across
-replicas. There is currently no Redis-backed authentication lockout. Account
-for that limit in the deployment design; Redis support elsewhere in the
+The authentication failure counters are held in-process, so replicas do not share
+them, and there is currently no Redis-backed authentication lockout. Account for
+that limit in your deployment design, because Redis support elsewhere in the
 runtime does not make this counter global.
 
 ## Workflow execution
@@ -165,8 +165,8 @@ List packaged workflows:
 agentic list workflows
 ```
 
-For a custom workflow, pass its `.yaml` or `.yml` path directly. Validate it
-before execution:
+For a custom workflow, pass the path to its `.yaml` or `.yml` file directly, and
+validate it before you run it:
 
 ```text
 agentic validate .\workflows\my_workflow.yaml
@@ -175,9 +175,9 @@ agentic devex workflow-linter .\workflows\my_workflow.yaml --strict
 
 ### A step is skipped after another step fails
 
-Dependent steps are skipped when a prerequisite fails. Find the first `FAILED`
-step in graph order; later `SKIPPED` results are usually consequences, not
-independent failures.
+The runtime skips dependent steps when a prerequisite fails, so look for the
+first `FAILED` step in graph order. Later `SKIPPED` results are usually
+consequences of that failure rather than independent failures.
 
 ### The native and LangGraph results differ
 
@@ -188,9 +188,9 @@ assuming the engines are interchangeable.
 
 ### Execution reaches its timeout
 
-Inspect per-step durations and provider retries in the saved run. Raise a
-timeout only after confirming the expected worst-case duration; otherwise fix
-the slow or retrying step.
+Inspect the per-step durations and provider retries in the saved run. Raise a
+timeout only after you have confirmed the expected worst-case duration, and
+otherwise fix the step that is slow or retrying.
 
 ## Model providers
 
@@ -203,8 +203,8 @@ configured model exists for that account. With the backend running, inspect:
 Invoke-RestMethod http://127.0.0.1:8010/api/models/probe
 ```
 
-Use `AGENTIC_NO_LLM=1` for deterministic development. It proves runtime flow,
-not provider access or output quality.
+For deterministic development, use `AGENTIC_NO_LLM=1`, which proves that the
+runtime flow works, but it does not prove provider access or output quality.
 
 ### Provider returns 401 or 403
 
@@ -213,9 +213,9 @@ allowed to use the requested model. Do not print the key while debugging.
 
 ### Provider returns 429
 
-Honor the provider's retry guidance and inspect the router's fallback result.
-Do not copy rate or quota values from documentation; provider limits depend on
-the current account and can change.
+Honor the provider's retry guidance and inspect the router's fallback result. Do
+not copy rate or quota values from documentation, because provider limits depend
+on your current account and can change.
 
 ## File, shell, and code tools
 
@@ -235,18 +235,18 @@ $env:AGENTIC_SHELL_ALLOWED_COMMANDS = "git,python"
 
 ### Code execution blocks an import
 
-The local code runner uses a best-effort denylist, not a security sandbox.
-Code execution requires approval, and the child process retains the file and
-network permissions of its operating-system user. Run only trusted code in a
-local environment; do not use approval or the denylist as a substitute for
+The local code runner uses a best-effort denylist, which is not a security
+sandbox. Code execution requires approval, and the child process retains the file
+and network permissions of its operating-system user. Run only trusted code in a
+local environment, and do not use approval or the denylist as a substitute for
 isolation. See [Known limitations](../KNOWN_LIMITATIONS.md).
 
 ## Dashboard
 
 ### The page loads but API calls fail
 
-Confirm that FastAPI is on port `8010`. If it is elsewhere, set
-`VITE_API_PROXY_TARGET` before starting Vite:
+First, confirm that FastAPI is on port `8010`. If it is running somewhere else,
+set `VITE_API_PROXY_TARGET` before you start Vite:
 
 ```powershell
 $env:VITE_API_PROXY_TARGET = "http://127.0.0.1:9000"

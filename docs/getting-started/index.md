@@ -7,23 +7,26 @@ tags:
 
 # Getting started
 
-Choose the path that matches the work you want to do. Requirements and install
-commands are in [Installation](installation.md).
+Choose the path below that matches the work you want to do, and see
+[Installation](installation.md) for the system requirements and installation
+commands.
 
 ## Run an existing workflow
 
 Start with the [quick start](quickstart.md) to verify the runtime without
-provider credentials. You will install the workspace, create a JSON input file,
-run the deterministic workflow, and inspect the result.
+provider credentials. In it, you will install the workspace, create a JSON input
+file, run the deterministic workflow, and inspect the result.
 
-`AGENTIC_NO_LLM=1` lets you run an LLM-backed workflow without provider calls.
-It returns fixed placeholder text, so it checks control flow rather than model
-quality.
+Setting `AGENTIC_NO_LLM=1` lets you run an LLM-backed workflow without any calls
+to a model provider. The model calls return deterministic placeholder text, so
+this verifies the control flow of the workflow rather than the quality of the
+model.
 
 ## Write a workflow
 
-Start with [your first workflow](first-workflow.md) to define steps,
-dependencies, inputs, and outputs in YAML. Continue with:
+Start with [your first workflow](first-workflow.md), which shows you how to
+define steps, dependencies, inputs, and outputs in YAML. After that, continue
+with:
 
 - [Workflow authoring](../WORKFLOW_AUTHORING.md) for the full schema;
 - [Workflow reference](../workflows/index.md) for the shipped definitions; and
@@ -32,11 +35,11 @@ dependencies, inputs, and outputs in YAML. Continue with:
 
 ## Run the server and dashboard
 
-After [installation](installation.md), run `just dev`. It starts FastAPI on
+After [installation](installation.md), run `just dev`, which starts FastAPI on
 `http://127.0.0.1:8010` and Vite on `http://127.0.0.1:5173`, with the UI
-proxying `/api` and `/ws` to the backend. Use `just dev-status` to inspect the
-processes and `just dev-stop` to stop them. The [five-minute demo](../DEMO.md)
-walks through the dashboard.
+proxying `/api` and `/ws` to the backend. You can use `just dev-status` to
+inspect the processes and `just dev-stop` to stop them. The
+[five-minute demo](../DEMO.md) walks you through the dashboard.
 
 ## Integrate the platform
 

@@ -3,12 +3,13 @@
 > **Scope:** `agentic-workflows-v2/ui/`  
 > **Decision:** [ADR-054](adr/ADR-054-evidence-ledger-ui-and-model-packs.md)
 
-The dashboard is the evidence and control surface for workflow execution. Its
-visual system is light-first: cool-grey paper, white surfaces, ink text,
+The dashboard is the evidence and control surface for workflow execution, so you
+use it to start runs and to inspect what each one recorded. Its visual system is
+light-first and uses cool-grey paper, white surfaces, ink text,
 hairline structure, orange emphasis, blue focus and selection, and semantic
 green and red states. Monospace is reserved for CLI text, logs, identifiers, and
-machine output. Colors, type, and components are specified in the
-[design-system specification](ui/evidence-ledger-design-system.md).
+machine output. The [design-system specification](ui/evidence-ledger-design-system.md)
+defines the colors, type, and components.
 
 ## Stack and boundaries
 
@@ -26,22 +27,24 @@ machine output. Colors, type, and components are specified in the
 | Verification | Vitest + Playwright | Contract tests live with the Python API |
 
 React Flow, the raw workflow-schema controls, and the virtualized log views stay
-specialized because a generic card or table would lose spatial interaction,
+specialized, because a generic card or table would lose spatial interaction,
 native browser behavior, or performance.
 
 ## Bootstrap and shell
 
-`main.tsx` creates one query client and renders `StrictMode > QueryClientProvider
-> BrowserRouter > AppErrorBoundary > App`. `App` holds the skip link, the
+The application starts in `main.tsx`, which creates one query client and renders
+`StrictMode > QueryClientProvider > BrowserRouter > AppErrorBoundary > App`.
+The `App` component holds the skip link, the
 sidebar (a five-item bottom navigation below the `md` breakpoint), the
 `ConsoleHeader`, the lazy route boundary, the CLI status strip, and the toaster.
-Every routed page has a Suspense fallback and the main landmark is focusable.
-The light theme is the default; a near-black dark theme is an operator
-preference selected with `data-theme`.
+Every routed page has a Suspense fallback, and the main landmark is focusable.
+The light theme is the default, and a near-black dark theme is an operator
+preference that you select with `data-theme`.
 
 ## Routing
 
-All page modules load with `React.lazy` in `App.tsx`.
+`App.tsx` loads every page module with `React.lazy`, so each route in the
+following table is fetched when you first open it.
 
 | Route | Product area |
 |---|---|
@@ -56,18 +59,19 @@ All page modules load with `React.lazy` in `App.tsx`.
 | `/settings` | Redirect to `/models?tab=providers` |
 
 `src/pages/PrototypeLabPage.tsx` and `src/styles/prototype-lab.css` are tracked
-as a design lab. `App.tsx` does not route them and no production module imports
-them.
+as a design lab. `App.tsx` does not route either of them,
+and no production module imports them.
 
 ## Design tokens
 
-`src/styles/tokens.css` is the canonical semantic layer. The `el-*` tokens carry
-the Evidence Ledger values. The `b-*` names are temporary aliases that resolve
-to them; they get removed once the last consumer moves to `el-*` or an owned
-primitive, and they must not receive new visual semantics. Status is never
-encoded by color alone. Values are in [DESIGN.md](https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md)
-and the [design-system specification](ui/evidence-ledger-design-system.md); the
-route-by-route history is in the [migration record](ui/evidence-ledger-migration.md).
+`src/styles/tokens.css` is the canonical semantic layer, and the `el-*` tokens
+carry the Evidence Ledger values. The `b-*` names are temporary aliases that
+resolve to them. They get removed once the last consumer moves to `el-*` or an
+owned primitive, and they must not receive new visual semantics. Status is never
+encoded by color alone. The values are in [DESIGN.md](https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md)
+and the [design-system specification](ui/evidence-ledger-design-system.md), and
+the [migration record](ui/evidence-ledger-migration.md) has the route-by-route
+history.
 
 ## Data and mutation model
 
@@ -83,17 +87,19 @@ route-by-route history is in the [migration record](ui/evidence-ledger-migration
 
 ## Model Router and execution provenance
 
-The Model Router covers provider creation and editing, safe enable and disable,
+The Model Router is the part of the dashboard where you configure which models
+run. It covers provider creation and editing, safe enable and disable,
 classified probes, tier chains with dry-run routing, immutable model packs,
 model discovery, hardware fit, and the chat playground.
 
-A model pack is an exact `{id, version}` reference. After higher-authority direct
-or environment pins, the API resolves a pack in this order: run selection,
-workflow binding, global activation, then existing settings and defaults. The
-resolution lives in a `ContextVar`, so concurrent runs cannot change each
-other's routing. A completed run record keeps the source, the immutable pack
-snapshot, the requested override, and the model and provider resolved for every
-step.
+A model pack is a saved routing configuration that is referenced by an exact
+`{id, version}` pair. After applying the higher-authority direct or environment
+pins, the API resolves which pack to use in this order: the run selection,
+the workflow binding, the global activation, and then the existing settings and
+defaults. The resolution lives in a `ContextVar`, so concurrent runs cannot
+change each other's routing configuration. A completed run record preserves the source, the
+immutable pack snapshot, the requested override, and the model and provider that
+were resolved for every step.
 
 ## Multimodal playground
 
@@ -101,17 +107,17 @@ step.
 The UI allows up to four local image previews of at most five MiB each. Output
 arrives as a typed `media` SSE event and renders only validated raster data or
 HTTPS URLs. Streaming is abortable, model content renders as text, and error
-bodies never expose provider credentials. The wire format and the limits the
-server enforces are in
-[UI API integration](ui/api-integration.md#chat-and-multimodal-wire-format).
+bodies never expose provider credentials.
+[UI API integration](ui/api-integration.md#chat-and-multimodal-wire-format)
+describes the wire format and the limits that the server enforces.
 
 ## Type and contract discipline
 
-Pydantic owns the wire contracts. `scripts/generate_schemas.py` writes the
-checked-in JSON snapshots, and the UI generator writes the TypeScript contract
-files. Chat message parts and `ChatMediaEvent` are part of the ADR-014 drift
+Pydantic models own the wire contracts between the server and the dashboard.
+`scripts/generate_schemas.py` writes the checked-in JSON schema snapshots, and
+the UI generator writes the corresponding TypeScript contract files. Chat message parts and `ChatMediaEvent` are part of the ADR-014 drift
 gate. Hand-written API view types may narrow a generated schema, and the drift
-tests still check the wire shape. See
+tests still check the wire shape. For the regeneration steps, see
 [Data models](data-models-runtime.md#regenerate-typescript-contracts).
 
 ## Accessibility and performance
@@ -136,5 +142,5 @@ npm --prefix agentic-workflows-v2/ui run test:e2e
 .venv\Scripts\python.exe -m pytest agentic-workflows-v2/tests -q
 ```
 
-Visual acceptance viewports are 1440x900, 1280x720, 1024x768, and 390x844. For
-the component inventory, see [UI components](component-inventory-ui.md).
+Visual acceptance uses four viewports: 1440x900, 1280x720, 1024x768, and 390x844.
+The [UI components](component-inventory-ui.md) page has the component inventory.

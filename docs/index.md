@@ -14,7 +14,7 @@ prevents downstream steps from using failed or missing outputs.
 
 You get a Python runtime and CLI, a FastAPI server, a React dashboard, an
 evaluation package, and shared model utilities. You can develop locally without
-provider credentials; real model calls need them.
+provider credentials, although real model calls need them.
 
 [Run the quick start](getting-started/quickstart.md){ .md-button .md-button--primary }
 [Read the architecture](ARCHITECTURE.md){ .md-button }
@@ -116,8 +116,8 @@ their status. For test results, see the
 
 ## Scope and limitations
 
-The repository includes controls for serious development and testing, but a
-deployment still needs operator decisions:
+The repository includes controls for serious development and testing, but before
+you deploy it you still need to make these operator decisions:
 
 - configure API-key or OIDC authentication;
 - place shared rate limiting at the edge for multiple replicas;

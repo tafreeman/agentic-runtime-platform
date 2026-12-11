@@ -1,18 +1,19 @@
 # Runtime pattern catalog
 
-This page points to concrete implementations in `agentic-workflows-v2`. It is
-an implementation map, not a list of AI design ideas.
+This page maps each runtime pattern to the code in `agentic-workflows-v2` that
+implements it, so it is a guide to the source rather than a list of AI design
+ideas.
 
-Patterns in the library are not automatically active in every workflow. Check
-the selected adapter and workflow definition before assuming that a pattern is
-part of an execution path.
+A pattern that exists in the library is not automatically active in every
+workflow. Check the selected adapter and the workflow definition before you
+assume that a pattern is part of an execution path.
 
 ## Workflow execution
 
 ### Dependency-driven execution
 
-Use a directed acyclic graph (DAG) when steps have explicit dependencies and
-independent steps may run at the same time.
+Use a directed acyclic graph (DAG) when your steps have explicit dependencies
+and the independent steps are allowed to run at the same time.
 
 - Graph model: `agentic_v2/engine/dag.py`
 - Scheduler: `agentic_v2/engine/dag_executor.py`
@@ -30,7 +31,7 @@ Use a pipeline when the order is more important than maximum concurrency.
 - Unified dispatch: `agentic_v2/engine/executor.py`
 
 Pipelines support sequential steps, explicit parallel groups, and conditional
-branches. They do not infer dependencies between arbitrary steps.
+branches, but they do not infer dependencies between arbitrary steps.
 
 ### Conditional steps
 
@@ -40,13 +41,13 @@ Workflow `when` expressions decide whether a step runs.
 - LangGraph evaluator: `agentic_v2/langchain/expressions.py`
 - Authoring rules: [Workflow authoring](WORKFLOW_AUTHORING.md)
 
-Expressions are evaluated by the runtime's restricted expression parser. They
-are not Python `eval` expressions.
+The runtime evaluates these expressions with its own restricted expression
+parser, so they are not Python `eval` expressions.
 
 ### Bounded review loops
 
-`loop_until` repeats a step until its condition passes. `loop_max` sets a hard
-limit.
+`loop_until` repeats a step until its condition passes, and `loop_max` sets a
+hard limit on the number of repetitions.
 
 - YAML parsing: `agentic_v2/workflows/loader.py`
 - Native execution: `agentic_v2/engine/step.py`
@@ -54,8 +55,8 @@ limit.
 - Shipped example:
   `agentic_v2/workflows/definitions/iterative_review.yaml`
 
-Always set a useful completion condition and a small upper bound. Repetition
-alone does not guarantee a better result.
+Always set a useful completion condition and a small upper bound, because
+repetition alone does not guarantee a better result.
 
 ## Agents and tools
 
@@ -80,8 +81,8 @@ their results to conversation memory.
 - Agent integration: `agentic_v2/agents/base.py`
 - Registry and tool metadata: `agentic_v2/tools/`
 
-Registration makes a tool available; it does not make every call safe. Tool
-implementations still need input validation, timeouts, and clear failure
+Registration makes a tool available, but it does not make every call safe. Each
+tool implementation still needs input validation, timeouts, and clear failure
 results.
 
 ### Capability-based assignment
@@ -93,7 +94,8 @@ subtask.
 - Capability types and scoring: `agentic_v2/agents/capabilities.py`
 - Assignment and fallback handling: `agentic_v2/agents/orchestrator.py`
 
-The score is a routing input, not proof that an agent can complete the task.
+That score is only an input to routing, so it is not proof that the chosen agent
+can complete the task.
 
 ### Task decomposition and delegation
 
@@ -107,8 +109,8 @@ agents, and run dependency-ready work with bounded parallelism.
 - Input factories: `agentic_v2/agents/orchestrator_factories.py`
 
 The `agentic orchestrate` CLI command currently reports that dynamic
-orchestration is not exposed through the default LangGraph workflow path. Use
-the Python API when testing this implementation.
+orchestration is not exposed through the default LangGraph workflow path, so use
+the Python API when you test this implementation.
 
 ### Conversation memory
 
@@ -117,8 +119,8 @@ limits and can summarize older content.
 
 - Implementation: `agentic_v2/agents/memory.py`
 
-This is per-agent conversation state. It is separate from persisted workflow
-checkpoints.
+This memory is conversation state for a single agent, and it is separate from
+the persisted workflow checkpoints.
 
 ## Models and reliability
 
@@ -131,8 +133,8 @@ models can be skipped temporarily.
 - Routing: `agentic_v2/models/smart_router.py`
 - Statistics and circuit state: `agentic_v2/models/model_stats.py`
 
-Routing decisions depend on the statistics available to that process or
-configured store. They are not a provider service-level guarantee.
+Routing decisions depend on the statistics available to that process or to the
+configured store, so they are not a service-level guarantee from the provider.
 
 ### Consensus
 
@@ -142,8 +144,9 @@ The engine provides majority voting and repeated-sample consistency helpers.
 - Shipped workflow:
   `agentic_v2/workflows/definitions/consensus_review.yaml`
 
-Agreement can reduce isolated variation, but several models can agree on the
-same error. Keep evidence-based checks outside the vote.
+Agreement can reduce isolated variation, but several models can still agree on
+the same error. For that reason, keep your evidence-based checks outside the
+vote.
 
 ## Evaluation and review
 
@@ -155,8 +158,8 @@ same error. Keep evidence-based checks outside the vote.
 - Contract: `agentic_v2/agents/capabilities.py`
 - Coder implementation: `agentic_v2/agents/coder.py`
 
-Self-review is generated by a model and may repeat the original mistake. Treat
-it as another signal, not independent verification.
+Because a model generates the self-review, it may repeat the original mistake.
+Treat it as one more signal rather than independent verification.
 
 ### Workflow and output evaluation
 
@@ -166,8 +169,8 @@ The runtime and `agentic-v2-eval` package provide different evaluation paths.
 - Evaluation package: `agentic-v2-eval/src/agentic_v2_eval/`
 - User guide: [Evaluation framework](architecture-eval.md)
 
-Choose one path explicitly and record its rubric, model, run count, and input
-set with the result.
+Choose one of these paths explicitly, and record its rubric, model, run count,
+and input set together with the result.
 
 ## Patterns that are not implemented
 

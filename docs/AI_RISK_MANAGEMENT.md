@@ -1,14 +1,15 @@
 # AI risk management
 
-This is an engineering risk review of this repository as a software platform,
-using the [NIST AI Risk Management Framework 1.0](https://doi.org/10.6028/NIST.AI.100-1).
-It is not a compliance assessment, security authorization, or claim that a
-deployment is safe for a specific use.
+This page is an engineering review of the risks in this repository as a software
+platform, and it follows the
+[NIST AI Risk Management Framework 1.0](https://doi.org/10.6028/NIST.AI.100-1).
+It is not a compliance assessment or a security authorization, and it does not
+claim that a deployment is safe for any specific use.
 
-The framework groups work into four functions: **Govern**, **Map**,
-**Measure**, and **Manage**. It is not a checklist. This page uses those
-functions to show what the repository provides, what it does not provide, and
-what a deployment owner must decide.
+The framework groups risk work into four functions (**Govern**, **Map**,
+**Measure**, and **Manage**), and it is not meant to be used as a checklist. The
+functions here show what the repository provides and what it lacks, so you can
+see which decisions are left to the owner of a deployment.
 
 ## System boundary
 
@@ -21,14 +22,13 @@ The platform:
 - records run data and optional audit, metric, and trace data; and
 - provides an evaluation package for datasets, rubrics, and reports.
 
-The platform does not train foundation models. It also does not determine
-whether a use case, dataset, prompt, provider, or model is appropriate for a
-particular organization.
+The platform does not train foundation models. It also cannot tell you whether a
+use case, dataset, prompt, provider, or model is right for your organization.
 
-Do not treat the repository as sufficient approval for medical, legal,
-employment, public-benefit, criminal-justice, safety-critical, or other
-high-impact decisions. Those uses require controls, evidence, and accountable
-human review outside this codebase.
+Do not treat the repository as sufficient approval for medical, legal, employment,
+public-benefit, criminal-justice, safety-critical, or other high-impact
+decisions. Those uses require controls, evidence, and accountable human review
+that live outside this codebase.
 
 ## Current alignment
 
@@ -62,9 +62,9 @@ human review outside this codebase.
 
 **Deployment action**
 
-Pin or approve provider/model combinations, maintain representative evaluation
-datasets, set acceptance thresholds, and require human review where an error
-could cause material harm.
+Pin or approve each provider and model combination, keep evaluation datasets
+that represent your use, and set acceptance thresholds. Require human review
+wherever an error could cause material harm.
 
 ### Prompt injection and unsafe tool use
 
@@ -106,9 +106,10 @@ require approval for material changes, and test hostile inputs before release.
 
 **Deployment action**
 
-Define permitted data classes before enabling a provider. Configure log and
-trace redaction, access control, retention, and deletion. Do not send regulated
-or confidential data to a provider without explicit organizational approval.
+Define which data classes are permitted before you enable a provider, and then
+configure log and trace redaction, access control, retention, and deletion. Do
+not send regulated or confidential data to a provider without explicit
+organizational approval.
 
 ### Provider outage, rate limit, or behavior change
 
@@ -168,8 +169,9 @@ add domain validation before downstream systems act on a result.
 
 **Deployment action**
 
-Rebuild and scan release artifacts in the target environment, verify pinned
-dependencies and model weights, review provenance, and keep a patch process.
+Rebuild and scan release artifacts in the target environment, then check the
+pinned dependencies and model weights. Review where each one came from, and keep
+a process for applying patches.
 
 ### Logging, metrics, and audit data
 
@@ -188,13 +190,13 @@ dependencies and model weights, review provenance, and keep a patch process.
 
 **Deployment action**
 
-Set collection, redaction, access, retention, and alerting rules. Test that
-incident responders can find a failed run without exposing more data than they
-need.
+Set your rules for what is collected, redacted, accessed, retained, and alerted
+on. Then test that incident responders can find a failed run without exposing
+more data than they need.
 
 ## Priority gaps
 
-These gaps should be resolved by a deployment or by future platform work:
+Either your deployment or future platform work should close these gaps:
 
 1. Define owners, approvers, escalation paths, and a risk-acceptance process.
 2. Document allowed data classes and provider boundaries.
@@ -221,5 +223,5 @@ These gaps should be resolved by a deployment or by future platform work:
 | Engineering rules | [Contributing](CONTRIBUTING.md) and [coding standards](CODING_STANDARDS.md) |
 | Architecture decisions | [ADR index](adr/ADR-INDEX.md) |
 
-Review this page when provider policy, security boundaries, persistent storage,
-evaluation gates, or production topology changes.
+Review this page again when provider policy, security boundaries, persistent
+storage, evaluation gates, or production topology changes.

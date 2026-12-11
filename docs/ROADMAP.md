@@ -1,9 +1,8 @@
 # Roadmap
 
-This is the in-repo backlog. Day-to-day tracking lives in issues; this file
-captures the load-bearing multi-week arcs. To propose an initiative, add a stub
-under **Proposed** and open a PR for review. A roadmap entry without a PR is
-aspiration.
+This is the backlog kept inside the repository, which records the load-bearing
+multi-week arcs, while day-to-day tracking lives in issues. To propose an initiative, add a stub under **Proposed** and open a pull
+request for review, because a roadmap entry without one is only an aspiration.
 
 > **Last verified against the repository:** 2026-10-18
 
@@ -19,26 +18,26 @@ to `agentic-evalkit`. The package (`agentic-evalkit>=0.4.1,<0.5.0`) is available
 through the runtime's optional `eval` extra, and the additive `evalkit_bridge`
 module has landed. CI installs the extra in the `EK step-delegation
 (approval-gate) tests` job, so the bridge is exercised rather than skipped.
-Slices A-C are done: `step_scoring.py` scores through the bridge against
-runtime-owned rubrics, and `scripts/eval_gate.py` no longer needs the legacy
-package. Removing the in-tree `agentic_v2_eval` package (slices D and E) remains
-a future slice.
+Slices A-C are done, so `step_scoring.py` scores through the bridge against
+rubrics that the runtime owns, and `scripts/eval_gate.py` no longer needs the
+legacy package. Removing the in-tree `agentic_v2_eval` package (slices D and E)
+is still future work.
 
 ## Proposed
 
 ### Epic 9: Multi-run comparison (candidate)
 
-Today the UI shows one run at a time. A frequent evaluation task is comparing
-two or three runs side by side (same workflow, different prompts or adapters) to
-spot regressions. Some primitives exist (`agentic compare`), but the full
-comparison UX has not been built.
+Today the UI shows one run at a time, although a frequent evaluation task is to
+compare two or three runs side by side (same workflow, different prompts or
+adapters) to spot regressions. Some building blocks exist, such as
+`agentic compare`, but the full comparison experience has not been built.
 
 **Status:** Partially proposed in [ADR-012](adr/ADR-012-ui-evaluation-hub.md).
 Consolidate into an epic if prioritized.
 
 ## Out of scope
 
-Flagged here so nobody quietly adds them to a sprint:
+These items are listed here so that nobody quietly adds them to a sprint:
 
 - **Presentation / deck system.** Extracted to a separate repository on
   2026-04-22; see [Migrations](MIGRATIONS.md). Not returning to this repo.
@@ -119,8 +118,8 @@ Epics 1, 2, 3, 5, and 6:
   ([ADR-061](adr/ADR-061-json-safe-secret-masks.md),
   [ADR-062](adr/ADR-062-langgraph-join-once-semantics.md)).
 
-There is no Epic 4. The number was allocated during planning but never used; do
-not reclaim it.
+There is no Epic 4, because the number was allocated during planning but never
+used. Do not reclaim it.
 
 ## How to propose new work
 
@@ -135,5 +134,5 @@ not reclaim it.
 4. When the epic ships, add a row under **Shipped** and link the final
    changelog entry.
 
-An accepted roadmap entry is a promise to a reviewer, not to a user. Shipping
-dates slip and scope narrows; update the entry when reality changes.
+An accepted roadmap entry is a promise to a reviewer, not to a user. Because
+shipping dates slip and scope narrows, update the entry when reality changes.

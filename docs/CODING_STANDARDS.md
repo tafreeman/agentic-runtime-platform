@@ -1,7 +1,8 @@
 # Coding standards
 
-The configuration files and CI workflows are the enforcement source. This page
-summarizes how to write code that fits the repository.
+This page summarizes how to write code that fits the repository. The
+configuration files and CI workflows are what enforce it, so they win if they
+disagree with this page.
 
 ## Python
 
@@ -28,18 +29,18 @@ configuration file.
 
 ## Type boundaries
 
-Strict mypy settings apply to the evaluation package and selected runtime
-areas, including the engine and contracts. Other runtime modules still contain
+Strict mypy settings apply to the evaluation package and selected runtime areas,
+including the engine and contracts, while other runtime modules still contain
 typed-debt exceptions.
 
-Do not weaken a type check globally to fix one error. Prefer:
+Do not weaken a type check globally to fix one error. Instead, prefer:
 
 1. a more precise annotation;
 2. a narrow runtime validation;
 3. a local, explained ignore when an external library is incorrectly typed.
 
-Public wire models require special care. A breaking change to a saved result,
-HTTP request, HTTP response, or event must be treated as an API change.
+Public wire models require special care. You must treat a breaking change
+to a saved result, HTTP request, HTTP response, or event as an API change.
 
 ## Design
 
