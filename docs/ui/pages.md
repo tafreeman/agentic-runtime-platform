@@ -1,8 +1,8 @@
 # Evidence Ledger page guide
 
-This guide describes the production UI as of 2026-10-18. All pages share the
-responsive Evidence Ledger shell, the paper-theme tokens, route Suspense state,
-focus rules, semantic status treatment, and CLI parity where a command exists.
+This guide describes the production UI. All pages share the responsive Evidence
+Ledger shell, the paper-theme tokens, route Suspense state, focus rules,
+semantic status treatment, and CLI parity where a command exists.
 
 ## Overview — `/`
 
@@ -23,7 +23,7 @@ history when only a window is loaded.
 
 Permanent run evidence includes metadata, workflow structure, step input and
 output, YAML/JSON evidence, evaluation layers, and guarded replay. A routing
-provenance section now shows:
+provenance section shows:
 
 - selection source (`run`, `workflow`, `global`, or defaults);
 - requested direct model override;
@@ -124,11 +124,11 @@ versions remain available to historical run provenance.
 ### Playground and multimodal behavior
 
 The playground uses the real `POST /api/chat` SSE endpoint. A message may
-contain ordered text and local image parts. Up to four PNG/JPEG/WebP/GIF images
-of five MiB each may be previewed and removed before sending. SVG and remote
-input URLs are rejected. Typed image output is rendered alongside text when
-the backend validates its MIME and URL. Stop aborts the current request; Clear
-resets only the conversation.
+contain ordered text and local image parts. Up to four images can be previewed
+and removed before sending, and image output renders alongside text when the
+backend validates it. Stop aborts the current request; Clear resets only the
+conversation. Image limits and the wire format are in
+[UI API integration](api-integration.md#chat-and-multimodal-wire-format).
 
 ## Settings compatibility — `/settings`
 

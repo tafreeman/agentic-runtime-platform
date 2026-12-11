@@ -1,6 +1,6 @@
 # Impeccable context changes
 
-Applied. The Impeccable context is now tracked at the repository root:
+The Impeccable design context is tracked at the repository root:
 [`PRODUCT.md`](https://github.com/tafreeman/agentic-runtime-platform/blob/main/PRODUCT.md), [`DESIGN.md`](https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md) and
 [`.impeccable/design.json`](https://github.com/tafreeman/agentic-runtime-platform/blob/main/.impeccable/design.json).
 

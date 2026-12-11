@@ -3,8 +3,6 @@
 This page explains the repository boundaries and the main runtime path. Use the
 linked deep dives for implementation detail.
 
-Last verified: 2026-10-18.
-
 ## Repository boundaries
 
 | Area | Path | Owns |

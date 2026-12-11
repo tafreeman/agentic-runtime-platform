@@ -224,8 +224,8 @@ variable.
 Rate-limit and auth-throttle state are process-local. Multiple replicas multiply
 the effective allowance unless an external gateway enforces a shared limit.
 
-The rate limiter exempts the same public paths as authentication: `/api/health`,
-`/docs`, `/openapi.json`, `/redoc`, `/metrics`, and everything outside `/api/`.
+The rate limiter exempts the same public paths as authentication (see
+[HTTP authentication](#http-authentication)).
 
 ## File, shell, HTTP, and MCP boundaries
 
@@ -356,8 +356,8 @@ Restart Vite after changing these values.
 AGENTIC_NO_LLM=1 agentic serve --port 8010 --no-open
 ```
 
-Placeholder mode checks application flow. It does not make structured,
-tool-calling, or evaluation output meaningful.
+Placeholder mode checks application flow only; see
+[No-LLM mode](NO_LLM_MODE.md) for what it does not prove.
 
 ### Native engine without LangGraph
 

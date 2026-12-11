@@ -87,12 +87,10 @@ npm --prefix agentic-workflows-v2/ui install
 Installing the root package first matters: both child packages resolve shared
 code through the workspace's `agentic-tools` package.
 
-The root `agentic-tools` package is not small. Its base dependencies include
-`langchain-core`, `anthropic`, `openai`, and `numpy`, so every install gets
-them, even one that skips the `langchain` extra.
-
-`ci-constraints.txt` is generated from `uv.lock`. Using it keeps local
-dependency versions aligned with CI.
+The root `agentic-tools` package pulls in `langchain-core`, `anthropic`,
+`openai`, and `numpy` as base dependencies, so every install gets them, even one
+that skips the `langchain` extra. `ci-constraints.txt` is generated from
+`uv.lock`; using it keeps local dependency versions aligned with CI.
 
 ## Runtime extras
 
@@ -130,46 +128,22 @@ The `langchain` extra is the one most people miss, because named workflows
 use the LangGraph engine by default. Without it, `agentic run` (with no
 `--adapter native`) and `agentic validate` stop with an install hint, and
 `agentic compare` shows the `langchain` row as failed and exits 1. The CLI
-prints the hint as `pip install -e '.'`: its text formatter strips the
+prints the hint as `pip install -e '.'`, because its text formatter strips the
 `[langchain]` part. The full command, from the repository root, is:
 
 ```bash
 python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt
 ```
 
-## Deterministic verification
+## Verify with a deterministic run
 
-Create an input file:
-
-```bash
-printf '{"input_text":"hello"}\n' > /tmp/agentic-input.json
-AGENTIC_NO_LLM=1 agentic run test_deterministic \
-  --input /tmp/agentic-input.json
-```
-
-PowerShell:
-
-```powershell
-'{"input_text":"hello"}' |
-  Set-Content -Encoding ascii .\agentic-input.json
-$env:AGENTIC_NO_LLM = "1"
-agentic run test_deterministic --input .\agentic-input.json
-```
-
-Use `-Encoding ascii` here: Windows PowerShell 5.1 writes a byte-order mark
-with `-Encoding utf8`, which the CLI rejects. The repository also ships a
-ready-made input at
-`agentic-workflows-v2/tests/fixtures/deterministic_input.json`.
-
-Expected result: `Status: SUCCESS`.
-
-The deterministic workflow itself does not call a model. Setting
-`AGENTIC_NO_LLM=1` also protects you if you continue with an LLM-backed
-workflow before configuring provider credentials.
+Run the `test_deterministic` workflow as shown in the [quick start](quickstart.md).
+It does not call a model. Setting `AGENTIC_NO_LLM=1` also protects you if you
+continue with an LLM-backed workflow before configuring provider credentials.
 
 ## Provider configuration
 
-Copy the environment template:
+Copy the environment template and set only the providers you intend to use:
 
 ```bash
 cp .env.example .env
@@ -181,26 +155,10 @@ PowerShell:
 Copy-Item .env.example .env
 ```
 
-Set only the providers you intend to use. Common chat-provider variables are:
-
-| Provider | Main variable |
-|---|---|
-| OpenAI | `OPENAI_API_KEY` |
-| Anthropic | `ANTHROPIC_API_KEY` |
-| Gemini | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
-| Azure OpenAI | `AZURE_OPENAI_API_KEY` and `AZURE_OPENAI_ENDPOINT` |
-| Azure AI Foundry | `AZURE_FOUNDRY_API_KEY` and `AZURE_FOUNDRY_ENDPOINT` |
-| NVIDIA NIM | `NVIDIA_API_KEY`, or `NVIDIA_BASE_URL` for a self-hosted endpoint |
-| OpenRouter | `OPENROUTER_API_KEY` |
-| DigitalOcean Serverless Inference | `DIGITALOCEAN_TOKEN` |
-| Mistral La Plateforme | `MISTRAL_API_KEY` |
-| GitHub Models | `GITHUB_TOKEN` or `GH_TOKEN`; retired upstream 2026-07-30, so no default tier routes to it |
-| Ollama | `OLLAMA_BASE_URL` (runtime; `OLLAMA_HOST` is read by the inventory and benchmark tools); `OLLAMA_API_KEY` only when the endpoint requires it |
-
-See [Configuration](../configuration.md) for model overrides, endpoint
-settings, authentication, storage, and security controls.
-
-Do not commit `.env` or provider credentials.
+The variable for each provider (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and so
+on) is listed in [Configuration](../configuration.md#model-providers), along
+with model overrides, endpoint settings, authentication, storage, and security
+controls. Do not commit `.env` or provider credentials.
 
 ## Dashboard
 
@@ -261,17 +219,15 @@ See [Evaluation architecture](../architecture-eval.md) and
 
 ## Pre-commit hooks
 
-Install the configured pre-commit and commit-message hooks:
-
 ```bash
 pre-commit install --install-hooks
 pre-commit run --all-files
 ```
 
-The current hook configuration runs Black, Ruff with import sorting,
-docformatter, detect-secrets, and strict mypy for the evaluation package
-source. Pydocstyle is enforced on selected runtime modules in CI, not by the
-local hook.
+The hooks run Black, Ruff with import sorting, docformatter, detect-secrets, and
+strict mypy for the evaluation package source. CI also runs pydocstyle on
+selected runtime modules; the local hook does not. See
+[Contributing](../CONTRIBUTING.md) for the full pre-review checklist.
 
 ## Next steps
 

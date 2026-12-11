@@ -1,50 +1,31 @@
 # Evidence Ledger migration record
 
 **Status:** Complete  
-**Baseline captured:** 2026-07-14  
 **Authority:** [Evidence Ledger design system](evidence-ledger-design-system.md)
 
-This record is the capability-preservation matrix and executable migration map
-for the production ARP UI rewrite. It is updated as each vertical slice lands.
-
-## Baseline
-
-- `npm --prefix agentic-workflows-v2/ui test -- --run`: 49 files, 426 tests
-  passed.
-- `npm --prefix agentic-workflows-v2/ui run build`: passed; initial production
-  bundle was 723.88 kB JavaScript (206.26 kB gzip) and 79.82 kB CSS (15.74 kB
-  gzip). Vite reported the existing single-chunk warning.
-- The live FastAPI OpenAPI document was generated from `create_app()` and
-  reconciled with `ui/src/api/client.ts` and `ui/src/api/types.ts`.
-- Existing uncommitted prototype files are the approved visual reference. The
-  unrelated `.agentic_model_rankings.json` and `ai-firstify-assessment-report.md`
-  files remain outside this migration.
+This record is the capability-preservation matrix for the production UI
+rewrite: what each route did, what the rewrite had to keep, and what it
+deliberately left out. Current stack and routes are in
+[UI architecture](../architecture-ui.md).
 
 ## Architecture decision gate
 
-React 19, Vite 8, React Router 7, TanStack Query 5, Tailwind 3, React Flow 12,
-Vitest, and Playwright are retained. They already satisfy ARP's streaming,
-canvas, caching, deep-link, testing, and Windows workflows. Replacing any of
-them would add migration risk without a product benefit.
+The rewrite kept React, Vite, React Router, TanStack Query, Tailwind, React Flow,
+Vitest, and Playwright. They already cover ARP's streaming, canvas, caching,
+deep-link, testing, and Windows workflows, and replacing any of them would add
+migration risk without a product benefit. The owned component foundation is
+shadcn/ui on Radix; only the primitives in use are committed under
+`ui/src/components/ui`, customized to Evidence Ledger. See
+[ADR-054](../adr/ADR-054-evidence-ledger-ui-and-model-packs.md).
 
-The owned component foundation is shadcn/ui using Radix primitives. The
-official Vite installation supports an existing project and the shadcn Tailwind
-guidance explicitly keeps existing Tailwind 3 applications supported. ARP will
-therefore not combine this rewrite with an unrelated Tailwind 4 migration.
-Only used primitives are committed under `ui/src/components/ui`; their tokens,
-spacing, focus treatment, radii, and anatomy are customized for Evidence
-Ledger. See [ADR-054](../adr/ADR-054-evidence-ledger-ui-and-model-packs.md).
+The rewrite did not combine with a Tailwind upgrade. It ran on Tailwind 3 (per
+ADR-054); the UI has since moved to Tailwind 4 (`ui/package.json`).
 
-Route-level lazy loading replaces the baseline single application chunk.
-Server state remains in TanStack Query; local interaction state remains local
-or URL-backed. React Flow remains the specialized DAG implementation and gains
-Evidence Ledger styling plus a semantic list equivalent.
-
-The implementation uses a strangler-fig migration: shared Evidence Ledger
-foundations surround the working application, then each route crosses the
-boundary with its capabilities and tests intact. Legacy aliases are removed
-only after the final consumer migrates; there is never a second production app
-or an untestable big-bang branch.
+Route-level lazy loading replaced the single application chunk. Server state
+stays in TanStack Query, and local interaction state stays local or URL-backed.
+React Flow remains the DAG implementation and gained Evidence Ledger styling
+and a semantic list equivalent. The `b-*` legacy aliases go away only after
+their last consumer migrates.
 
 ## Route and capability matrix
 
@@ -86,23 +67,5 @@ or an untestable big-bang branch.
 - Cost estimates, pricing enforcement, or statistically supported trends.
 - Secret storage or provider account management.
 
-These items require independent backend, authorization, retention, or data
-quality decisions and are not approximated in the browser.
-
-## Completion evidence
-
-- Production build passed with route-level chunks; the application entry is
-  254.91 kB JavaScript (78.15 kB gzip) and the main stylesheet is 77.02 kB
-  (14.53 kB gzip).
-- UI unit/integration coverage passed: 50 files, 436 tests.
-- Playwright passed: 19 tests, with the single provider-dependent case skipped
-  by design. The suite owns its no-LLM backend and uses four workers.
-- Runtime coverage passed: 3,924 tests, 41 skipped, and two expected failures.
-- Evaluation-package coverage passed: 273 tests. Cross-package E2E passed:
-  five tests, 11 skipped by their declared environment gates.
-- Documentation references and generated statistics passed, as did every
-  pre-commit hook and `git diff --check`.
-- Production-browser review passed at 1440x900, 1280x720, 1024x768, and
-  390x844 with no console warnings or errors. The review also caught and fixed
-  a short-viewport Model Router scroll boundary and a live-stream terminal
-  event race by reconciling against the immutable run record.
+These items need independent backend, authorization, retention, or data-quality
+decisions. The browser does not approximate them.

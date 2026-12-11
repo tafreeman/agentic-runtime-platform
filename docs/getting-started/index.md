@@ -7,25 +7,22 @@ tags:
 
 # Getting started
 
-Choose the path that matches the work you want to do.
+Choose the path that matches the work you want to do. Requirements and install
+commands are in [Installation](installation.md).
 
 ## Run an existing workflow
 
-Start with the [quick start](quickstart.md) if you want to verify the runtime
-without provider credentials. You will:
+Start with the [quick start](quickstart.md) to verify the runtime without
+provider credentials. You will install the workspace, create a JSON input file,
+run the deterministic workflow, and inspect the result.
 
-1. install the workspace;
-2. create a JSON input file;
-3. run the deterministic workflow; and
-4. inspect the result.
-
-`AGENTIC_NO_LLM=1` is available when you want to run an LLM-backed workflow
-without making provider calls. It returns fixed placeholder text, so it checks
-control flow rather than model quality.
+`AGENTIC_NO_LLM=1` lets you run an LLM-backed workflow without provider calls.
+It returns fixed placeholder text, so it checks control flow rather than model
+quality.
 
 ## Write a workflow
 
-Start with [your first workflow](first-workflow.md) if you want to define steps,
+Start with [your first workflow](first-workflow.md) to define steps,
 dependencies, inputs, and outputs in YAML. Continue with:
 
 - [Workflow authoring](../WORKFLOW_AUTHORING.md) for the full schema;
@@ -35,24 +32,13 @@ dependencies, inputs, and outputs in YAML. Continue with:
 
 ## Run the server and dashboard
 
-Start with [installation](installation.md), then run:
-
-```bash
-just dev
-```
-
-The development launcher starts:
-
-- FastAPI on `http://127.0.0.1:8010`;
-- Vite on `http://127.0.0.1:5173`; and
-- the UI proxy from `/api` and `/ws` to the backend.
-
-Use `just dev-status` to inspect the processes and `just dev-stop` to stop
-them.
+After [installation](installation.md), run `just dev`. It starts FastAPI on
+`http://127.0.0.1:8010` and Vite on `http://127.0.0.1:5173`, with the UI
+proxying `/api` and `/ws` to the backend. Use `just dev-status` to inspect the
+processes and `just dev-stop` to stop them. The [five-minute demo](../DEMO.md)
+walks through the dashboard.
 
 ## Integrate the platform
-
-Read these pages before connecting the runtime to another system:
 
 | Need | Reference |
 |---|---|
@@ -63,28 +49,6 @@ Read these pages before connecting the runtime to another system:
 | Runnable Python examples for engines, cost caps, approvals, and scoring | [Integration recipes](adapter-recipes.md) |
 | Authentication and tool controls | [Security hardening](../operations/security-hardening.md) |
 | Deployment gaps and workarounds | [Known limitations](../KNOWN_LIMITATIONS.md) |
-
-## Requirements
-
-- Python 3.11 or newer
-- Node.js 22.22.2 or newer for the dashboard (CI uses Node 22)
-- npm
-- Git
-- `just` for the repository shortcuts, or the ability to run the equivalent
-  commands manually
-
-Docker and provider credentials are not required for the deterministic
-workflow. A real model-backed run needs the package extra and credential for
-the provider path you select.
-
-## Useful checks
-
-```bash
-agentic version
-agentic list workflows
-agentic list adapters
-agentic validate test_deterministic
-```
 
 If a command fails, use the [troubleshooting guide](../operations/troubleshooting.md)
 and check [known limitations](../KNOWN_LIMITATIONS.md) before opening an issue.

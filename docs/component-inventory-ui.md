@@ -1,12 +1,12 @@
 # UI component inventory — Evidence Ledger
 
-**Source:** `agentic-workflows-v2/ui/src/`
-**Audited:** 2026-10-18
+**Source:** `agentic-workflows-v2/ui/src/`  
 **System:** [Evidence Ledger](ui/evidence-ledger-design-system.md)
 
-This inventory describes the production component boundaries after the
-Evidence Ledger strangler migration. A component is specialized when generic
-abstraction would reduce semantic fidelity, accessibility, or performance.
+The production component boundaries of the dashboard. A component is
+specialized when a generic abstraction would cost semantic fidelity,
+accessibility, or performance. For the stack and routes, see
+[UI architecture](architecture-ui.md).
 
 ## Application and layout
 
@@ -15,134 +15,104 @@ abstraction would reduce semantic fidelity, accessibility, or performance.
 | `App` | Lazy routes, Suspense, skip link, responsive shell, redirect, toaster |
 | `AppErrorBoundary` | Last-resort render failure with safe recovery |
 | `Sidebar` | Desktop evidence index and mobile bottom navigation |
-| `ConsoleHeader` | Current section/path, health and search affordances |
-| `CliStrip` | Intentionally dark command/status utility strip |
-| `BTopBar` | Compact breadcrumb/action band retained as a specialized route header |
+| `ConsoleHeader` | Current section and path, health and search affordances |
+| `CliStrip` | Intentionally dark command and status strip |
+| `BTopBar` | Compact breadcrumb and action band kept as a specialized route header |
 
-`BTopBar`, CLI text, and identifiers keep monospace because they represent
-machine paths or commands. They consume canonical Evidence Ledger colors and
-spacing through compatibility aliases; they do not define a separate theme.
+`BTopBar`, CLI text, and identifiers stay monospace because they show machine
+paths or commands. They use the canonical colors and spacing through the `b-*`
+compatibility aliases and define no separate theme.
 
 ## Routed pages
 
-| Page | Capability boundary |
+| Page | Capability |
 |---|---|
 | `DashboardPage` | Aggregate health, recent evidence, first-run guidance |
 | `RunsPage` | Bounded run ledger, filters, live tail, keyboard inspector |
 | `RunDetailPage` | Permanent run evidence, DAG, I/O, evaluation, replay |
-| `LivePage` | WebSocket execution, transport state, bounded event/output views |
+| `LivePage` | WebSocket execution, transport state, bounded event and output views |
 | `WorkflowsPage` | Searchable workflow registry |
-| `WorkflowDetailPage` | DAG, schema inputs, routing/runtime/evaluation launch |
-| `WorkflowEditorPage` | Visual/YAML round trip, validation, diff, explicit save |
-| `DatasetsPage` | Source/dataset/sample browsing and run deep link |
-| `EvaluationsPage` | Scores, rubrics, judge/gate truth, replay comparison |
+| `WorkflowDetailPage` | DAG, schema inputs, routing, runtime, and evaluation launch |
+| `WorkflowEditorPage` | Visual and YAML round trip, validation, diff, explicit save |
+| `DatasetsPage` | Source, dataset, and sample browsing; run deep link |
+| `EvaluationsPage` | Scores, rubrics, judge and gate results, replay comparison |
 | `ModelFinderPage` | URL-backed Model Router workspace |
 | `NotFoundPage` | Unknown-route recovery |
 
-`SettingsPage` remains a direct-component compatibility wrapper for tests and
-embedding. Production `/settings` redirects to the Providers tab; it is not a
-second product surface. `PrototypeLabPage` is not imported by production.
+`SettingsPage` is a direct-component wrapper kept for tests and embedding.
+Production `/settings` redirects to the Providers tab. `PrototypeLabPage` is
+not imported by production code.
 
-## Model Router features
+## Model Router
 
-| Component | Real behavior |
+| Component | Behavior |
 |---|---|
-| `ModelFinderPage` | Models, Providers, Tiers, Packs, Playground, Hardware tabs |
-| `ProviderPanel` | Create/edit, env-name credential reference, toggle, probe, guarded delete |
-| `TierBoard` | Reorder/reset chains, model capability metadata, dry-run explanation |
-| `ModelPacksPanel` | Create/version/validate/activate/duplicate/import/export/archive/bind |
-| `ChatPlaygroundPanel` | Abortable SSE chat with text/image input and text/image output |
-| `ProviderProbeList` | All-provider status card grid plus searchable, collapsed live model catalog |
-| finder/hardware panels | Live discovery, filters, recommendations, operator override |
+| `ModelFinderPage` | Models, Providers, Tiers, Packs, Playground, and Hardware tabs |
+| `ProviderPanel` | Create and edit, env-name credential reference, toggle, probe, guarded delete |
+| `TierBoard` | Reorder and reset chains, model capability metadata, dry-run explanation |
+| `ModelPacksPanel` | Create, version, validate, activate, duplicate, import, export, archive, bind |
+| `ChatPlaygroundPanel` | Abortable SSE chat with text and image input and output |
+| `ProviderProbeList` | Status cards for all providers plus a searchable, collapsed live model catalog |
+| finder and hardware panels | Live discovery, filters, recommendations, operator override |
 
 ## Runs and launch
 
 | Component | Responsibility |
 |---|---|
-| `RunConfigForm` | Schema inputs, media, runtime, exact pack, direct model, eval/batch |
+| `RunConfigForm` | Schema inputs, media, runtime, exact pack, direct model, eval and batch |
 | `RunList` | Reusable bounded run rows |
 | `RunDetailPanel` | Evidence tabs plus recorded routing provenance |
 | `JsonViewer` | Bounded, escaped structured data |
 | `DurationDisplay` | Human-readable timing |
 
-`RunConfigForm` uses native file/select controls where native form semantics
-are required. Their surfaces use the same tokens and visible focus rules as
-owned inputs. This is a documented specialized-control exception, not an
-independent visual foundation.
+`RunConfigForm` uses native file and select controls where native form
+semantics matter. They share the tokens and visible focus rules of the owned
+inputs.
 
-## DAG, live, evaluation, and data features
+## DAG, live, evaluation, and data
 
-- DAG components retain React Flow for pan/zoom, nodes, edges, mini maps, and
-  live status. Their list equivalents and inspectors remain semantic HTML.
-- Live components reduce WebSocket events, expose transport and workflow state,
-  bound history, and preserve reconnect/out-of-order behavior.
-- Evaluation components render scorelines, rubric layers, gate failures,
-  judge-skip truth, and comparable run evidence without fabricating confidence.
-- Dataset components preserve server paging, source provenance, compatibility
+- DAG components use React Flow for pan, zoom, nodes, edges, mini maps, and live
+  status. Their list equivalents and inspectors are semantic HTML.
+- Live components reduce WebSocket events, show transport and workflow state,
+  bound history, and handle reconnects and out-of-order events.
+- Evaluation components render scorelines, rubric layers, gate failures, and
+  judge-skip status without inventing confidence.
+- Dataset components keep server paging, source provenance, compatibility
   checks, and sample-to-run links.
 
-## Shared state and evidence components
+`components/common/` and `components/states/` hold shared helpers for
+scorelines, empty, loading, and error states, code and JSON evidence, and
+compact route headers. New generic interaction behavior should use an owned
+primitive instead of another helper.
 
-Existing `components/common/` and `components/states/` components remain
-specialized composition helpers for scorelines, empty/loading/error states,
-code/JSON evidence, and compact route headers. They inherit `el-*` values via
-the compatibility token map. New generic interaction behavior must use an
-owned primitive instead of adding another helper.
-
-## Unrouted Evidence Ledger components (`components/el/`)
+## Unrouted components (`components/el/`)
 
 `components/el/` holds a second set of Evidence Ledger building blocks:
 `ApprovalGate`, `Button`, `DataTable`, `EventLog`, `Evidence`, `FilterBar`,
 `LiveSteps`, `Meter`, `ModelChain`, `PageIntro`, `ReRunSheet`, `StatusPill`,
-`TierLanes`, `ViewSwitch` and `Waterfall`. They are unit-tested
-(`__tests__/ElPrimitives.test.tsx`, `ElDataTable.test.tsx`) but no routed page
-or other production component imports them; only each other do. Treat them as
-available, not shipped UI. In particular `ApprovalGate` is presentational and
-has no backend pause/resume contract (see
+`TierLanes`, `ViewSwitch`, and `Waterfall`. They have unit tests
+(`__tests__/ElPrimitives.test.tsx`, `ElDataTable.test.tsx`), but no routed page
+or production component imports them. Only the helper `components/el/status`
+is used elsewhere (by `runSentence.ts`). Treat them as available, not shipped.
+`ApprovalGate` is presentational and has no backend pause or resume contract
+(see
 [Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet)).
 
-## Owned shadcn/ui primitives
+## Primitives, icons, and styling
 
-The following source is committed and may be changed locally:
+- **shadcn/ui primitives.** The committed source in `src/components/ui/` is
+  owned by this repo and may be changed locally. Radix supplies behavior; the
+  repo owns appearance and composition. Customizations are listed in the
+  [design-system specification](ui/evidence-ledger-design-system.md).
+- **Icons and feedback.** Lucide supplies tree-shaken icons. Icons do not
+  replace text for primary actions, and icon-only controls have accessible names.
+  Sonner is the one policy for transient mutation notices; persistent errors
+  stay in the page near their cause.
+- **Styling.** `styles/tokens.css` holds the semantic values and the temporary
+  aliases. `styles/globals.css` holds typography, the page canvas, focus, and
+  base behavior, and its `@theme` block bridges the tokens to Tailwind v4
+  utilities. Route and component CSS is for graph and layout mechanics only. New
+  code should use `el-*` or shadcn semantic classes, not `b-*`.
 
-```text
-accordion       alert-dialog    badge           button
-checkbox        collapsible     command         dialog
-dropdown-menu   input           popover         resizable
-scroll-area     select          separator       sheet
-skeleton        sonner          switch          table
-tabs            textarea        tooltip
-```
-
-Evidence Ledger customizations include 2 px radii, 40 px standard controls,
-raised input surfaces with a 3:1 control border, ink text, a blue focus ring,
-hairline tables, and editorial dialog titles. Radix supplies behavior; the repo
-owns appearance and composition.
-
-## Icons and feedback
-
-Lucide supplies interface icons and is tree-shaken. Icons do not replace text
-for primary actions and icon-only controls have accessible names. Sonner is the
-single transient notification policy for mutation outcomes; persistent errors
-remain in the page near their cause.
-
-## Styling ownership
-
-| Source | Purpose |
-|---|---|
-| `styles/tokens.css` | Canonical light/dark semantic values and temporary aliases |
-| `styles/globals.css` | Typography, page canvas, focus, base browser behavior |
-| `styles/globals.css` `@theme` | Tailwind v4 semantic utility bridge for shadcn and application code |
-| route/component CSS | Specialized graph/layout mechanics only |
-
-New product code should use `el-*` or shadcn semantic classes. `b-*` is a
-temporary strangler compatibility namespace and must not receive new visual
-semantics.
-
-## Test ownership
-
-Component tests live in `ui/src/__tests__/`. Critical interaction coverage
-includes loading/empty/error states, run keyboard flows, stream reduction,
-workflow round trip, provider safeguards, tier mutation, pack lifecycle,
-multimodal chat, exact pack launch, and provenance display. Cross-route browser
-flows live under `ui/e2e/`.
+Component tests live in `ui/src/__tests__/`, and cross-route browser flows live
+in `ui/e2e/`.

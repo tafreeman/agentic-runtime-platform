@@ -13,7 +13,7 @@ credential.
 
 ## 1. Install
 
-Requirements: Python 3.11+, Node.js 22.22.2+, and npm. CI uses Node 22. Node
+Requirements: Python 3.11+, Node.js 22.22.2+, and npm (CI uses Node 22). Node
 20.19+ or 22.12+ is enough for `npm run dev` and `npm run build`, but the UI
 test dependencies (Vitest 5, jsdom 30) need Node 22.22.2+, 24.15+, or 26+.
 
@@ -30,25 +30,10 @@ just setup
 environment in your shell. Activate it as above, or call
 `.\.venv\Scripts\agentic.exe` explicitly.
 
-Linux or macOS (the `justfile` uses PowerShell, so use the manual path):
-
-```bash
-git clone https://github.com/tafreeman/agentic-runtime-platform.git
-cd agentic-runtime-platform
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -e . -c ci-constraints.txt
-python -m pip install \
-  -e "./agentic-workflows-v2[dev,server,langchain,tracing]" \
-  -c ci-constraints.txt
-python -m pip install -e "./agentic-v2-eval[dev]" -c ci-constraints.txt
-npm --prefix agentic-workflows-v2/ui install
-```
-
-The root tools package is installed first, and the `langchain` extra provides
-the default named-workflow adapter. The same steps, with a PowerShell variant,
-are in [Installation](installation.md#manual-setup).
+Linux or macOS: the `justfile` uses PowerShell, so follow the
+[manual setup](installation.md#manual-setup) instead. It installs the root tools
+package first, then the runtime with the `langchain` extra (the default adapter
+for named workflows), the evaluation package, and the UI dependencies.
 
 Verify the CLI:
 
@@ -106,18 +91,15 @@ Status: SUCCESS
 
 The run also prints the workflow outputs, `processed_text` and `step_count`.
 
-`test_deterministic` has two tier-0 agent steps:
-
-1. `step1` reads and processes `input_text`.
-2. `step2` waits for `step1` and counts the processed characters.
-
+`test_deterministic` has two tier-0 agent steps: `step1` reads and processes
+`input_text`, and `step2` waits for `step1` and counts the processed characters.
 Tier-0 agents run deterministic Python handlers on both execution engines, so
-`test_deterministic` never calls a model. `AGENTIC_NO_LLM=1` is a safeguard
-here: it replaces every model call with fixed placeholder text
-(`PlaceholderChatModel` on the LangGraph path, a mock backend on the native
-path), which protects you from an accidental provider call if you move on to
-an LLM-backed workflow. It does not test response quality. The command may log
-input-mapping or tool-provider warnings while still completing successfully.
+this workflow never calls a model. `AGENTIC_NO_LLM=1` is a safeguard: it
+replaces every model call with fixed placeholder text (`PlaceholderChatModel`
+on the LangGraph path, a mock backend on the native path), which protects you
+from an accidental provider call if you move on to an LLM-backed workflow. It
+does not test response quality. The command may log input-mapping or
+tool-provider warnings while still completing successfully.
 
 Add `--verbose` to print the execution plan and step result table:
 

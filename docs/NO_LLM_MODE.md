@@ -67,6 +67,9 @@ Placeholder mode does not test:
 - latency, retry, fallback, or cost behavior; or
 - provider SDK request and response compatibility.
 
+It is also unsuitable for production or shared deployments and for capacity or
+performance tests.
+
 Placeholder output is deterministic for the selected path, but its shape is
 not a substitute for a real provider response. A step that requires a specific
 model schema may fail honestly or take a fallback path. That is not evidence
@@ -91,9 +94,8 @@ $env:AGENTIC_NO_LLM = "1"
 just dev
 ```
 
-The combined development environment uses FastAPI port `8010` and Vite port
-`5173`. A placeholder response is emitted as one chunk, so this mode tests
-event delivery but not gradual token streaming.
+A placeholder response is emitted as one chunk, so this mode tests event
+delivery but not gradual token streaming.
 
 ## Disable it
 
@@ -127,11 +129,3 @@ process.
 
 The settings parser treats `1`, `true`, `yes`, and `on` as true, ignoring
 case. It treats `0`, `false`, `no`, `off`, and an empty value as false.
-
-## When not to use it
-
-- production or shared deployments;
-- live provider integration tests;
-- quality or correctness claims based on model content;
-- capacity or performance tests; or
-- tool-selection and structured-output tests.

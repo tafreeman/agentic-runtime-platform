@@ -1,9 +1,7 @@
 # Contributing
 
-Use this guide when preparing a change for review. For installation and normal
-usage, start with [Getting started](getting-started/index.md).
-
-> **Last verified:** 2026-10-18
+Use this guide when preparing a change for review. To install and use the
+platform, start with [Getting started](getting-started/index.md).
 
 ## Repository boundaries
 
@@ -40,129 +38,19 @@ python -m pip install pre-commit
 pre-commit install --install-hooks
 ```
 
-`just setup` installs into `.venv` but does not activate it, so activate it
-before the `pip` and `agentic` commands below.
+`just setup` installs into `.venv` but does not activate it. The
+`pre-commit install --install-hooks` step also installs the commit-message hook.
+The `justfile` uses PowerShell. For Linux, macOS, or a system without `just`, follow the
+[manual installation](getting-started/installation.md#manual-setup).
 
-The current `justfile` uses PowerShell. Manual installation for Linux, macOS,
-or a system without `just` is documented in
-[Installation](getting-started/installation.md).
-
-Verify the deterministic path:
-
-```bash
-printf '{"input_text":"hello"}\n' > /tmp/agentic-input.json
-AGENTIC_NO_LLM=1 agentic run test_deterministic \
-  --input /tmp/agentic-input.json
-```
-
-PowerShell:
-
-```powershell
-'{"input_text":"hello"}' |
-  Set-Content -Encoding ascii .\agentic-input.json
-$env:AGENTIC_NO_LLM = "1"
-agentic run test_deterministic --input .\agentic-input.json
-```
-
-Do not place provider credentials in committed files. Copy
-[`.env.example`](https://github.com/tafreeman/agentic-runtime-platform/blob/main/.env.example)
-to the ignored `.env` file when a live-provider test is required.
-
-## Create a branch
-
-Branch from the current `main`:
-
-```bash
-git switch main
-git pull --ff-only
-git switch -c feature/short-description
-```
-
-Use one of these prefixes:
-
-- `feature/`
-- `fix/`
-- `chore/`
-- `docs/`
-
-Do not push directly to `main`.
-
-## Make a focused change
-
-- Keep package boundaries intact.
-- Add or update tests with behavior changes.
-- Update user documentation when a command, endpoint, environment variable,
-  schema, workflow, or UI behavior changes.
-- Do not edit `CHANGELOG.md` in a feature PR: every open PR editing its top
-  conflicted with every other. Write a clear squash-merge title instead; release
-  notes are generated from those titles (`.github/release.yml`) and the
-  changelog is updated once, when a release is cut.
-- Add an ADR for a material architecture or security-boundary decision.
-- Do not reformat unrelated files.
-- Preserve generated files unless the source contract changed.
-- Keep one concern per pull request, preferably under about 400 changed lines
-  (guidance, not a gate). When a change spans layers, slice it: contract and
-  generated code first, then backend with tests, then UI and documentation.
-
-Python uses 4-space indentation, Black with an 88-character target, Ruff, and
-typed public interfaces. Use `snake_case` for Python modules and functions,
-`PascalCase` for classes and React components, and `UPPER_CASE` for constants.
-
-React components use `PascalCase.tsx`. Hooks and helpers use descriptive
-camelCase names.
-
-## Run checks
-
-Run the broad repository checks before requesting review:
-
-```bash
-just test
-just docs
-pre-commit run --all-files
-npm --prefix agentic-workflows-v2/ui run build
-```
-
-Use `just ui-check` instead of the last command when you changed the frontend
-or the wire contracts: it also runs the UI tests with their coverage floors.
-
-`just test` runs the runtime, evaluation, cross-package, and UI unit tests.
-Some live-provider and slow checks are intentionally separate.
-
-Use narrower commands during development:
-
-```bash
-python -m pytest agentic-workflows-v2/tests -q
-python -m pytest agentic-v2-eval/tests -q
-python -m pytest tests/e2e -q
-npm --prefix agentic-workflows-v2/ui test
-npm --prefix agentic-workflows-v2/ui run test:coverage
-```
-
-Documentation checks:
-
-```bash
-python agentic-workflows-v2/scripts/check_docs_refs.py
-python scripts/check-doc-drift.py
-python scripts/generate_doc_stats.py --check
-```
-
-`just docs` runs all three. `python scripts/validate-workflows.py` validates the
-workflow YAML files.
-
-If MkDocs and its plugins are installed:
-
-```bash
-mkdocs build --strict
-```
-
-Do not add a command to documentation until it has been run from the directory
-the page specifies.
+Do not place provider credentials in committed files. Copy `.env.example` to
+the ignored `.env` file only when a live-provider test needs it.
 
 ### Fast smoke check
 
-A quick pre-push check that needs no provider key. Activate the environment
-from `just setup` first, because `agentic validate` needs the `langchain`
-extra. Run it from the repository root.
+A quick check that needs no provider key. Activate the environment first,
+because `agentic validate` needs the `langchain` extra. Run it from the
+repository root.
 
 Bash:
 
@@ -184,11 +72,103 @@ agentic run test_deterministic `
 python -m pytest agentic-workflows-v2/tests/test_approval_gates.py -k fails_closed -q
 ```
 
+The run should end with `Status: SUCCESS`. With `AGENTIC_NO_LLM=1` set,
+`just test` also runs without provider keys, as the `no-llm-smoke` CI job does.
+Placeholder mode is not a substitute for provider integration tests:
+structured-output, tool-choice, latency, retry, quota, and content-quality
+behavior still need live or provider-specific tests. See
+[No-LLM mode](NO_LLM_MODE.md).
+
+## Branch, change, and commit
+
+Branch from the current `main` and never push directly to it:
+
+```bash
+git switch main
+git pull --ff-only
+git switch -c feature/short-description
+```
+
+Use the prefix `feature/`, `fix/`, `chore/`, or `docs/`.
+
+- Keep package boundaries intact.
+- Add or update tests with behavior changes.
+- Update user documentation when a command, endpoint, environment variable,
+  schema, workflow, or UI behavior changes (see
+  [Write documentation](#write-documentation)).
+- Do not edit `CHANGELOG.md` in a feature PR: every open PR editing its top
+  conflicted with every other. Write a clear squash-merge title instead; release
+  notes are generated from those titles (`.github/release.yml`) and the
+  changelog is updated once, when a release is cut.
+- Add an ADR for a material architecture or security-boundary decision.
+- Do not reformat unrelated files, and preserve generated files unless the
+  source contract changed.
+- Keep one concern per pull request, preferably under about 400 changed lines
+  (guidance, not a gate). When a change spans layers, slice it: contract and
+  generated code first, then backend with tests, then UI and documentation.
+
+Python uses 4-space indentation, Black with an 88-character target, Ruff, and
+typed public interfaces. Use `snake_case` for Python modules and functions,
+`PascalCase` for classes and React components (`PascalCase.tsx`), and
+`UPPER_CASE` for constants. See [Coding standards](CODING_STANDARDS.md).
+
+Use Conventional Commits with a short, present-tense subject and one concern per
+commit:
+
+```text
+feat(ui): add run filter
+fix(server): validate adapter override
+docs(engine): correct CLI persistence limits
+test(engine): cover timeout cancellation
+```
+
+Temporary `wip` commits are fine on a feature branch but must be squashed before
+merge. The repository removes AI-assistant co-author trailers; human and
+service-bot co-authors are preserved.
+
+## Run checks
+
+Run the broad checks before requesting review:
+
+```bash
+just test
+just docs
+pre-commit run --all-files
+npm --prefix agentic-workflows-v2/ui run build
+```
+
+Use `just ui-check` instead of the last command when you changed the frontend
+or the wire contracts: it also runs the UI tests with their coverage floors.
+`just test` runs the runtime, evaluation, cross-package, and UI unit tests; some
+live-provider and slow checks are intentionally separate. `just docs` runs the
+three documentation checks below.
+
+Narrower commands for use while you work:
+
+```bash
+python -m pytest agentic-workflows-v2/tests -q
+python -m pytest agentic-v2-eval/tests -q
+python -m pytest tests/e2e -q
+npm --prefix agentic-workflows-v2/ui test
+```
+
+Documentation checks:
+
+```bash
+python agentic-workflows-v2/scripts/check_docs_refs.py
+python scripts/check-doc-drift.py
+python scripts/generate_doc_stats.py --check
+```
+
+`python scripts/validate-workflows.py` validates the workflow YAML files. If
+MkDocs and its plugins are installed, also run `mkdocs build --strict`. Do not
+add a command to documentation until it has been run from the directory the
+page specifies.
+
 ### Match the checks to what you changed
 
-The checks in "Run checks" are the pre-PR gate. While you work, run the ones
-that match the surface you touched. This list is a development aid, not a
-substitute for that gate.
+The checks above are the pre-PR gate. While you work, run the ones that match
+the surface you touched.
 
 Runtime Python (`agentic-workflows-v2/agentic_v2/` and its tests). Run these
 from `agentic-workflows-v2/`:
@@ -222,17 +202,20 @@ python agentic-workflows-v2/scripts/check_suppression_ratchet.py
   python -m pydocstyle --convention=google --add-ignore=D100,D101,D104 agentic-workflows-v2/agentic_v2/contracts/
   ```
 
+- **Suppression ratchet.** Adding a ruff `ignore`, a `per-file-ignores` entry,
+  or a mypy `ignore_errors` override beyond the counts in
+  `agentic-workflows-v2/.ruff-suppression-baseline.json` fails CI. Inline
+  `# noqa` and `# type: ignore` comments are not counted. After a cleanup that
+  shrinks a count, lock it in with the script's `--update-baseline` flag.
+  Silencing a lint error to get a change through is a blocked path.
+
 Wire contracts (`agentic_v2/contracts/*.py` and the Pydantic classes in
-`agentic_v2/server/models.py`): follow "Change generated contracts" below.
+`agentic_v2/server/models.py`): follow
+[Change generated contracts](#change-generated-contracts).
 
-UI (`agentic-workflows-v2/ui/`):
-
-```bash
-just ui-check
-```
-
-`just ui-check` runs the unit tests with coverage floors (including the
-design-drift and contrast guards), then the production build.
+UI (`agentic-workflows-v2/ui/`): run `just ui-check`. It runs the unit tests
+with coverage floors (including the design-drift and contrast guards), then the
+production build.
 
 UI end-to-end tests (see `agentic-workflows-v2/ui/e2e/README.md`): Playwright
 starts and owns the backend on `127.0.0.1:8010` and Vite on `127.0.0.1:5173`
@@ -243,11 +226,14 @@ just dev-stop
 cd agentic-workflows-v2/ui
 npx playwright install chromium
 npm run test:e2e -- streaming.spec.ts
+npm run test:e2e
 npm run test:e2e:5x
 ```
 
-The single spec is the fast subset. `test:e2e:5x` runs the whole Playwright
-suite five times and is the flake gate the nightly workflow uses.
+The single spec is the fast subset. `npm run test:e2e` runs the whole suite
+once, which is what the `e2e-streaming` pull request check runs.
+`test:e2e:5x` runs the whole suite five times and is the flake gate the
+nightly workflow uses, not a pull request check.
 
 Evaluation (`agentic-v2-eval/`, `datasets/`, `scripts/eval_gate.py`, or
 `agentic_v2/scoring/`):
@@ -264,25 +250,26 @@ python -m ruff format --check src/
 python -m mypy src/agentic_v2_eval --config-file pyproject.toml
 ```
 
-The first command above is a scorer regression gate: it scores committed
-results and never calls a model, so it says nothing about model output quality.
-The live evaluation gate (`--live`) runs nightly with `--require-live`, so a
-skip (no provider key) fails. Provider secrets reach only scheduled and manual
-runs: a pull request runs its own code, so a `run-live-eval`-labelled pull
-request gets no keys and exits as skipped, which is not evidence of a live
-pass. To run the live gate against a branch that changes live provider routing
-or judge prompts, start `eval-package-ci.yml` with "Run workflow" on that
-branch. Either way, a case fails if any step fell back to placeholder output
-(no model answered).
+The first command is a scorer regression gate: it scores committed results and
+never calls a model, so it says nothing about model output quality. The live
+gate (`--live`) runs nightly with `--require-live`, so a skip (no provider key)
+fails. Provider secrets reach only scheduled and manual runs, so a
+`run-live-eval`-labelled pull request gets no keys and exits as skipped, which
+is not evidence of a live pass. To run the live gate against a branch that
+changes live provider routing or judge prompts, start `eval-package-ci.yml`
+with "Run workflow" on that branch. A case fails if any step fell back to
+placeholder output (no model answered).
 
 Optional extras. These test modules skip themselves when the extra is missing,
-so a green run proves nothing until the extra is installed. Install it and
-confirm the import first. Run the pytest commands from
+so a green run proves nothing until the extra is installed. Install all three
+together, as the `EK step-delegation (approval-gate) tests` job does, and
+confirm each import first. Run the pytest commands from
 `agentic-workflows-v2/`:
 
 ```bash
-python -m pip install -e "./agentic-workflows-v2[dev,server,mcp,langchain,tracing,ek]" -c ci-constraints.txt
-python -c "import executionkit"
+python -m pip install -e "./agentic-workflows-v2[dev,server,mcp,langchain,tracing,claude,ek,eval]" -c ci-constraints.txt
+python -m pip install -e "./agentic-v2-eval[dev]" -c ci-constraints.txt
+python -c "import claude_agent_sdk, executionkit, agentic_evalkit"
 cd agentic-workflows-v2
 python -m pytest tests/engine/test_step_ek_delegation.py tests/engine/test_step_tool_path.py \
   tests/models/test_ek_adapters.py tests/models/test_ek_provider.py \
@@ -290,12 +277,16 @@ python -m pytest tests/engine/test_step_ek_delegation.py tests/engine/test_step_
   -q --timeout=120
 ```
 
-- `eval` extra (also install `agentic-v2-eval[dev]`): confirm
-  `python -c "import agentic_evalkit"`, then run
-  `tests/test_evalkit_bridge.py`, `tests/test_scoring_policy_differential.py`,
+- `eval` extra: run `tests/test_evalkit_bridge.py`, `tests/test_scoring_policy_differential.py`,
   and `tests/contract/test_evalkit_boundary.py`.
-- `claude` extra: confirm `python -c "import claude_agent_sdk"`, then run
-  `tests/models/test_backends_claude.py`, `tests/test_claude_sdk_agent.py`,
+- Runtime scoring without the legacy eval package, which CI runs last because
+  it uninstalls that package. Keep `agentic-evalkit` installed, run
+  `python -m pip uninstall -y agentic-v2-eval`, then
+  `python -m pytest tests/test_step_scoring_additional.py -q --timeout=120`
+  from `agentic-workflows-v2/`. Reinstall afterwards with
+  `python -m pip install -e "./agentic-v2-eval[dev]" -c ci-constraints.txt`
+  from the repository root.
+- `claude` extra: run `tests/models/test_backends_claude.py`, `tests/test_claude_sdk_agent.py`,
   `tests/test_sdk_task_orchestrator_example.py`, and
   `tests/test_implementations_sanitization.py`.
 - `tools/` needs only `[dev]`: `python -m pytest tools/tests -q --timeout=120`
@@ -312,13 +303,23 @@ just update-constraints
 ```
 
 Dependabot bumps `pyproject.toml` and `ci-constraints.txt` but not `uv.lock`;
-`just relock` (or the `dependabot-relock` workflow) reconciles it. Every
-`pip install` line in a Dockerfile except `--upgrade pip` must carry
-`-c ci-constraints.txt`.
+`just relock` (or the `dependabot-relock` workflow) reconciles it. Python jobs
+that install the project packages pass `-c ci-constraints.txt`, and every
+`pip install` line in a Dockerfile except `--upgrade pip` must carry it too. The
+`lint` job blocks on this. Check it from the repository root. Like the CI step,
+it exits non-zero on a violation and prints each line that is missing the
+constraints file:
+
+```bash
+! { grep -n "pip install" Dockerfile | grep -v -e "--upgrade pip" \
+  | grep -v -E -e "-c[[:space:]]+ci-constraints\.txt"; }
+```
 
 ## What CI checks
 
-The blocking checks include:
+The workflow files under `.github/workflows/` are the source of truth. Do not
+infer a green full matrix from one local test command. The blocking checks
+include:
 
 | Check | Scope |
 |---|---|
@@ -334,55 +335,35 @@ The blocking checks include:
 | E2E streaming | Full Playwright e2e suite once per PR; repeat-run flake detection (full suite 5x, streaming spec 50x) runs nightly |
 | Optional extras (`ek`, `eval`, `claude`) | Dedicated tests with those extras installed together, in the `EK step-delegation (approval-gate) tests` job |
 
-The workflow files under
-[`.github/workflows/`](https://github.com/tafreeman/agentic-runtime-platform/blob/main/.github/workflows/)
-are the current source of truth. Do not infer a green full matrix from one
-local test command.
+Pull requests are classified by a `changes` job that gates whole jobs, never
+whole workflows, so every required check still reports on every pull request.
+Do not add workflow-level `paths:` or `paths-ignore:` to a workflow that
+reports a required check: a workflow that does not trigger reports nothing, and
+the pull request waits forever on a check that never runs.
 
 Pull requests that change only documentation (`docs/`, root and package-level
 `*.md`, `mkdocs.yml`, issue and PR templates, `.claude/`) skip the backend, UI and
 wire-format jobs; `lint` and the documentation-drift gates still run. Any other
 changed path runs the full pipeline.
 
-### Governance ratchets
-
-- **Suppression ratchet.** Adding a ruff `ignore`, a `per-file-ignores` entry,
-  or a mypy `ignore_errors` override beyond the counts in
-  `agentic-workflows-v2/.ruff-suppression-baseline.json` fails CI. Inline
-  `# noqa` and `# type: ignore` comments are not counted. Run
-  `python agentic-workflows-v2/scripts/check_suppression_ratchet.py`. After a
-  cleanup that shrinks a count, lock it in with the script's
-  `--update-baseline` flag. Silencing a lint error to get a change through is
-  a blocked path.
-- **Coverage precision.** The 80% gate uses `precision = 2`, so 79.93% fails
-  rather than rounding up.
-- **Constraints pinning.** Python jobs that install the project packages pass
-  `-c ci-constraints.txt`, which is generated from `uv.lock`; see
-  "Dependencies" above.
-
-### Run without provider keys
-
-Use:
+Each push to an open pull request starts a new run and cancels the superseded
+one, so run a job's commands locally before pushing. The `python-smoke` job
+does not run the runtime unit suite. It runs suites that `just test` skips,
+each in its own pytest process, from the repository root:
 
 ```bash
-export AGENTIC_NO_LLM=1
-just test
+python -m pytest agentic-workflows-v2/tests agentic-v2-eval/tests --collect-only -q \
+  -m "not integration and not slow" --ignore=agentic-workflows-v2/tests/e2e
+(cd agentic-workflows-v2/evals/swe_ab && python -m pytest tools -q --timeout=120)
+python -m pytest tools/tests -q --timeout=120
 ```
 
-PowerShell:
-
-```powershell
-$env:AGENTIC_NO_LLM = "1"
-just test
-```
-
-The `no-llm-smoke` CI job validates workflow loading, the deterministic run,
-the LangGraph placeholder path, and the unit suite without provider
-credentials.
-
-Placeholder mode is not a substitute for provider integration tests.
-Structured-output, tool-choice, latency, retry, quota, and content-quality
-behavior still need live or provider-specific tests.
+The first command only collects, which catches name or `conftest` collisions
+between the runtime and eval test trees. On some local environments it fails
+on `tests/integrations/mcp` with `No module named 'mcp.conftest'`, which comes
+from the installed `mcp` package. CI does not hit that error. Add
+`--ignore=agentic-workflows-v2/tests/integrations/mcp`, then collect that
+directory on its own.
 
 ## Change generated contracts
 
@@ -402,13 +383,10 @@ or JSON schema files by hand.
 
 ## Write documentation
 
-Use the shortest page that answers the reader's task. Prefer:
-
-- an exact command over a description of a command;
-- a table for field or endpoint mappings;
-- a small verified example over a hypothetical large example;
-- a direct limitation over promotional wording;
-- links to one canonical explanation instead of copied sections.
+Use the shortest page that answers the reader's task. Prefer an exact command
+over a description, a table for field or endpoint mappings, a small verified
+example over a hypothetical large one, a direct limitation over promotional
+wording, and a link to one canonical explanation over copied sections.
 
 Update these documents with the matching change:
 
@@ -424,10 +402,10 @@ Update these documents with the matching change:
 | User-visible behavior | the PR title (release notes are generated from it) |
 | Breaking change | `docs/MIGRATIONS.md` |
 
-The root
-[`CONTRIBUTING.md`](https://github.com/tafreeman/agentic-runtime-platform/blob/main/CONTRIBUTING.md)
-is the source for this page. The docs deployment workflow rewrites
-repository-root links for the published site.
+The root `CONTRIBUTING.md` is the source for the published
+`docs/CONTRIBUTING.md`. The docs deployment workflow regenerates that copy and
+rewrites repository-root links for the published site, so edit only the root
+file.
 
 ## Write an ADR
 
@@ -440,34 +418,9 @@ Add an ADR when a change:
   security boundary; or
 - establishes a pattern future contributors will need to follow.
 
-Use [ADR-INDEX.md](adr/ADR-INDEX.md) to choose the next number and review the
-status of related decisions. Do not reuse a documented numbering gap.
-
-An ADR is not required for a local refactor that preserves public behavior.
-
-## Commit
-
-Use Conventional Commits:
-
-```text
-feat(ui): add run filter
-fix(server): validate adapter override
-docs(engine): correct step-timeout defaults
-test(engine): cover timeout cancellation
-```
-
-Use a short, present-tense subject and keep one concern per commit. Temporary
-`wip` commits may be used on a feature branch but must be squashed before
-merge.
-
-Install the commit-message hook with:
-
-```bash
-pre-commit install --install-hooks
-```
-
-The repository removes AI-assistant co-author trailers. Human and service-bot
-co-authors are preserved.
+Use [ADR-INDEX.md](adr/ADR-INDEX.md) to choose the next number and review
+the status of related decisions. Do not reuse a documented numbering gap. An ADR
+is not required for a local refactor that preserves public behavior.
 
 ## Pull request
 
@@ -483,26 +436,13 @@ A pull request should include:
 - how to roll back. `main` is protected, so a revert lands as a revert pull
   request.
 
-The pull request template in `.github/PULL_REQUEST_TEMPLATE.md` carries this
-checklist and the per-surface checks:
-
-```text
-- [ ] Change is focused and package boundaries are preserved
-- [ ] Regression tests cover the behavior change
-- [ ] just test passed, or narrower checks and omissions are listed
-- [ ] just docs passed
-- [ ] pre-commit run --all-files passed
-- [ ] The checks for each surface you changed passed
-- [ ] UI build passed when frontend or wire contracts changed
-- [ ] Documentation is updated when needed (not CHANGELOG.md; it is updated at release)
-- [ ] No credentials, .env files, run data, or private customer data are included
-- [ ] Commit messages use Conventional Commits
-```
+The pull request template in `.github/PULL_REQUEST_TEMPLATE.md` carries the
+checklist and the per-surface checks.
 
 ## Security reports
 
-Do not open a public issue for a vulnerability. Follow the
-[security policy](https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/SECURITY.md).
+Do not open a public issue for a vulnerability. Follow
+[`agentic-workflows-v2/SECURITY.md`](https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/SECURITY.md).
 
 Runtime secrets must be resolved through the repository's secret-provider
 abstraction. Do not add new direct `os.environ` reads for credentials without
@@ -514,4 +454,3 @@ reviewing the existing provider path.
 - [Development guide](development-guide.md)
 - [Glossary](GLOSSARY.md)
 - [Troubleshooting](operations/troubleshooting.md)
-- [Package contribution notes](https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/CONTRIBUTING.md)

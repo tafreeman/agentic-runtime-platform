@@ -3,8 +3,6 @@
 Agentic Runtime Platform is a monorepo for defining, running, observing, and
 evaluating multi-step AI workflows.
 
-Last verified: 2026-10-18.
-
 ## What the repository contains
 
 | Area | Path | Purpose |
@@ -90,16 +88,22 @@ agentic-runtime-platform/
 |-- tools/                         shared Python source
 |-- agentic-workflows-v2/
 |   |-- agentic_v2/
-|   |   |-- adapters/              engine registration
-|   |   |-- agents/                agent implementations
-|   |   |-- cli/                   Typer commands
-|   |   |-- contracts/             public Pydantic wire models
-|   |   |-- engine/                native execution
-|   |   |-- langchain/             LangGraph adapter
-|   |   |-- models/                routing and provider health
-|   |   |-- server/                FastAPI, WebSocket, and SSE
+|   |   |-- adapters/              engine discovery and wrappers
+|   |   |-- agents/                agent classes and orchestration
+|   |   |-- cli/                   Typer CLI
+|   |   |-- contracts/             public request, result, and event models
+|   |   |-- core/                  protocols, memory, and common errors
+|   |   |-- engine/                native DAG and pipeline execution
+|   |   |-- governance/            approval and escalation
+|   |   |-- integrations/          telemetry and MCP
+|   |   |-- langchain/             LangGraph compilation and execution
+|   |   |-- models/                model routing, health, and provider state
+|   |   |-- prompts/               persona prompt assets
+|   |   |-- scoring/               runtime run scoring and judge logic
+|   |   |-- security/              request and egress controls
+|   |   |-- server/                FastAPI, routes, streaming, replay, persistence
 |   |   |-- tools/                 runtime tools
-|   |   `-- workflows/             loader and YAML definitions
+|   |   `-- workflows/             loader and bundled YAML definitions
 |   |-- tests/                     runtime and server tests
 |   `-- ui/                        React dashboard
 |-- agentic-v2-eval/
@@ -112,6 +116,13 @@ agentic-runtime-platform/
 `-- otel/                          telemetry collector configuration
 ```
 
+The tree omits some smaller runtime subpackages. Entry points: the `agentic` CLI
+(`agentic_v2.cli:main`), the FastAPI app (`agentic_v2.server.app:app`, factory
+`create_app`), the native executor (`agentic_v2.engine.dag_executor:DAGExecutor`),
+the adapter registry (`agentic_v2.adapters.registry:AdapterRegistry`), the model
+router (`agentic_v2.models.smart_router:SmartModelRouter`), and the offline
+evaluation CLI `agentic-v2-eval`.
+
 ## Current boundaries and limits
 
 - Provider-backed behavior requires current credentials and provider access.
@@ -123,17 +134,8 @@ agentic-runtime-platform/
 
 The maintained list is [Known limitations](KNOWN_LIMITATIONS.md).
 
-## Start here
+## Where to go next
 
-| Need | Document |
-|---|---|
-| Install and run once | [Quick start](getting-started/quickstart.md) |
-| Learn the repository | [Contributor onboarding](ONBOARDING.md) |
-| Understand boundaries | [Architecture](ARCHITECTURE.md) |
-| Author workflow YAML | [Workflow authoring](WORKFLOW_AUTHORING.md) |
-| Use the command line | [CLI reference](cli-reference.md) |
-| Call the server | [Runtime API](api-contracts-runtime.md) |
-| Configure providers and services | [Configuration](configuration.md) |
-| Develop and test | [Development guide](development-guide.md) |
-| Deploy | [Deployment guide](deployment-guide.md) |
-| Review decisions | [ADR index](adr/ADR-INDEX.md) |
+The [home page](index.md) has a task-based reading list. New contributors should
+read [Contributor onboarding](ONBOARDING.md). Accepted, rejected, and superseded
+decisions are in the [ADR index](adr/ADR-INDEX.md).

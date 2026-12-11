@@ -1,6 +1,6 @@
 ---
 title: Workflow reference
-description: Every workflow definition shipped with Agentic Runtime Platform — pattern type, agent count, typical use case, and a link to the source YAML.
+description: Every workflow definition shipped with Agentic Runtime Platform — pattern type, agents, typical use case, and a link to the source YAML.
 tags:
   - workflow
 ---
@@ -16,21 +16,20 @@ reference.
 
 ## At a glance
 
-| Workflow | Pattern | Steps | Agents | Typical use case |
-|----------|---------|------:|-------:|------------------|
-| [`app_improvement_review`](#app_improvement_review) | Evidence-based fan-out / challenge / decision | 11 | 10 | Score an existing app and compare incremental improvement with clean-sheet alternatives |
-| [`code_review`](#code_review) | Fan-out / fan-in | 5 | 5 | Multi-perspective review of a single file with synthesis |
-| [`bug_resolution`](#bug_resolution) | Sequential with verification | 5 | 4 | Triage → root-cause → fix → regression check → write-up |
-| [`fullstack_generation`](#fullstack_generation) | Parallel sub-DAG with rework | 10 | 7 | Generate API + frontend + tests in parallel, then review, rework and re-review |
-| [`iterative_review`](#iterative_review) | Bounded loop with rework gate | 5 | 4 | Review/rework until quality gate passes or loop_max trips |
-| [`conditional_branching`](#conditional_branching) | Conditional fan-out with assembly | 6 | 4 | Branch on requirements; only execute the gates that matter |
-| [`consensus_review`](#consensus_review) | Ensemble with majority vote | 5 | 3 | Three independent reviewers vote; summarize only on agreement |
-| [`plan_tribunal`](#plan_tribunal) | Persona judges, research, two votes | 20 | 5 | Five judges research proposed plans, vote on a first candidate, rule on it and synthesize a ranked report |
-| [`test_deterministic`](#test_deterministic) | Tier-0 placeholder path | 2 | 2 | Smoke test for the executor; no external provider needed in no-LLM mode |
-| [`test_workflow`](#test_workflow) | Tier-0 placeholder path | 2 | 2 | Fixture for server and evaluation tests |
+| Workflow | Pattern | Typical use case |
+|----------|---------|------------------|
+| [`app_improvement_review`](#app_improvement_review) | Evidence-based fan-out / challenge / decision | Score an existing app and compare incremental improvement with clean-sheet alternatives |
+| [`code_review`](#code_review) | Fan-out / fan-in | Multi-perspective review of a single file with synthesis |
+| [`bug_resolution`](#bug_resolution) | Sequential with verification | Triage → root-cause → fix → regression check → write-up |
+| [`fullstack_generation`](#fullstack_generation) | Parallel sub-DAG with rework | Generate API + frontend + tests in parallel, then review, rework and re-review |
+| [`iterative_review`](#iterative_review) | Bounded loop with rework gate | Review/rework until quality gate passes or loop_max trips |
+| [`conditional_branching`](#conditional_branching) | Conditional fan-out with assembly | Branch on requirements; only execute the gates that matter |
+| [`consensus_review`](#consensus_review) | Ensemble with majority vote | Three independent reviewers vote; summarize only on agreement |
+| [`plan_tribunal`](#plan_tribunal) | Persona judges, research, two votes | Five judges research proposed plans, vote on a first candidate, rule on it and synthesize a ranked report |
+| [`test_deterministic`](#test_deterministic) | Tier-0 placeholder path | Smoke test for the executor; no external provider needed in no-LLM mode |
+| [`test_workflow`](#test_workflow) | Tier-0 placeholder path | Fixture for server and evaluation tests |
 
-**Steps** counts entries under `steps:`. **Agents** counts unique `agent:`
-values. **Pattern** names the main control-flow shape.
+**Pattern** names the main control-flow shape. Each section below lists the steps and agents.
 
 ## `app_improvement_review`
 
@@ -47,7 +46,10 @@ criteria. Repository inspection is restricted to read-only tools.
   `reliability_security_lens` ‖ `delivery_maintainability_lens` ‖
   `performance_cost_lens` ‖ `reinvention_lens`) → `challenge_analysis` →
   `score_and_prioritize` → `build_roadmap` → `assemble_report`
-- **Agents:** 10 agent roles across tiers 2 and 3
+- **Agents:** `tier2_app_analyst`, `tier2_delivery_analyst`,
+  `tier2_performance_analyst`, `tier2_planner`, `tier2_product_analyst`,
+  `tier3_app_synthesizer`, `tier3_architect`, `tier3_challenger`,
+  `tier3_product_strategist`, `tier3_reliability_reviewer`
 - **Inputs:** `app_path`, plus optional context, goal, change appetite, and score weights
 - **Outputs:** current state, scorecard, recommended direction, ranked changes,
   roadmap, rethink options, evidence gaps, and a complete decision report

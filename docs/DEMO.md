@@ -100,14 +100,10 @@ runtime test; inspect the provider probe and the failed step separately.
 
 ## Troubleshooting
 
-| Symptom | Check |
-|---|---|
-| `agentic` is not found | Activate `.venv` or use `.\.venv\Scripts\agentic.exe` |
-| Port conflict | Run `agentic devex port-guard --backend-port 8010 --frontend-port 5173` |
-| Dashboard cannot reach the API | Open `/api/health` and confirm backend port `8010` |
-| Live view cannot connect | Confirm the backend is running and the dashboard origin is allowed |
-| Provider-backed step fails | Inspect `/api/models/probe`, the run result, and the provider variable |
+Start with [Troubleshooting](operations/troubleshooting.md). For a port conflict,
+run `agentic devex port-guard --backend-port 8010 --frontend-port 5173`. If the
+provider-backed step fails, inspect `/api/models/probe`, the run result, and the
+provider variable.
 
-For more detail, see [Troubleshooting](operations/troubleshooting.md),
-[Runtime architecture](architecture-runtime.md), and the
+For more detail, see [Runtime architecture](architecture-runtime.md) and the
 [Runtime API](api-contracts-runtime.md).

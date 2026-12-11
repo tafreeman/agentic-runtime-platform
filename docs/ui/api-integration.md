@@ -1,7 +1,6 @@
 # UI API integration
 
-**Current:** 2026-10-18
-**Client:** `agentic-workflows-v2/ui/src/api/client.ts`
+**Client:** `agentic-workflows-v2/ui/src/api/client.ts`  
 **Types:** `ui/src/api/types.ts` plus `*.generated.ts`
 
 The browser calls only `/api` paths on the same origin. `requestJson` owns
@@ -48,23 +47,16 @@ classified status, message, latency, model count, and timestamp.
 ## Model packs
 
 Model packs are instance-scoped settings records. Each update appends a
-version, and all references are exact `{id, version}` values.
+version, and all references are exact `{id, version}` values. The routes are
+listed in [Runtime API contracts](../api-contracts-runtime.md#models-chat-and-settings).
+Specifics the list does not show:
 
-| Method/path | Behavior |
-|---|---|
-| `GET /api/settings/model-packs` | Packs, active ref, workflow bindings |
-| `POST /api/settings/model-packs` | Create v1 from effective/default/explicit policy |
-| `PUT /api/settings/model-packs/{id}` | Append an immutable version |
-| `POST /api/settings/model-packs/{id}/duplicate` | Create a new stable ID at v1 |
-| `POST /api/settings/model-packs/{id}/validate?version=N` | Validate chains/providers/capabilities |
-| `POST /api/settings/model-packs/{id}/activate?version=N` | Set global exact version |
-| `DELETE /api/settings/model-packs/active` | Clear the global active pack |
-| `PUT /api/settings/model-packs/{id}/bindings/{workflow}?version=N` | Bind exact version |
-| `DELETE /api/settings/model-packs/bindings/{workflow}` | Remove binding |
-| `GET /api/settings/model-packs/{id}/dependencies?version=N` | Active/binding/recent-run use |
-| `POST /api/settings/model-packs/{id}/archive?version=N` | Archive after dependency guard |
-| `GET /api/settings/model-packs/{id}/export?version=N` | Versioned JSON document |
-| `POST /api/settings/model-packs/import` | Validated import as a new pack |
+- `POST` creates version 1 from the effective, default, or an explicit policy;
+  `PUT` appends an immutable version; `duplicate` creates a new stable id at v1.
+- The routes that act on one version take `?version=N`: `validate`,
+  `activate`, binding `PUT`, `dependencies`, `archive`, and `export`.
+- `archive` runs only after the dependency guard, and `import` always creates a
+  new pack.
 
 The workflow run request accepts `model_pack?: ModelPackRef`. The server
 resolves the requested/workflow/global pack, enters an execution-context-local
@@ -115,21 +107,14 @@ unmounts.
 
 ## Generated contracts and drift
 
-Python Pydantic models own the wire format. Run:
+Python Pydantic models own the wire format. To regenerate the schemas and
+TypeScript after a contract change, follow
+[Regenerate TypeScript contracts](../data-models-runtime.md#regenerate-typescript-contracts).
 
-```powershell
-Push-Location agentic-workflows-v2
-..\.venv\Scripts\python.exe -m scripts.generate_ts_types
-npm --prefix ui run generate:types
-..\.venv\Scripts\python.exe -m pytest tests/test_schema_drift.py -q
-Pop-Location
-```
-
-The snapshots cover workflow/step events, DAG/editor/input/run shapes, chat
-requests, and every chat stream event including `ChatMediaEvent`. Generated
-files are committed so drift is reviewable. Chat coverage includes the two
-request constructors and every stream event including `ChatRouteEvent` and
-`ChatMediaEvent`.
+The snapshots cover workflow and step events, DAG, editor, input, and run
+shapes, the two chat request constructors, and every chat stream event
+(including `ChatRouteEvent` and `ChatMediaEvent`). Generated files are
+committed so drift shows up in review.
 
 ## Error, security, and privacy rules
 
