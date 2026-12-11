@@ -146,6 +146,15 @@ def test_declared_output_and_deeper_path_are_fine() -> None:
     )
 
 
+def test_runtime_raw_response_is_always_readable() -> None:
+    """``raw_response`` is set by the runtime, as the authoring guide shows."""
+    steps = _steps(
+        "${steps.parse_code.outputs.raw_response}",
+        outputs={"overall_status": "review_status"},
+    )
+    assert find_dangling_step_references(steps) == []
+
+
 def test_contract_alias_counts_as_declared() -> None:
     assert (
         find_dangling_step_references(

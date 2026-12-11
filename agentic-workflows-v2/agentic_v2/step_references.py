@@ -67,6 +67,12 @@ def _declared_outputs(step: Mapping[str, Any]) -> set[str]:
     return declared
 
 
+#: Output keys the runtime adds to model-backed steps whether or not the YAML
+#: declares them. The LangGraph adapter always sets ``raw_response`` to the
+#: model's text, and the authoring guide shows reading it downstream.
+RUNTIME_OUTPUT_KEYS = frozenset({"raw_response"})
+
+
 def find_dangling_step_references(raw_steps: Iterable[Any]) -> list[str]:
     """Return one message per step input that reads an undeclared output.
 
@@ -102,7 +108,7 @@ def find_dangling_step_references(raw_steps: Iterable[Any]) -> list[str]:
                 )
                 continue
             declared = _declared_outputs(producer)
-            if declared and key not in declared:
+            if declared and key not in declared and key not in RUNTIME_OUTPUT_KEYS:
                 problems.append(
                     f"{location}: {expr.strip()} reads output '{key}', but step "
                     f"'{producer_name}' declares only {sorted(declared)}"

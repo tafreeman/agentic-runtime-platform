@@ -10,7 +10,7 @@ This document tracks breaking changes since v0.3.0. One entry per migration, new
 
 ### What changed
 
-A step input written as `${steps.X.outputs.K}` must now name a step `X` that exists, and when `X` declares `outputs`, `K` must be one of them. Both the native engine and the LangGraph adapter check this when the workflow loads, and `agentic validate` reports it. Before, such an input resolved to `null` at run time without any error. Experimental workflows are not checked.
+A step input written as `${steps.X.outputs.K}` must now name a step `X` that exists, and when `X` declares `outputs`, `K` must be one of them or `raw_response`, which the runtime sets on model steps. Both the native engine and the LangGraph adapter check this when the workflow loads, and `agentic validate` reports it. Before, such an input resolved to `null` at run time without any error. Experimental workflows are not checked.
 
 ### What breaks
 
