@@ -892,7 +892,7 @@ class TestModelRegistry:
         from agentic_v2.langchain.models import get_chat_model
 
         with pytest.raises(ValueError, match="Unsupported model provider"):
-            get_chat_model("azure:some-model")
+            get_chat_model("windows-ai:some-model")
 
     def test_gh_prefix_requires_github_token(self, monkeypatch):
         monkeypatch.delenv("GITHUB_TOKEN", raising=False)

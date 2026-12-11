@@ -21,6 +21,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Mapping
 
 from ...contracts import WorkflowResult
 from ...core.errors import ConfigurationError
+from ...install_hints import LANGCHAIN_INSTALL_HINT
 from ...langchain.config import WorkflowConfig
 from ...langchain.dependencies import (
     is_missing_langchain_dependency_error,
@@ -40,7 +41,6 @@ except ImportError as exc:  # pragma: no cover
     _HAS_LANGCHAIN = False
     _LANGCHAIN_IMPORT_ERROR = to_missing_langchain_dependency_error(
         exc,
-        install_hint="pip install langchain langgraph",
     )
     _WorkflowRunner = None  # type: ignore[assignment,misc]
 
@@ -86,7 +86,8 @@ class LangChainEngine:
         except ImportError as exc:
             raise ConfigurationError(
                 "LangChain engine selected but extras not installed. "
-                "Install with: pip install -e '.[langchain]'"
+                f"Install with: {LANGCHAIN_INSTALL_HINT}, "
+                "or use the native engine (--adapter native)."
             ) from exc
         logger.debug("LangChain adapter validation passed")
 

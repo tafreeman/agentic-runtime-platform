@@ -35,7 +35,7 @@ Terms used on this page:
 | LLM | Large language model, such as GPT, Claude, or Gemini. |
 | Agent | The worker that carries out one step. Some agents run plain Python. Others call a model. |
 | Tier | How capable (and costly) a model a step needs. Tier 0 runs plain Python with no model. Tiers 1 to 5 use larger models. |
-| Engine (adapter) | The code that runs a workflow. ARP has two: a built-in "native" DAG engine, and an adapter for [LangGraph](https://github.com/langchain-ai/langgraph), a workflow library from the LangChain project. |
+| Engine (adapter) | The code that runs a workflow. ARP has two: a built-in "native" DAG engine, and an adapter for [LangGraph](https://github.com/langchain-ai/langgraph), a workflow library from the LangChain project. The CLI uses LangGraph by default for named YAML workflows; install the `langchain` extra or pass `--adapter native`. |
 | Extra | An optional group of Python packages you add at install time, for example `[langchain]`. |
 
 ## Who it is for
@@ -55,7 +55,7 @@ other people or for a long time.
 | Area | What you get |
 |---|---|
 | Workflow runtime | Loads YAML, checks inputs, runs independent steps at the same time, waits on dependencies, supports conditional steps, bounded loops, retries, and timeouts, and saves a run record. |
-| Two engines | A native DAG engine with few dependencies, and a LangGraph adapter. Both sit behind one `ExecutionEngine` interface. |
+| Two engines | A native DAG engine with few dependencies, and a LangGraph adapter. Both sit behind one `ExecutionEngine` interface. The CLI uses LangGraph by default for named YAML workflows; install the `langchain` extra or pass `--adapter native`. |
 | Model routing | Picks a model by tier, tracks provider health, falls back to the next model in a chain, and pauses calls to a failing provider (a "circuit breaker"). |
 | Tool controls | Each step lists which tools it may use. Risky tools (shell, file write or delete, HTTP POST, Python execution, app builds) need approval. With no approver set up, those calls are refused. |
 | Server and dashboard | A FastAPI web server with live run events over SSE (server-sent events) and WebSocket, plus a React dashboard for workflows, runs, a workflow editor, model settings, datasets, and evaluations. |
@@ -367,13 +367,12 @@ to hit:
 - **LangGraph is the default engine.** `agentic run` and `agentic compare`
   need the `langchain` extra unless you pass `--adapter native`.
   `agentic validate` always needs it.
-- **"SUCCESS" does not mean the output is useful.** A native run of
-  `code_review` with no model configured has been seen to return placeholder
-  text, print `Status: SUCCESS`, and exit with code 0. Check the outputs, not
-  only the status.
-- **`code_review` passes empty values between steps.** Later steps read
-  references such as `${steps.parse_code.outputs.ast}`, which currently
-  resolve to null, so those steps run with null inputs.
+- **A run with no model is "DEGRADED", not "SUCCESS", only in the CLI.** When
+  no model provider is reachable, model steps return placeholder text. The CLI
+  then prints `Status: DEGRADED` and exits with code 1. With `AGENTIC_NO_LLM=1`
+  the placeholders are expected and the run keeps its normal status. API and
+  server runs do not report `DEGRADED` yet, so check their outputs, not only
+  the status.
 - **No-LLM mode only tests the plumbing.** `AGENTIC_NO_LLM=1` returns fixed
   text. It does not test answer quality, structured output, or tool choice.
   Workflows that expect JSON or code from a model can fail in this mode. See

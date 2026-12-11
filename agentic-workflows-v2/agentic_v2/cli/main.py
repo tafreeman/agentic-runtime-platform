@@ -32,11 +32,13 @@ except ImportError:
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 
 from ..adapters.workflows import execute_workflow, load_workflow
 from ..devex.cli import devex_app
+from ..install_hints import LANGCHAIN_INSTALL_HINT, SERVER_INSTALL_HINT
 from ..integrations.otel import create_trace_adapter, shutdown_tracing
 from .display import (
     _list_adapters,
@@ -47,6 +49,7 @@ from .display import (
     _show_results,
 )
 from .helpers import (
+    DEGRADED_STATUS,
     _normalize_result,
     _run_adapter,
 )
@@ -90,7 +93,8 @@ def _require_langchain() -> None:
     if not _LANGCHAIN_AVAILABLE:
         console.print(
             "[red]LangChain extras not installed.[/red]\n"
-            "Install with: pip install -e '.[langchain]'"
+            f"Install with: {escape(LANGCHAIN_INSTALL_HINT)}\n"
+            "Or use the native engine: --adapter native"
         )
         raise typer.Exit(code=1)
 
@@ -176,7 +180,7 @@ def _report_run_error(e: Exception) -> None:
             )
         )
     else:
-        console.print(f"[red]Error:[/red] {e}")
+        console.print(f"[red]Error:[/red] {escape(str(e))}")
 
 
 @app.command()
@@ -231,7 +235,7 @@ def run(
                 adapter, workflow_name, definitions_dir=definitions_dir
             )
         except FileNotFoundError as e:
-            console.print(f"[red]Error:[/red] {e}")
+            console.print(f"[red]Error:[/red] {escape(str(e))}")
             raise typer.Exit(1) from e
 
         # Load input variables
@@ -263,7 +267,7 @@ def run(
         if output_file:
             _write_run_output(result, output_file)
 
-        if result.status == "failed":
+        if result.status in ("failed", DEGRADED_STATUS):
             raise typer.Exit(1)
 
     except typer.Exit:
@@ -338,7 +342,7 @@ def compare(
                 progress.add_task(f"Running {adapter_name}...", total=None)
                 summary = _run_adapter(adapter_name, workflow, input_data)
 
-            if summary["status"] == "failed":
+            if summary["status"] in ("failed", DEGRADED_STATUS):
                 failed_adapters.append(adapter_name)
 
             status_display = (
@@ -367,7 +371,7 @@ def compare(
     except typer.Exit:
         raise
     except Exception as e:
-        console.print(f"[red]Error:[/red] {e}")
+        console.print(f"[red]Error:[/red] {escape(str(e))}")
         raise typer.Exit(1) from e
 
 
@@ -448,7 +452,9 @@ def resume(
     try:
         asyncio.run(ctx.restore_checkpoint(checkpoint_path))
     except (ValueError, FileNotFoundError) as e:
-        console.print(f"[red]Error:[/red] Failed to restore checkpoint: {e}")
+        console.print(
+            f"[red]Error:[/red] Failed to restore checkpoint: {escape(str(e))}"
+        )
         raise typer.Exit(1) from e
 
     console.print(
@@ -580,10 +586,10 @@ def validate(
             _show_execution_plan(workflow_def)
 
     except FileNotFoundError as e:
-        console.print(f"[red]FAIL[/red] Workflow not found: {e}")
+        console.print(f"[red]FAIL[/red] Workflow not found: {escape(str(e))}")
         raise typer.Exit(1) from e
     except Exception as e:
-        console.print(f"[red]FAIL[/red] Validation error: {e}")
+        console.print(f"[red]FAIL[/red] Validation error: {escape(str(e))}")
         raise typer.Exit(1) from e
 
 
@@ -605,7 +611,8 @@ def serve(
         import uvicorn
     except ImportError:
         console.print(
-            "[red]Error:[/red] uvicorn not installed. Run: pip install uvicorn"
+            "[red]Error:[/red] the server extra is not installed. "
+            f"Install with: {escape(SERVER_INSTALL_HINT)}"
         )
         raise typer.Exit(1) from None
 

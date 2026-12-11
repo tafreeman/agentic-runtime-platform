@@ -14,6 +14,7 @@ from fastapi import FastAPI
 
 from ..adapters import get_registry
 from ..core.errors import ConfigurationError
+from ..install_hints import LANGCHAIN_INSTALL_HINT
 from ..integrations.metrics import is_metrics_enabled, shutdown_metrics
 from ..integrations.otel import is_tracing_enabled, shutdown_tracing
 from ..models import SmartModelRouter, get_smart_router, set_smart_router
@@ -79,9 +80,10 @@ def _validate_selected_adapter() -> None:
         logger.critical(
             "Server startup aborted: LangChain engine is selected "
             "(AGENTIC_DEFAULT_ADAPTER=%r) but extras are not installed. "
-            "Fix with: pip install -e '.[langchain]'  "
+            "Fix with: %s, "
             "or set AGENTIC_DEFAULT_ADAPTER=native to use the native engine.",
             _selected_adapter,
+            LANGCHAIN_INSTALL_HINT,
         )
         raise
 

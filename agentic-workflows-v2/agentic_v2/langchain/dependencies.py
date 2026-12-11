@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..install_hints import LANGCHAIN_INSTALL_HINT
+
 _OPTIONAL_PREFIXES = ("langchain", "langgraph")
 
 
@@ -23,11 +25,11 @@ def is_missing_langchain_dependency_error(exc: BaseException | None) -> bool:
 def to_missing_langchain_dependency_error(
     _exc: ImportError,
     *,
-    install_hint: str = "pip install -e '.[langchain]'",
+    install_hint: str = LANGCHAIN_INSTALL_HINT,
 ) -> MissingLangChainDependencyError:
     """Wrap an optional-dependency import error in a consistent message."""
     return MissingLangChainDependencyError(
-        "LangChain extras not installed. Install with: " f"{install_hint}"
+        f"LangChain extras not installed. Install with: {install_hint}"
     )
 
 
