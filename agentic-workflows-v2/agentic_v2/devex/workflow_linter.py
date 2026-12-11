@@ -106,14 +106,17 @@ def lint_workflow_dict(doc: dict[str, Any]) -> list[LintViolation]:
     for step in steps:
         violations.extend(_lint_step(step, step_names))
 
-    violations.extend(
-        LintViolation(field="inputs", message=problem)
-        for problem in find_unknown_step_references(steps)
-    )
-    violations.extend(
-        LintViolation(field="inputs", message=problem, severity="warning")
-        for problem in find_undeclared_output_references(steps)
-    )
+    # Both loaders skip the reference checks for experimental drafts, so the
+    # linter does too; otherwise `agentic validate` rejects what they accept.
+    if not doc.get("experimental", False):
+        violations.extend(
+            LintViolation(field="inputs", message=problem)
+            for problem in find_unknown_step_references(steps)
+        )
+        violations.extend(
+            LintViolation(field="inputs", message=problem, severity="warning")
+            for problem in find_undeclared_output_references(steps)
+        )
 
     return violations
 

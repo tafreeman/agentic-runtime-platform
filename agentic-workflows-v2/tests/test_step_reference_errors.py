@@ -270,6 +270,12 @@ def test_linter_errors_on_unknown_step_and_warns_on_undeclared_output() -> None:
     assert "parse_code" in undeclared[0].message
 
 
+def test_linter_skips_reference_checks_for_experimental_workflows() -> None:
+    doc = {**_UNKNOWN_STEP_WORKFLOW, "experimental": True}
+
+    assert [v for v in lint_workflow_dict(doc) if v.field == "inputs"] == []
+
+
 def test_fixed_reference_loads_on_both_engines(tmp_path: Path) -> None:
     steps = [dict(step) for step in _TYPO_WORKFLOW["steps"]]
     steps[1] = {**steps[1], "inputs": {"ast": "${steps.parse_code.outputs.parsed_ast}"}}
