@@ -1,13 +1,14 @@
-"""A step input that reads an output its producer never declares won't load.
+"""Step inputs that read another step's output are checked when a workflow loads.
 
-``${steps.<step>.outputs.<key>}`` resolves to ``None`` at run time whenever
-``key`` is absent, so a typo or a renamed output used to let the consuming
-step run on missing data. A reference to a key the producing step does not
-declare can never resolve, so both engines' loaders, and ``agentic validate``'s
-linter, now refuse the workflow and name the input.
+``${steps.<step>.outputs.<key>}`` resolves to ``None`` at run time whenever the
+value is absent. A reference to a step that doesn't exist can never resolve, so
+both engines' loaders refuse it and the linter reports an error. A reference to
+an output the producer doesn't declare usually means a typo, but the agent may
+still return that key, so it is a linter warning and a logged warning, and the
+workflow loads.
 
-Still allowed: ``coalesce()`` fallbacks, producers that declare no outputs,
-deeper paths under a declared key, and contract aliases.
+Never reported: ``coalesce()`` fallbacks, producers that declare no outputs,
+deeper paths under a declared key, contract aliases and ``raw_response``.
 """
 
 from __future__ import annotations
@@ -21,7 +22,8 @@ import yaml
 from agentic_v2.devex.workflow_linter import lint_workflow_dict
 from agentic_v2.langchain.config import load_workflow_config
 from agentic_v2.step_references import (
-    find_dangling_step_references,
+    find_undeclared_output_references,
+    find_unknown_step_references,
     parse_step_output_reference,
 )
 from agentic_v2.workflows.loader import WorkflowLoader, WorkflowLoadError
@@ -110,7 +112,7 @@ def test_other_expressions_are_not_step_output_references(expr: Any) -> None:
 
 
 def test_undeclared_output_is_reported_with_its_location() -> None:
-    problems = find_dangling_step_references(
+    problems = find_undeclared_output_references(
         _steps(
             "${steps.parse_code.outputs.ast}",
             outputs={"parsed_ast": "parsed_ast", "code_metrics": "code_metrics"},
@@ -120,12 +122,13 @@ def test_undeclared_output_is_reported_with_its_location() -> None:
     assert problems == [
         "steps.style_check.inputs.in0: ${steps.parse_code.outputs.ast} reads "
         "output 'ast', but step 'parse_code' declares only "
-        "['code_metrics', 'parsed_ast']"
+        "['code_metrics', 'parsed_ast']; it resolves to null unless the agent "
+        "returns that key"
     ]
 
 
 def test_unknown_producer_is_reported() -> None:
-    problems = find_dangling_step_references(
+    problems = find_unknown_step_references(
         [{"name": "style_check", "inputs": {"ast": "${steps.parse.outputs.ast}"}}]
     )
 
@@ -135,7 +138,7 @@ def test_unknown_producer_is_reported() -> None:
 
 def test_declared_output_and_deeper_path_are_fine() -> None:
     assert (
-        find_dangling_step_references(
+        find_undeclared_output_references(
             _steps(
                 "${steps.parse_code.outputs.parsed_ast}",
                 "${steps.parse_code.outputs.parsed_ast.functions[0]}",
@@ -152,12 +155,12 @@ def test_runtime_raw_response_is_always_readable() -> None:
         "${steps.parse_code.outputs.raw_response}",
         outputs={"overall_status": "review_status"},
     )
-    assert find_dangling_step_references(steps) == []
+    assert find_undeclared_output_references(steps) == []
 
 
 def test_contract_alias_counts_as_declared() -> None:
     assert (
-        find_dangling_step_references(
+        find_undeclared_output_references(
             _steps(
                 "${steps.parse_code.outputs.api_code}",
                 outputs={"backend_code": "backend_code"},
@@ -172,7 +175,7 @@ def test_contract_alias_counts_as_declared() -> None:
 
 def test_coalesce_fallbacks_and_undeclaring_producers_are_fine() -> None:
     assert (
-        find_dangling_step_references(
+        find_undeclared_output_references(
             _steps(
                 "${coalesce(steps.parse_code.outputs.ast, steps.parse_code.outputs.tree)}",
                 outputs={"parsed_ast": "parsed_ast"},
@@ -181,7 +184,8 @@ def test_coalesce_fallbacks_and_undeclaring_producers_are_fine() -> None:
         == []
     )
     assert (
-        find_dangling_step_references(_steps("${steps.parse_code.outputs.ast}")) == []
+        find_undeclared_output_references(_steps("${steps.parse_code.outputs.ast}"))
+        == []
     )
 
 
@@ -191,7 +195,9 @@ def test_coalesce_fallbacks_and_undeclaring_producers_are_fine() -> None:
 def test_shipped_workflows_have_no_dangling_references(path: Path) -> None:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
 
-    assert find_dangling_step_references(data.get("steps") or []) == []
+    steps = data.get("steps") or []
+    assert find_unknown_step_references(steps) == []
+    assert find_undeclared_output_references(steps) == []
 
 
 # ---------------------------------------------------------------------------
@@ -205,31 +211,63 @@ def _write(tmp_path: Path, doc: dict[str, Any]) -> Path:
     return path
 
 
-def test_native_loader_refuses_a_dangling_reference(tmp_path: Path) -> None:
-    _write(tmp_path, _TYPO_WORKFLOW)
+# A consumer that reads a step the workflow doesn't have: never resolvable.
+_UNKNOWN_STEP_WORKFLOW: dict[str, Any] = {
+    **_TYPO_WORKFLOW,
+    "name": "unknown_ref",
+    "steps": [
+        _TYPO_WORKFLOW["steps"][0],
+        {
+            **_TYPO_WORKFLOW["steps"][1],
+            "inputs": {"ast": "${steps.parse.outputs.parsed_ast}"},
+        },
+    ],
+}
 
-    with pytest.raises(WorkflowLoadError, match=r"steps\.style_check\.inputs\.ast"):
-        WorkflowLoader(definitions_dir=tmp_path).load("typo_ref")
+
+def test_native_loader_refuses_an_unknown_step(tmp_path: Path) -> None:
+    _write(tmp_path, _UNKNOWN_STEP_WORKFLOW)
+
+    with pytest.raises(WorkflowLoadError, match=r"unknown step 'parse'"):
+        WorkflowLoader(definitions_dir=tmp_path).load("unknown_ref")
 
 
-def test_langgraph_loader_refuses_a_dangling_reference(tmp_path: Path) -> None:
-    _write(tmp_path, _TYPO_WORKFLOW)
+def test_langgraph_loader_refuses_an_unknown_step(tmp_path: Path) -> None:
+    _write(tmp_path, _UNKNOWN_STEP_WORKFLOW)
 
-    with pytest.raises(ValueError, match=r"steps\.style_check\.inputs\.ast"):
-        load_workflow_config("typo_ref", definitions_dir=tmp_path)
+    with pytest.raises(ValueError, match=r"unknown step 'parse'"):
+        load_workflow_config("unknown_ref", definitions_dir=tmp_path)
 
 
 def test_experimental_workflow_is_not_checked(tmp_path: Path) -> None:
-    _write(tmp_path, {**_TYPO_WORKFLOW, "experimental": True})
+    _write(tmp_path, {**_UNKNOWN_STEP_WORKFLOW, "experimental": True})
 
-    assert load_workflow_config("typo_ref", definitions_dir=tmp_path).experimental
+    assert load_workflow_config("unknown_ref", definitions_dir=tmp_path).experimental
 
 
-def test_linter_reports_a_dangling_reference() -> None:
-    violations = lint_workflow_dict(_TYPO_WORKFLOW)
+def test_undeclared_output_loads_with_a_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The built-in parser returns more keys than a workflow may map."""
+    _write(tmp_path, _TYPO_WORKFLOW)
 
-    assert [v.field for v in violations] == ["inputs"]
-    assert "parse_code" in violations[0].message
+    with caplog.at_level("WARNING"):
+        assert WorkflowLoader(definitions_dir=tmp_path).load("typo_ref").dag.steps
+        assert load_workflow_config("typo_ref", definitions_dir=tmp_path).steps
+
+    warnings = [
+        r.getMessage() for r in caplog.records if "inputs.ast" in r.getMessage()
+    ]
+    assert len(warnings) == 2
+
+
+def test_linter_errors_on_unknown_step_and_warns_on_undeclared_output() -> None:
+    unknown = lint_workflow_dict(_UNKNOWN_STEP_WORKFLOW)
+    undeclared = lint_workflow_dict(_TYPO_WORKFLOW)
+
+    assert [(v.field, v.severity) for v in unknown] == [("inputs", "error")]
+    assert [(v.field, v.severity) for v in undeclared] == [("inputs", "warning")]
+    assert "parse_code" in undeclared[0].message
 
 
 def test_fixed_reference_loads_on_both_engines(tmp_path: Path) -> None:

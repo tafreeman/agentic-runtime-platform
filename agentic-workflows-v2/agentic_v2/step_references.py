@@ -1,33 +1,32 @@
-"""Reject step inputs that read an output the producing step never declares.
+"""Check step inputs that read another step's output.
 
 A step input written as a pure reference, such as
 ``${steps.parse_code.outputs.ast}``, resolves to ``None`` at run time when the
-key is absent, and the consuming step then runs on missing data. When the key
-is not even among the producing step's declared ``outputs`` (or the aliases of
-its ``output_contracts``), the reference can never resolve: it is a typo or a
-stale name, and the workflow should not load.
+value is absent, and the consuming step then runs on missing data.
 
-Both engines' YAML loaders call :func:`find_dangling_step_references` and
-refuse the workflow when it reports anything. Together with the run-time check
-that a deterministic (tier-0) step returns every output it declares, this
-closes the path by which ``code_review`` handed null parser output to its
-downstream steps.
+Two cases are told apart, because only one of them is certain:
 
-What stays allowed, because it is legitimate at run time:
+* **Unknown step.** The reference names a step the workflow does not have. It
+  can never resolve, so both engines' YAML loaders refuse the workflow and the
+  linter reports an error (:func:`find_unknown_step_references`).
+* **Undeclared output.** The producer exists and declares ``outputs``, but not
+  the key being read. This is usually a typo or a stale name, as in the old
+  ``code_review`` workflow, but it can resolve: the native engine exposes every
+  key an agent returns, not only the mapped ones (the built-in parser returns
+  both ``parsed_ast`` and ``code_metrics``), a model may return extra keys, and
+  model steps always carry ``raw_response``. So the linter reports a warning
+  and the loaders log one, and the workflow still loads
+  (:func:`find_undeclared_output_references`).
 
-* ``coalesce(...)`` fallbacks over alternative keys;
-* references to a producer that declares no outputs at all;
-* a deeper path under a declared key (``outputs.report.score``), since a model
-  may omit nested fields;
-* a declared key that a model step fails to return. That still resolves to
-  ``None`` with a warning; failing it would also fail every run whose model
-  reply could not be parsed, including the ``AGENTIC_NO_LLM=1`` offline mode.
+References that are never reported: ``coalesce(...)`` fallbacks, producers
+that declare no outputs, contract aliases, ``raw_response``, and deeper paths
+under a declared key.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
 # ${steps.<step>.outputs.<key>} with an optional deeper path, and nothing else.
@@ -73,23 +72,15 @@ def _declared_outputs(step: Mapping[str, Any]) -> set[str]:
 RUNTIME_OUTPUT_KEYS = frozenset({"raw_response"})
 
 
-def find_dangling_step_references(raw_steps: Iterable[Any]) -> list[str]:
-    """Return one message per step input that reads an undeclared output.
-
-    Args:
-        raw_steps: The workflow's ``steps`` list as parsed from YAML.
-
-    Returns:
-        Human-readable problems, empty when every pure step-output reference
-        in a step's ``inputs`` names a known step and one of its declared
-        outputs.
-    """
+def _iter_step_output_references(
+    raw_steps: Iterable[Any],
+) -> Iterator[tuple[str, str, str, str, Mapping[str, Any] | None]]:
+    """Yield ``(location, expr, producer, key, producer_step)`` per pure ref."""
     steps = {
         str(step["name"]): step
         for step in raw_steps
         if isinstance(step, Mapping) and step.get("name")
     }
-    problems: list[str] = []
     for consumer_name, consumer in steps.items():
         inputs = consumer.get("inputs")
         if not isinstance(inputs, Mapping):
@@ -99,18 +90,57 @@ def find_dangling_step_references(raw_steps: Iterable[Any]) -> list[str]:
             if ref is None:
                 continue
             producer_name, key = ref
-            location = f"steps.{consumer_name}.inputs.{input_name}"
-            producer = steps.get(producer_name)
-            if producer is None:
-                problems.append(
-                    f"{location}: {expr.strip()} references unknown step "
-                    f"'{producer_name}'"
-                )
-                continue
-            declared = _declared_outputs(producer)
-            if declared and key not in declared and key not in RUNTIME_OUTPUT_KEYS:
-                problems.append(
-                    f"{location}: {expr.strip()} reads output '{key}', but step "
-                    f"'{producer_name}' declares only {sorted(declared)}"
-                )
+            yield (
+                f"steps.{consumer_name}.inputs.{input_name}",
+                expr.strip(),
+                producer_name,
+                key,
+                steps.get(producer_name),
+            )
+
+
+def find_unknown_step_references(raw_steps: Iterable[Any]) -> list[str]:
+    """Return one message per step input that reads a step that doesn't exist.
+
+    Args:
+        raw_steps: The workflow's ``steps`` list as parsed from YAML.
+
+    Returns:
+        Human-readable problems, empty when every pure step-output reference
+        names a step in the workflow.
+    """
+    return [
+        f"{location}: {expr} references unknown step '{producer}'"
+        for location, expr, producer, _key, step in _iter_step_output_references(
+            raw_steps
+        )
+        if step is None
+    ]
+
+
+def find_undeclared_output_references(raw_steps: Iterable[Any]) -> list[str]:
+    """Return one message per step input that reads an output not declared.
+
+    Only producers that declare ``outputs`` are checked, and keys the runtime
+    always provides (:data:`RUNTIME_OUTPUT_KEYS`) are never reported. A
+    reported reference may still resolve at run time; see the module notes.
+
+    Args:
+        raw_steps: The workflow's ``steps`` list as parsed from YAML.
+
+    Returns:
+        Human-readable warnings, empty when every reference names a declared
+        output.
+    """
+    problems: list[str] = []
+    for location, expr, producer, key, step in _iter_step_output_references(raw_steps):
+        if step is None or key in RUNTIME_OUTPUT_KEYS:
+            continue
+        declared = _declared_outputs(step)
+        if declared and key not in declared:
+            problems.append(
+                f"{location}: {expr} reads output '{key}', but step "
+                f"'{producer}' declares only {sorted(declared)}; it resolves to "
+                "null unless the agent returns that key"
+            )
     return problems

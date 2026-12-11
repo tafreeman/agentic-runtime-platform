@@ -22,9 +22,9 @@ Agentic Runtime Platform is a Python and React monorepo for defining, running,
 observing, and evaluating multi-step AI workflows. A workflow is a YAML file
 whose steps form a directed acyclic graph (DAG). Independent steps can run at
 the same time, dependent steps wait for their inputs, and a failed step stops
-the steps that depend on it. A step input that reads an output its producer
-never declares is rejected when the workflow loads, so a typo in a reference
-fails up front instead of passing `null` downstream.
+the steps that depend on it. A step input that reads a step the workflow
+doesn't have is rejected when the workflow loads, and one that reads an output
+its producer doesn't declare gets a warning from `agentic validate`.
 
 The repository is an inspectable implementation and development platform. It
 includes operational controls, but it is not a hosted service or a claim that

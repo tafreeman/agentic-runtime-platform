@@ -546,11 +546,15 @@ def validate(
     else:
         lint_violations = lint_workflow_by_name(workflow)
 
-    if lint_violations:
-        for v in lint_violations:
-            console.print(f"  [red]!![/red]  {v}")
+    lint_errors = [v for v in lint_violations if v.severity != "warning"]
+    for v in lint_violations:
+        if v.severity == "warning":
+            console.print(f"  [yellow]![/yellow]  {escape(str(v))}")
+    if lint_errors:
+        for v in lint_errors:
+            console.print(f"  [red]!![/red]  {escape(str(v))}")
         console.print(
-            f"\n[red]{len(lint_violations)} lint violation(s) -- fix before validating.[/red]"
+            f"\n[red]{len(lint_errors)} lint violation(s) -- fix before validating.[/red]"
         )
         raise typer.Exit(1)
 

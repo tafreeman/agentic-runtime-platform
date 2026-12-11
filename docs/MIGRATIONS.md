@@ -6,19 +6,21 @@ This document tracks breaking changes since v0.3.0. One entry per migration, new
 
 ---
 
-## 1. Step inputs that read an undeclared output are rejected at load time (2026-12-08)
+## 1. Step inputs that read an unknown step are rejected at load time (2026-12-08)
 
 ### What changed
 
-A step input written as `${steps.X.outputs.K}` must now name a step `X` that exists, and when `X` declares `outputs`, `K` must be one of them or `raw_response`, which the runtime sets on model steps. Both the native engine and the LangGraph adapter check this when the workflow loads, and `agentic validate` reports it. Before, such an input resolved to `null` at run time without any error. Experimental workflows are not checked.
+A step input written as `${steps.X.outputs.K}` must now name a step `X` that exists in the workflow. Both the native engine and the LangGraph adapter check this when the workflow loads, and `agentic validate` reports it as an error. Before, such an input resolved to `null` at run time without any error. Experimental workflows are not checked.
+
+When `X` exists and declares `outputs` but not `K`, the workflow still loads, because the agent may return keys it doesn't map (the built-in parser returns both `parsed_ast` and `code_metrics`). The loaders log a warning and `agentic validate` prints one. `raw_response` is never reported, since the runtime sets it on model steps.
 
 ### What breaks
 
-A workflow with a misspelled step or output name in a reference now fails to load with `has step inputs that can never resolve`, naming the step, the input and the outputs the producer declares.
+A workflow whose reference names a misspelled or removed step now fails to load with `has step inputs that can never resolve`, naming the consuming step, the input and the missing step.
 
 ### Replacement
 
-Correct the reference, or add the key to the producer's `outputs`. To keep an optional value, wrap the reference in `coalesce(...)`, which is not checked.
+Correct the step name in the reference. To keep an optional value, wrap the reference in `coalesce(...)`, which is not checked.
 
 ---
 
