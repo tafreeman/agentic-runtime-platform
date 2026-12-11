@@ -169,13 +169,11 @@ The runtime and `agentic-v2-eval` package provide different evaluation paths.
 Choose one path explicitly and record its rubric, model, run count, and input
 set with the result.
 
-## Historical patterns
+## Patterns that are not implemented
 
-Earlier versions included a `deep_research.yaml` workflow and antagonist
-personas that are no longer in the repository. Tree search,
-chain-of-verification, adversarial review, confidence gating, and
-domain-specific recency rules described in old ADRs or changelog entries are
-historical unless a current file above implements them.
-
-Do not copy a historical pattern into a new workflow without rechecking its
-data contract, stopping conditions, provider calls, and tests.
+The `deep_research.yaml` workflow and the antagonist personas are no longer in
+the repository. Tree search, chain-of-verification, adversarial review,
+confidence gating, and domain-specific recency rules that appear in old ADRs or
+changelog entries are not implemented unless a file listed above implements
+them. Recheck the data contract, stopping conditions, provider calls, and tests
+before reusing one in a new workflow.

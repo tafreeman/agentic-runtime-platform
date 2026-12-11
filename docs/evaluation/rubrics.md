@@ -15,7 +15,7 @@ Rubric names and result keys are case-sensitive.
 
 ## Bundled files
 
-The package currently ships eight YAML files:
+The package ships these YAML files:
 
 | Rubric | Contents | Used by |
 | --- | --- | --- |
