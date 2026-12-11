@@ -6,7 +6,25 @@ This document tracks breaking changes since v0.3.0. One entry per migration, new
 
 ---
 
-## 1. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
+## 1. Step inputs that read an unknown step are rejected at load time (2026-12-08)
+
+### What changed
+
+A step input written as `${steps.X.outputs.K}` must now name a step `X` that exists in the workflow. Both the native engine and the LangGraph adapter check this when the workflow loads, and `agentic validate` reports it as an error. Before, such an input resolved to `null` at run time without any error. Experimental workflows are not checked.
+
+When `X` exists and declares `outputs` but not `K`, the workflow still loads, because the agent may return keys it doesn't map (the built-in parser returns both `parsed_ast` and `code_metrics`). The loaders log a warning and `agentic validate` prints one. `raw_response` is never reported, since the runtime sets it on model steps.
+
+### What breaks
+
+A workflow whose reference names a misspelled or removed step now fails to load with `has step inputs that can never resolve`, naming the consuming step, the input and the missing step.
+
+### Replacement
+
+Correct the step name in the reference. To keep an optional value, wrap the reference in `coalesce(...)`, which is not checked.
+
+---
+
+## 2. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
 
 ### What changed
 
@@ -23,7 +41,7 @@ Drop the keyword and the import; the tier's local tail is always the last candid
 
 ---
 
-## 2. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
+## 3. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
 
 ### What changed
 
@@ -39,7 +57,7 @@ Treat those fields as nullable and branch on `status` / `reason`. Install the `e
 
 ---
 
-## 3. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
+## 4. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
 
 ### What changed
 
@@ -56,7 +74,7 @@ Use groundkit for retrieval and call it from a tool or workflow step. Remove `[r
 
 ---
 
-## 4. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
+## 5. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
 
 ### What changed
 
@@ -75,7 +93,7 @@ deployment. See
 
 ---
 
-## 5. `presentation/` system extracted to standalone repo (2026-04-22)
+## 6. `presentation/` system extracted to standalone repo (2026-04-22)
 
 ### What changed
 
@@ -128,7 +146,7 @@ This extraction is not reversible without significant rework. Theme data that li
 
 ---
 
-## 6. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
+## 7. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
 
 ### What changed
 
@@ -168,7 +186,7 @@ If you need to type-narrow `input_data` inside your implementation, use `isinsta
 
 ---
 
-## 7. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
+## 8. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
 
 ### What changed
 

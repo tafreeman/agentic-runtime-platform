@@ -26,6 +26,11 @@ file. ARP runs them in the right order, sends each step to a suitable AI
 model, records what happened, and shows the run in a web dashboard. A
 separate evaluation package scores the outputs.
 
+If a step fails, the steps that depend on it do not run. If a step's input
+names a step the workflow doesn't have, ARP refuses to load the workflow. If
+it names an output that step doesn't declare, `agentic validate` warns you,
+because that is usually a typo.
+
 Terms used on this page:
 
 | Term | Meaning |

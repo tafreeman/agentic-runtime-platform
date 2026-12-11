@@ -16,6 +16,11 @@ from typing import Any
 
 import yaml
 
+from ..step_references import (
+    find_undeclared_output_references,
+    find_unknown_step_references,
+)
+
 REQUIRED_TOP_LEVEL: list[str] = ["name", "steps"]
 REQUIRED_STEP_FIELDS: list[str] = ["name", "agent", "description"]
 
@@ -100,6 +105,18 @@ def lint_workflow_dict(doc: dict[str, Any]) -> list[LintViolation]:
 
     for step in steps:
         violations.extend(_lint_step(step, step_names))
+
+    # Both loaders skip the reference checks for experimental drafts, so the
+    # linter does too; otherwise `agentic validate` rejects what they accept.
+    if not doc.get("experimental", False):
+        violations.extend(
+            LintViolation(field="inputs", message=problem)
+            for problem in find_unknown_step_references(steps)
+        )
+        violations.extend(
+            LintViolation(field="inputs", message=problem, severity="warning")
+            for problem in find_undeclared_output_references(steps)
+        )
 
     return violations
 
