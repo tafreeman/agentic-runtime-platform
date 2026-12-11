@@ -367,13 +367,12 @@ to hit:
 - **LangGraph is the default engine.** `agentic run` and `agentic compare`
   need the `langchain` extra unless you pass `--adapter native`.
   `agentic validate` always needs it.
-- **"SUCCESS" does not mean the output is useful.** A native run of
-  `code_review` with no model configured has been seen to return placeholder
-  text, print `Status: SUCCESS`, and exit with code 0. Check the outputs, not
-  only the status.
-- **`code_review` passes empty values between steps.** Later steps read
-  references such as `${steps.parse_code.outputs.ast}`, which currently
-  resolve to null, so those steps run with null inputs.
+- **A run with no model is "DEGRADED", not "SUCCESS", only in the CLI.** When
+  no model provider is reachable, model steps return placeholder text. The CLI
+  then prints `Status: DEGRADED` and exits with code 1. With `AGENTIC_NO_LLM=1`
+  the placeholders are expected and the run keeps its normal status. API and
+  server runs do not report `DEGRADED` yet, so check their outputs, not only
+  the status.
 - **No-LLM mode only tests the plumbing.** `AGENTIC_NO_LLM=1` returns fixed
   text. It does not test answer quality, structured output, or tool choice.
   Workflows that expect JSON or code from a model can fail in this mode. See

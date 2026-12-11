@@ -220,11 +220,10 @@ business output. The placeholder is fixed text. Workflows that require JSON,
 source code, tool calls, or typed artifacts can fail or produce unresolved
 outputs by design.
 
-Do not read `Status: SUCCESS` as proof of useful output either. A native run
-of `code_review` with no model configured has been seen to return placeholder
-text, print `Status: SUCCESS`, and exit 0. In `code_review`, references such
-as `${steps.parse_code.outputs.ast}` also resolve to null today, so the later
-steps run with null inputs. Read the `outputs` in the result. See
+With no model configured and `AGENTIC_NO_LLM` unset, the CLI reports
+`Status: DEGRADED` and exits 1, so a run that never called a model is not
+read as a success. API and server runs do not report `DEGRADED` yet, so read
+the `outputs` in their results. See
 [Known limitations](../KNOWN_LIMITATIONS.md) section 2.
 
 For a real model-backed run:
