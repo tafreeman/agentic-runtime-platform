@@ -1,20 +1,14 @@
 # AI risk management
 
-**Updated:** 2026-07-28
+This is an engineering risk review of this repository as a software platform,
+using the [NIST AI Risk Management Framework 1.0](https://doi.org/10.6028/NIST.AI.100-1).
+It is not a compliance assessment, security authorization, or claim that a
+deployment is safe for a specific use.
 
-**Scope:** this repository as a software platform
-
-**Reference:** [NIST AI Risk Management Framework
-1.0](https://doi.org/10.6028/NIST.AI.100-1)
-
-This is an engineering risk review. It is not a compliance assessment,
-security authorization, or claim that a deployment is safe for a specific
-use.
-
-The NIST AI RMF groups work into four functions: **Govern**, **Map**,
-**Measure**, and **Manage**. The framework is not a checklist. This page uses
-those functions to show what the repository provides, what it does not
-provide, and what a deployment owner must decide.
+The framework groups work into four functions: **Govern**, **Map**,
+**Measure**, and **Manage**. It is not a checklist. This page uses those
+functions to show what the repository provides, what it does not provide, and
+what a deployment owner must decide.
 
 ## System boundary
 

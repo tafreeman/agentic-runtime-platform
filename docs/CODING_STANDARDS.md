@@ -3,8 +3,6 @@
 The configuration files and CI workflows are the enforcement source. This page
 summarizes how to write code that fits the repository.
 
-Last verified: 2026-07-28.
-
 ## Python
 
 - Use Python 3.11 or newer.
@@ -15,7 +13,14 @@ Last verified: 2026-07-28.
 - Use `PascalCase` for classes.
 - Use `UPPER_CASE` for constants.
 - Type public interfaces and any code covered by a strict mypy target.
-- Use Pydantic v2 methods such as `model_validate()` and `model_dump()`.
+- Use Pydantic v2 APIs:
+
+  | Do not use | Use |
+  |---|---|
+  | `model.dict()` | `model.model_dump()` |
+  | `Model.parse_obj(data)` | `Model.model_validate(data)` |
+  | `Model.__fields__` | `Model.model_fields` |
+  | `model.copy()` | `model.model_copy()` |
 
 The workspace root and package `pyproject.toml` files define the active Ruff,
 Black, pytest, coverage, and mypy settings. Do not copy rule lists into a new
@@ -98,17 +103,10 @@ The config files remain authoritative if these values change.
 
 ## Generated contracts
 
-Do not edit generated JSON Schema or TypeScript wire types by hand.
-
-From `agentic-workflows-v2`:
-
-```text
-python -m scripts.generate_ts_types
-npm --prefix ui run generate:types
-npm --prefix ui run build
-```
-
-Review and commit the source model and generated artifacts together.
+Do not edit generated JSON Schema or TypeScript wire types by hand. Regenerate
+them as described in
+[Contributing](CONTRIBUTING.md#change-generated-contracts), and commit the
+source model and generated artifacts together.
 
 ## Secrets and configuration
 
@@ -121,17 +119,9 @@ Review and commit the source model and generated artifacts together.
 
 ## Validation
 
-Run focused checks while editing. Before review, run the relevant broad checks:
-
-```text
-just test
-just docs
-pre-commit run --all-files
-npm --prefix agentic-workflows-v2/ui run build
-```
-
-The `just` recipes currently require PowerShell. Other systems should run the
-underlying commands from [Development](development-guide.md).
-
-Use Conventional Commit subjects such as `fix(server): validate run input`.
-Follow [Contributing](CONTRIBUTING.md) for the PR checklist and ADR criteria.
+Run focused checks while editing and the broad checks in
+[Contributing](CONTRIBUTING.md#run-checks) before review. The `just` recipes
+currently require PowerShell; other systems should run the underlying commands
+from the [development guide](development-guide.md). Use Conventional Commit
+subjects such as `fix(server): validate run input`. Contributing also has the PR
+checklist and ADR criteria.

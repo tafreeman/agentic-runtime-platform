@@ -286,34 +286,17 @@ handling policy.
 
 ## Tests and documentation
 
-### Generated contract check fails
-
-Regenerate both sides as shown in the Dashboard section above. The committed
-schemas are part of the API contract.
-
-### Documentation reference check fails
-
-Run:
-
-```text
-python agentic-workflows-v2/scripts/check_docs_refs.py
-python scripts/generate_doc_stats.py --check
-```
-
-The first command reports missing local targets. The second reports stale
-generated counts; run it without `--check` only when the repository facts have
-changed and the documentation should be updated.
-
-### MkDocs strict build fails
-
-Install the dependencies used by `.github/workflows/docs.yml`, then run:
-
-```text
-mkdocs build --strict
-```
-
-Fix every missing page, broken link, invalid navigation entry, or plugin error.
-Do not hide a content error by disabling strict mode.
+- **Generated contract check fails.** Regenerate both sides as shown in the
+  Dashboard section above. The committed schemas are part of the API contract.
+- **Documentation reference check fails.** Run the documentation checks listed
+  in [Contributing](../CONTRIBUTING.md#run-checks). `check_docs_refs.py` reports
+  missing local targets; `generate_doc_stats.py --check` reports stale generated
+  counts. Run the generator without `--check` only when the repository facts
+  have changed and the documentation should be updated.
+- **MkDocs strict build fails.** Install the dependencies used by
+  `.github/workflows/docs.yml`, then run `mkdocs build --strict`. Fix every
+  missing page, broken link, invalid navigation entry, or plugin error. Do not
+  hide a content error by disabling strict mode.
 
 ## Windows notes
 

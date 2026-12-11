@@ -1,9 +1,7 @@
 # Contributor onboarding
 
-This guide gets a new contributor from a clean checkout to a verified workflow
-run and a working development environment.
-
-Last verified: 2026-10-18.
+A path from a clean checkout to a verified workflow run and your first change.
+Each step links to the page that owns the details.
 
 ## What is in this repository
 
@@ -16,42 +14,26 @@ Last verified: 2026-10-18.
 | `tests/e2e/` | Checks that cross package boundaries |
 | `docs/` | Maintained guides, reference material, and ADRs |
 
-The runtime has two execution engines:
-
-- `native` implements the platform-specific DAG behavior;
-- `langchain` compiles compatible workflows to LangGraph and is the default
-  for `agentic run`.
-
-Use `agentic compare` when you need to check whether both engines produce
-compatible results. Do not assume every native-only feature is supported by
-the LangGraph adapter.
-
-## Prerequisites
-
-- Python 3.11 or newer
-- Node.js 22.22.2 or newer (CI uses Node 22)
-- Git
-- PowerShell for the repository's `just` recipes and development scripts
-
-Provider keys are optional. The first workflow below is deterministic and does
-not call a model.
+The runtime has two execution engines. `native` implements the
+platform-specific DAG behavior. `langchain` compiles compatible workflows to
+LangGraph and is the default for `agentic run`. Use `agentic compare` to check
+whether both produce compatible results; not every native-only feature is
+supported by the LangGraph adapter. The [project overview](project-overview.md)
+has the full repository map.
 
 ## 1. Install the workspace
 
-On Windows, from the repository root:
+You need Python 3.11 or newer, Node.js 22.22.2 or newer, Git, and PowerShell for
+the repository's `just` recipes. Provider keys are optional. From the repository
+root on Windows:
 
 ```text
 just setup
 ```
 
-This creates `.venv`, installs the three Python packages in editable mode, and
-installs the dashboard dependencies.
-
-The `justfile` currently selects `powershell.exe` as its shell. On Linux and
-macOS, or on Windows without `just`, follow the
+On Linux and macOS, or on Windows without `just`, follow the
 [manual installation commands](getting-started/installation.md#manual-setup).
-
-Verify the installed entry points:
+Then verify the entry points:
 
 ```text
 agentic version
@@ -60,91 +42,31 @@ agentic-v2-eval --version
 ```
 
 If the virtual environment is not activated, call the executable directly in
-PowerShell:
-
-```powershell
-.\.venv\Scripts\agentic.exe version
-```
+PowerShell: `.\.venv\Scripts\agentic.exe version`.
 
 ## 2. Run a workflow without a provider
 
-The repository includes a valid input fixture:
-
-```powershell
-$env:AGENTIC_NO_LLM = "1"
-.\.venv\Scripts\agentic.exe run test_deterministic `
-  --input agentic-workflows-v2\tests\fixtures\deterministic_input.json
-```
-
-Expected result:
-
-```text
-Status: SUCCESS
-```
-
-This confirms workflow discovery, JSON input loading, dependency ordering, and
-result construction. It does not test a provider.
-
-Inspect the plan without running it:
-
-```text
-agentic run code_review --dry-run
-```
-
-Write a result to disk:
-
-```text
-agentic run test_deterministic --input <input.json> --output result.json
-```
-
-`--input` always expects a JSON file path. See the
-[quick start](getting-started/quickstart.md) for an explanation of the result
-fields and the [CLI reference](cli-reference.md) for every command.
+Follow the [quick start](getting-started/quickstart.md). It runs
+`test_deterministic` with `AGENTIC_NO_LLM=1` and expects `Status: SUCCESS`. This
+confirms workflow discovery, JSON input loading, dependency ordering, and result
+construction. It does not test a provider. `--input` always takes a JSON file
+path. For every command, see the [CLI reference](cli-reference.md).
 
 ## 3. Start the backend and dashboard
 
-On Windows:
-
-```text
-just dev
-```
-
-Open:
-
-| Service | URL |
-|---|---|
-| Dashboard | `http://127.0.0.1:5173` |
-| Backend health | `http://127.0.0.1:8010/api/health` |
-| Backend readiness | `http://127.0.0.1:8010/api/health/ready` |
-| Swagger UI | `http://127.0.0.1:8010/docs` |
-
-Useful lifecycle commands:
-
-```text
-just dev-status
-just dev-stop
-just dev-reload
-```
-
-For manual startup or a different operating system, use two terminals:
-
-```text
-python -m uvicorn agentic_v2.server.app:app --host 127.0.0.1 --port 8010
-npm --prefix agentic-workflows-v2/ui run dev
-```
-
-The standalone `agentic serve` command defaults to port `8000`. Use
-`agentic serve --port 8010` when pairing it with the dashboard's default proxy.
+Run `just dev` on Windows, or start the two processes manually. Ports, health
+endpoints, and lifecycle commands are in the
+[development guide](development-guide.md#start-the-development-services).
 
 ## 4. Understand one workflow
 
 Start with
 `agentic-workflows-v2/agentic_v2/workflows/definitions/test_deterministic.yaml`.
-It contains two tier-0 agent steps. Tier-0 agents run deterministic Python
-handlers on both engines, so this workflow never calls a model, with or
-without `AGENTIC_NO_LLM=1`.
+It has two tier-0 agent steps. Tier-0 agents run deterministic Python handlers on
+both engines, so this workflow never calls a model, with or without
+`AGENTIC_NO_LLM=1`.
 
-Then inspect `code_review.yaml`:
+Then read `code_review.yaml`:
 
 1. the workflow declares an input schema;
 2. each step names an agent and its dependencies;
@@ -153,39 +75,29 @@ Then inspect `code_review.yaml`:
 5. agents return typed step results;
 6. the runtime combines them into a `WorkflowResult`.
 
-For syntax and feature support, use:
-
-- [Workflow authoring](WORKFLOW_AUTHORING.md)
-- [First workflow tutorial](getting-started/first-workflow.md)
-- [Runtime architecture](architecture-runtime.md)
-- [Architecture decisions](adr/ADR-INDEX.md)
+For syntax and feature support, use [Workflow authoring](WORKFLOW_AUTHORING.md),
+the [first workflow tutorial](getting-started/first-workflow.md),
+[Runtime architecture](architecture-runtime.md), and the
+[ADR index](adr/ADR-INDEX.md).
 
 ## 5. Configure a provider only when needed
 
-Copy `.env.example` to `.env` and set the credential for the provider you
-intend to use. Do not fill every variable.
-
-```powershell
-Copy-Item .env.example .env
-```
-
-With the backend running, probe the current routing:
+Copy `.env.example` to `.env` and set the credential for the one provider you
+intend to use. The variable for each provider is listed in
+[Configuration](configuration.md#model-providers). With the backend running,
+probe the current routing:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8010/api/models/probe
 ```
 
-Model availability can change between environments. Treat a successful
-deterministic run as a runtime smoke test, not proof that live inference works.
-Use [Configuration](configuration.md) for provider names, model overrides,
-authentication, tracing, and persistence.
+A successful deterministic run is a runtime smoke test, not proof that live
+inference works.
 
 ## 6. Run an evaluation
 
-The evaluation package consumes structured scores. It does not run a workflow
-for you.
-
-Create `results.json`:
+The evaluation package scores structured results. It does not run a workflow
+for you. Create `results.json`:
 
 ```json
 [
@@ -212,10 +124,8 @@ for its exit codes and Python API.
 ## 7. Make a change
 
 Keep changes within their package unless the architecture explicitly requires
-a cross-package dependency.
-
-Paths in this table are relative to `agentic-workflows-v2/` unless stated
-otherwise.
+a cross-package dependency. Paths in this table are relative to
+`agentic-workflows-v2/` unless stated otherwise.
 
 | Change | Start here |
 |---|---|
@@ -234,25 +144,10 @@ described in [Contributing](CONTRIBUTING.md#change-generated-contracts).
 
 ## 8. Validate before review
 
-Use narrow checks while editing:
-
-```text
-python -m pytest agentic-workflows-v2/tests -q
-python -m pytest agentic-v2-eval/tests -q
-npm --prefix agentic-workflows-v2/ui test
-npm --prefix agentic-workflows-v2/ui run build
-```
-
-Run the repository checks before requesting review:
-
-```text
-just test
-just docs
-pre-commit run --all-files
-```
-
-`just docs` checks internal documentation references and generated repository
-statistics. The published site is also built with MkDocs in CI.
+Use the narrow test commands in the [development guide](development-guide.md#choose-the-right-test)
+while editing. Before requesting review, run the checks in
+[Contributing](CONTRIBUTING.md#run-checks), which also covers the branch,
+commit, and pull request rules.
 
 ## Common problems
 
@@ -265,9 +160,8 @@ statistics. The published site is also built with MkDocs in CI.
 | A model-backed step fails | Check its provider variable and use the dashboard Models page or `/api/models/probe` |
 | Native works but LangGraph fails | Inspect workflow capabilities and adapter support |
 
-For security reports, follow the
+See [Troubleshooting](operations/troubleshooting.md) for more. For security
+reports, follow the
 [security policy](https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/SECURITY.md).
 For usage questions, use
 [support](https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/SUPPORT.md).
-For contribution rules and the complete
-verification matrix, use [CONTRIBUTING.md](CONTRIBUTING.md).

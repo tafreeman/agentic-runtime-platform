@@ -1,8 +1,6 @@
 # Migrations
 
-> **Last verified against the repository:** 2026-10-18
-
-This document tracks breaking changes since v0.3.0. One entry per migration, newest first. Every entry names what broke, how to detect the break, and the exact replacement path. If a migration is additive-only and safe, it does not belong here — note it in `CHANGELOG.md` instead.
+This document tracks breaking changes since v0.3.0, newest first. Each entry names what broke and the replacement path. Additive, safe changes belong in `CHANGELOG.md`, not here.
 
 ---
 
@@ -97,26 +95,13 @@ deployment. See
 
 ### What changed
 
-The presentation / deck / slide builder subsystem was extracted from this monorepo into a separate repository.
-
-- **Original commit:** `764d86b refactor: extract presentation/ to standalone repo`. This repository's public history starts at the squashed root commit `d30379cb` (2026-05-27), so that hash does not resolve here.
-- **Files removed from this repo:** 245. The deck builder, its TypeScript sources, the layout registry, and the docs have all moved. The active tree no longer carries the extracted presentation sources or generated theme artifacts.
-- **New home:** separate repository; check that repository changelog for the first tracked release.
-
-### Why
-
-The presentation system was accreting mass unrelated to the core agentic-workflows-v2 platform: React slide layouts, theme collection scripts, deck export tooling, and a growing body of TypeScript components. Keeping it co-resident made both CI and docs confusing — contributors landing on this repo for the runtime had to page past deck concerns. The extraction is deliberate and permanent.
+The presentation, deck, and slide builder subsystem (its TypeScript sources, layout registry, theme tooling, and docs) was extracted from this monorepo into a separate, private repository. The extraction is deliberate and permanent. This repository's public history was squashed, so the pre-extraction tree is not in the log.
 
 ### What breaks
 
-1. **Imports referencing `presentation/…`** from any tool, script, or doc in this repo will fail. There were no runtime imports from the core packages into `presentation/`, so `agentic-workflows-v2`, `agentic-v2-eval`, and `tools` are unaffected.
-
-2. **Docs that referenced deck or theme concepts.** Any doc that links into
-   `presentation/`, references `raw-themes/`, or describes the removed deck
-   system is stale. The active documentation sweep is complete; new
-   references should fail review.
-
-3. **Tokens and components previously available under `presentation/src/tokens/`** are no longer importable from here. If you need slide tokens or layouts, pull them from the new repo.
+1. **Imports referencing `presentation/…`** from any tool, script, or doc in this repo fail. The core packages (`agentic-workflows-v2`, `agentic-v2-eval`, `tools`) never imported from `presentation/`, so they are unaffected.
+2. **Docs that reference `presentation/`, `raw-themes/`, or the removed deck system** are stale.
+3. **Tokens and components previously under `presentation/src/tokens/`** are no longer importable from here.
 
 ### How to detect the break
 
@@ -137,12 +122,10 @@ may remain because they record the migration.
 ### Replacement
 
 - **Building a deck:** use the presentation system's new home, a private standalone repository.
-- **Referencing theme data from here:** do not. If a workflow genuinely needs theme data, copy it into the workflow's input payload rather than re-introducing a cross-repo dependency.
-- **Referencing a layout family name in a persona or prompt:** remove the reference. No agent in this repo authors presentation content.
+- **Theme data:** do not reference it from here. If a workflow needs theme data, copy it into the workflow's input payload instead of re-introducing a cross-repo dependency.
+- **Layout family names in a persona or prompt:** remove the reference. No agent in this repo authors presentation content.
 
-### Rollback posture
-
-This extraction is not reversible without significant rework. Theme data that lived in `raw-themes/` was preserved in the private standalone repository and is not duplicated here. Do not try to re-import the folder: this repository's public history was squashed at `d30379cb`, so the pre-extraction tree is not in the log, and the active tree is intentionally free of it.
+The extraction is not reversible without significant rework. Do not try to re-import the folder.
 
 ---
 
@@ -157,7 +140,6 @@ async def run(self, input_data: object, ctx: Optional[ExecutionContext] = None) 
     ...
 ```
 
-- **Origin:** implemented across Epic 1 (original plan commit `19eee83` predates this repository's squashed public history and does not resolve here).
 - **Motivation:** Type checkers were treating agent I/O as opaque; tightening to `object` preserves permissiveness at call sites while forcing downstream consumers to narrow intentionally.
 
 ### What breaks
@@ -182,7 +164,7 @@ If you need to type-narrow `input_data` inside your implementation, use `isinsta
 
 ### Out of scope
 
-`ExecutionEngine.execute` still carries `workflow: Any` because its multi-line signature is not caught by the single-line grep gate the story used. This was explicitly deferred; the Epic 1 plan document is not carried in this repository.
+`ExecutionEngine.execute` still carries `workflow: Any`; tightening it was deferred.
 
 ---
 
@@ -198,7 +180,6 @@ the union instead of copying this list into a consumer.
 
 Both WebSocket broadcasts (`/ws/execution/{run_id}`) and SSE streams validate emitted events against this union before sending.
 
-- **Original commit:** `36a60ab feat(contracts): pydantic wire format for execution events` (pre-squash; does not resolve here).
 - **Ratifying ADR:** [ADR-014](adr/ADR-014-pydantic-wire-format.md).
 
 ### What breaks
@@ -230,5 +211,4 @@ External consumers of the WebSocket or SSE stream that previously accepted loose
 
 - Every breaking change gets an entry here in the PR that lands the break.
 - Entries are newest-first; do not reorder or coalesce.
-- When an entry references a replacement path, the path must be real — if the replacement is not yet written, delay the migration.
-- Non-breaking additive changes belong in `CHANGELOG.md`, not here.
+- A replacement path must be real. If it is not written yet, delay the migration.
