@@ -446,11 +446,22 @@ class StepExecutor:
 
         Tier-0 steps run fixed code, so a declared output key they never
         return is a wiring error in the workflow definition. Left alone it
-        resolves to null and downstream steps run on missing data.
+        resolves to null and downstream steps run on missing data. An output
+        whose contract is ``required: false`` may be absent, as contract
+        validation already allows.
         """
         if step_def.tier != ModelTier.TIER_0 or step_def.func is None:
             return []
-        return [key for key in step_def.output_mapping if key not in result.output_data]
+        optional = {
+            name
+            for name, contract in step_def.output_contracts.items()
+            if not contract.required
+        }
+        return [
+            key
+            for key in step_def.output_mapping
+            if key not in result.output_data and key not in optional
+        ]
 
     async def _handle_missing_outputs(
         self,

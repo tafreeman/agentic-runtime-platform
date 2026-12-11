@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 import yaml
 
+from agentic_v2.artifact_contracts import ArtifactContract
 from agentic_v2.cli.helpers import DEGRADED_STATUS, _normalize_result
 from agentic_v2.contracts import StepResult, StepStatus, WorkflowResult
 from agentic_v2.engine import ExecutionContext, StepDefinition, StepExecutor
@@ -101,6 +102,26 @@ async def test_tier0_step_missing_declared_output_fails() -> None:
     assert result.status is StepStatus.FAILED
     assert result.error_type == "MissingStepOutputError"
     assert "['ast', 'metrics']" in (result.error or "")
+
+
+async def test_tier0_step_may_omit_an_optional_contracted_output() -> None:
+    async def run(_c: ExecutionContext) -> dict[str, Any]:
+        return {"parsed_ast": {"language": "python"}}
+
+    step_def = StepDefinition(
+        name="parse_code",
+        func=run,
+        tier=ModelTier.TIER_0,
+        output_mapping={"parsed_ast": "parsed_ast", "backend_code": "backend_code"},
+        output_contracts={
+            "backend_code": ArtifactContract(kind="code_artifact", required=False)
+        },
+    )
+
+    result = await StepExecutor().execute(step_def, ExecutionContext())
+
+    assert result.status is StepStatus.SUCCESS
+    assert result.error_type is None
 
 
 async def test_tier0_step_with_declared_outputs_succeeds() -> None:
