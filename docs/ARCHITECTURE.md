@@ -1,7 +1,8 @@
 # Architecture
 
-This page explains the repository boundaries and the main runtime path. Use the
-linked deep dives for implementation detail.
+This page explains how responsibility is divided across the repository and how a
+workflow request moves through the runtime, so you know where to make a change.
+The linked deep dives cover the implementation detail.
 
 ## Repository boundaries
 
@@ -12,9 +13,10 @@ linked deep dives for implementation detail.
 | Dashboard | `agentic-workflows-v2/ui/` | Browser UI for workflows, models, runs, and evaluations |
 | Evaluation package | `agentic-v2-eval/` | Offline rubrics, evaluators, runners, metrics, and reports |
 
-The root Python project installs as `agentic-tools`. The runtime and evaluation
-packages depend on that installed package; they should not reach into the
-`tools/` source tree through relative path manipulation.
+The root Python project installs as `agentic-tools`, and the runtime and
+evaluation packages declare it as a dependency. They should import the installed
+package rather than reach into the `tools/` source tree through relative path
+manipulation.
 
 The runtime and `agentic-v2-eval` use separate evaluation implementations:
 
@@ -22,7 +24,8 @@ The runtime and `agentic-v2-eval` use separate evaluation implementations:
 - `agentic-v2-eval` is a reusable offline package that consumes structured
   results.
 
-They can exchange JSON data, but neither needs to import the other.
+The two implementations can exchange JSON data, so neither package needs to
+import the other one.
 
 ## Request and execution flow
 
@@ -57,7 +60,8 @@ The normal path is:
 
 ## Execution engines
 
-The repository intentionally keeps two engines:
+The repository intentionally keeps two execution engines, and each one serves a
+different kind of caller:
 
 | Engine | Use |
 |---|---|
@@ -65,16 +69,17 @@ The repository intentionally keeps two engines:
 | `langchain` | LangGraph execution of named YAML workflows; the default for `agentic run` and `POST /api/run` |
 
 `agentic run` defaults to `langchain`. The two engines do not behave
-identically in every case (for example failure propagation and the tools
-registered for a step), so engine support must be checked rather than
-inferred: `GET /api/adapters` lists the registered engines, and
-`agentic compare` runs both adapters against the same input. The
-`/api/workflows/{name}/capabilities` route reports a workflow's input and
-output declarations used for dataset matching, not engine support.
+identically in every case, for example in failure propagation and in the tools
+registered for a step, so check engine support instead of inferring it.
+`GET /api/adapters` lists the registered engines, and `agentic compare` runs
+both adapters against the same input so you can compare their behavior. The
+`/api/workflows/{name}/capabilities` route answers a different question, because
+it reports the input and output declarations used for dataset matching and says
+nothing about engine support.
 
-`AdapterRegistry` owns engine discovery. At server startup, it validates the
-adapter selected by `AGENTIC_DEFAULT_ADAPTER` and reports a missing optional
-dependency before accepting work.
+`AdapterRegistry` is the component that discovers execution engines. At server
+startup it validates the adapter selected by `AGENTIC_DEFAULT_ADAPTER`, so a
+missing optional dependency is reported before the server accepts any work.
 
 See [ADR-001](adr/ADR-001-002-003-architecture-decisions.md) and
 [ADR-020](adr/ADR-020-langchain-adapter-eager-validation.md).
@@ -89,58 +94,62 @@ Workflow YAML files define:
 - optional tools, persona, model settings, observers, and conditions; and
 - output selection.
 
-The loader turns YAML into typed definitions and rejects invalid dependencies
-and cycles. The runtime keeps model selection separate from workflow structure:
-a step requests a tier or model, and the router resolves that request using
-environment pins, saved UI settings, provider availability, health, and
-fallback chains.
+The loader turns this YAML into typed definitions and rejects invalid
+dependencies and cycles. The runtime keeps model selection separate from
+workflow structure, so a step only requests a tier or a model. The router then resolves that request using environment pins, saved UI
+settings, provider availability, health, and fallback chains.
 
-Personas are Markdown prompt assets under `agentic_v2/prompts/`. They are not
-Python agent classes. See [Workflow authoring](WORKFLOW_AUTHORING.md) and
-[Agents](deep-dive-agents.md).
+Personas, which describe how an agent should behave, are Markdown prompt assets
+under `agentic_v2/prompts/` rather than Python agent classes. See
+[Workflow authoring](WORKFLOW_AUTHORING.md) and [Agents](deep-dive-agents.md).
 
 ## API and event contracts
 
-Pydantic models under `agentic_v2/contracts/` and selected server models define
-the public wire format. The generation path is:
+Pydantic models under `agentic_v2/contracts/`, together with selected server
+models, define the public wire format that API clients receive. Everything
+downstream is generated from those models in this order:
 
 ```text
 Pydantic models -> committed JSON Schemas -> generated TypeScript
 ```
 
-The dashboard imports generated TypeScript rather than maintaining a separate
-handwritten copy. CI regenerates the artifacts and fails when they differ from
-the Python source.
+The dashboard imports the generated TypeScript instead of maintaining a separate
+handwritten copy of the same types. CI regenerates these artifacts and fails when
+they differ from the Python source.
 
-HTTP requests use REST. Workflow execution can stream over:
+Ordinary HTTP requests follow REST conventions, and workflow execution can also
+stream over these transports:
 
 - WebSocket for interactive execution and reconnect;
 - server-sent events for chat and saved run events; and
 - normal HTTP for run creation and later retrieval.
 
-Authentication, rate limiting, sanitization, and CORS are applied at the server
-boundary. See [Runtime API contracts](api-contracts-runtime.md),
+The server applies authentication, rate limiting, sanitization, and CORS
+(cross-origin resource sharing) at its boundary. See
+[Runtime API contracts](api-contracts-runtime.md),
 [Data models](data-models-runtime.md), and
 [ADR-014](adr/ADR-014-pydantic-wire-format.md).
 
 ## Model routing
 
-`SmartModelRouter` maps a requested capability tier to an available model. It
-tracks provider health, observes retry guidance, applies cooldowns, and tries
-configured fallbacks. Circuit-breaker state can use Redis across workers; when
-Redis is not configured or cannot be used, routing state remains local to the
-process.
+`SmartModelRouter` maps a requested capability tier to a model that is currently
+available. It tracks provider health, observes retry guidance, applies
+cooldowns, and tries the configured fallbacks when a model cannot be used. Redis
+can share circuit-breaker state, which records failing models, across workers.
+When Redis is not configured or cannot be used, routing state stays local to
+each process.
 
-Provider credentials stay in environment variables or the configured secret
-provider. Saved UI settings may select endpoints and models but do not return
-secret values.
+Provider credentials stay in environment variables or in the configured secret
+provider. Saved UI settings may select endpoints and models, but they do not
+return secret values.
 
 See [Runtime architecture](architecture-runtime.md) and
 [Configuration](configuration.md#model-providers).
 
 ## Persistence and shared state
 
-Different data has different storage:
+Each kind of data has its own storage backend, and several of them are local to
+one process unless you configure something else:
 
 | Data | Default behavior | Optional durable or shared behavior |
 |---|---|---|
@@ -151,14 +160,14 @@ Different data has different storage:
 | Authentication lockouts | Process-local | No shared backend |
 | UI provider and tier settings | `.agentic_ui_settings.json` at the repository root (override with `AGENTIC_UI_SETTINGS_PATH`) | No remote settings backend |
 
-Do not assume that configuring Redis makes every type of state shared. See
-[Configuration](configuration.md#redis-and-replay-storage) for the settings
-that select each backend.
+Do not assume that configuring Redis makes every type of state shared between
+workers. See [Configuration](configuration.md#redis-and-replay-storage) for the
+settings that select each backend.
 
 ## Core protocols
 
-The main extension seams are structural `typing.Protocol` contracts in
-`agentic_v2/core/protocols.py`.
+If you want to extend the runtime, start with the structural `typing.Protocol`
+contracts in `agentic_v2/core/protocols.py`, which are the main extension points.
 
 | Protocol | Responsibility |
 |---|---|
@@ -171,8 +180,10 @@ The main extension seams are structural `typing.Protocol` contracts in
 | `MiddlewareProtocol` | Process an HTTP request and response |
 | `VerifierProtocol` | Decide whether a step result is acceptable |
 
-Implementations satisfy these contracts by shape. `scripts/check-doc-drift.py`
-checks that every protocol in the source remains listed here.
+An implementation satisfies one of these contracts by having the matching
+methods, so it does not need to inherit from a base class.
+`scripts/check-doc-drift.py` checks that every protocol in the source remains
+listed here.
 
 ## Where to read next
 
@@ -186,5 +197,6 @@ checks that every protocol in the source remains listed here.
 | Deployment | [Deployment guide](deployment-guide.md) |
 | Design decisions | [ADR index](adr/ADR-INDEX.md) |
 
-ADRs are historical decision records. Do not rewrite an accepted ADR to
-describe a later design; add a new ADR that supersedes it and update the index.
+ADRs (architecture decision records) are a historical record of why each design
+was chosen. Do not rewrite an accepted ADR to describe a later design. Add a new
+ADR that supersedes it instead, and update the index.

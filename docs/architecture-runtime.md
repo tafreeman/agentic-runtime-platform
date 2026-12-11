@@ -1,15 +1,15 @@
 # Runtime architecture
 
-How `agentic-workflows-v2` is built: the server, the two execution engines, the
-agent and model layers, and the safety controls around them. For the
-repository-wide view, start with [Architecture](ARCHITECTURE.md). This page
-covers the runtime package only. The React UI and the evaluation package have
-their own pages.
+This page explains how `agentic-workflows-v2` is built, including the server, the
+two execution engines, the agent and model layers, and the safety controls around
+them. For the repository-wide view, start with
+[Architecture](ARCHITECTURE.md). This page covers the runtime package only,
+because the React UI and the evaluation package have their own pages.
 
 `agentic-workflows-v2` is the multi-agent workflow runtime of the platform. It
 exposes a FastAPI HTTP and WebSocket server that accepts workflow requests,
-dispatches them to one of two execution engines, and streams events back to
-clients. It has four layers:
+dispatches them to one of two execution engines, and streams execution events
+back to clients. The implementation is organized into four layers:
 
 1. **Server**: FastAPI app with CORS, rate limiting, API-key auth, and prompt
    sanitization. See [Server internals](deep-dive-server.md).
@@ -53,18 +53,20 @@ agentic-workflows-v2/
 
 ## Execution engines
 
-The runtime keeps two engines. Both implement `ExecutionEngine` from
-`core/protocols.py`. Named CLI and API runs default to `langchain`. See
-[ADR-001](adr/ADR-001-002-003-architecture-decisions.md); a proposal to keep
-only the native engine ([ADR-031](adr/ADR-031-native-dag-single-engine.md)) was
-not adopted.
+The runtime keeps two execution engines, and both of them implement the
+`ExecutionEngine` protocol from `core/protocols.py`. Named CLI and API runs
+default to `langchain`. See
+[ADR-001](adr/ADR-001-002-003-architecture-decisions.md) for the decision. A
+proposal to keep only the native engine
+([ADR-031](adr/ADR-031-native-dag-single-engine.md)) was not adopted.
 
 ### Native DAG executor
 
 Source: `engine/dag.py`, `engine/dag_executor.py`
 
-A workflow is a `DAG` of `StepDefinition` objects with explicit `depends_on`
-edges. The scheduler tracks in-degree (Kahn's algorithm) at run time:
+In this engine, a workflow is a `DAG` of `StepDefinition` objects that are
+connected by explicit `depends_on` edges. The scheduler tracks the in-degree of
+each step at run time, following Kahn's algorithm:
 
 - `asyncio.wait(FIRST_COMPLETED)` unblocks a downstream step the moment its
   last dependency finishes, instead of waiting for a whole wave.
@@ -95,10 +97,11 @@ dag.add(StepDefinition("summarize", func=summarize_fn, depends_on=["load_data"])
 
 Source: `langchain/` (adapter: `adapters/langchain/engine.py`)
 
-The engine compiles a YAML workflow into a LangGraph `StateGraph` once and
-runs it with `graph.ainvoke()`. Each step becomes a node. A step with several
-dependencies gets a waiting edge, so it runs once after all of them, as on the
-native executor ([ADR-062](adr/ADR-062-langgraph-join-once-semantics.md)).
+This engine compiles a YAML workflow into a LangGraph `StateGraph` once and then
+executes it with `graph.ainvoke()`, and each step becomes a node in that graph. A
+step with several dependencies gets a waiting edge, so it runs only once, after
+all of them have finished, which matches the behavior of the native executor
+([ADR-062](adr/ADR-062-langgraph-join-once-semantics.md)).
 
 - Checkpoints are in memory (`MemorySaver`) by default, PostgreSQL when
   `AGENTIC_CHECKPOINTER_URL` is set (`postgres` extra), or any checkpointer
@@ -113,9 +116,10 @@ native executor ([ADR-062](adr/ADR-062-langgraph-join-once-semantics.md)).
 
 Source: `adapters/registry.py`
 
-`AdapterRegistry` is a process-wide singleton (guarded by a `threading.Lock`)
-with `register()`, `get_adapter()`, `list_adapters()`, and
-`validate_selected()`. Each engine package registers itself on import:
+`AdapterRegistry` is a process-wide singleton, guarded by a `threading.Lock`,
+that exposes `register()`, `get_adapter()`, `list_adapters()`, and
+`validate_selected()`. Each engine package registers itself with the registry
+when it is imported:
 
 ```python
 get_registry().register("native", NativeEngine)        # adapters/native/__init__.py
@@ -125,12 +129,14 @@ engine = get_registry().get_adapter("native")
 result = await engine.execute(dag, ctx, on_update=broadcast_fn)
 ```
 
-Instances are cached per name. Runnable examples for both engines are in
-[Integration recipes](getting-started/adapter-recipes.md).
+The registry caches one instance per adapter name.
+[Integration recipes](getting-started/adapter-recipes.md) provides runnable
+examples for both engines.
 
 At server startup, `validate_selected()` checks the adapter named by
-`AGENTIC_DEFAULT_ADAPTER` (default `langchain`). If its extras are missing, the
-server raises `ConfigurationError` with an install hint and refuses to start
+`AGENTIC_DEFAULT_ADAPTER`, which defaults to `langchain`. If the optional
+dependencies for that adapter are missing, the server raises
+`ConfigurationError` with an installation hint and refuses to start
 ([ADR-020](adr/ADR-020-langchain-adapter-eager-validation.md)).
 
 ---
@@ -139,12 +145,13 @@ server raises `ConfigurationError` with an install hint and refuses to start
 
 Source: `agentic_v2/server/`
 
-The server owns the HTTP interface, auth, streaming, and background dispatch.
-[Server internals](deep-dive-server.md) covers the middleware order, auth,
-sanitization, lifespan, and WebSocket hub. [Runtime API contracts](api-contracts-runtime.md)
-lists every route.
+The server layer is responsible for the HTTP interface, authentication,
+streaming, and background dispatch. [Server internals](deep-dive-server.md)
+covers the middleware order, authentication, sanitization, application lifespan,
+and WebSocket hub. [Runtime API contracts](api-contracts-runtime.md) lists every
+route.
 
-A workflow request flows like this:
+A workflow execution request passes through the server in this order:
 
 ```text
 POST /api/run
@@ -158,12 +165,12 @@ POST /api/run
   -> RunLogger.save_run(result)   # JSON on disk
 ```
 
-The HTTP response returns immediately with `{"run_id": "...", "status": "pending"}`.
-Execution continues in a FastAPI background task (`BackgroundTasks.add_task`) on the server's event loop.
+The HTTP response returns immediately with `{"run_id": "...", "status": "pending"}`,
+while execution continues in a FastAPI background task (`BackgroundTasks.add_task`) on the server's event loop.
 
 When `ui/dist/index.html` exists, a catch-all route serves the compiled React
-app so client-side routing works without per-route server setup. Otherwise
-unmatched paths return `404`.
+application, so client-side routing works without per-route server
+configuration. Otherwise, requests for unmatched paths return `404`.
 
 ---
 
@@ -173,18 +180,19 @@ Source: `agentic_v2/agents/`
 
 Every agent subclasses `BaseAgent[TInput, TOutput]`, which manages the LLM
 client, message history, tool dispatch, logging, OpenTelemetry spans, and
-retries. The concrete agents are `CoderAgent`, `ReviewerAgent`, `ArchitectAgent`,
-`TestAgent`, and `OrchestratorAgent`.
+retries, so each concrete agent does not have to implement them. The concrete
+agents are `CoderAgent`, `ReviewerAgent`, `ArchitectAgent`, `TestAgent`, and
+`OrchestratorAgent`.
 
-Agents declare what they can do through capability mixins (`CodeGenerationMixin`,
+Agents declare their capabilities through mixin classes (`CodeGenerationMixin`,
 `CodeReviewMixin`, `TestGenerationMixin`, `OrchestrationMixin`,
-`SelfReflectionMixin`). The orchestrator scores those capabilities against each
-subtask. Its planning helpers in `orchestrator_planning.py` also back the
-`AGENTIC_NO_LLM` deterministic decomposition path.
+`SelfReflectionMixin`), and the orchestrator scores those capabilities against
+each subtask. Its planning helpers in `orchestrator_planning.py` also support the
+`AGENTIC_NO_LLM` deterministic task decomposition path.
 
-Personas are Markdown prompt files in `agentic_v2/prompts/`, loaded when the
-agent starts and used as system prompt context. [Agents](deep-dive-agents.md)
-covers the extension contract.
+Personas are Markdown prompt files in `agentic_v2/prompts/`, which are loaded
+when the agent starts and used as system prompt context.
+[Agents](deep-dive-agents.md) covers the extension contract.
 
 ---
 
@@ -194,8 +202,9 @@ Source: `agentic_v2/models/`
 
 ### Smart router and tiers
 
-`smart_router.py` is the dispatch point for LLM calls. It selects a provider
-and model for a numeric `ModelTier` (`models/router.py`):
+`smart_router.py` is the central dispatch point for LLM calls, and it selects a
+provider and model for a numeric capability level called `ModelTier`
+(`models/router.py`):
 
 | Tier | Intended use |
 |------|-------------|
@@ -206,16 +215,16 @@ and model for a numeric `ModelTier` (`models/router.py`):
 | `TIER_4` | Cloud models |
 | `TIER_5` | Premium cloud models |
 
-Per-tier fallback chains come from the curated registry
-`config/defaults/model_registry.yaml`, which `models/model_registry.py` loads
-and caches ([ADR-040](adr/ADR-040-curated-model-registry.md)).
-`tier_chain(tier)` returns a tier's ordered chain, and
-`ModelRouter.register_chain()` (`models/router.py`) overrides one. The same
-registry holds cost lanes and prices.
+The fallback chain for each tier comes from the curated registry in
+`config/defaults/model_registry.yaml`, which `models/model_registry.py` loads and
+caches ([ADR-040](adr/ADR-040-curated-model-registry.md)). The `tier_chain(tier)`
+function returns the ordered chain for a tier, and
+`ModelRouter.register_chain()` (`models/router.py`) can override it. The same
+registry also records cost lanes and prices.
 
-Provider credentials and endpoint variables are listed in
-[Configuration](configuration.md#model-providers). The shared `LLMClient` in
-`agentic-tools` is a separate client; see
+[Configuration](configuration.md#model-providers) lists the provider credentials
+and endpoint variables. The shared `LLMClient` in `agentic-tools` is a separate
+client, which is described in
 [Integration architecture](integration-architecture.md#runtime-imports-from-tools).
 
 ### Circuit breaker and fallback
@@ -231,8 +240,8 @@ Provider credentials and endpoint variables are listed in
 
 ### ExecutionKit seam (ADR-023)
 
-The runtime and ExecutionKit (EK) LLM contracts meet at one seam, using the
-`executionkit` package:
+The LLM contracts of the runtime and of ExecutionKit (EK) meet at a single
+integration seam, which is implemented with the `executionkit` package:
 
 - The runtime has one backend interface: the `LLMBackend` ABC in
   `models/backends_base.py`, re-exported from `models/client.py`.
@@ -245,7 +254,8 @@ The runtime and ExecutionKit (EK) LLM contracts meet at one seam, using the
   extra). Without the package the runtime uses its native dispatch.
   `AGENTIC_EK_PROVIDER=0` forces that legacy text-only branch as a rollback.
 
-Budget, retry, and tool-path ownership rules are in
+The rules that assign ownership of budgets, retries, and tool execution paths are
+documented in
 [ADR-023](adr/ADR-023-executionkit-runtime-contract-relationship.md).
 
 ---
@@ -254,11 +264,11 @@ Budget, retry, and tool-path ownership rules are in
 
 Source: `agentic_v2/tools/builtin/`
 
-The tool layer denies high-risk operations by default. A workflow step must
-allowlist shell, code execution, file writes and deletes, and outbound HTTP in
-its `tools` block. Low-risk reads are allowed, with path containment enforced.
-Reviewing a workflow's YAML allowlist is enough to review what its agents can
-do.
+The tool layer denies high-risk operations by default, so a workflow step must
+explicitly allowlist shell commands, code execution, file writes and deletes, and
+outbound HTTP in its `tools` block. Low-risk reads are allowed, but path
+containment is still enforced. As a result, reviewing the YAML allowlist of a
+workflow is enough to review what its agents can do.
 
 | Module | Description |
 |--------|-------------|
@@ -282,8 +292,8 @@ do.
 Source: `agentic_v2/scoring/` (extracted from `server/` per
 [ADR-032](adr/ADR-032-extract-scoring-package.md))
 
-Scoring and judging have no dependency on the FastAPI layer. `server/` imports
-from `scoring/`; the reverse never happens.
+The scoring and judging code has no dependency on the FastAPI layer, because
+`server/` imports from `scoring/` and the reverse never happens.
 
 | Module | Description |
 |--------|-------------|
@@ -297,17 +307,19 @@ from `scoring/`; the reverse never happens.
 | `dataset_matching.py` | Heuristic mapping of dataset fields to workflow input schemas |
 | `evalkit_bridge.py` | Bridge to the shared evalkit scoring primitives (ADR-042) |
 
-This in-server pipeline is independent of the offline `agentic-v2-eval`
-package; see [Integration architecture](integration-architecture.md#eval-and-runtime).
-Gates and thresholds are in [Runtime evaluation gates](evaluation/gating.md).
+This in-server scoring pipeline is independent of the offline `agentic-v2-eval`
+package, as described in
+[Integration architecture](integration-architecture.md#eval-and-runtime). The
+evaluation gates and thresholds are documented in
+[Runtime evaluation gates](evaluation/gating.md).
 
 ---
 
 ## Core protocols
 
 `agentic_v2/core/protocols.py` defines eight `@runtime_checkable` structural
-protocols (PEP 544). The table is in [Architecture](ARCHITECTURE.md#core-protocols).
-Two details belong here:
+protocols (PEP 544), and [Architecture](ARCHITECTURE.md#core-protocols) lists
+them in a table. Two implementation details belong here:
 
 - `ExecutionEngine` is implemented by `DAGExecutor`, `PipelineExecutor`,
   `WorkflowExecutor`, and `LangChainEngine`.
@@ -319,7 +331,8 @@ Two details belong here:
 
 ## Streaming and concurrency
 
-The runtime is async-first.
+The runtime is designed to be asynchronous first, with the following mechanisms
+for streaming events and running steps concurrently.
 
 - **Event queue.** Each active run owns an `asyncio.Queue[dict]`. The execution
   coroutine puts events on it; the SSE and WebSocket handlers read from it.
@@ -337,9 +350,9 @@ The runtime is async-first.
 
 ## Security controls
 
-Controls are layered. Server auth, throttling, and sanitization behavior is
-detailed in [Server internals](deep-dive-server.md); deployment guidance is in
-[Security hardening](operations/security-hardening.md).
+The security controls are applied in layers. [Server internals](deep-dive-server.md)
+details how the server handles authentication, throttling, and sanitization, and
+[Security hardening](operations/security-hardening.md) gives deployment guidance.
 
 ### Transport and authentication
 
@@ -367,10 +380,11 @@ Inbound request bodies pass through the detector pipeline in
 | Unicode anomaly | Zero-width characters, directional overrides, BOM markers |
 | Classification engine | Assigns `CLEAN`, `REDACTED`, `BLOCKED`, or `REQUIRES_APPROVAL` |
 
-`BLOCKED` requests get `422` (a malformed body gets `400`; `POST /api/run`
-re-checks workflow inputs and answers `400` for blocked values). `REDACTED`
-requests proceed with `[REDACTED]` markers. The middleware fails closed;
-`AGENTIC_SANITIZER_FAIL_OPEN=1` overrides that.
+A `BLOCKED` request receives `422`, and a malformed body receives `400`.
+`POST /api/run` also re-checks the workflow inputs and returns `400` for blocked
+values. `REDACTED` requests proceed with `[REDACTED]` markers. The
+middleware fails closed, which means that it rejects a request when it cannot
+check it, and `AGENTIC_SANITIZER_FAIL_OPEN=1` overrides that behavior.
 
 ### Runtime safety controls
 
@@ -390,7 +404,8 @@ requests proceed with `[REDACTED]` markers. The middleware fails closed;
 
 Source: `agentic_v2/governance/`
 
-Two policy gates run on the tool-execution path before parameter validation:
+Two policy gates run on the tool-execution path before the tool parameters are
+validated:
 
 - **Human-approval gate** (`approval.py`). It intercepts tool calls that need
   operator consent: a tool sets `requires_approval = True`,
@@ -452,12 +467,12 @@ All variables above are described in [Configuration](configuration.md).
 
 ## No-LLM mode
 
-`AGENTIC_NO_LLM=1` installs deterministic placeholders at both engine
-chokepoints: `get_client()` returns a `MockBackend` that echoes structured
-JSON, and `get_chat_model()` returns a `PlaceholderChatModel` with fixed
-responses. Both engines then run end to end without provider credentials. It is
-meant for CI smoke tests and keyless local development; see
-[No-LLM mode](NO_LLM_MODE.md).
+Setting `AGENTIC_NO_LLM=1` installs deterministic placeholders at the point where
+each engine obtains its model. `get_client()` returns a `MockBackend` that echoes
+structured JSON, and `get_chat_model()` returns a `PlaceholderChatModel` with
+fixed responses. Both engines can then run end to end without provider
+credentials, which is intended for CI smoke tests and keyless local development.
+See [No-LLM mode](NO_LLM_MODE.md).
 
 !!! note
     No-LLM mode is not a simulator. Evaluation runs need real provider keys.

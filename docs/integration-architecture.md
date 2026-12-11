@@ -1,7 +1,8 @@
 # Integration architecture — Agentic Runtime Platform
 
-How the packages talk to each other: the boundaries, the contract at each one,
-ports, and the path from a workflow run to the UI and to offline evaluation.
+This page explains how the packages in the repository communicate, including the
+boundaries between them, the contract at each boundary, and the network ports. It
+also traces the path from a workflow run to the UI and to offline evaluation.
 
 ---
 
@@ -19,13 +20,14 @@ agentic-workflows-v2                  agentic-v2-eval
 agentic-workflows-v2/ui
 ```
 
-Dependencies point downward or sideways. `agentic-workflows-v2` has no runtime
-import of `agentic-v2-eval`. The one source-level reference is
-`agentic_v2/models/llm.py`, an adapter nothing else imports (it is omitted from
-coverage), which imports `agentic_v2_eval.interfaces.LLMClientProtocol`.
-`devex/workspace_test_runner.py` also names the package. The eval package does
-not import the runtime. The UI has no Python imports; it talks to the server
-over HTTP and WebSocket only.
+In this diagram, dependencies point downward or sideways. `agentic-workflows-v2`
+has no runtime import of `agentic-v2-eval`. The one source-level reference is in
+`agentic_v2/models/llm.py`, which imports
+`agentic_v2_eval.interfaces.LLMClientProtocol`. That module is an adapter that
+nothing else imports, and it is omitted from coverage.
+`devex/workspace_test_runner.py` also names the evaluation package. The
+evaluation package does not import the runtime, and the UI has no Python imports
+because it communicates with the server only over HTTP and WebSocket.
 
 ---
 
@@ -39,44 +41,47 @@ over HTTP and WebSocket only.
 | Run streaming | HTTP/SSE | `/api/runs/{run_id}/stream` | 8010 |
 | Execution streaming | WebSocket | `/ws/execution/{run_id}` | 8010 |
 
-The full route list is in [Runtime API contracts](api-contracts-runtime.md).
-Authentication is controlled by `AGENTIC_API_KEY` (see
-[Deployment guide](deployment-guide.md)).
+[Runtime API contracts](api-contracts-runtime.md) lists every route.
+Authentication is controlled by the `AGENTIC_API_KEY` environment variable, as
+the [Deployment guide](deployment-guide.md) describes.
 
 ### Development proxy
 
-The Vite dev server (`ui/vite.config.ts`) proxies `/api/` and `/ws/` to the
-backend, `http://localhost:8010` by default. Set `VITE_API_PROXY_TARGET` to
-point the frontend at a remote or Docker-hosted backend.
+During development, the Vite development server (`ui/vite.config.ts`) proxies
+requests for `/api/` and `/ws/` to the backend, which is `http://localhost:8010`
+by default. Set `VITE_API_PROXY_TARGET` if you want the frontend to use a remote
+or Docker-hosted backend.
 
 ### Production static serving
 
 When a production build exists in `agentic-workflows-v2/ui/dist/`, the FastAPI
-server serves it directly. `GET /assets/*` returns the built files, and every
-other path outside `/api/` falls through to `ui/dist/index.html` for client-side
-routing. One `uvicorn` process can therefore serve both the API and the UI.
+server serves it directly. A `GET /assets/*` request returns the built files, and
+every other path outside `/api/` falls through to `ui/dist/index.html` for
+client-side routing. As a result, one `uvicorn` process can serve both the API
+and the UI.
 
 ### Execution events
 
-`POST /api/run` starts a run and returns a `run_id`. The UI then connects to
-`ws://host/ws/execution/{run_id}` for step lifecycle events. Each frame is one
-member of the discriminated union in `agentic_v2/contracts/events.py`, the
-single source of truth for the wire format ([ADR-014](adr/ADR-014-pydantic-wire-format.md)).
-The event types and fields are in
-[Execution events](data-models-runtime.md#execution-events); the connection
-sequence is in the WebSocket section of
-[Runtime API contracts](api-contracts-runtime.md).
+`POST /api/run` starts a run and returns a `run_id`, and the UI then connects to
+`ws://host/ws/execution/{run_id}` to receive step lifecycle events. Each frame is
+one member of the discriminated union in `agentic_v2/contracts/events.py`, which
+is the single source of truth for the wire format
+([ADR-014](adr/ADR-014-pydantic-wire-format.md)).
+[Execution events](data-models-runtime.md#execution-events) lists the event types
+and fields, and the WebSocket section of
+[Runtime API contracts](api-contracts-runtime.md) gives the connection sequence.
 
-The TypeScript mirror `ui/src/api/events.generated.ts` is generated from the
-contract, and the `wire-format-drift` CI job blocks divergence. The
-`useWorkflowStream` hook (`ui/src/hooks/useWorkflowStream.ts`) maps events to
-React state.
+The TypeScript mirror `ui/src/api/events.generated.ts` is generated from this
+contract, and the `wire-format-drift` CI job blocks any divergence between the
+two. The `useWorkflowStream` hook (`ui/src/hooks/useWorkflowStream.ts`) maps the
+incoming events to React state.
 
 ---
 
 ## Runtime imports from Tools
 
-`agentic-workflows-v2` imports `agentic-tools` in three places.
+The runtime package, `agentic-workflows-v2`, imports `agentic-tools` in the
+following three places.
 
 | Location | Imports | Notes |
 |---|---|---|
@@ -87,8 +92,8 @@ React state.
 ## Eval imports from Tools
 
 `agentic-v2-eval` declares `agentic-tools` as a dependency (`dependencies =
-["pyyaml>=6.0", "agentic-tools"]`) but imports it lazily, so the package can be
-imported where the tools package is not on `sys.path`.
+["pyyaml>=6.0", "agentic-tools"]`) but imports it lazily, so you can import the
+evaluation package even where the tools package is not on `sys.path`.
 
 - `agentic_v2_eval/adapters/llm_client.py`: `LLMClientAdapter` imports
   `tools.llm.llm_client.LLMClient` when constructed. If the import fails, it
@@ -102,15 +107,15 @@ imported where the tools package is not on `sys.path`.
 
 ## Eval and runtime
 
-The two packages have **no Python import relationship**. They meet at the data
-level: the runtime writes run results as JSON (by default under `runs/` in the
-project root). `agentic-v2-eval evaluate` does not read those files directly.
-It takes a JSON list of per-criterion score objects (see
-[Evaluation architecture](architecture-eval.md)), so a run file must be
+The two packages have **no Python import relationship**, so they meet only at the
+data level. The runtime writes run results as JSON files, by default under
+`runs/` in the project root. `agentic-v2-eval evaluate` does not read those files
+directly, because it takes a JSON list of per-criterion score objects (see
+[Evaluation architecture](architecture-eval.md)). A run file must therefore be
 converted first.
 
-The split is deliberate. The eval framework can score outputs from any source,
-for offline analysis or CI batch scoring.
+The separation is deliberate, because it lets the evaluation framework score
+outputs from any source, for either offline analysis or CI batch scoring.
 
 ```text
 [Runtime]   writes  runs/{run_id}.json
@@ -119,19 +124,19 @@ for offline analysis or CI batch scoring.
 ```
 
 The runtime's own scoring is separate and does not depend on `agentic-v2-eval`.
-`server/evaluation.py` orchestrates it, and the transport-free
-`agentic_v2/scoring/` package implements it (extracted per ADR-032). It runs
-when a `POST /api/run` request carries evaluation parameters.
+`server/evaluation.py` orchestrates this scoring, and the transport-free
+`agentic_v2/scoring/` package, which was extracted per ADR-032, implements it. It
+runs when a `POST /api/run` request carries evaluation parameters.
 
 ---
 
 ## Shared dependencies
 
-`pydantic`, `pyyaml`, `aiohttp`, and `anthropic` are declared by more than one
-package and must stay compatible. The ranges are in each package's
-`pyproject.toml` and in `uv.lock`, which are the source of truth. Every package
-uses the Pydantic v2 API (`model_dump()`, `model_validate()`, `model_fields`)
-and none uses the v1 `.dict()` or `.parse_obj()`.
+More than one package declares `pydantic`, `pyyaml`, `aiohttp`, and `anthropic`,
+so their version ranges must stay compatible. The authoritative ranges are in the
+`pyproject.toml` of each package and in `uv.lock`. Every package uses the
+Pydantic v2 API (`model_dump()`, `model_validate()`, `model_fields`), and none
+uses the v1 `.dict()` or `.parse_obj()` methods.
 
 ---
 
@@ -153,7 +158,7 @@ and none uses the v1 `.dict()` or `.parse_obj()`.
    `scoring/judge.py` score it.
 7. Offline, `agentic-v2-eval` can score exported results.
 
-The server side of this flow is detailed in
+For more detail about the server side of this flow, see
 [Runtime architecture](architecture-runtime.md#server-layer) and
 [Server internals](deep-dive-server.md).
 
@@ -161,8 +166,9 @@ The server side of this flow is detailed in
 
 ## OpenTelemetry tracing
 
-Tracing is off unless `AGENTIC_TRACING=1`. The span names and exporter
-variables are in [Runtime architecture](architecture-runtime.md#observability).
+OpenTelemetry tracing is disabled unless you set `AGENTIC_TRACING=1`.
+[Runtime architecture](architecture-runtime.md#observability) describes the span
+names and exporter variables. The spans differ between the two engines.
 
 - The native path creates `engine.execute` and `agent.<name>` spans.
 - The LangGraph path emits `workflow_start`, `workflow_end`, `step_start`, and
@@ -187,6 +193,6 @@ variables are in [Runtime architecture](architecture-runtime.md#observability).
 | OTLP gRPC collector | 4317 | gRPC | Default OTLP endpoint |
 | OTLP HTTP collector | 4318 | HTTP | With `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` |
 
-Allowed CORS origins default to `localhost` and `127.0.0.1` on ports 5173,
-8000, and 8010. Override them with `AGENTIC_CORS_ORIGINS`
-([Server internals](deep-dive-server.md#cors)).
+The allowed CORS origins default to `localhost` and `127.0.0.1` on ports 5173,
+8000, and 8010, and you can override them with `AGENTIC_CORS_ORIGINS`. See
+[Server internals](deep-dive-server.md#cors).

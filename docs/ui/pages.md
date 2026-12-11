@@ -1,89 +1,98 @@
 # Evidence Ledger page guide
 
-This guide describes the production UI. All pages share the responsive Evidence
-Ledger shell, the paper-theme tokens, route Suspense state, focus rules,
-semantic status treatment, and CLI parity where a command exists.
+Use this guide to see what each page of the production UI does. All pages share
+the responsive Evidence Ledger application shell, the paper-theme design tokens,
+the route Suspense state, and the focus rules. They also share semantic status
+treatment, and they offer CLI parity where an equivalent command exists.
 
 ## Overview — `/`
 
 The landing page summarizes real run and runtime data, recent evidence,
-available workflows, and first-run guidance. Filters and links navigate to the
-underlying evidence rather than presenting decorative metrics. Partial API
-failures preserve available sections and offer retry or the safest next step.
+available workflows, and first-run guidance. Its filters and links navigate to
+the underlying evidence instead of presenting decorative metrics. If part of the
+API fails, the available sections remain on screen and offer a retry or the
+safest next step.
 
 ## Runs — `/runs`
 
 The run ledger discloses its bounded server window and supports status,
-workflow, and text filters. `j`/`k` move selection, Enter opens the inspector,
-and Escape closes it. The inspector links to permanent detail. Live tail keeps
-its existing visibility/retry safeguards; the page does not imply complete
-history when only a window is loaded.
+workflow, and text filters. Press `j`/`k` to move the selection, Enter to open
+the inspector, and Escape to close it, and use the inspector to reach the
+permanent run detail. Live tail keeps its existing visibility and retry
+safeguards, and the page does not imply that you have the complete history when
+only a window is loaded.
 
 ## Run detail — `/runs/:filename`
 
-Permanent run evidence includes metadata, workflow structure, step input and
+The permanent run evidence includes metadata, workflow structure, step input and
 output, YAML/JSON evidence, evaluation layers, and guarded replay. A routing
-provenance section shows:
+provenance section, which records how each model was selected, shows:
 
 - selection source (`run`, `workflow`, `global`, or defaults);
 - requested direct model override;
 - exact model-pack identity/version and immutable snapshot;
 - resolved step model and provider.
 
-Recorded evidence is displayed as untrusted text and is never editable.
+The page displays recorded evidence as untrusted text, and the evidence is never
+editable.
 
 ## Live execution — `/live/:runId` and `/live/latest`
 
-The live page connects to the run WebSocket, reduces duplicate/out-of-order
-events, bounds event history, and distinguishes transport state from workflow
-state. Terminal runs link to permanent detail. The UI does not present pause,
-resume, or cancel because the backend has no such contract.
+The live page connects to the run WebSocket, reduces duplicate and out-of-order
+events, bounds the event history, and distinguishes transport state from
+workflow state. A terminal run links to its permanent detail page. The interface
+does not present pause, resume, or cancel controls, because the backend has no
+such contract.
 
 ## Workflows — `/workflows`
 
-The registry searches real registered workflows and links to launch/detail.
-Descriptions, latest-run state, and pack status appear only when backed by an
-API. Empty and error states offer retry or first-run navigation.
+The workflow registry searches the real registered workflows and links to their
+launch and detail pages. Descriptions, latest-run state, and model-pack status
+appear only when an API provides them. Empty and error states offer a retry or
+first-run navigation.
 
 ## Workflow launch — `/workflows/:name`
 
-The page combines the DAG, schema-driven inputs, runtime profile, routing, and
-optional evaluation/batch configuration. Input types include text, numbers,
-objects, enums, and bounded file/media data URLs. Advanced routing supports:
+This page combines the workflow graph (DAG), schema-driven inputs, the runtime
+profile, model routing, and optional evaluation or batch configuration. The
+input types include text, numbers, objects, enumerations, and bounded file or
+media data URLs. Advanced routing supports these choices:
 
 1. automatic workflow/global/default policy;
 2. an exact immutable model-pack version for the run;
 3. an optional direct model override, which has higher precedence.
 
-Repository, local, or eval-set data can supply a bounded sample selection and
-multiple runs per record. Successful launch navigates to live execution.
+Repository, local, or evaluation-set data can supply a bounded sample selection
+with multiple runs per record. After a successful launch, the application
+navigates to the live execution page.
 
 ## Workflow editor — `/workflows/:name/edit`
 
 When the build-time workflow-builder flag is enabled (on in `npm run dev`; a
 production build needs `VITE_AGENTIC_ENABLE_WORKFLOW_BUILDER=1`), visual and YAML modes share one document.
-The editor exposes validation, node/edge inspection, explicit save, dirty
-protection, and query invalidation. The visual graph retains React Flow and a
-keyboard/semantic alternative. Saving is disabled when the server marks the
-workflow read-only.
+The editor provides validation, node and edge inspection, explicit save,
+protection for unsaved changes, and query invalidation after changes. The visual
+graph retains React Flow along with a keyboard-accessible semantic alternative.
+Saving is disabled when the server marks the workflow read-only.
 
 ## Datasets — `/datasets`
 
-The three-level workspace selects a source/dataset, pages sample summaries,
-and inspects the selected sample plus metadata. Compatibility checks are
-explicit. “Run with sample” creates a deep link to workflow configuration; it
-does not start work silently.
+In this three-level workspace you select a source and dataset, page through
+sample summaries, and inspect the selected sample with its metadata.
+Compatibility checks are explicit. “Run with sample” creates a deep link to the
+workflow configuration page, so it does not start work silently.
 
 ## Evaluations — `/evaluations`
 
-Evaluations presents backed run scores, workflow pass rates, rubric layers,
-gate failures, expected-output presence, and explicit judge-skip reasons.
-Existing runs can be re-evaluated and two comparable runs can be compared.
-Comparison remains ephemeral because no persistence contract exists.
+The Evaluations page presents backed run scores, workflow pass rates, rubric
+layers, gate failures, expected-output presence, and explicit reasons for a
+skipped judge. You can re-evaluate an existing run or compare two comparable
+runs. A comparison remains ephemeral, because no persistence contract exists for
+it.
 
 ## Model Router — `/models`
 
-The `tab` query parameter selects a stable workspace:
+The `tab` query parameter selects which stable workspace you see:
 
 | `tab` | Surface |
 |---|---|
@@ -94,58 +103,62 @@ The `tab` query parameter selects a stable workspace:
 | `playground` | Streaming text/image chat |
 | `hardware` | Hardware fit and operator override |
 
-The default finder keeps a responsive summary card for every provider reported
-by the backend, including zero-model and missing-key states. Detailed model
-groups remain collapsed and searchable below the cards, so large live catalogs
-such as OpenRouter stay navigable without hiding any supported backend.
+The default finder keeps a responsive summary card for every provider that the
+backend reports, including providers with zero models or a missing key. Detailed
+model groups remain collapsed and searchable below the cards, so large live
+catalogs such as OpenRouter stay navigable without hiding any supported backend.
 
 ### Providers
 
-Create or edit a provider with a stable ID, provider type, HTTP(S) base URL,
-and optional environment-variable **name**. Secret values are never accepted
-or returned. Operators can probe, disable/re-enable, and delete with explicit
-confirmation. Probe results include classified outcome, latency, timestamp,
-and model count without credential leakage.
+You can create or edit a provider with a stable identifier, a provider type, an
+HTTP(S) base URL, and an optional environment-variable **name**. Secret values
+are never accepted or returned. Operators can probe, disable, re-enable, and
+delete a provider with explicit confirmation. Probe results include the
+classified outcome, latency, timestamp, and model count without leaking
+credentials.
 
 ### Tiers
 
-Reorder models with pointer or keyboard controls, reset to defaults, and edit
-known capability metadata. Dry-run selects a tier/capability and explains the
-effective candidate chain and winner without invoking a provider.
+You can reorder models with pointer or keyboard controls, reset them to the
+defaults, and edit the known capability metadata. A dry run selects a tier or
+capability and explains the effective candidate chain and winner without invoking
+a provider.
 
 ### Model packs
 
-Create version 1 from effective routing, built-in defaults, or an explicit
-policy. Editing saves a new immutable version. A version can be validated,
-activated globally, duplicated, exported/imported, bound to a workflow,
-unbound, or archived after dependency disclosure and confirmation. Archived
-versions remain available to historical run provenance.
+You can create version 1 from the effective routing, the built-in defaults, or an
+explicit policy, and each edit saves a new immutable version. A version can be
+validated, activated globally, duplicated, exported or imported, and bound to or
+unbound from a workflow. Archiving requires dependency disclosure and
+confirmation, and archived versions remain available to historical run
+provenance.
 
 ### Playground and multimodal behavior
 
-The playground uses the real `POST /api/chat` SSE endpoint. A message may
-contain ordered text and local image parts. Up to four images can be previewed
-and removed before sending, and image output renders alongside text when the
-backend validates it. Stop aborts the current request; Clear resets only the
-conversation. Image limits and the wire format are in
+The playground uses the real `POST /api/chat` SSE endpoint, and a message can
+contain ordered text and local image parts. You can preview and remove up to four
+images before sending, and image output renders alongside text when the backend
+validates it. Stop aborts the current request, while Clear resets only the
+conversation. The image limits and the wire format are in
 [UI API integration](api-integration.md#chat-and-multimodal-wire-format).
 
 ## Settings compatibility — `/settings`
 
-This path redirects to `/models?tab=providers`. There is no separate settings
-information architecture.
+This path redirects to `/models?tab=providers`, because there is no separate
+settings information architecture.
 
 ## Responsive behavior
 
-At desktop widths, the left evidence index remains visible. On smaller screens
-it becomes a five-item bottom navigation and wide tables/canvases keep their
-specialized scroll, list, or inspector behavior. Critical layouts are verified
-at 1440×900, 1280×720, 1024×768, and 390×844.
+At desktop widths, the left evidence index remains visible. On smaller screens it
+becomes a five-item bottom navigation bar, and wide tables and canvases keep
+their specialized scroll, list, or inspector behavior. Critical layouts are
+verified at 1440×900, 1280×720, 1024×768, and 390×844.
 
 ## Production-state policy
 
-Every route must make loading, empty, partial, stale/error, disabled/read-only,
-and no-match states distinguishable with text and a safe action. Controls that
-have no server capability are omitted; production contains no mock metrics or
-inert actions. The capability and exclusion record is maintained in
+Every route must make the loading, empty, partial, stale or error, disabled or
+read-only, and no-match states distinguishable with text and a safe action.
+Controls that have no server capability are omitted, so production contains no
+mock metrics or inert actions. The capability and exclusion record is maintained
+in
 [the migration matrix](evidence-ledger-migration.md).

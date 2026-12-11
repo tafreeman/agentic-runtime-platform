@@ -1,9 +1,9 @@
 # Five-minute local demo
 
 This demo proves that the runtime, API, WebSocket stream, and dashboard work
-together. It does not require a provider credential.
+together on your machine, and it does not require a provider credential.
 
-Complete [Installation](getting-started/installation.md) first.
+Before you start, complete [Installation](getting-started/installation.md).
 
 ## 1. Run the deterministic workflow
 
@@ -22,18 +22,19 @@ The command should end with:
 Status: SUCCESS
 ```
 
-This checks the CLI, workflow loader, input validation, and dependency order.
-It does not test provider access.
+That result tells you the CLI, workflow loader, input validation, and dependency
+order are working, but it does not test provider access.
 
 ## 2. Start the development services
 
-Keep `AGENTIC_NO_LLM=1` in the same environment, then run:
+Keep `AGENTIC_NO_LLM=1` set in the same environment, and then start the backend
+and dashboard with:
 
 ```text
 just dev
 ```
 
-Check the services:
+Once they are running, check that each of these addresses responds:
 
 | Service | Address |
 |---|---|
@@ -60,13 +61,13 @@ npm --prefix agentic-workflows-v2/ui run dev
 6. Open the live view and watch each step change state.
 7. Open the saved run after it completes and inspect its step results.
 
-The deterministic workflow has two tier-0 steps. A successful live run confirms
-that the HTTP request, execution event stream, and saved result reached the
-dashboard.
+The deterministic workflow has two tier-0 steps, so a successful live run
+confirms that the HTTP request, the execution event stream, and the saved result
+all reached the dashboard.
 
 ## 4. Optional provider-backed run
 
-To demonstrate model routing:
+If you also want to demonstrate model routing with a real provider:
 
 1. stop the development services with `just dev-stop`;
 2. run `Remove-Item Env:AGENTIC_NO_LLM` in PowerShell;
@@ -83,9 +84,9 @@ CLI example:
   --verbose
 ```
 
-Provider response time, availability, and cost depend on the selected account
-and model. A provider-backed failure does not invalidate the deterministic
-runtime test; inspect the provider probe and the failed step separately.
+Provider response time, availability, and cost depend on the account and model
+you select. A provider-backed failure does not invalidate the deterministic
+runtime test, so inspect the provider probe and the failed step separately.
 
 ## What each step verifies
 

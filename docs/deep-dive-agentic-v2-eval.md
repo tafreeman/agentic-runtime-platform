@@ -8,18 +8,20 @@ tags:
 
 # agentic-v2-eval: deep dive
 
-Scope: `agentic-v2-eval/src/agentic_v2_eval/`. This page covers behavior you
-need when extending the package or debugging a score. For the component
-overview, see [Architecture](architecture-eval.md). For usage, see
+This page covers `agentic-v2-eval/src/agentic_v2_eval/` and describes the
+behavior you need to understand when you extend the package or debug an
+unexpected score. For the component overview, see
+[Architecture](architecture-eval.md). For usage instructions, see
 [Runners](evaluation/runners.md), [Judges](evaluation/judge.md),
 [Rubrics](evaluation/rubrics.md), and [Datasets](evaluation/datasets.md).
 
-Static scoring is deterministic for the same inputs. An LLM judge is not,
-even with a fixed prompt and temperature.
+Static scoring is deterministic, so identical inputs produce identical results.
+An LLM judge is not deterministic, even with a fixed prompt and temperature.
 
 `agentic-tools` is a declared dependency, but the LLM adapter and the dataset
-bridge import it only on first use. The runtime imports `LLMClientProtocol`
-and optional scoring helpers; this package never imports the runtime.
+bridge import it only when they are first used. The runtime imports
+`LLMClientProtocol` and optional scoring helpers, whereas this package never
+imports the runtime.
 
 ---
 
@@ -38,29 +40,33 @@ def generate_text(
 ) -> str: ...
 ```
 
-The `agentic-tools` `LLMClient` and test fakes satisfy it without importing
-anything from the package.
+Because the protocol is structural, both the `agentic-tools` `LLMClient` and the
+test fakes satisfy it without importing anything from the evaluation package.
 
-**`Evaluator`** (a Protocol here, an abstract class in `evaluators/base.py`)
-defines `evaluate(output, expected=None, **kwargs) -> dict[str, Any]`. The
-returned dict must include `score: float` and `passed: bool`.
+**`Evaluator`**, which is declared as a Protocol in this module and as an
+abstract class in `evaluators/base.py`, defines the evaluation method
+`evaluate(output, expected=None, **kwargs) -> dict[str, Any]`. The returned
+dictionary must include both `score: float` and `passed: bool`.
 
-`EvaluatorRegistry` is a class-level `dict`. `register("name")` stores the class
-under the lowercased key, `get(name)` is case-insensitive, and
-`list_available()` returns the names.
+`EvaluatorRegistry` is a class-level `dict` that maps names to evaluator
+classes. `register("name")` stores the class under the lowercased key, so lookups
+with `get(name)` are case-insensitive, and `list_available()` returns the
+registered names.
 
 ---
 
 ## Scorer
 
-`scorer.py` has three classes: `Criterion` (`name`, `weight`, `description`,
-`min_value`, `max_value`; default weight 1.0, default range 0.0-1.0),
-`ScoringResult`, and `Scorer`.
+The `scorer.py` module defines three classes, `Criterion`, `ScoringResult`, and
+`Scorer`. A `Criterion` has a `name`, `weight`, `description`, `min_value`, and
+`max_value`, with a default weight of 1.0 and a default range of 0.0-1.0.
 
-`Scorer` takes a YAML path, a `Path`, or a dict with a `"criteria"` list.
-Entries that are not mappings, or that lack a `name`, are silently skipped.
+You can construct a `Scorer` from a YAML path, a `Path` object, or a dictionary
+with a `"criteria"` list. The scorer silently skips entries that are not mappings
+or that lack a `name`.
 
-`score(results: dict[str, float])` handles each criterion in turn:
+The method `score(results: dict[str, float])` processes each configured
+criterion individually, using the following calculation sequence:
 
 1. Look up `results[criterion.name]`; record it in `missing_criteria` if absent.
 2. Clamp to `[min_value, max_value]`.
@@ -68,10 +74,11 @@ Entries that are not mappings, or that lack a `name`, are silently skipped.
    when the range is zero or negative.
 4. Add `weight * normalized` to the weighted sum.
 
-`weighted_score = weighted_sum / total_weight`, in `[0.0, 1.0]`.
-`total_score` is the unweighted mean of the normalized scores.
-`criterion_scores` holds the clamped raw values. `validate_results(results)`
-returns the missing names without scoring.
+The final result is `weighted_score = weighted_sum / total_weight`, which falls
+within `[0.0, 1.0]`, while `total_score` is the unweighted mean of the
+normalized scores. The `criterion_scores` field holds the clamped raw values. If you only
+want to check completeness, `validate_results(results)` returns the missing
+criterion names without scoring anything.
 
 ---
 
@@ -79,65 +86,73 @@ returns the missing names without scoring.
 
 ### `LLMEvaluator`
 
-A dataclass with `model_id`, `system_prompt`, `prompt_template`, `choices`,
-`llm_client`, and `seed` (default 0). It replaces `{{variable}}` placeholders
-from `kwargs`, prefixes the system prompt with `"System: "`, and calls the
-client with `temperature=0.0` and the configured seed.
+`LLMEvaluator` is a dataclass whose configuration fields are `model_id`,
+`system_prompt`, `prompt_template`, `choices`, `llm_client`, and `seed`, which
+defaults to 0. During evaluation, it substitutes values from `kwargs` for the `{{variable}}` placeholders, prefixes
+the system prompt with `"System: "`, and calls the client with `temperature=0.0`
+and the configured seed.
 
-**Score extraction.** It first looks for an exact match of a choice label on the
-last line (stripped, lowercased). Failing that, it looks for a contained match
-in the last three lines. With no match, the score is `0.0` and `passed` is
-`False`. The raw response is always returned as `raw_response`. Write prompts
-that end with the choice label alone.
+**Score extraction.** The evaluator first looks for an exact match of a
+configured choice label on the last line of the response, after stripping and
+lowercasing that line. Failing that, it looks for a contained match anywhere in
+the last three lines. With no match, the evaluator assigns a score of `0.0` and
+sets `passed` to `False`. The original response is always returned as
+`raw_response` for inspection. Write your evaluation prompts so that the
+response ends with the choice label alone.
 
-`QualityEvaluator` uses the same extraction.
+`QualityEvaluator` uses the same extraction procedure.
 
 ### `PatternEvaluator`
 
-`PatternScore` has 17 fields. The ones that need explaining:
+`PatternScore` has 17 fields, and the following ones need an explanation:
 
 - `overall_universal` is the sum of PIF, POI, PC, CA, SRC, and IR (maximum 30).
-  PR is a gate only and is not in the sum.
+  PR is used only as a gate, so it is not included in the sum.
 - `overall_pattern` is the sum of the pattern-specific dimensions, and
   `combined_score = overall_universal + overall_pattern`.
 - `pass_rate` is the fraction of judge runs that returned parseable JSON.
 - `confidence` is the median confidence across successful runs.
 
-`_load_pattern_data()` runs at import and fills the judge prompt, instructions,
-score fields, phases, and state machines from `rubrics/prompt_pattern.yaml`. If
-loading fails, the module continues with empty dicts and a warning, and
-`score_pattern()` raises `ValueError` for any pattern it does not know.
+The function `_load_pattern_data()` runs at import time and loads the judge
+prompt, instructions, score fields, phases, and state machines from
+`rubrics/prompt_pattern.yaml`. If loading fails, the module continues with empty
+dictionaries and a warning, and `score_pattern()` raises `ValueError` for any
+pattern that it does not know.
 
-`score_pattern()` escapes brace characters in the prompt content and model
-output so they cannot inject into the judge's format string. It runs the judge
-`runs` times, parses each reply with `_parse_json_response` (which strips
-Markdown code fences), and logs and skips replies that do not parse.
+`score_pattern()` escapes the brace characters in the prompt content and the
+model output so that they cannot inject into the judge's format string. It then
+runs the judge `runs` times and parses each reply with `_parse_json_response`,
+which strips Markdown code fences. Replies that do not parse are logged and
+skipped.
 
-**Aggregation and gates.** `_aggregate_scores()` takes the median per
-dimension across successful runs. The hard gates apply to those medians, not to
-single runs: POI at least 4, PC at least 4, CA at least 4, and PR at least 0.75
-(PR is on a 0-1 scale). Failure messages from all runs are deduplicated with
-order kept.
+**Aggregation and gates.** `_aggregate_scores()` takes the median for each
+dimension across the successful runs. The hard gates apply to those medians
+rather than to single runs. POI, PC, and CA must each be at least 4, and PR must
+be at least 0.75 on its 0-1 scale. Failure messages from all runs are
+deduplicated, and their original order is kept.
 
 ### `QualityEvaluator`
 
-`LLMEvaluatorDefinition` holds `name`, `system_prompt`, `prompt_template`,
-`choices`, and `model_id` (default `"gh:gpt-4o"`).
-`evaluate(definition, inputs, output, model_override)` fills the template with
-`inputs` plus `completion=output` and calls the client at temperature 0.0.
+Each `LLMEvaluatorDefinition` holds a `name`, `system_prompt`,
+`prompt_template`, `choices`, and `model_id`, which defaults to `"gh:gpt-4o"`.
+The method `evaluate(definition, inputs, output, model_override)` fills the
+template with `inputs` plus `completion=output` and calls the client at
+temperature 0.0.
 
 `_load_definitions()` builds the five built-in definitions from
-`rubrics/quality.yaml` at import. The only supported `choices_type` is
+`rubrics/quality.yaml` at import time, and the only supported `choices_type` is
 `"standard_5_point"`. The shipped YAML sets no `model_id`, so every built-in
-definition uses the `gh:gpt-4o` default. See the limitations below.
+definition uses the `gh:gpt-4o` model identifier by default. The known
+limitations at the end of this page explain why that matters.
 
 ### `StandardEvaluator`
 
-`StandardScore` has 12 fields: per-dimension `scores` (0-10), `overall_score`
-(the plain mean), `grade`, `passed`, `improvements` (up to 5, deduplicated in
-insertion order), and `confidence` (median judge confidence).
+`StandardScore` has 12 fields, which include the per-dimension `scores` (0-10),
+the `overall_score` (a plain mean), `grade`, and `passed`. It also records up to
+5 `improvements`, deduplicated in insertion order, and a `confidence` value that
+is the median judge confidence.
 
-`score_prompt()` handles input as follows:
+`score_prompt()` processes its input as follows:
 
 - **Truncation.** Input over 18,000 characters keeps the first 16,000 and the
   last 1,000, joined by a truncation marker.
@@ -146,16 +161,16 @@ insertion order), and `confidence` (median judge confidence).
 - **Grade.** A at 90% of 10 or more, B at 80%, C at 70%, D at 60%, F below.
   `passed` means `overall_score >= 7.0`.
 
-The judge must return only a JSON object, without Markdown fences. The schema
-is in [Judges](evaluation/judge.md).
+The language-model judge must return only a JSON object without Markdown code
+fences, and [Judges](evaluation/judge.md) documents the expected response schema.
 
 ---
 
 ## Runners
 
-`BatchRunner`, `StreamingRunner`, and `AsyncStreamingRunner` live in
-`runners/`; usage is in [Runners](evaluation/runners.md). Behavior that is easy
-to miss:
+The `BatchRunner`, `StreamingRunner`, and `AsyncStreamingRunner` classes are
+defined in `runners/`, and [Runners](evaluation/runners.md) describes how to use
+them. The following behavior is easy to miss:
 
 - `BatchRunner.run()` calls `on_progress(current, total)` after every case,
   failures included. `run_batch_evaluation()` returns only the successful
@@ -242,9 +257,9 @@ metadata:                  # optional, free-form
   author: "..."
 ```
 
-`Scorer` requires only `criteria[].name`. The other fields are advisory or are
-read by specific evaluators. Shipped rubrics are in
-`agentic_v2_eval/rubrics/`; see [Rubrics](evaluation/rubrics.md).
+`Scorer` requires only `criteria[].name`, while the other fields are advisory or
+are read by specific evaluators. The shipped rubrics are in
+`agentic_v2_eval/rubrics/`, and [Rubrics](evaluation/rubrics.md) describes them.
 
 ---
 

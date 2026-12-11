@@ -8,12 +8,13 @@ tags:
 
 # Architecture: agentic-v2-eval
 
-`agentic-v2-eval` is the offline evaluation package in the monorepo. It turns
-structured metrics and model outputs into weighted scores and JSON, Markdown,
-or HTML reports. It requires Python 3.11 or later; build, lint, type-check, and
-coverage settings are in `agentic-v2-eval/pyproject.toml`.
+`agentic-v2-eval` is the offline evaluation package in the monorepo, and it turns
+structured metrics and model outputs into weighted scores and into JSON,
+Markdown, or HTML reports. It requires Python 3.11 or later, and its build, lint,
+type-checking, and coverage configuration is in `agentic-v2-eval/pyproject.toml`.
 
-It has four scoring paths:
+The package provides four distinct scoring paths, which differ mainly in whether
+they need a language model:
 
 1. **Rubric scoring**: YAML criteria with weights, applied by `Scorer`.
 2. **LLM-as-judge**: choice-anchored prompts; the judge returns a normalized
@@ -23,21 +24,23 @@ It has four scoring paths:
 4. **Static metrics**: AST-based code quality, complexity, lint heuristics, and
    classification accuracy, with no LLM call.
 
-Every evaluator depends only on `LLMClientProtocol`, a structural (duck-typed)
-protocol. The test suite injects fakes that satisfy it and makes no live API
-calls.
+Every evaluator depends only on `LLMClientProtocol`, which is a structural
+(duck-typed) protocol, so any object with the matching method can serve as the
+client. The test suite injects fake implementations that satisfy the protocol and
+therefore makes no live API calls.
 
 The package is a `uv` workspace member and declares `agentic-tools` as a
-dependency. The concrete LLM adapter and the dataset bridge import it only when
-used. The package never imports the runtime. The runtime imports the protocol
-and uses the external EvalKit bridge and runtime-owned rubric resources for
-optional step scoring (ADR-042, Slice C). It reports missing criterion
-evidence as unavailable instead of as a numeric quality score.
+dependency, which the concrete LLM adapter and the dataset bridge import only
+when they are used. The dependency direction is one-way, because the package
+never imports the runtime. The runtime imports the protocol and uses the external
+EvalKit bridge and runtime-owned rubric resources for optional step scoring
+(ADR-042, Slice C). When evidence for a criterion is missing, it reports the
+criterion as unavailable instead of assigning a numeric quality score.
 
-For task-focused guides, see [Runners](evaluation/runners.md),
+If you want task-focused instructions, see [Runners](evaluation/runners.md),
 [Judges](evaluation/judge.md), [Rubrics](evaluation/rubrics.md),
-[Datasets](evaluation/datasets.md), and [Gating](evaluation/gating.md). For
-implementation details, see the [deep dive](deep-dive-agentic-v2-eval.md).
+[Datasets](evaluation/datasets.md), and [Gating](evaluation/gating.md). The
+[deep dive](deep-dive-agentic-v2-eval.md) covers implementation details.
 
 ---
 
@@ -76,8 +79,8 @@ graph LR
 ### Design decisions
 
 - **Structural protocol at the LLM boundary.** `LLMClientProtocol` is a
-  `@runtime_checkable` `typing.Protocol`. Any object with a matching
-  `generate_text` method can be injected, so tests need no provider.
+  `@runtime_checkable` `typing.Protocol`. You can inject any object that has a
+  matching `generate_text` method, so tests do not need a model provider.
 - **Rubrics load at construction.** A `Scorer` reads its rubric YAML when you
   build it, and accepts a path or a dict. The evaluator prompt files
   (`quality.yaml`, `prompt_standard.yaml`, `prompt_pattern.yaml`) load once,
@@ -132,7 +135,8 @@ the duck-typed protocol in `interfaces.py`, which is why `register()` accepts
 | `StandardEvaluator` | A prompt template on five 0-10 dimensions | `StandardScore` with grade |
 | `PatternEvaluator` | Whether a prompt or output follows an agentic pattern | `PatternScore` with hard-gate verdict |
 
-Usage examples are in [Judges](evaluation/judge.md).
+For configuration and usage examples of these evaluators, see
+[Judges](evaluation/judge.md).
 
 **`QualityEvaluator` dimensions** (definitions load from `rubrics/quality.yaml`):
 `COHERENCE`, `FLUENCY`, `RELEVANCE`, `GROUNDEDNESS`, `SIMILARITY`. All use the
@@ -144,7 +148,8 @@ specificity, and completeness, each 0-10.
 ### `PatternEvaluator` dimensions
 
 The judge prompt in `rubrics/prompt_pattern.yaml` scores seven universal
-dimensions (0-5 each) plus three pattern-specific ones.
+dimensions, each on a 0-5 scale, together with three additional dimensions that
+are specific to the pattern being evaluated.
 
 | Code | Universal dimension | Hard gate |
 |------|-----------|-----------|
@@ -167,14 +172,16 @@ dimensions (0-5 each) plus three pattern-specific ones.
 
 ## Scoring, runners, and reporters
 
-**`Scorer`** clamps each input value to its criterion's `[min_value, max_value]`,
-normalizes it to `[0, 1]`, and returns a weighted mean. Criteria missing from the
-input are listed in `ScoringResult.missing_criteria` and do not fail the call.
-See the [deep dive](deep-dive-agentic-v2-eval.md#scorer) for the exact formulas.
+**`Scorer`** clamps each input value to its criterion's `[min_value, max_value]`
+range, normalizes it to `[0, 1]`, and returns a weighted mean. A criterion that
+is missing from the input does not make the call fail, but it is listed in
+`ScoringResult.missing_criteria`. The
+[deep dive](deep-dive-agentic-v2-eval.md#scorer) gives the exact formulas.
 
-**Runners** are generic over test-case type `T` and result type `R` and take
-any `Callable[[T], R]`. Usage and error behavior are in
-[Runners](evaluation/runners.md).
+**Runners** execute an evaluation function across a collection of test cases.
+They are generic over the test-case type `T` and the result type `R`, and they
+accept any `Callable[[T], R]`. [Runners](evaluation/runners.md) describes their
+usage and error-handling behavior.
 
 | Runner | Model | Result order |
 |---|---|---|
@@ -182,13 +189,15 @@ any `Callable[[T], R]`. Usage and error behavior are in
 | `StreamingRunner` | Sync iterator | Submission order |
 | `AsyncStreamingRunner` | Async, bounded by `asyncio.Semaphore(max_concurrency)`; takes sync or async evaluators | Completion order |
 
-**Reporters** share `calculate_summary()` (mean, min, and max of numeric fields
-plus a count). `JsonReporter`, `MarkdownReporter`, and `HtmlReporter` each have
-a class API and a `generate_*_report(results, path)` function. The HTML output
-is self-contained with embedded CSS and colors scores by configurable
+**Reporters** share the `calculate_summary()` function, which computes the mean,
+minimum, and maximum of numeric fields together with a count. `JsonReporter`,
+`MarkdownReporter`, and `HtmlReporter` each provide a class-based API and a
+`generate_*_report(results, path)` function. The HTML output is self-contained
+with embedded CSS, and it colors the scores according to configurable
 `score_thresholds`.
 
-**Metrics** need no LLM:
+**Metrics** are computed directly from your data, so none of the following
+modules needs a language model:
 
 | Module | Functions |
 |---|---|
@@ -200,11 +209,11 @@ is self-contained with embedded CSS and colors scores by configurable
 
 ## Sandbox
 
-`LocalSubprocessSandbox` runs commands in a subprocess with a configurable
-timeout (default 30 seconds). With `safe_mode=True` (the default) it blocks 20
-destructive or network-capable commands (for example `rm`, `curl`, `kill`) and
-rejects any working directory or file path that resolves outside the sandbox
-root.
+`LocalSubprocessSandbox` executes commands in a subprocess with a configurable
+timeout, which defaults to 30 seconds. With `safe_mode=True` (the default), it
+blocks 20 destructive or network-capable commands, for example `rm`, `curl`, and
+`kill`. It also rejects any working directory or file path that resolves outside
+the sandbox root.
 
 !!! warning
     `safe_mode` scans command text. It is not syscall interception and not
@@ -215,36 +224,38 @@ root.
 
 ## Dataset bridge
 
-`datasets.py` is a lazy facade over `tools.agents.benchmarks`; the benchmark
-modules import on first access, not at package import. It needs `agentic-tools`
-to be importable. The benchmark list and loader usage are in
-[Datasets](evaluation/datasets.md).
+`datasets.py` is a lazy facade over `tools.agents.benchmarks`, which means that
+the benchmark modules are imported on first access rather than when the package
+is imported. The bridge requires `agentic-tools` to be importable.
+[Datasets](evaluation/datasets.md) lists the available benchmarks and explains
+how to use the loader.
 
 ## CLI
 
-The entry point is `python -m agentic_v2_eval` or the `agentic-v2-eval` console
-script, with two subcommands:
+You can invoke the command-line interface with `python -m agentic_v2_eval` or
+with the `agentic-v2-eval` console script, and it provides two subcommands:
 
 ```bash
 python -m agentic_v2_eval evaluate results.json --rubric rubrics/code.yaml --output scored.json
 python -m agentic_v2_eval report results.json --format html --output report.html   # markdown is the default
 ```
 
-`evaluate` reads a JSON list of result dicts, or an object with a `"results"`
-list, scores each dict against the rubric, and prints the average weighted
-score. It never calls an LLM. To score with a judge, build an evaluator in
-Python.
+The `evaluate` subcommand reads either a JSON list of result dictionaries or an
+object with a `"results"` list. It scores each dictionary against the rubric and
+prints the average weighted score, and it never calls an LLM. To score with a
+language-model judge, construct an evaluator in Python instead.
 
 ## Server-side integration
 
-`agentic-workflows-v2` runs its own evaluation pipeline, separate from this
-package. The integration point is `GET /api/runs/{filename}/evaluation`. See
+The `agentic-workflows-v2` runtime runs its own evaluation pipeline, which is
+separate from this package, and the integration point is
+`GET /api/runs/{filename}/evaluation`. See
 [Runtime evaluation gates](evaluation/gating.md) for the pipeline, scoring
 profiles, and hard gates.
 
 ## Public API
 
-The top-level `__init__.py` exports:
+The top-level `__init__.py` module exports the following public symbols:
 
 | Symbol | Description |
 |--------|-------------|
@@ -271,5 +282,5 @@ mypy --strict src/agentic_v2_eval/
 ruff check src/agentic_v2_eval/
 ```
 
-The test suite uses `asyncio_mode = "auto"` and a coverage floor enforced by
-`fail_under` in `pyproject.toml`.
+The test suite is configured with `asyncio_mode = "auto"`, and the `fail_under`
+setting in `pyproject.toml` enforces a minimum coverage requirement.

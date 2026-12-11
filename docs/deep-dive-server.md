@@ -1,13 +1,15 @@
 # Server internals
 
-How `agentic-workflows-v2/agentic_v2/server/` works: the middleware stack,
-startup, authentication, sanitization, and the WebSocket and SSE hub. Read it
-before extending the server, reviewing its security, or deploying it. The
-complete route list is in [Runtime API contracts](api-contracts-runtime.md).
+This page explains how `agentic-workflows-v2/agentic_v2/server/` works,
+including the middleware stack, startup, authentication, sanitization, and the
+WebSocket and SSE (server-sent events) hub. Read it before you extend the
+server, review its security, or deploy it. The complete route list is in
+[Runtime API contracts](api-contracts-runtime.md).
 
-The package is the HTTP, WebSocket, and SSE boundary of the runtime. It wraps
-the execution engines, agent registry, and evaluation pipeline in a FastAPI
-app that serves both the REST API and the built React dashboard.
+The server package is the HTTP, WebSocket, and SSE boundary of the runtime. It
+wraps the execution engines, the agent registry, and the evaluation pipeline in a
+FastAPI application that serves both the REST API and the compiled React
+dashboard.
 
 Key source files: `server/app.py`, `auth.py`, `websocket.py`,
 `middleware/__init__.py`, `routes/`, `execution.py`, `_step_events.py`,
@@ -19,10 +21,12 @@ Key source files: `server/app.py`, `auth.py`, `websocket.py`,
 
 Source: `server/app.py`
 
-`create_app()` returns a configured `FastAPI` instance, and a module-level
-`app = create_app()` serves `uvicorn`.
+The `create_app()` factory function returns a fully configured `FastAPI`
+application instance, and a module-level `app = create_app()` assignment provides
+the object that `uvicorn` serves.
 
-**Middleware order** (outermost first, which is request processing order):
+**Middleware order.** The following middleware layers are listed outermost first,
+which is also the order in which they process an incoming request:
 
 1. `CORSMiddleware`: answers preflight `OPTIONS` before any other layer; origins
    come from `get_allowed_origins()` (`AGENTIC_CORS_ORIGINS`).
@@ -35,12 +39,12 @@ Source: `server/app.py`
    `401` throttle. `OIDCAuthMiddleware` replaces it when
    `AGENTIC_OIDC_ENABLED` is set.
 
-Route groups (`health`, `agents`, `catalog`, `settings_routes`, `models`,
-`chat`, `workflows`, `evaluation_routes`, `model_finder`, `runs`) mount under
-`/api`. The WebSocket router mounts at the root. If `ui/dist/` exists, a static
-fallback serves `index.html` for the SPA. Its path guard resolves the
-requested path and serves it only when `ui/dist` is one of its parents, which
-blocks `../` traversal.
+The route groups (`health`, `agents`, `catalog`, `settings_routes`, `models`,
+`chat`, `workflows`, `evaluation_routes`, `model_finder`, `runs`) are mounted
+under `/api`, while the WebSocket router is mounted at the root. If `ui/dist/`
+exists, a static fallback serves `index.html` for the single-page application
+(SPA). Its path guard resolves the requested path and serves it only when
+`ui/dist` is one of its parents, which blocks `../` traversal.
 
 ---
 
@@ -80,8 +84,8 @@ Source: `server/auth.py`
 
 ### `APIKeyMiddleware`
 
-When `AGENTIC_API_KEY` is set, the middleware requires a key on every `/api/`
-route:
+When `AGENTIC_API_KEY` is set, the middleware requires a valid key on every
+`/api/` route that is not public, and it applies the following checks in order:
 
 ```text
 AGENTIC_API_KEY not set  ->  pass through
@@ -90,34 +94,39 @@ token matches api_key    ->  pass through
 otherwise                ->  HTTP 401 {"detail": "Invalid or missing API key"}
 ```
 
-Public paths are `/api/health*`, `/docs`, `/openapi.json`, `/redoc`, and the
-exact path `/metrics`. Everything outside `/api/` (static UI files, WebSocket
-upgrades) also bypasses it; the WebSocket handler authenticates for itself.
+The public paths are `/api/health*`, `/docs`, `/openapi.json`, `/redoc`, and the
+exact path `/metrics`. Everything outside `/api/`, such as static UI files and
+WebSocket upgrade requests, also bypasses this authentication middleware,
+although the WebSocket handler performs its own authentication separately.
 
-The token comes from `Authorization: Bearer <key>` first, then `X-API-Key:
-<key>`. Comparison uses `secrets.compare_digest()` to avoid timing leaks.
+The authentication middleware reads the token from the
+`Authorization: Bearer <key>` header first and then from the `X-API-Key: <key>`
+header. It compares the supplied value with `secrets.compare_digest()`, which
+avoids leaking information through response timing.
 
 **Throttle (`AuthThrottle`).** After `AGENTIC_AUTH_LOCKOUT_THRESHOLD` (default
 5) failures within `AGENTIC_AUTH_LOCKOUT_WINDOW_SECONDS` (default 60), the
-middleware returns `429` with `Retry-After` for
-`AGENTIC_AUTH_LOCKOUT_DURATION_SECONDS` (default 300). State is per IP and
-in-process, and a successful login resets it.
+middleware returns `429` with a `Retry-After` header for
+`AGENTIC_AUTH_LOCKOUT_DURATION_SECONDS` (default 300). This state is tracked per
+IP address and in-process, and a successful login resets it.
 
-**Key rotation.** `_get_api_key()` reads `AGENTIC_API_KEY` through the
-configured secret provider on every request. Whether a changed value shows up
-without a restart depends on that provider and your platform, so test the real
-rotation path before relying on it.
+**Key rotation.** `_get_api_key()` reads `AGENTIC_API_KEY` through the configured
+secret provider on every request. Whether a changed value takes effect without a
+restart depends on that provider and on your platform, so test the real rotation
+procedure before you rely on it.
 
 ### CORS
 
-`get_allowed_origins()` reads `AGENTIC_CORS_ORIGINS` (comma-separated). The
-defaults are `http://localhost` and `http://127.0.0.1` on ports 5173, 8000,
-and 8010. Allowed methods are `GET, POST, PUT, DELETE, OPTIONS`. Allowed
-headers are `Authorization, X-API-Key, Content-Type, Accept`.
+`get_allowed_origins()` reads the comma-separated configuration list in
+`AGENTIC_CORS_ORIGINS`, which determines the browser origins that are permitted
+to call the server. The defaults are `http://localhost` and `http://127.0.0.1` on ports 5173,
+8000, and 8010. The allowed methods are `GET, POST, PUT, DELETE, OPTIONS`, and
+the allowed headers are `Authorization, X-API-Key, Content-Type, Accept`.
 
 ### WebSocket origin validation
 
-`is_websocket_origin_allowed()` allows a connection when:
+`is_websocket_origin_allowed()` allows a connection when any one of the following
+conditions is true:
 
 1. there is no `Origin` header (non-browser clients);
 2. the origin matches the request `Host` header;
@@ -125,8 +134,9 @@ headers are `Authorization, X-API-Key, Content-Type, Accept`.
    dev ports); or
 4. the origin is in `AGENTIC_CORS_ORIGINS`.
 
-Otherwise it closes with code 1008. Query-string tokens (`?token=...`) are
-rejected for WebSockets; clients must send headers.
+Otherwise, the server closes the connection with code 1008. It also rejects
+query-string tokens (`?token=...`) for WebSockets, so clients must send the key
+in headers.
 
 ---
 
@@ -134,8 +144,10 @@ rejected for WebSockets; clients must send headers.
 
 Source: `server/middleware/__init__.py`
 
-`SanitizationASGIMiddleware` uses `app.state.sanitization`. It inspects
-`application/json` request bodies only; other content types pass through.
+`SanitizationASGIMiddleware` uses the sanitization service stored in
+`app.state.sanitization`. It inspects only `application/json` request bodies, so
+other content types pass through unchanged. The classification of each body
+determines what happens to the request:
 
 | Classification | Action |
 |---|---|
@@ -163,9 +175,9 @@ Source: `server/middleware/__init__.py`
 
 Source: `server/websocket.py`
 
-The module-level `ConnectionManager` (`manager`) is a pub/sub hub with three
-per-run structures: `connections`, `event_buffers` (a `deque` with
-`maxlen=500`), and `_sse_listeners` (bounded `asyncio.Queue`s).
+The module-level `ConnectionManager` instance (`manager`) is a publish/subscribe
+hub that keeps three structures for each run: `connections`, `event_buffers` (a
+`deque` with `maxlen=500`), and `_sse_listeners` (bounded `asyncio.Queue`s).
 
 **`broadcast(run_id, event)`:**
 
@@ -176,16 +188,17 @@ per-run structures: `connections`, `event_buffers` (a `deque` with
    list. Dead sockets are collected and removed after the loop.
 4. Push to every SSE queue. A full queue logs a warning and drops the event.
 
-**Late join.** When a client connects mid-run, `replay()` sends the buffered
-events first, so it can rebuild current state without polling.
+**Late join.** When a client connects in the middle of an execution, `replay()`
+first sends the previously buffered events, so the client can reconstruct the
+current execution state without polling.
 
 **SSE.** `GET /api/runs/{run_id}/stream` registers a bounded queue with
-`register_sse_listener` and yields `data: <json>\n\n` frames. After 30 seconds
-of silence it yields a `keepalive` and stays open. The stream ends (and the
-queue is unregistered) after an `error` event, an `evaluation_complete` event,
-or a `workflow_end` event with no evaluation pending.
+`register_sse_listener` and yields `data: <json>\n\n` frames. After 30 seconds of
+silence it yields a `keepalive` and stays open. The stream ends, and the queue is
+unregistered, after an `error` event, an `evaluation_complete` event, or a
+`workflow_end` event with no evaluation pending.
 
-**`WS /ws/execution/{run_id}`** connection steps:
+**`WS /ws/execution/{run_id}`.** A WebSocket connection goes through these steps:
 
 1. Check the origin.
 2. Reject query-string API keys.
@@ -201,8 +214,8 @@ or a `workflow_end` event with no evaluation pending.
 
 Source: `server/execution.py`
 
-`POST /api/run` adds `_run_and_evaluate()` as a FastAPI background task
-(`BackgroundTasks.add_task`). It:
+`POST /api/run` schedules `_run_and_evaluate()` as a FastAPI background task
+with `BackgroundTasks.add_task`. The task performs these steps:
 
 1. gets the engine from `AdapterRegistry.get_adapter(adapter_name)`;
 2. calls `engine.execute(workflow, ctx, on_update=broadcast_fn)`, where the
@@ -210,16 +223,17 @@ Source: `server/execution.py`
 3. runs the scoring pipeline afterward if evaluation is enabled; and
 4. saves the result through `RunLogger`.
 
-The task runs on the server's event loop, not in a separate thread or process.
-Isolation for long runs comes from `execution_profile.runtime` (subprocess or
-Docker), not from asyncio.
+The task runs on the server's event loop rather than in a separate thread or
+process. Isolation for long runs comes from `execution_profile.runtime`
+(subprocess or Docker), not from asyncio.
 
-`run_id` values must match `^[a-zA-Z0-9_-]{1,128}$`. The pattern excludes `/`,
-`.`, `%`, `\`, and null bytes, so a `run_id` cannot traverse paths.
+Every `run_id` value must match `^[a-zA-Z0-9_-]{1,128}$`. The pattern excludes
+`/`, `.`, `%`, `\`, and null bytes, so a `run_id` cannot be used for path
+traversal.
 
-For the run flow end to end, see
-[Runtime architecture](architecture-runtime.md#server-layer). For security
-controls beyond the server, see
+For a description of the complete execution flow, see
+[Runtime architecture](architecture-runtime.md#server-layer). For information
+about security controls beyond the server itself, see
 [Security controls](architecture-runtime.md#security-controls) and
 [Security hardening](operations/security-hardening.md).
 
@@ -282,5 +296,6 @@ python -m uvicorn agentic_v2.server.app:app --host 127.0.0.1 --port 8010
 AGENTIC_NO_LLM=1 python -m uvicorn agentic_v2.server.app:app --port 8010   # no-LLM smoke test
 ```
 
-The backend listens on 8010 and the Vite dev server on 5173 (`npm run dev` in
-`ui/`). See the [Development guide](development-guide.md) for the full setup.
+With this configuration, the backend listens on port 8010, and the Vite
+development server, which you start with `npm run dev` in `ui/`, listens on
+port 5173. The [Development guide](development-guide.md) covers the full setup.

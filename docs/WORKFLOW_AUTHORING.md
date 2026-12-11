@@ -1,14 +1,19 @@
 # Workflow authoring guide
 
-This guide shows how to write, validate, and run a YAML workflow.
+This guide shows you how to author a YAML workflow definition, validate its
+structure, and execute it from the command line or programmatically
+from Python.
 
-A workflow is a YAML file of steps and the dependencies between them. Each step
-runs either deterministic Python or a model-backed agent, and can read workflow
-inputs and the outputs of earlier steps. The executor starts a step as soon as
-its dependencies finish, up to its concurrency limit.
+A workflow is a YAML configuration file that declares individual execution steps
+and the dependencies between them. Each step runs either deterministic Python or a model-backed
+agent, and it can read the workflow inputs and the outputs of earlier steps. The
+executor starts a step as soon as its dependencies finish, up to its configured
+concurrency limit, so independent steps with satisfied dependencies can run in
+parallel.
 
-Built-in definitions live in
-`agentic-workflows-v2/agentic_v2/workflows/definitions/*.yaml`. At run time:
+The built-in workflow definitions live in
+`agentic-workflows-v2/agentic_v2/workflows/definitions/*.yaml`. At execution
+time, the runtime processes a definition in four stages:
 
 1. `WorkflowLoader` parses the YAML and builds the dependency graph.
 2. `WorkflowRunner` checks required inputs and allowed `enum` values.
@@ -33,7 +38,8 @@ Built-in definitions live in
 | `experimental` | No | When `true`, `list_workflows()` hides the workflow by default |
 | `_templates` | No | YAML anchor definitions for reusable step settings (ignored by the loader) |
 
-Minimal skeleton:
+The following minimal skeleton contains one input, one step, and one output
+declaration:
 
 ```yaml
 name: my_workflow
@@ -64,8 +70,9 @@ outputs:
 
 ## Inputs
 
-Each key under `inputs:` declares a workflow parameter. The runner applies
-defaults and validates supplied values.
+Each key under `inputs:` declares a parameter that a caller can supply to the
+workflow. Before any step executes, the runner applies the declared default
+values and validates the supplied arguments.
 
 ```yaml
 inputs:
@@ -85,14 +92,15 @@ inputs:
     default: []
 ```
 
-`type` is descriptive metadata; the runner does not enforce it. Shipped
-definitions use `string`, `integer`, `number`, `object`, and `array`. Runtime
-validation enforces required values and `enum` constraints only.
+The `type` field is descriptive metadata, and the runner does not enforce it.
+Shipped definitions use `string`, `integer`, `number`, `object`, and `array`,
+but runtime validation enforces only required values and `enum` constraints.
 
 ## Outputs
 
-Each key under `outputs:` maps a workflow-level output name to a `from:`
-expression that resolves against step results.
+Outputs determine what the caller receives after execution finishes. Each key
+under `outputs:` maps a workflow-level output name to a `from:` expression, which
+is resolved against the individual step results.
 
 ```yaml
 outputs:
@@ -115,7 +123,8 @@ outputs:
 
 ## Steps
 
-Each entry in `steps:` is a node in the dependency graph.
+Each entry in `steps:` becomes a node in the dependency graph, and the following
+configuration fields control what the node runs and when it runs.
 
 | Field | Required | Type | Description |
 |---|---|---|---|
@@ -157,8 +166,9 @@ steps:
 
 ### Agent names
 
-Agent names follow `tier{N}_{role}`. The tier sets the model class and the
-output token limit:
+Agent names follow the `tier{N}_{role}` naming convention, in which the numbered
+capability tier determines both the category of model and the maximum number of
+output tokens:
 
 | Tier | Behavior | Token limit |
 |---|---|---|
@@ -169,18 +179,19 @@ output token limit:
 | `tier4` | Heavy LLM | 16,384 |
 | `tier5` | Maximum capability | 32,768 |
 
-The resolver recognizes `tier4_` and `tier5_`, but no shipped workflow uses
-them.
+The resolver also recognizes the `tier4_` and `tier5_` prefixes, but no shipped
+workflow currently uses either of them.
 
-The role suffix (for example `coder`) selects a persona prompt,
-`agentic_v2/prompts/{role}.md`. When no such file exists, the loader falls
-back to `prompts/default.md`. No `default.md` ships, so the agent then runs
-with only the engine's inline output-format instructions.
+The role suffix (for example `coder`) selects the persona prompt file at
+`agentic_v2/prompts/{role}.md`. When that file does not exist, the loader falls
+back to `prompts/default.md`. No `default.md` ships with the repository, so the
+agent then runs with only the engine's inline output-format instructions.
 
 ### Typed artifact contracts
 
-Step input and output mappings normally check names only. For generated code,
-opt in to content checks with `input_contracts` and `output_contracts`:
+Step input and output mappings normally check only the declared names, not the
+values behind them. For generated code, you can opt in to content validation by
+declaring `input_contracts` and `output_contracts`:
 
 ```yaml
 steps:
@@ -213,10 +224,10 @@ steps:
       review_report: review_report
 ```
 
-`code_artifact` accepts a non-empty mapping of safe relative file paths to
-non-blank source strings, or one or more complete `FILE`/`ENDFILE` blocks. It
-rejects absolute or traversal paths, empty content, placeholders, refusals,
-and reference-only prose.
+The `code_artifact` contract accepts either a non-empty mapping of safe relative
+file paths to non-blank source strings, or one or more complete `FILE`/`ENDFILE`
+blocks. It rejects absolute or traversal paths, empty content, placeholders,
+refusals, and prose that only refers to code elsewhere.
 
 - Use one canonical name in `outputs`. A contract alias is not requested from
   the model; it is promoted only when the canonical value is absent or
@@ -225,8 +236,8 @@ and reference-only prose.
   contract, not `coalesce()`, decides whether content is usable.
 - Contracts are optional. `code_artifact` is the only supported kind.
 
-This inline content contract does not implement the run-scoped path
-materialization proposed in
+Be aware that this inline content contract does not implement the run-scoped
+path materialization proposed in
 [ADR-034](adr/ADR-034-path-first-workflow-io-contracts.md). See
 [ADR-052](adr/ADR-052-typed-step-artifact-contracts.md) for what it does cover.
 
@@ -234,11 +245,12 @@ materialization proposed in
 
 ## Expression language
 
-`${...}` expressions reference inputs and step outputs, call `coalesce()`, and
-drive conditions. `ExpressionEvaluator` parses each expression and rejects
-anything outside a small allowlist: imports, function calls other than
-`coalesce()`, attribute assignment, lambdas, comprehensions, built-in Python
-functions, and names that start with `__`.
+You use `${...}` expressions to reference inputs and step outputs, to call
+`coalesce()`, and to control conditional execution. `ExpressionEvaluator` parses
+each expression and rejects anything outside a small allowlist. The rejected
+constructs include imports, function calls other than `coalesce()`, attribute
+assignment, lambdas, comprehensions, built-in Python functions, and names that
+start with `__`.
 
 ### References
 
@@ -250,8 +262,8 @@ status: ${steps.review_code.outputs.review_report.overall_status}   # nested
 
 ### `coalesce()`
 
-Returns the first non-null argument, which is how a workflow falls back when a
-step was skipped:
+`coalesce()` returns its first non-null argument, which is how a workflow falls
+back to an earlier result when a conditional step was skipped:
 
 ```yaml
 evidence: ${coalesce(
@@ -263,7 +275,8 @@ evidence: ${coalesce(
 
 ### Conditions
 
-A step whose `when:` evaluates to `false` is skipped.
+A `when:` condition makes a step conditional, because the executor skips any
+step whose condition expression evaluates to `false`.
 
 ```yaml
 when: ${inputs.review_depth} != 'quick'
@@ -281,20 +294,22 @@ when: ${inputs.max_rounds} >= 2 and not ${steps.audit_round1.outputs.gate_passed
 
 ### Skipped steps
 
-Reading the outputs of a skipped step does not raise. The engine returns a
-`_NullSafe` sentinel that allows deep attribute chaining, is false in boolean
-context, equals `None` in comparisons, and is ignored by `coalesce()`. So
+Reading the outputs of a skipped step does not raise an exception. The engine
+instead returns a `_NullSafe` sentinel (a placeholder object) that allows deep
+attribute chaining, is false in a boolean context, and equals `None` in
+comparisons. Because `coalesce()` also ignores it, the expression
 `${steps.skipped_step.outputs.some_value}` resolves to `None`.
 
 ---
 
 ## Execution patterns
 
-**Sequential.** Chain steps with `depends_on`. Each step waits for the previous
-one.
+**Sequential.** Chain your steps together with `depends_on` declarations, so that
+each step waits for the previous one to finish before it begins.
 
-**Fan-out and fan-in.** Steps that share a dependency run in parallel. A
-downstream step that lists all of them waits for every one:
+**Fan-out and fan-in.** Steps that share the same dependency can execute in
+parallel. A downstream step that lists all of those parallel steps as
+dependencies waits until every one of them has finished:
 
 ```yaml
 steps:
@@ -338,8 +353,8 @@ steps:
       tests: integration_tests
 ```
 
-**Bounded iteration.** `loop_until` re-runs a step until the condition is
-true or `loop_max` is reached:
+**Bounded iteration.** `loop_until` executes a step repeatedly until its
+condition becomes true or the `loop_max` iteration limit is reached:
 
 ```yaml
 - name: qa_rework_loop
@@ -355,8 +370,9 @@ true or `loop_max` is reached:
     overall_test_status: qa_status
 ```
 
-**Conditional steps.** A step whose `when:` is false gets status `SKIPPED`.
-Steps that depend on it still run, and its outputs resolve to `None`:
+**Conditional steps.** A step whose `when:` condition is false receives the
+status `SKIPPED`. Its dependent steps still run, and any reference to its
+outputs resolves to `None`:
 
 ```yaml
 - name: developer_rework
@@ -371,13 +387,13 @@ Steps that depend on it still run, and its outputs resolve to `None`:
     backend_code: reworked_backend
 ```
 
-**Combined.** Real workflows mix all four. The shipped `fullstack_generation`
-workflow runs a sequential design step, fans out into four parallel
-generators, fans in to a review, then runs a conditional rework pass. A
-deterministic `tier0_overlay` step (`apply_rework`) merges the reworked files
-over the generated ones, and one re-review checks the merged code. It uses
-`coalesce()` throughout to fall back across alternate output keys and skipped
-steps.
+**Combined.** Realistic workflows combine all four of these patterns. The shipped
+`fullstack_generation` workflow runs a sequential design step, fans out into four
+parallel generators, fans in to a review, and then runs a conditional rework
+pass. A deterministic `tier0_overlay` step (`apply_rework`) merges the reworked
+files over the generated ones, and one re-review checks the merged code. The
+definition uses `coalesce()` throughout, so it can fall back across alternate
+output keys and skipped steps.
 
 ---
 
@@ -385,8 +401,9 @@ steps.
 
 ### YAML anchors for shared step settings
 
-Define anchors (`&name`) under `_templates` and merge them with `<<: *name`.
-PyYAML resolves the merge before the loader sees the step.
+YAML anchors let you avoid repeating the same configuration across several
+steps. Define anchors (`&name`) under `_templates` and merge them into a step
+with `<<: *name`. PyYAML resolves the merge before the loader sees the step.
 
 ```yaml
 _templates:
@@ -405,15 +422,17 @@ steps:
       evidence: evidence_round1
 ```
 
-Each step inherits `agent` and `tools` and defines its own `name`,
-`description`, `depends_on`, `inputs`, and `outputs`.
+Each step that merges this anchor inherits the `agent` and `tools` settings, and
+it defines its own `name`, `description`, `depends_on`, `inputs`, and `outputs`.
 
 ### Inline evaluation rubrics
 
-A workflow can embed a scoring rubric. Each criterion has a 1-5 scale, a
-weight, and a critical floor. This excerpt is from the shipped
-`code_review.yaml`, which declares four criteria (`correctness_rubric`,
-`code_quality`, `efficiency`, `documentation`) whose weights sum to 1.0:
+A workflow can embed its own scoring rubric, so the evaluation criteria are kept
+together with the workflow definition. Each criterion has a 1-5 rating scale, a
+relative weight, and a critical floor, which is a minimum normalized score. The
+following excerpt is from the shipped `code_review.yaml`, which declares four
+criteria (`correctness_rubric`, `code_quality`, `efficiency`, `documentation`)
+whose weights sum to 1.0:
 
 ```yaml
 evaluation:
@@ -434,20 +453,20 @@ evaluation:
       formula_id: zero_one
 ```
 
-Rules:
+The loader applies these validation rules to the evaluation configuration:
 
 - Criterion weights must sum to 1.0 (+/- 0.01).
 - `critical_floor` must be in `[0.0, 1.0]`.
 - `formula_id` must be a registered normalization formula, such as `zero_one`.
 
 See [Runtime evaluation gates](evaluation/gating.md) for how floors and weights
-affect the result.
+affect the final evaluation result.
 
 ### Model override
 
-The step's tier comes from the `tier{N}_` prefix. To pin a model for one step,
-use `model_override`. It can read an environment variable and fall back to a
-fixed model:
+A step normally takes its capability tier from the `tier{N}_` prefix of the agent
+name. To pin a specific model for one step, use `model_override`, which can read
+an environment variable and fall back to a fixed model:
 
 ```yaml
 - name: review_code
@@ -455,13 +474,15 @@ fixed model:
   model_override: env:REVIEW_MODEL|gemini:gemini-2.5-flash
 ```
 
-The format is `env:ENV_VAR_NAME|provider:model_name`. If the variable is set,
-its value is used; otherwise the model after `|` is used.
+The expected format is `env:ENV_VAR_NAME|provider:model_name`. If the
+environment variable is set, the runtime uses its value, and otherwise it uses
+the model that follows the `|` separator.
 
 ### Tool allowlist
 
-By default a step can use every tool registered for its tier. Restrict it with
-`tools:`:
+By default a step can use every tool that is registered for its capability tier.
+You can restrict that default access with an explicit `tools:` allowlist in the
+step configuration:
 
 ```yaml
 - name: analysis
@@ -469,13 +490,14 @@ By default a step can use every tool registered for its tier. Restrict it with
   tools: [context_store]   # only this tool
 ```
 
-`tools: []` disables all tools. `GET /api/tools` lists the tool names a step
-can allow: `file_read`, `file_write`, `file_list`, `code_analyze`,
+An empty list (`tools: []`) disables all tools for the step. The
+`GET /api/tools` endpoint lists the tool names that a step can allow: `file_read`, `file_write`, `file_list`, `code_analyze`,
 `shell_run`, `search_files`, `web_search`, `context_store`, and `http_get`.
 
 ### Prompt file override
 
-`prompt_file` replaces the persona prompt derived from the agent role:
+The `prompt_file` field replaces the persona prompt that would otherwise be
+derived from the agent role:
 
 ```yaml
 - name: implement_shared
@@ -485,8 +507,9 @@ can allow: `file_read`, `file_write`, `file_list`, `code_analyze`,
 
 ### Capabilities
 
-The `capabilities` block lists the workflow's input and output names. The
-evaluation framework uses it to match workflows to compatible datasets:
+The `capabilities` block lists the names of the workflow's inputs and outputs,
+and the evaluation framework uses those names to match the workflow to
+compatible datasets:
 
 ```yaml
 capabilities:
@@ -504,7 +527,8 @@ agentic run <workflow_name> --input params.json
 agentic list workflows
 ```
 
-Validation checks:
+Run validation before you execute a new or modified definition. It checks the
+following properties:
 
 1. YAML syntax and the top-level mapping.
 2. At least one executable step, for a non-experimental workflow.
@@ -513,7 +537,7 @@ Validation checks:
 5. Artifact-contract configuration.
 6. Evaluation weights, floors, and normalization formula names.
 
-From Python:
+You can also load, validate, and execute workflows programmatically from Python:
 
 ```python
 from agentic_v2.workflows.loader import WorkflowLoader
@@ -529,8 +553,10 @@ result = await run_workflow("code_review", code_file="main.py")
 
 ## Worked example: bounded review with conditional rework
 
-Generate code, review it, rework only if the review does not approve, then
-re-review. The final step picks the best available code with `coalesce()`.
+This complete example generates an implementation and reviews it, and it
+performs additional rework only if the initial review does not approve the code. A second review then checks the reworked
+implementation, and the final step selects the best available code with
+`coalesce()`.
 
 ```yaml
 name: codegen_with_review

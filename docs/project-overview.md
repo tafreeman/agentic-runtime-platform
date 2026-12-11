@@ -38,19 +38,19 @@ The repository root installs as the `agentic-tools` Python package.
 - API-key and optional OIDC authentication.
 - CORS, rate limiting, sanitization, audit logging, and tool boundaries.
 
-These controls reduce risk but do not make every deployment secure by default.
-An exposed service still requires deliberate authentication, network, storage,
-secret, and tool-policy configuration.
+These controls reduce risk, but they do not make every deployment secure by
+default. If you expose the service, you still need to set up authentication,
+network, storage, secret, and tool-policy configuration deliberately.
 
 ### Evaluation
 
-There are two evaluation paths:
+You can score results in two ways:
 
 - the runtime server scores saved runs for the API and dashboard;
 - `agentic-v2-eval` scores structured results offline with rubrics, metrics,
   batch runners, and JSON, Markdown, or HTML reports.
 
-They exchange data rather than sharing an internal implementation.
+The two paths exchange data, but they do not share an internal implementation.
 
 ## Execution engines
 
@@ -116,12 +116,14 @@ agentic-runtime-platform/
 `-- otel/                          telemetry collector configuration
 ```
 
-The tree omits some smaller runtime subpackages. Entry points: the `agentic` CLI
-(`agentic_v2.cli:main`), the FastAPI app (`agentic_v2.server.app:app`, factory
-`create_app`), the native executor (`agentic_v2.engine.dag_executor:DAGExecutor`),
-the adapter registry (`agentic_v2.adapters.registry:AdapterRegistry`), the model
-router (`agentic_v2.models.smart_router:SmartModelRouter`), and the offline
-evaluation CLI `agentic-v2-eval`.
+The tree leaves out some smaller runtime subpackages. To start reading the code,
+begin with one of these entry points. The `agentic` CLI is
+`agentic_v2.cli:main`, and the FastAPI app is `agentic_v2.server.app:app`
+(factory `create_app`). The native executor is
+`agentic_v2.engine.dag_executor:DAGExecutor`, and the adapter registry is
+`agentic_v2.adapters.registry:AdapterRegistry`. The model router is
+`agentic_v2.models.smart_router:SmartModelRouter`, and the offline evaluation CLI
+is `agentic-v2-eval`.
 
 ## Current boundaries and limits
 
@@ -136,6 +138,7 @@ The maintained list is [Known limitations](KNOWN_LIMITATIONS.md).
 
 ## Where to go next
 
-The [home page](index.md) has a task-based reading list. New contributors should
-read [Contributor onboarding](ONBOARDING.md). Accepted, rejected, and superseded
-decisions are in the [ADR index](adr/ADR-INDEX.md).
+The [home page](index.md) has a reading list sorted by task, and if you are new
+to the project, you should read [Contributor onboarding](ONBOARDING.md). You can
+find past design choices, including the ones that were turned down or replaced,
+in the [ADR index](adr/ADR-INDEX.md).

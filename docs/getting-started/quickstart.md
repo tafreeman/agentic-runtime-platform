@@ -8,14 +8,14 @@ tags:
 # Quick start
 
 This walkthrough verifies the CLI, workflow discovery, input validation,
-dependency ordering, and result serialization. It does not need a provider
+dependency ordering, and result serialization, and it does not need a provider
 credential.
 
 ## 1. Install
 
-Requirements: Python 3.11+, Node.js 22.22.2+, and npm (CI uses Node 22). Node
-20.19+ or 22.12+ is enough for `npm run dev` and `npm run build`, but the UI
-test dependencies (Vitest 5, jsdom 30) need Node 22.22.2+, 24.15+, or 26+.
+You need Python 3.11+, Node.js 22.22.2+, and npm (CI uses Node 22). Node 20.19+
+or 22.12+ is enough for `npm run dev` and `npm run build`, but the UI test
+dependencies (Vitest 5, jsdom 30) need Node 22.22.2+, 24.15+, or 26+.
 
 Windows (PowerShell with [`just`](https://github.com/casey/just)):
 
@@ -26,16 +26,17 @@ just setup
 .\.venv\Scripts\Activate.ps1
 ```
 
-`just setup` creates `.venv` and installs into it, but it does not activate the
-environment in your shell. Activate it as above, or call
+The `just setup` command creates `.venv` and installs into it, but it does not
+activate the environment in your shell, so either activate it as above or call
 `.\.venv\Scripts\agentic.exe` explicitly.
 
-Linux or macOS: the `justfile` uses PowerShell, so follow the
-[manual setup](installation.md#manual-setup) instead. It installs the root tools
-package first, then the runtime with the `langchain` extra (the default adapter
-for named workflows), the evaluation package, and the UI dependencies.
+On Linux or macOS, follow the [manual setup](installation.md#manual-setup)
+instead, because the `justfile` uses PowerShell. The manual steps install the
+root tools package first, then the runtime with the `langchain` extra (the
+default adapter for named workflows), the evaluation package, and the UI
+dependencies.
 
-Verify the CLI:
+Once installation finishes, verify that the CLI works:
 
 ```bash
 agentic version
@@ -44,11 +45,11 @@ agentic list workflows
 
 ## 2. Create the input file
 
-`agentic run --input` accepts a JSON file path, not inline JSON. The
-deterministic workflow requires one string named `input_text`. The repository
-ships a ready-made input at
+The `agentic run --input` option accepts the path to a JSON file, not inline
+JSON, and the deterministic workflow requires one string named `input_text`. The
+repository ships a ready-made input at
 `agentic-workflows-v2/tests/fixtures/deterministic_input.json` that you can
-pass directly. To create your own:
+pass directly, or you can create your own:
 
 Bash:
 
@@ -63,8 +64,8 @@ PowerShell:
   Set-Content -Encoding ascii .\agentic-input.json
 ```
 
-Use `-Encoding ascii` (or the shipped fixture) here. Windows PowerShell 5.1
-writes a byte-order mark with `-Encoding utf8`, and the CLI rejects a
+Use `-Encoding ascii` (or the shipped fixture) here, because Windows PowerShell
+5.1 writes a byte-order mark (BOM) with `-Encoding utf8`, and the CLI rejects a
 BOM-prefixed file with `Unexpected UTF-8 BOM`. PowerShell 7 does not add one.
 
 ## 3. Run the workflow
@@ -83,7 +84,7 @@ $env:AGENTIC_NO_LLM = "1"
 agentic run test_deterministic --input .\agentic-input.json
 ```
 
-The expected status is:
+When the run succeeds, you should see this status:
 
 ```text
 Status: SUCCESS
@@ -91,17 +92,17 @@ Status: SUCCESS
 
 The run also prints the workflow outputs, `processed_text` and `step_count`.
 
-`test_deterministic` has two tier-0 agent steps: `step1` reads and processes
-`input_text`, and `step2` waits for `step1` and counts the processed characters.
-Tier-0 agents run deterministic Python handlers on both execution engines, so
-this workflow never calls a model. `AGENTIC_NO_LLM=1` is a safeguard: it
-replaces every model call with fixed placeholder text (`PlaceholderChatModel`
-on the LangGraph path, a mock backend on the native path), which protects you
-from an accidental provider call if you move on to an LLM-backed workflow. It
-does not test response quality. The command may log input-mapping or
-tool-provider warnings while still completing successfully.
+The `test_deterministic` workflow has two tier-0 agent steps, where `step1`
+reads and processes `input_text`, and `step2` waits for `step1` and counts the
+processed characters. Tier-0 agents run deterministic Python handlers on both
+execution engines, so this workflow never calls a model. `AGENTIC_NO_LLM=1` is a
+safeguard that replaces every model call with fixed placeholder text
+(`PlaceholderChatModel` on the LangGraph path, a mock backend on the native
+path). This protects you from an accidental provider call if you move on to an
+LLM-backed workflow, but it does not test response quality. The command may log
+input-mapping or tool-provider warnings while still completing successfully.
 
-Add `--verbose` to print the execution plan and step result table:
+If you want to see the execution plan and step result table, add `--verbose`:
 
 ```bash
 agentic run test_deterministic \
@@ -111,8 +112,8 @@ agentic run test_deterministic \
 
 ## 4. Save the result
 
-Use `--output` to write a JSON summary of the run. A relative path works the
-same in every shell:
+To keep a record of the run, use `--output` to write a JSON summary of it. A
+relative path works the same way in every shell:
 
 ```bash
 agentic run test_deterministic \
@@ -139,8 +140,8 @@ Whichever engine ran, the file holds the CLI summary, not the full
 - `errors`; and
 - `elapsed_seconds`.
 
-Model fields such as `run_id`, `overall_status`, `step_results`, and
-`final_output` are not written. Inspect the result:
+The file does not include model fields such as `run_id`, `overall_status`,
+`step_results`, and `final_output`. You can inspect the result with:
 
 ```bash
 python -c "import json; d=json.load(open('result.json')); print(d['status'], d['outputs'])"
@@ -154,8 +155,8 @@ PowerShell:
 
 ## 5. Check both adapters
 
-The named workflow path defaults to LangGraph. Run the same definition through
-the native engine:
+Named workflows run on LangGraph by default, so you can also run the same
+definition through the native engine:
 
 ```bash
 agentic run test_deterministic \
@@ -163,7 +164,7 @@ agentic run test_deterministic \
   --adapter native
 ```
 
-Or compare both:
+Alternatively, you can compare both engines in one command:
 
 ```bash
 agentic compare test_deterministic \
@@ -171,14 +172,15 @@ agentic compare test_deterministic \
   --adapters native,langchain
 ```
 
-Both runs should succeed. A failed side makes `agentic compare` exit non-zero.
+Both runs should succeed, and if either side fails, `agentic compare` exits
+non-zero.
 
 ## 6. Confirm the approval gate fails closed
 
-High-impact tools (`shell`, `file_write`, `build_app`, `http_post`, and
-others) need approval from a registered `ApprovalProvider`. A fresh install
-registers none, so the call is denied before the tool body runs. From the
-repository root, with the environment active:
+High-impact tools (`shell`, `file_write`, `build_app`, `http_post`, and others)
+need approval from a registered `ApprovalProvider`. A fresh installation
+registers none, so the call is denied before the tool body runs. To check this,
+run the following from the repository root with the environment active:
 
 ```bash
 python -m pytest agentic-workflows-v2/tests/test_approval_gates.py -k fails_closed -q
@@ -189,8 +191,8 @@ covers today.
 
 ## 7. Validate another workflow
 
-Validation checks schema, dependencies, cycles, and LangGraph compilation
-without calling a provider:
+Validation checks a workflow's schema, dependencies, cycles, and LangGraph
+compilation without calling a provider:
 
 ```bash
 agentic validate code_review --verbose
@@ -198,9 +200,9 @@ agentic run code_review --dry-run
 ```
 
 Do not use placeholder mode as proof that an LLM-backed workflow produces valid
-business output. The placeholder is fixed text. Workflows that require JSON,
-source code, tool calls, or typed artifacts can fail or produce unresolved
-outputs by design.
+business output, because the placeholder is fixed text. Workflows that require
+JSON, source code, tool calls, or typed artifacts can therefore fail or produce
+unresolved outputs by design.
 
 With no model configured and `AGENTIC_NO_LLM` unset, the CLI reports
 `Status: DEGRADED` and exits 1, so a run that never called a model is not
@@ -208,7 +210,7 @@ read as a success. API and server runs do not report `DEGRADED` yet, so read
 the `outputs` in their results. See
 [Known limitations](../KNOWN_LIMITATIONS.md) section 2.
 
-For a real model-backed run:
+When you are ready for a real model-backed run:
 
 1. copy `.env.example` to `.env`;
 2. set one supported provider credential;
@@ -220,8 +222,8 @@ See [Configuration](../configuration.md) and
 
 ## 8. Open the dashboard
 
-On Windows, `just dev` starts the backend and the UI, and `just dev-stop`
-stops both. Without `just`, use two terminals with the environment active.
+On Windows, `just dev` starts the backend and the UI, and `just dev-stop` stops
+both of them. Without `just`, use two terminals with the environment active.
 
 Terminal 1:
 
@@ -242,10 +244,11 @@ Terminal 2:
 npm --prefix agentic-workflows-v2/ui run dev
 ```
 
-The UI is at `http://127.0.0.1:5173` and the API at `http://127.0.0.1:8010`
-(OpenAPI at `/docs`). Vite proxies `/api` and `/ws` to port 8010 by default.
-`agentic serve` itself defaults to port 8000, so pass `--port 8010` to match
-the proxy. The [five-minute demo](../DEMO.md) walks through the dashboard.
+Once both are running, the UI is at `http://127.0.0.1:5173` and the API is at
+`http://127.0.0.1:8010` (OpenAPI at `/docs`). Vite proxies `/api` and `/ws` to
+port 8010 by default, but `agentic serve` itself defaults to port 8000, so pass
+`--port 8010` to match the proxy. The [five-minute demo](../DEMO.md) walks you
+through the dashboard.
 
 ## Next
 

@@ -1,14 +1,15 @@
 # Development guide
 
-This guide covers the normal edit, run, and test loop. See
-[Contributing](CONTRIBUTING.md) for review and change-management rules.
+Use this guide for the normal loop of editing, running, and testing the code on
+your machine. For review and change-management rules, see
+[Contributing](CONTRIBUTING.md).
 
 ## Set up
 
-Requirements are Python 3.11 or newer, Node.js 22.22.2 or newer (CI uses Node
-22), Git, and PowerShell for the repository's `just` recipes and `.ps1`
-scripts. Docker, Redis, PostgreSQL, provider credentials, and telemetry
-services are optional unless the feature under test needs them.
+You need Python 3.11 or newer, Node.js 22.22.2 or newer (CI uses Node 22), Git,
+and PowerShell for the repository's `just` recipes and `.ps1` scripts. Docker,
+Redis, PostgreSQL, provider credentials, and telemetry services are optional
+unless the feature you are testing needs them.
 
 On Windows, from the repository root:
 
@@ -20,9 +21,9 @@ pre-commit install --install-hooks
 
 On Linux, macOS, or a Windows machine without `just`, use the
 [manual installation steps](getting-started/installation.md#manual-setup).
-Copy `.env.example` to `.env` only when the work needs runtime configuration,
-and set only the providers and features you use. `.env` is ignored by Git. See
-[Configuration](configuration.md) for current variables and loading behavior.
+Copy `.env.example` to `.env` only when your work needs runtime configuration,
+and set only the providers and features you use. Git ignores `.env`. See [Configuration](configuration.md) for the
+current variables and how they are loaded.
 
 ## Start the development services
 
@@ -38,8 +39,8 @@ just dev
 | Vite dashboard | `http://127.0.0.1:5173` |
 | Vite hot-module WebSocket | port `5183` |
 
-Health endpoints are `/api/health` and `/api/health/ready`; API documentation
-is at `/docs`. Manage the processes with:
+The health endpoints are `/api/health` and `/api/health/ready`, and the API
+documentation is at `/docs`. You can manage the running processes with:
 
 ```text
 just dev-status
@@ -56,18 +57,18 @@ python -m uvicorn agentic_v2.server.app:app --host 127.0.0.1 --port 8010 --reloa
 npm --prefix agentic-workflows-v2/ui run dev
 ```
 
-The second command assumes UI dependencies are already installed. Set
-`VITE_API_PROXY_TARGET` before starting Vite if the backend is not on port
-`8010`. `agentic serve` is another backend-only option. It defaults to port
-`8000`; pass `--port 8010` to match the dashboard proxy.
+The second command assumes that the UI dependencies are already installed. If the
+backend is not on port `8010`, set `VITE_API_PROXY_TARGET` before you start
+Vite. You can also start only the backend with `agentic serve`, which defaults to
+port `8000`, so pass `--port 8010` to match the dashboard proxy.
 
 ## Verify a local run
 
-Use the deterministic workflow from the [quick start](getting-started/quickstart.md)
-before debugging a provider. A successful result verifies local runtime behavior
-without proving provider access, streaming quality, retry behavior, or
-structured model output. Remove placeholder mode before a deliberate provider
-test:
+Before you debug a provider, run the deterministic workflow from the
+[quick start](getting-started/quickstart.md). A successful result verifies the
+local runtime behavior, but it does not prove provider access, streaming quality,
+retry behavior, or structured model output. When you are ready for a deliberate
+provider test, turn off placeholder mode:
 
 ```powershell
 Remove-Item Env:AGENTIC_NO_LLM
@@ -86,8 +87,8 @@ agentic compare <workflow> --input <input.json>
 agentic serve --port 8010 --no-open
 ```
 
-The `run` and `compare` input is a JSON file path. Use the
-[CLI reference](cli-reference.md) for flags, defaults, and exit behavior.
+For `run` and `compare`, the input is the path to a JSON file. The
+[CLI reference](cli-reference.md) lists the flags, defaults, and exit behavior.
 
 ## Choose the right test
 
@@ -117,8 +118,8 @@ Registered Python markers vary by package:
 | `e2e` | Cross-package end-to-end checks (registered in the root `pyproject.toml` for `tests/e2e/`) |
 | `integration` | External or multi-component integration checks |
 
-Check each package's `pyproject.toml` before adding a marker. Do not invent an
-unregistered marker to skip a test.
+Before you add a marker, check the package's `pyproject.toml`, and do not invent
+an unregistered marker to skip a test.
 
 ## Coverage
 
@@ -150,11 +151,11 @@ sequence. [Coding standards](CODING_STANDARDS.md#tests) lists the floors.
 npm --prefix agentic-workflows-v2/ui run build
 ```
 
-This runs the TypeScript project build and writes the production bundle to
-`agentic-workflows-v2/ui/dist/`. FastAPI serves that bundle when it exists. The
-Vite development server can hide import-path mistakes that the production
-bundle rejects, so always run the build after renaming TypeScript files or
-changing imports.
+This command runs the TypeScript project build and writes the production bundle
+to `agentic-workflows-v2/ui/dist/`, which FastAPI serves when it exists. The Vite
+development server can hide import-path mistakes that the production bundle
+rejects, so always run the build after you rename TypeScript files or change
+imports.
 
 ## Format, lint, and type-check
 
@@ -169,10 +170,10 @@ Python public interfaces should be typed and use Pydantic v2 APIs (see
 
 ## Change a wire contract or documentation
 
-Regenerating committed schemas and TypeScript types is described in
-[Contributing](CONTRIBUTING.md#change-generated-contracts). Do not hand-edit
-generated files; the CI drift job repeats generation and fails if committed
-outputs are stale. Documentation checks are listed under
+[Contributing](CONTRIBUTING.md#change-generated-contracts) describes how to
+regenerate the committed schemas and TypeScript types. Do not hand-edit generated
+files, because the CI drift job repeats the generation and fails if the committed
+outputs are stale. The documentation checks are listed under
 [Run checks](CONTRIBUTING.md#run-checks).
 
 ## Optional services

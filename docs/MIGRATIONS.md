@@ -1,6 +1,6 @@
 # Migrations
 
-This document tracks breaking changes since v0.3.0, newest first. Each entry names what broke and the replacement path. Additive, safe changes belong in `CHANGELOG.md`, not here.
+Check this page before you upgrade, because it lists the breaking changes since v0.3.0, newest first, with what broke and the replacement path for each one. Additive, safe changes belong in `CHANGELOG.md` instead.
 
 ---
 
@@ -8,7 +8,7 @@ This document tracks breaking changes since v0.3.0, newest first. Each entry nam
 
 ### What changed
 
-A step input written as `${steps.X.outputs.K}` must now name a step `X` that exists in the workflow. Both the native engine and the LangGraph adapter check this when the workflow loads, and `agentic validate` reports it as an error. Before, such an input resolved to `null` at run time without any error. Experimental workflows are not checked.
+A step input written as `${steps.X.outputs.K}` must now name a step `X` that exists in the workflow. Both the native engine and the LangGraph adapter check this when the workflow loads, and `agentic validate` reports a missing step as an error. Previously, such an input resolved to `null` at run time without any error. Experimental workflows are not checked.
 
 When `X` exists and declares `outputs` but not `K`, the workflow still loads, because the agent may return keys it doesn't map (the built-in parser returns both `parsed_ast` and `code_metrics`). The loaders log a warning and `agentic validate` prints one. `raw_response` is never reported, since the runtime sets it on model steps.
 
@@ -26,7 +26,7 @@ Correct the step name in the reference. To keep an optional value, wrap the refe
 
 ### What changed
 
-GitHub retired GitHub Models on 2026-07-30 ([ADR-016](adr/ADR-016-github-token-as-default-e2e-llm.md)) and its legacy endpoint no longer resolves. No tier chain in `model_registry.yaml` routes to `gh:` any more, `get_model_candidates_for_tier` dropped its `include_gh_backup` parameter, and `langchain.model_utils.GH_BACKUP_MODELS` no longer exists. A `GITHUB_TOKEN` no longer appends backup models after a tier's local tail. An explicit `gh:` model id still builds, but fails at the network rather than at build time.
+GitHub retired GitHub Models on 2026-07-30 ([ADR-016](adr/ADR-016-github-token-as-default-e2e-llm.md)), and its legacy endpoint no longer resolves. No tier chain in `model_registry.yaml` routes to `gh:` any more, `get_model_candidates_for_tier` dropped its `include_gh_backup` parameter, and `langchain.model_utils.GH_BACKUP_MODELS` no longer exists. Setting `GITHUB_TOKEN` therefore no longer appends backup models after a tier's local tail. An explicit `gh:` model identifier still builds, but it fails at the network call rather than at build time.
 
 ### What breaks
 
@@ -35,7 +35,7 @@ GitHub retired GitHub Models on 2026-07-30 ([ADR-016](adr/ADR-016-github-token-a
 
 ### Replacement
 
-Drop the keyword and the import; the tier's local tail is always the last candidate. Pin a different provider's model through `model_override` or a tier chain if you need a cloud fallback. See the root `CHANGELOG.md` entry "GitHub Models out of the tier chains".
+Remove the keyword argument and the import, since the tier's local tail is always the last candidate. If you need a cloud fallback, pin a different provider's model through `model_override` or a tier chain. See the root `CHANGELOG.md` entry "GitHub Models out of the tier chains".
 
 ---
 
@@ -43,7 +43,7 @@ Drop the keyword and the import; the tier's local tail is always the last candid
 
 ### What changed
 
-The automatic 0.7 score for any non-empty step output is gone. Quality that was not measured now reports `status: "unavailable"` with a `reason`, and null `weighted_score`, `passed` and `avg_score`; output presence remains a diagnostic. Averages exclude unavailable observations. Runtime step scoring uses the optional EvalKit bridge ([ADR-042](adr/ADR-042-agentic-evalkit-adoption.md)); without EvalKit installed the observations are explicit `unavailable` records rather than a missing listener.
+Step scoring no longer gives an automatic 0.7 score to any non-empty step output. Quality that was not measured now reports `status: "unavailable"` with a `reason`, and null `weighted_score`, `passed` and `avg_score`, while output presence remains a diagnostic. Averages exclude unavailable observations, so they reflect only measured scores. Runtime step scoring uses the optional EvalKit bridge ([ADR-042](adr/ADR-042-agentic-evalkit-adoption.md)), and without EvalKit installed you get explicit `unavailable` records rather than a missing listener.
 
 ### What breaks
 
@@ -51,7 +51,7 @@ Consumers of `metadata.step_scores` that assume numeric `weighted_score`, `passe
 
 ### Replacement
 
-Treat those fields as nullable and branch on `status` / `reason`. Install the `eval` extra to get measured scores.
+Treat those fields as nullable in your consumer code and branch on `status` / `reason` before you read a number. To get measured scores, install the `eval` extra.
 
 ---
 
@@ -68,7 +68,7 @@ Treat those fields as nullable and branch on `status` / `reason`. Install the `e
 
 ### Replacement
 
-Use groundkit for retrieval and call it from a tool or workflow step. Remove `[rag]` from install commands and constraints files.
+Use groundkit for retrieval and call it from a tool or a workflow step. Remove `[rag]` from your installation commands and dependency constraints files as well.
 
 ---
 
@@ -76,7 +76,7 @@ Use groundkit for retrieval and call it from a tool or workflow step. Remove `[r
 
 ### What changed
 
-The sanitization middleware's fail-open switch no longer accepts the broad boolean synonyms. Prior to 2026-05-09, `AGENTIC_SANITIZER_FAIL_OPEN` accepted `"true"` and `"yes"` as truthy in addition to `"1"`. The current implementation (`server/middleware/__init__.py:_fail_open_enabled()`) uses a strict equality check: **only the exact string `"1"` enables fail-open**. Any other value — including `"true"` and `"yes"` — is treated as fail-closed.
+The sanitization middleware's fail-open switch, which controls whether requests pass through when sanitization fails, no longer accepts the broad boolean synonyms. Prior to 2026-05-09, `AGENTIC_SANITIZER_FAIL_OPEN` accepted `"true"` and `"yes"` as truthy in addition to `"1"`. The current implementation (`server/middleware/__init__.py:_fail_open_enabled()`) uses a strict equality check: **only the exact string `"1"` enables fail-open**. Any other value — including `"true"` and `"yes"` — is treated as fail-closed.
 
 ### What breaks
 
@@ -95,7 +95,7 @@ deployment. See
 
 ### What changed
 
-The presentation, deck, and slide builder subsystem (its TypeScript sources, layout registry, theme tooling, and docs) was extracted from this monorepo into a separate, private repository. The extraction is deliberate and permanent. This repository's public history was squashed, so the pre-extraction tree is not in the log.
+The presentation, deck, and slide builder subsystem (its TypeScript sources, layout registry, theme tooling, and documentation) was extracted from this monorepo into a separate, private repository. The extraction is deliberate and permanent. This repository's public history was squashed, so you will not find the pre-extraction tree in the log.
 
 ### What breaks
 
@@ -116,8 +116,9 @@ rg -n "presentation/" . `
   --glob "!**/dist/**"
 ```
 
-A clean result is zero active matches. Historical changelog or ADR references
-may remain because they record the migration.
+A clean result is zero active matches. Historical references in the changelog or
+in architecture decision records (ADRs) may remain, because they record the
+migration.
 
 ### Replacement
 
@@ -125,7 +126,7 @@ may remain because they record the migration.
 - **Theme data:** do not reference it from here. If a workflow needs theme data, copy it into the workflow's input payload instead of re-introducing a cross-repo dependency.
 - **Layout family names in a persona or prompt:** remove the reference. No agent in this repo authors presentation content.
 
-The extraction is not reversible without significant rework. Do not try to re-import the folder.
+Reversing the extraction would take significant rework, so do not try to re-import the folder.
 
 ---
 
@@ -140,11 +141,11 @@ async def run(self, input_data: object, ctx: Optional[ExecutionContext] = None) 
     ...
 ```
 
-- **Motivation:** Type checkers were treating agent I/O as opaque; tightening to `object` preserves permissiveness at call sites while forcing downstream consumers to narrow intentionally.
+- **Motivation:** Type checkers were treating agent input and output as opaque. Tightening the annotation to `object` keeps call sites permissive while forcing downstream consumers to narrow the type intentionally.
 
 ### What breaks
 
-Code that implemented `AgentProtocol` with `-> Any` or `input_data: Any` will now emit a mypy error in strict mode. Runtime behavior is unchanged — `object` accepts every value.
+Code that implemented `AgentProtocol` with `-> Any` or `input_data: Any` will now produce a mypy error in strict mode. Runtime behavior is unchanged — `object` accepts every value.
 
 ### Replacement
 
@@ -160,7 +161,7 @@ async def run(self, input_data: object, ctx: Optional[ExecutionContext] = None) 
     ...
 ```
 
-If you need to type-narrow `input_data` inside your implementation, use `isinstance` or `TypedDict` casts — do not revert to `Any`.
+If you need to narrow the type of `input_data` inside your implementation, use `isinstance` checks or `TypedDict` casts — do not revert to `Any`.
 
 ### Out of scope
 
@@ -172,11 +173,11 @@ If you need to type-narrow `input_data` inside your implementation, use `isinsta
 
 ### What changed
 
-Execution events previously were emitted as loosely structured dictionaries.
-They are now a Pydantic v2 discriminated union in
+The runtime previously emitted execution events as loosely structured
+dictionaries, and they are now a Pydantic v2 discriminated union in
 `agentic-workflows-v2/agentic_v2/contracts/events.py`. The current union
-contains workflow, step, token, error, evaluation, and approval events. Read
-the union instead of copying this list into a consumer.
+contains workflow, step, token, error, evaluation, and approval events. In your
+consumer code, read the union definition instead of copying this list.
 
 Both WebSocket broadcasts (`/ws/execution/{run_id}`) and SSE streams validate emitted events against this union before sending.
 
@@ -209,6 +210,6 @@ External consumers of the WebSocket or SSE stream that previously accepted loose
 
 ## How this document is maintained
 
-- Every breaking change gets an entry here in the PR that lands the break.
-- Entries are newest-first; do not reorder or coalesce.
+- Every breaking change gets an entry here in the same pull request that introduces the break.
+- Entries are ordered newest first, so do not reorder or combine them.
 - A replacement path must be real. If it is not written yet, delay the migration.

@@ -3,9 +3,9 @@
 **Source:** `agentic-workflows-v2/ui/src/`  
 **System:** [Evidence Ledger](ui/evidence-ledger-design-system.md)
 
-The production component boundaries of the dashboard. A component is
-specialized when a generic abstraction would cost semantic fidelity,
-accessibility, or performance. For the stack and routes, see
+This page lists the production component boundaries of the dashboard. A
+component gets its own specialized version when a generic one would lose
+meaning, accessibility, or performance. For the stack and the routes, see
 [UI architecture](architecture-ui.md).
 
 ## Application and layout
@@ -21,7 +21,7 @@ accessibility, or performance. For the stack and routes, see
 
 `BTopBar`, CLI text, and identifiers stay monospace because they show machine
 paths or commands. They use the canonical colors and spacing through the `b-*`
-compatibility aliases and define no separate theme.
+compatibility aliases, and they define no separate theme.
 
 ## Routed pages
 
@@ -39,9 +39,9 @@ compatibility aliases and define no separate theme.
 | `ModelFinderPage` | URL-backed Model Router workspace |
 | `NotFoundPage` | Unknown-route recovery |
 
-`SettingsPage` is a direct-component wrapper kept for tests and embedding.
-Production `/settings` redirects to the Providers tab. `PrototypeLabPage` is
-not imported by production code.
+`SettingsPage` is a direct-component wrapper that is kept for tests and
+embedding, and production `/settings` redirects to the Providers tab.
+`PrototypeLabPage` is not imported by production code.
 
 ## Model Router
 
@@ -65,9 +65,9 @@ not imported by production code.
 | `JsonViewer` | Bounded, escaped structured data |
 | `DurationDisplay` | Human-readable timing |
 
-`RunConfigForm` uses native file and select controls where native form
-semantics matter. They share the tokens and visible focus rules of the owned
-inputs.
+`RunConfigForm` uses native file and select controls where native form semantics
+matter, and those controls share the tokens and the visible focus rules of the
+owned inputs.
 
 ## DAG, live, evaluation, and data
 
@@ -93,8 +93,9 @@ primitive instead of another helper.
 `TierLanes`, `ViewSwitch`, and `Waterfall`. They have unit tests
 (`__tests__/ElPrimitives.test.tsx`, `ElDataTable.test.tsx`), but no routed page
 or production component imports them. Only the helper `components/el/status`
-is used elsewhere (by `runSentence.ts`). Treat them as available, not shipped.
-`ApprovalGate` is presentational and has no backend pause or resume contract
+is used elsewhere, by `runSentence.ts`, so treat the rest as available rather
+than shipped. `ApprovalGate` is presentational and has no backend pause or resume
+contract
 (see
 [Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet)).
 
@@ -114,5 +115,5 @@ is used elsewhere (by `runSentence.ts`). Treat them as available, not shipped.
   utilities. Route and component CSS is for graph and layout mechanics only. New
   code should use `el-*` or shadcn semantic classes, not `b-*`.
 
-Component tests live in `ui/src/__tests__/`, and cross-route browser flows live
-in `ui/e2e/`.
+Component tests live in `ui/src/__tests__/`, and the browser tests that cover
+flows across several routes live in `ui/e2e/`.
