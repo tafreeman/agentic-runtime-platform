@@ -4,8 +4,10 @@
 
 - `ClassificationPolicy` compared `Severity` members by spelling, so `medium`
   outranked `high` and `critical`. A secret next to any medium finding was
-  classified `redacted` and passed through unchanged. Such content is now
-  `blocked`, on the HTTP boundary and in the native agent loop.
+  classified `redacted` and passed through unchanged, and a high finding next to
+  a low one was classified `clean`, so a prompt injection with a zero-width
+  character passed. Such content is now `blocked`, on the HTTP boundary and in
+  the native agent loop.
 
 ## Unreleased - Network exposure: loopback-only compose, authenticated Azure ingress
 
