@@ -1,15 +1,15 @@
 # Runtime architecture
 
-This page explains how `agentic-workflows-v2` is built, including the server, the
-two execution engines, the agent and model layers, and the safety controls around
-them. For the repository-wide view, start with
-[Architecture](ARCHITECTURE.md). This page covers the runtime package only,
+How `agentic-workflows-v2` is built: the server, the two execution engines, the
+agent and model layers, and the safety controls around them. For the
+repository-wide view, start with [Architecture](ARCHITECTURE.md). This page
+covers the runtime package only,
 because the React UI and the evaluation package have their own pages.
 
 `agentic-workflows-v2` is the multi-agent workflow runtime of the platform. It
 exposes a FastAPI HTTP and WebSocket server that accepts workflow requests,
 dispatches them to one of two execution engines, and streams execution events
-back to clients. The implementation is organized into four layers:
+back to clients. It has four layers:
 
 1. **Server**: FastAPI app with CORS, rate limiting, API-key auth, and prompt
    sanitization. See [Server internals](deep-dive-server.md).
@@ -134,9 +134,9 @@ The registry caches one instance per adapter name.
 examples for both engines.
 
 At server startup, `validate_selected()` checks the adapter named by
-`AGENTIC_DEFAULT_ADAPTER`, which defaults to `langchain`. If the optional
-dependencies for that adapter are missing, the server raises
-`ConfigurationError` with an installation hint and refuses to start
+`AGENTIC_DEFAULT_ADAPTER`, which defaults to `langchain`. If its extras
+are missing, the server raises `ConfigurationError` with an installation hint
+and refuses to start
 ([ADR-020](adr/ADR-020-langchain-adapter-eager-validation.md)).
 
 ---
@@ -145,8 +145,8 @@ dependencies for that adapter are missing, the server raises
 
 Source: `agentic_v2/server/`
 
-The server layer is responsible for the HTTP interface, authentication,
-streaming, and background dispatch. [Server internals](deep-dive-server.md)
+The server layer handles the HTTP interface, authentication, streaming, and
+background dispatch. [Server internals](deep-dive-server.md)
 covers the middleware order, authentication, sanitization, application lifespan,
 and WebSocket hub. [Runtime API contracts](api-contracts-runtime.md) lists every
 route.
@@ -180,9 +180,8 @@ Source: `agentic_v2/agents/`
 
 Every agent subclasses `BaseAgent[TInput, TOutput]`, which manages the LLM
 client, message history, tool dispatch, logging, OpenTelemetry spans, and
-retries, so each concrete agent does not have to implement them. The concrete
-agents are `CoderAgent`, `ReviewerAgent`, `ArchitectAgent`, `TestAgent`, and
-`OrchestratorAgent`.
+retries. The concrete agents are `CoderAgent`, `ReviewerAgent`, `ArchitectAgent`,
+`TestAgent`, and `OrchestratorAgent`.
 
 Agents declare their capabilities through mixin classes (`CodeGenerationMixin`,
 `CodeReviewMixin`, `TestGenerationMixin`, `OrchestrationMixin`,
@@ -254,8 +253,7 @@ integration seam, which is implemented with the `executionkit` package:
   extra). Without the package the runtime uses its native dispatch.
   `AGENTIC_EK_PROVIDER=0` forces that legacy text-only branch as a rollback.
 
-The rules that assign ownership of budgets, retries, and tool execution paths are
-documented in
+Budget, retry, and tool-path ownership rules are in
 [ADR-023](adr/ADR-023-executionkit-runtime-contract-relationship.md).
 
 ---
@@ -264,11 +262,10 @@ documented in
 
 Source: `agentic_v2/tools/builtin/`
 
-The tool layer denies high-risk operations by default, so a workflow step must
-explicitly allowlist shell commands, code execution, file writes and deletes, and
-outbound HTTP in its `tools` block. Low-risk reads are allowed, but path
-containment is still enforced. As a result, reviewing the YAML allowlist of a
-workflow is enough to review what its agents can do.
+The tool layer denies high-risk operations by default. A workflow step must
+allowlist shell, code execution, file writes and deletes, and outbound HTTP in
+its `tools` block. Low-risk reads are allowed, with path containment enforced.
+Reviewing a workflow's YAML allowlist is enough to review what its agents can do.
 
 | Module | Description |
 |--------|-------------|
@@ -331,8 +328,7 @@ them in a table. Two implementation details belong here:
 
 ## Streaming and concurrency
 
-The runtime is designed to be asynchronous first, with the following mechanisms
-for streaming events and running steps concurrently.
+The runtime is async-first.
 
 - **Event queue.** Each active run owns an `asyncio.Queue[dict]`. The execution
   coroutine puts events on it; the SSE and WebSocket handlers read from it.
@@ -383,8 +379,8 @@ Inbound request bodies pass through the detector pipeline in
 A `BLOCKED` request receives `422`, and a malformed body receives `400`.
 `POST /api/run` also re-checks the workflow inputs and returns `400` for blocked
 values. `REDACTED` requests proceed with `[REDACTED]` markers. The
-middleware fails closed, which means that it rejects a request when it cannot
-check it, and `AGENTIC_SANITIZER_FAIL_OPEN=1` overrides that behavior.
+middleware fails closed: it rejects a request it cannot check.
+`AGENTIC_SANITIZER_FAIL_OPEN=1` overrides that.
 
 ### Runtime safety controls
 
@@ -470,9 +466,9 @@ All variables above are described in [Configuration](configuration.md).
 Setting `AGENTIC_NO_LLM=1` installs deterministic placeholders at the point where
 each engine obtains its model. `get_client()` returns a `MockBackend` that echoes
 structured JSON, and `get_chat_model()` returns a `PlaceholderChatModel` with
-fixed responses. Both engines can then run end to end without provider
-credentials, which is intended for CI smoke tests and keyless local development.
-See [No-LLM mode](NO_LLM_MODE.md).
+fixed responses. Both engines then run end to end without provider credentials.
+It is meant for CI smoke tests and keyless local development. See
+[No-LLM mode](NO_LLM_MODE.md).
 
 !!! note
     No-LLM mode is not a simulator. Evaluation runs need real provider keys.

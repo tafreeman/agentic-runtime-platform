@@ -1,8 +1,7 @@
 # Runtime API contracts
 
-This reference describes the runtime backend routes that the dashboard and other
-API client applications use for execution, configuration, and evaluation. In the standard development configuration, the base URL is
-`http://localhost:8010`.
+The runtime backend routes used by the dashboard and other clients. In the
+standard development setup the base URL is `http://localhost:8010`.
 
 - OpenAPI document: `GET /openapi.json`. It is the source of truth for request
   and response schemas.
@@ -18,7 +17,7 @@ the key in one of the following request headers:
 The `/api/health` prefix (including `/api/health/ready`), `/docs`,
 `/openapi.json`, and `/redoc` skip API-key authentication. Every path outside
 `/api/` also skips it, which includes the static UI, `/metrics`, and `/ws/*`,
-although the WebSocket handlers perform their own authentication. For OIDC
+although the WebSocket handlers authenticate for themselves. For OIDC
 (OpenID Connect), see [Configuration](configuration.md#http-authentication).
 [Server internals](deep-dive-server.md) explains how authentication, throttling,
 and sanitization work.
@@ -105,8 +104,7 @@ settings API never returns secret values.
 
 The query-string routes `/api/eval/datasets/sample-list` and
 `/api/eval/datasets/sample-detail` are deprecated, but they remain available for
-older clients. New client implementations should use the path-based routes
-instead.
+older clients. New clients should use the path-based routes instead.
 
 ---
 
@@ -134,14 +132,14 @@ breakers, but they do not cause a `503` by themselves.
 
 ### `GET /api/models/probe`
 
-This endpoint repeats the provider availability check and returns the resulting
+Repeats the provider availability check and returns the resulting
 tier-to-model mapping, so you can pick up a rotated API key or a new provider
 without restarting the server. It requires the optional LangChain dependency
 extra and returns `503` without it.
 
 ### `POST /api/chat`
 
-This endpoint streams model inference incrementally over SSE (server-sent
+Streams model inference incrementally over SSE (server-sent
 events). Your request body must specify exactly one of `model` or `tier`:
 
 ```json
@@ -160,8 +158,8 @@ data: {"type":"done","model":"lmstudio:qwen2.5-0.5b-instruct"}
 ```
 
 Provider failures arrive as terminal `error` events inside a stream that has an
-HTTP `200` status, so your client must inspect the events themselves. Validation
-failures return `422`, and missing LangChain extras return `503`.
+HTTP `200` status. Validation failures return `422`, and missing LangChain
+extras return `503`.
 [UI API integration](ui/api-integration.md#chat-and-multimodal-wire-format)
 describes the message parts and media events.
 
@@ -178,8 +176,7 @@ writable.
 
 ### `POST /api/run`
 
-This endpoint starts a workflow in a background task and returns immediately,
-without waiting for execution to finish.
+Starts a workflow in a background task and returns immediately.
 
 ```json
 {
@@ -239,15 +236,15 @@ A successful submission returns the response
 
 ### `GET /api/runs/{filename}`
 
-This endpoint returns the raw run log, which contains `run_id`, `workflow_name`,
-`status`, `steps[]`, `final_output`, and `extra.evaluation` when the run was
-scored. The `filename` parameter can be either the JSON filename on disk or the
+Returns the raw run log: `run_id`, `workflow_name`, `status`, `steps[]`,
+`final_output`, and `extra.evaluation` when the run was scored. The `filename`
+parameter can be either the JSON filename on disk or the
 run identifier. The server returns `404` if the run is missing or if it detects a
 path-traversal attempt.
 
 ### `GET /api/runs/{filename}/evaluation`
 
-This endpoint returns the detailed rubric breakdown for a scored run, including
+Returns the detailed rubric breakdown for a scored run, including
 the criterion scores, hard-gate results, and floor violations.
 [Runtime evaluation gates](evaluation/gating.md) explains what each field means.
 
@@ -276,7 +273,7 @@ The example response above is abridged.
 
 ### `GET /api/runs/{run_id}/stream` (SSE)
 
-This endpoint provides a `text/event-stream` of execution events for a running
+Provides a `text/event-stream` of execution events for a running
 or recently finished run that belongs to the caller's tenant. A request for an
 unknown run, or for another tenant's run, returns `404`.
 
@@ -294,9 +291,9 @@ evaluation pending.
 
 ### `WS /ws/execution/{run_id}`
 
-This WebSocket endpoint delivers workflow execution events in real time. Use it instead of
-SSE when your client wants events as they happen and also needs reconnection
-support. The server handles each connection in the following order:
+Delivers workflow execution events in real time. Use it instead of SSE when your
+client wants events as they happen and also needs reconnection support. The
+server handles each connection in the following order:
 
 1. The server checks the browser `Origin` header when one is present.
 2. It validates the API key from `Authorization: Bearer <key>` or
@@ -354,9 +351,8 @@ with `AGENTIC_RATE_LIMIT_DEFAULT`. The limits are tracked in-process only. See
 The Pydantic contracts in `agentic_v2/contracts/` and several `server/models`
 types are the source for the committed JSON schemas under `tests/schemas/` and
 for the generated TypeScript in `ui/src/api/`. The `wire-format-drift` CI job
-fails a pull request when the committed artifacts differ from regenerated output,
-which prevents the contracts from diverging unnoticed. For the regeneration
-procedure, see
+fails a pull request when the committed artifacts differ from regenerated output.
+For the regeneration procedure, see
 [Data models](data-models-runtime.md#regenerate-typescript-contracts) and
 [ADR-014](adr/ADR-014-pydantic-wire-format.md).
 

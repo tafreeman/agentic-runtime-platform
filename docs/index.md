@@ -116,8 +116,8 @@ their status. For test results, see the
 
 ## Scope and limitations
 
-The repository includes controls for serious development and testing, but before
-you deploy it you still need to make these operator decisions:
+The repository includes controls for serious development and testing, but a
+deployment still needs operator decisions:
 
 - configure API-key or OIDC authentication;
 - place shared rate limiting at the edge for multiple replicas;

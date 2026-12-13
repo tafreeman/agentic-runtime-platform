@@ -1,8 +1,7 @@
 # Runtime pattern catalog
 
-This page maps each runtime pattern to the code in `agentic-workflows-v2` that
-implements it, so it is a guide to the source rather than a list of AI design
-ideas.
+This page points to concrete implementations in `agentic-workflows-v2`. It is an
+implementation map, not a list of AI design ideas.
 
 A pattern that exists in the library is not automatically active in every
 workflow. Check the selected adapter and the workflow definition before you
@@ -13,7 +12,7 @@ assume that a pattern is part of an execution path.
 ### Dependency-driven execution
 
 Use a directed acyclic graph (DAG) when your steps have explicit dependencies
-and the independent steps are allowed to run at the same time.
+and independent steps can run at the same time.
 
 - Graph model: `agentic_v2/engine/dag.py`
 - Scheduler: `agentic_v2/engine/dag_executor.py`
@@ -145,8 +144,7 @@ The engine provides majority voting and repeated-sample consistency helpers.
   `agentic_v2/workflows/definitions/consensus_review.yaml`
 
 Agreement can reduce isolated variation, but several models can still agree on
-the same error. For that reason, keep your evidence-based checks outside the
-vote.
+the same error. Keep your evidence-based checks outside the vote.
 
 ## Evaluation and review
 

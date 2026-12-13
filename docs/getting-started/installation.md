@@ -41,8 +41,8 @@ shell, so activate it before you use the `agentic` command:
 .\.venv\Scripts\Activate.ps1
 ```
 
-The current `justfile` selects `powershell.exe`, so on Linux or macOS you should
-use the manual setup below instead.
+The current `justfile` selects `powershell.exe`, so on Linux or macOS
+use the manual setup below.
 
 To confirm that the installation worked, run:
 
@@ -95,8 +95,8 @@ CI.
 
 ## Runtime extras
 
-Extras are optional groups of dependencies that turn on specific runtime
-features, and they are declared in `agentic-workflows-v2/pyproject.toml`.
+Extras are optional groups of dependencies, declared in
+`agentic-workflows-v2/pyproject.toml`.
 
 | Extra | Use it for |
 |---|---|
@@ -114,7 +114,7 @@ features, and they are declared in `agentic-workflows-v2/pyproject.toml`.
 | `postgres` | PostgreSQL LangGraph checkpointer |
 | `claude` | Claude Agent SDK integration |
 
-To add more features, list their extras in the same editable install command:
+Add extras to the same editable install command:
 
 ```bash
 python -m pip install \
@@ -140,7 +140,7 @@ python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.t
 ## Verify with a deterministic run
 
 Run the `test_deterministic` workflow as shown in the
-[quick start](quickstart.md), which does not call a model. Setting
+[quick start](quickstart.md). It does not call a model. Setting
 `AGENTIC_NO_LLM=1` also protects you if you continue with an LLM-backed workflow
 before you have configured provider credentials.
 
@@ -211,8 +211,7 @@ Run it from the repository root, and add `-SkipFrontend` to skip the UI or
 
 ## Evaluation package
 
-The full setup also installs the evaluation package, and you can verify that its
-command works with:
+The full setup installs the evaluation package. Verify its command:
 
 ```bash
 agentic-v2-eval --help

@@ -13,8 +13,7 @@ structured metrics and model outputs into weighted scores and into JSON,
 Markdown, or HTML reports. It requires Python 3.11 or later, and its build, lint,
 type-checking, and coverage configuration is in `agentic-v2-eval/pyproject.toml`.
 
-The package provides four distinct scoring paths, which differ mainly in whether
-they need a language model:
+The package has four scoring paths:
 
 1. **Rubric scoring**: YAML criteria with weights, applied by `Scorer`.
 2. **LLM-as-judge**: choice-anchored prompts; the judge returns a normalized
@@ -196,8 +195,7 @@ minimum, and maximum of numeric fields together with a count. `JsonReporter`,
 with embedded CSS, and it colors the scores according to configurable
 `score_thresholds`.
 
-**Metrics** are computed directly from your data, so none of the following
-modules needs a language model:
+**Metrics** need no LLM:
 
 | Module | Functions |
 |---|---|
@@ -209,7 +207,7 @@ modules needs a language model:
 
 ## Sandbox
 
-`LocalSubprocessSandbox` executes commands in a subprocess with a configurable
+`LocalSubprocessSandbox` runs commands in a subprocess with a configurable
 timeout, which defaults to 30 seconds. With `safe_mode=True` (the default), it
 blocks 20 destructive or network-capable commands, for example `rm`, `curl`, and
 `kill`. It also rejects any working directory or file path that resolves outside
@@ -226,14 +224,14 @@ the sandbox root.
 
 `datasets.py` is a lazy facade over `tools.agents.benchmarks`, which means that
 the benchmark modules are imported on first access rather than when the package
-is imported. The bridge requires `agentic-tools` to be importable.
+is imported. `datasets.py` needs `agentic-tools` to be importable.
 [Datasets](evaluation/datasets.md) lists the available benchmarks and explains
 how to use the loader.
 
 ## CLI
 
-You can invoke the command-line interface with `python -m agentic_v2_eval` or
-with the `agentic-v2-eval` console script, and it provides two subcommands:
+Run the command-line interface with `python -m agentic_v2_eval` or the
+`agentic-v2-eval` console script. It has two subcommands:
 
 ```bash
 python -m agentic_v2_eval evaluate results.json --rubric rubrics/code.yaml --output scored.json
@@ -243,7 +241,7 @@ python -m agentic_v2_eval report results.json --format html --output report.html
 The `evaluate` subcommand reads either a JSON list of result dictionaries or an
 object with a `"results"` list. It scores each dictionary against the rubric and
 prints the average weighted score, and it never calls an LLM. To score with a
-language-model judge, construct an evaluator in Python instead.
+language-model judge, build an evaluator in Python.
 
 ## Server-side integration
 

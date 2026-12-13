@@ -126,9 +126,9 @@ successful response.
 `ModelProbe` (`tools/llm/model_probe.py`) checks that a model is usable before
 an evaluation run, so an unavailable model is found early. It sends a minimal
 request instead of a real job and caches the result. The cache lifetimes are 1 hour for a success, 24 hours for a
-permanent error, and 5 minutes for a transient error, and
-[Model probing](tools/model-probing.md) covers them along with the CLI and the
-Python API. `discover_all_models()` scans every configured provider, and
+permanent error, and 5 minutes for a transient error.
+[Model probing](tools/model-probing.md) covers them, the CLI, and the Python
+API. `discover_all_models()` scans every configured provider, and
 `build_inventory(active_probes=False)` in `model_inventory.py` builds a passive
 and optionally active capability inventory.
 
@@ -175,8 +175,8 @@ code, should_retry = classify_error("Rate limit exceeded")
 # (ErrorCode.RATE_LIMITED, True)
 ```
 
-Provider failures from `LLMClient` surface as `LLMClientError`, which
-[Errors](tools/llm-client.md#errors) describes.
+Provider failures from `LLMClient` surface as `LLMClientError`. See
+[Errors](tools/llm-client.md#errors).
 
 ---
 

@@ -1,8 +1,9 @@
 # Roadmap
 
-This is the backlog kept inside the repository, which records the load-bearing
-multi-week arcs, while day-to-day tracking lives in issues. To propose an initiative, add a stub under **Proposed** and open a pull
-request for review, because a roadmap entry without one is only an aspiration.
+This is the backlog kept in the repository. Day-to-day tracking lives in issues,
+and this file records the load-bearing multi-week arcs. To propose an
+initiative, add a stub under **Proposed** and open a pull request for review. A
+roadmap entry without a pull request is only an aspiration.
 
 > **Last verified against the repository:** 2026-10-18
 
@@ -18,9 +19,9 @@ to `agentic-evalkit`. The package (`agentic-evalkit>=0.4.1,<0.5.0`) is available
 through the runtime's optional `eval` extra, and the additive `evalkit_bridge`
 module has landed. CI installs the extra in the `EK step-delegation
 (approval-gate) tests` job, so the bridge is exercised rather than skipped.
-Slices A-C are done, so `step_scoring.py` scores through the bridge against
-rubrics that the runtime owns, and `scripts/eval_gate.py` no longer needs the
-legacy package. Removing the in-tree `agentic_v2_eval` package (slices D and E)
+Slices A-C are done: `step_scoring.py` scores through the bridge against
+runtime-owned rubrics, and `scripts/eval_gate.py` no longer needs the legacy
+package. Removing the in-tree `agentic_v2_eval` package (slices D and E)
 is still future work.
 
 ## Proposed

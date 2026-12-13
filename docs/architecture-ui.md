@@ -43,8 +43,7 @@ preference that you select with `data-theme`.
 
 ## Routing
 
-`App.tsx` loads every page module with `React.lazy`, so each route in the
-following table is fetched when you first open it.
+`App.tsx` loads every page module with `React.lazy`.
 
 | Route | Product area |
 |---|---|
@@ -87,19 +86,17 @@ history.
 
 ## Model Router and execution provenance
 
-The Model Router is the part of the dashboard where you configure which models
-run. It covers provider creation and editing, safe enable and disable,
+The Model Router covers provider creation and editing, safe enable and disable,
 classified probes, tier chains with dry-run routing, immutable model packs,
 model discovery, hardware fit, and the chat playground.
 
-A model pack is a saved routing configuration that is referenced by an exact
-`{id, version}` pair. After applying the higher-authority direct or environment
-pins, the API resolves which pack to use in this order: the run selection,
-the workflow binding, the global activation, and then the existing settings and
-defaults. The resolution lives in a `ContextVar`, so concurrent runs cannot
-change each other's routing configuration. A completed run record preserves the source, the
-immutable pack snapshot, the requested override, and the model and provider that
-were resolved for every step.
+A model pack is a saved routing configuration, referenced by an exact
+`{id, version}` pair. Direct and environment pins take priority. After those, the
+API resolves routing in this order: the run selection, the workflow binding, the
+global activation, then the existing settings and defaults. The resolution lives
+in a `ContextVar`, so concurrent runs cannot change each other's routing. A
+completed run record keeps the source, the immutable pack snapshot, the
+requested override, and the model and provider resolved for every step.
 
 ## Multimodal playground
 

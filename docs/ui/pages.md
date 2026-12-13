@@ -17,8 +17,8 @@ safest next step.
 
 The run ledger discloses its bounded server window and supports status,
 workflow, and text filters. Press `j`/`k` to move the selection, Enter to open
-the inspector, and Escape to close it, and use the inspector to reach the
-permanent run detail. Live tail keeps its existing visibility and retry
+the inspector, and Escape to close it. The inspector links to the permanent run
+detail. Live tail keeps its existing visibility and retry
 safeguards, and the page does not imply that you have the complete history when
 only a window is loaded.
 
@@ -26,7 +26,7 @@ only a window is loaded.
 
 The permanent run evidence includes metadata, workflow structure, step input and
 output, YAML/JSON evidence, evaluation layers, and guarded replay. A routing
-provenance section, which records how each model was selected, shows:
+provenance section shows:
 
 - selection source (`run`, `workflow`, `global`, or defaults);
 - requested direct model override;
@@ -55,7 +55,7 @@ first-run navigation.
 
 This page combines the workflow graph (DAG), schema-driven inputs, the runtime
 profile, model routing, and optional evaluation or batch configuration. The
-input types include text, numbers, objects, enumerations, and bounded file or
+input types include text, numbers, objects, enums, and bounded file or
 media data URLs. Advanced routing supports these choices:
 
 1. automatic workflow/global/default policy;
@@ -112,7 +112,7 @@ catalogs such as OpenRouter stay navigable without hiding any supported backend.
 
 You can create or edit a provider with a stable identifier, a provider type, an
 HTTP(S) base URL, and an optional environment-variable **name**. Secret values
-are never accepted or returned. Operators can probe, disable, re-enable, and
+are never accepted or returned. You can probe, disable, re-enable, and
 delete a provider with explicit confirmation. Probe results include the
 classified outcome, latency, timestamp, and model count without leaking
 credentials.
@@ -144,8 +144,8 @@ conversation. The image limits and the wire format are in
 
 ## Settings compatibility — `/settings`
 
-This path redirects to `/models?tab=providers`, because there is no separate
-settings information architecture.
+This path redirects to `/models?tab=providers`. There is no separate settings
+information architecture.
 
 ## Responsive behavior
 

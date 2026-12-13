@@ -1,8 +1,7 @@
 # Coding standards
 
 This page summarizes how to write code that fits the repository. The
-configuration files and CI workflows are what enforce it, so they win if they
-disagree with this page.
+configuration files and CI workflows are what enforce it.
 
 ## Python
 

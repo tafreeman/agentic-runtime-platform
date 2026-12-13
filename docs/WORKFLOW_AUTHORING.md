@@ -1,19 +1,15 @@
 # Workflow authoring guide
 
-This guide shows you how to author a YAML workflow definition, validate its
-structure, and execute it from the command line or programmatically
-from Python.
+This guide shows you how to write, validate, and run a YAML workflow.
 
-A workflow is a YAML configuration file that declares individual execution steps
-and the dependencies between them. Each step runs either deterministic Python or a model-backed
-agent, and it can read the workflow inputs and the outputs of earlier steps. The
-executor starts a step as soon as its dependencies finish, up to its configured
-concurrency limit, so independent steps with satisfied dependencies can run in
-parallel.
+A workflow is a YAML file of steps and the dependencies between them. Each step
+runs either deterministic Python or a model-backed agent, and it can read the
+workflow inputs and the outputs of earlier steps. The executor starts a step as
+soon as its dependencies finish, up to its concurrency limit, so independent
+steps with satisfied dependencies can run in parallel.
 
 The built-in workflow definitions live in
-`agentic-workflows-v2/agentic_v2/workflows/definitions/*.yaml`. At execution
-time, the runtime processes a definition in four stages:
+`agentic-workflows-v2/agentic_v2/workflows/definitions/*.yaml`. At run time:
 
 1. `WorkflowLoader` parses the YAML and builds the dependency graph.
 2. `WorkflowRunner` checks required inputs and allowed `enum` values.
@@ -100,7 +96,7 @@ but runtime validation enforces only required values and `enum` constraints.
 
 Outputs determine what the caller receives after execution finishes. Each key
 under `outputs:` maps a workflow-level output name to a `from:` expression, which
-is resolved against the individual step results.
+is resolved against the step results.
 
 ```yaml
 outputs:
@@ -236,8 +232,8 @@ refusals, and prose that only refers to code elsewhere.
   contract, not `coalesce()`, decides whether content is usable.
 - Contracts are optional. `code_artifact` is the only supported kind.
 
-Be aware that this inline content contract does not implement the run-scoped
-path materialization proposed in
+This inline content contract does not implement the run-scoped path
+materialization proposed in
 [ADR-034](adr/ADR-034-path-first-workflow-io-contracts.md). See
 [ADR-052](adr/ADR-052-typed-step-artifact-contracts.md) for what it does cover.
 
@@ -275,8 +271,7 @@ evidence: ${coalesce(
 
 ### Conditions
 
-A `when:` condition makes a step conditional, because the executor skips any
-step whose condition expression evaluates to `false`.
+A step whose `when:` evaluates to `false` is skipped.
 
 ```yaml
 when: ${inputs.review_depth} != 'quick'
@@ -296,18 +291,18 @@ when: ${inputs.max_rounds} >= 2 and not ${steps.audit_round1.outputs.gate_passed
 
 Reading the outputs of a skipped step does not raise an exception. The engine
 instead returns a `_NullSafe` sentinel (a placeholder object) that allows deep
-attribute chaining, is false in a boolean context, and equals `None` in
-comparisons. Because `coalesce()` also ignores it, the expression
+attribute chaining, is false in a boolean context, equals `None` in
+comparisons, and is ignored by `coalesce()`. So
 `${steps.skipped_step.outputs.some_value}` resolves to `None`.
 
 ---
 
 ## Execution patterns
 
-**Sequential.** Chain your steps together with `depends_on` declarations, so that
-each step waits for the previous one to finish before it begins.
+**Sequential.** Chain steps with `depends_on`. Each step waits for the previous
+one.
 
-**Fan-out and fan-in.** Steps that share the same dependency can execute in
+**Fan-out and fan-in.** Steps that share the same dependency can run in
 parallel. A downstream step that lists all of those parallel steps as
 dependencies waits until every one of them has finished:
 
@@ -353,7 +348,7 @@ steps:
       tests: integration_tests
 ```
 
-**Bounded iteration.** `loop_until` executes a step repeatedly until its
+**Bounded iteration.** `loop_until` runs a step repeatedly until its
 condition becomes true or the `loop_max` iteration limit is reached:
 
 ```yaml
@@ -387,7 +382,7 @@ outputs resolves to `None`:
     backend_code: reworked_backend
 ```
 
-**Combined.** Realistic workflows combine all four of these patterns. The shipped
+**Combined.** Real workflows mix all four. The shipped
 `fullstack_generation` workflow runs a sequential design step, fans out into four
 parallel generators, fans in to a review, and then runs a conditional rework
 pass. A deterministic `tier0_overlay` step (`apply_rework`) merges the reworked
@@ -427,8 +422,7 @@ it defines its own `name`, `description`, `depends_on`, `inputs`, and `outputs`.
 
 ### Inline evaluation rubrics
 
-A workflow can embed its own scoring rubric, so the evaluation criteria are kept
-together with the workflow definition. Each criterion has a 1-5 rating scale, a
+A workflow can embed a scoring rubric. Each criterion has a 1-5 rating scale, a
 relative weight, and a critical floor, which is a minimum normalized score. The
 following excerpt is from the shipped `code_review.yaml`, which declares four
 criteria (`correctness_rubric`, `code_quality`, `efficiency`, `documentation`)
@@ -464,8 +458,8 @@ affect the final evaluation result.
 
 ### Model override
 
-A step normally takes its capability tier from the `tier{N}_` prefix of the agent
-name. To pin a specific model for one step, use `model_override`, which can read
+A step's capability tier comes from the `tier{N}_` prefix of the agent name. To
+pin a specific model for one step, use `model_override`, which can read
 an environment variable and fall back to a fixed model:
 
 ```yaml
@@ -537,7 +531,7 @@ following properties:
 5. Artifact-contract configuration.
 6. Evaluation weights, floors, and normalization formula names.
 
-You can also load, validate, and execute workflows programmatically from Python:
+You can also load, validate, and run workflows from Python:
 
 ```python
 from agentic_v2.workflows.loader import WorkflowLoader
@@ -553,9 +547,9 @@ result = await run_workflow("code_review", code_file="main.py")
 
 ## Worked example: bounded review with conditional rework
 
-This complete example generates an implementation and reviews it, and it
-performs additional rework only if the initial review does not approve the code. A second review then checks the reworked
-implementation, and the final step selects the best available code with
+This example generates an implementation and reviews it. It reworks the code
+only if the first review does not approve it. A second review then checks the
+reworked code, and the final step picks the best available code with
 `coalesce()`.
 
 ```yaml

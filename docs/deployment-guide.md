@@ -60,9 +60,9 @@ the ones you must decide for a production deployment are:
 
 Azure OpenAI also supports indexed failover pairs of keys and endpoints
 (`AZURE_OPENAI_API_KEY_0`, `AZURE_OPENAI_ENDPOINT_0`, and so on). The variables
-for Windows AI (Phi Silica) are covered in [Windows AI](tools/windows-ai.md). To
-learn how each security control behaves, see
-[Security hardening](operations/security-hardening.md).
+for Windows AI (Phi Silica) are covered in [Windows AI](tools/windows-ai.md). See
+[Security hardening](operations/security-hardening.md) for how each control
+behaves.
 
 ## Ports
 
@@ -112,10 +112,10 @@ Before deploying to a production or shared environment, verify the following.
 
 ## Security scanning
 
-- **SAST (bandit).** `bandit` performs static analysis of the Python source for
-  common security anti-patterns. No CI job runs it, so run it manually during
-  security audits. The `-ll` flag reports findings of MEDIUM severity and above,
-  but you should still review LOW findings during an audit.
+- **SAST (bandit).** `bandit` scans Python source for common anti-patterns. No
+  CI job runs it, so run it manually during security audits. The `-ll` flag
+  reports findings of MEDIUM severity and above, but still review LOW findings in
+  an audit.
 
   ```bash
   bandit -r agentic-workflows-v2/agentic_v2/ agentic-v2-eval/src/agentic_v2_eval/ tools/ -ll -q

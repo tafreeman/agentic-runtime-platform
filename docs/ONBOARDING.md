@@ -24,8 +24,8 @@ has the full repository map.
 ## 1. Install the workspace
 
 You need Python 3.11 or newer, Node.js 22.22.2 or newer, Git, and PowerShell for
-the repository's `just` recipes, and provider keys are optional. On Windows, run
-this from the repository root:
+the repository's `just` recipes. Provider keys are optional. On Windows, run this
+command from the repository root:
 
 ```text
 just setup
@@ -49,8 +49,8 @@ PowerShell: `.\.venv\Scripts\agentic.exe version`.
 Follow the [quick start](getting-started/quickstart.md), which runs
 `test_deterministic` with `AGENTIC_NO_LLM=1` and expects `Status: SUCCESS`. That
 result confirms workflow discovery, JSON input loading, dependency ordering, and
-result construction, but it does not test a provider. Note that `--input` always
-takes the path to a JSON file. For every command, see the
+result construction, but it does not test a provider. `--input` always takes the
+path to a JSON file. For every command, see the
 [CLI reference](cli-reference.md).
 
 ## 3. Start the backend and dashboard
@@ -63,8 +63,8 @@ You can find the ports, health endpoints, and lifecycle commands in the
 
 Start with
 `agentic-workflows-v2/agentic_v2/workflows/definitions/test_deterministic.yaml`.
-It has two tier-0 agent steps, and tier-0 agents run deterministic Python
-handlers on both engines, so this workflow never calls a model, with or without
+It has two tier-0 agent steps. Tier-0 agents run deterministic Python handlers
+on both engines, so this workflow never calls a model, with or without
 `AGENTIC_NO_LLM=1`.
 
 Next, read `code_review.yaml` and follow how a run moves through it:

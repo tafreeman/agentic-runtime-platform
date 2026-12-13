@@ -73,9 +73,8 @@ identically in every case, for example in failure propagation and in the tools
 registered for a step, so check engine support instead of inferring it.
 `GET /api/adapters` lists the registered engines, and `agentic compare` runs
 both adapters against the same input so you can compare their behavior. The
-`/api/workflows/{name}/capabilities` route answers a different question, because
-it reports the input and output declarations used for dataset matching and says
-nothing about engine support.
+`/api/workflows/{name}/capabilities` route reports a workflow's input and output
+declarations used for dataset matching. It says nothing about engine support.
 
 `AdapterRegistry` is the component that discovers execution engines. At server
 startup it validates the adapter selected by `AGENTIC_DEFAULT_ADAPTER`, so a
@@ -96,8 +95,9 @@ Workflow YAML files define:
 
 The loader turns this YAML into typed definitions and rejects invalid
 dependencies and cycles. The runtime keeps model selection separate from
-workflow structure, so a step only requests a tier or a model. The router then resolves that request using environment pins, saved UI
-settings, provider availability, health, and fallback chains.
+workflow structure, so a step requests a tier or a model. The router then resolves that request
+using environment pins, saved UI settings, provider availability, health, and
+fallback chains.
 
 Personas, which describe how an agent should behave, are Markdown prompt assets
 under `agentic_v2/prompts/` rather than Python agent classes. See
@@ -106,8 +106,9 @@ under `agentic_v2/prompts/` rather than Python agent classes. See
 ## API and event contracts
 
 Pydantic models under `agentic_v2/contracts/`, together with selected server
-models, define the public wire format that API clients receive. Everything
-downstream is generated from those models in this order:
+models, define the public wire format that API clients receive. The committed
+JSON Schemas and the generated TypeScript types come from those models in this
+order:
 
 ```text
 Pydantic models -> committed JSON Schemas -> generated TypeScript
@@ -135,7 +136,7 @@ The server applies authentication, rate limiting, sanitization, and CORS
 `SmartModelRouter` maps a requested capability tier to a model that is currently
 available. It tracks provider health, observes retry guidance, applies
 cooldowns, and tries the configured fallbacks when a model cannot be used. Redis
-can share circuit-breaker state, which records failing models, across workers.
+can share circuit-breaker state across workers.
 When Redis is not configured or cannot be used, routing state stays local to
 each process.
 
@@ -148,8 +149,8 @@ See [Runtime architecture](architecture-runtime.md) and
 
 ## Persistence and shared state
 
-Each kind of data has its own storage backend, and several of them are local to
-one process unless you configure something else:
+Each kind of data has its own storage backend, and some of them are local to one
+process:
 
 | Data | Default behavior | Optional durable or shared behavior |
 |---|---|---|

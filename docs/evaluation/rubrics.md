@@ -7,17 +7,16 @@ tags:
 
 # Rubrics
 
-A scoring rubric names the values that you expect in an evaluation result and
-assigns a relative weight to each one. `Scorer` normalizes every supplied value
-to the range `0.0`–`1.0`, applies the configured weights, and returns a
-weighted aggregate score for the whole result.
+A scoring rubric names the values you expect in a result and gives each one a
+weight. `Scorer` normalizes each supplied value to `0.0`–`1.0`, applies the
+weights, and returns a weighted score.
 
 Rubric names and result keys are case-sensitive, so spell them exactly as the
 rubric defines them.
 
 ## Bundled files
 
-The evaluation package ships with the following YAML configuration files:
+The package ships these YAML files:
 
 | Rubric | Contents | Used by |
 | --- | --- | --- |
@@ -34,8 +33,7 @@ You can pass a file directly to `Scorer` only if it defines a `criteria` list.
 The `quality`, `prompt_standard`, and `prompt_pattern` files instead provide
 configuration for evaluators that call a language model.
 
-You can also list the available rubric files and load one of them
-programmatically at runtime:
+List and load the current files at runtime:
 
 ```python
 from agentic_v2_eval.rubrics import list_rubrics, load_rubric
@@ -117,9 +115,9 @@ thresholds:
   warning: 0.50
 ```
 
-`Scorer.score()` does not apply these thresholds automatically. Your calling
-code must compare `weighted_score` with the intended threshold, or you can use
-the explicit `--fail-under` option of the command-line interface.
+`Scorer.score()` does not apply these thresholds automatically. A caller
+must compare `weighted_score` with the intended threshold, or use the CLI's
+explicit `--fail-under` option.
 
 ```powershell
 agentic-v2-eval evaluate .\results.json --fail-under 0.80
@@ -155,7 +153,7 @@ from agentic_v2_eval import Scorer
 scorer = Scorer("release-rubric.yaml")
 ```
 
-Alternatively, you can supply the same rubric file from the command line:
+Or from the command line:
 
 ```powershell
 agentic-v2-eval evaluate .\results.json `
@@ -163,7 +161,7 @@ agentic-v2-eval evaluate .\results.json `
   --output .\scored.json
 ```
 
-Before you rely on a rubric as a release gate, complete these checks:
+Before you use a rubric as a release gate:
 
 - define how each raw value is produced;
 - keep criterion names identical across producers and the rubric;

@@ -1,13 +1,13 @@
 # AI risk management
 
 This page is an engineering review of the risks in this repository as a software
-platform, and it follows the
+platform, and it uses the
 [NIST AI Risk Management Framework 1.0](https://doi.org/10.6028/NIST.AI.100-1).
 It is not a compliance assessment or a security authorization, and it does not
 claim that a deployment is safe for any specific use.
 
 The framework groups risk work into four functions (**Govern**, **Map**,
-**Measure**, and **Manage**), and it is not meant to be used as a checklist. The
+**Measure**, and **Manage**). It is not a checklist. The
 functions here show what the repository provides and what it lacks, so you can
 see which decisions are left to the owner of a deployment.
 
@@ -169,7 +169,7 @@ add domain validation before downstream systems act on a result.
 
 **Deployment action**
 
-Rebuild and scan release artifacts in the target environment, then check the
+Rebuild and scan release artifacts in the target environment, and verify the
 pinned dependencies and model weights. Review where each one came from, and keep
 a process for applying patches.
 

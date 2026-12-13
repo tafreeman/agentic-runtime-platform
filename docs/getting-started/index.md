@@ -14,13 +14,12 @@ commands.
 ## Run an existing workflow
 
 Start with the [quick start](quickstart.md) to verify the runtime without
-provider credentials. In it, you will install the workspace, create a JSON input
-file, run the deterministic workflow, and inspect the result.
+provider credentials. You will install the workspace, create a JSON input file,
+run the deterministic workflow, and inspect the result.
 
-Setting `AGENTIC_NO_LLM=1` lets you run an LLM-backed workflow without any calls
-to a model provider. The model calls return deterministic placeholder text, so
-this verifies the control flow of the workflow rather than the quality of the
-model.
+`AGENTIC_NO_LLM=1` lets you run an LLM-backed workflow without provider calls. It
+returns fixed placeholder text, so it checks control flow rather than model
+quality.
 
 ## Write a workflow
 

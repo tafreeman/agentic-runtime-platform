@@ -1,8 +1,7 @@
 # Integration architecture — Agentic Runtime Platform
 
-This page explains how the packages in the repository communicate, including the
-boundaries between them, the contract at each boundary, and the network ports. It
-also traces the path from a workflow run to the UI and to offline evaluation.
+How the packages talk to each other: the boundaries, the contract at each one,
+ports, and the path from a workflow run to the UI and to offline evaluation.
 
 ---
 
@@ -26,8 +25,8 @@ has no runtime import of `agentic-v2-eval`. The one source-level reference is in
 `agentic_v2_eval.interfaces.LLMClientProtocol`. That module is an adapter that
 nothing else imports, and it is omitted from coverage.
 `devex/workspace_test_runner.py` also names the evaluation package. The
-evaluation package does not import the runtime, and the UI has no Python imports
-because it communicates with the server only over HTTP and WebSocket.
+evaluation package does not import the runtime. The UI has no Python imports,
+and it talks to the server over HTTP and WebSocket only.
 
 ---
 
@@ -80,8 +79,8 @@ incoming events to React state.
 
 ## Runtime imports from Tools
 
-The runtime package, `agentic-workflows-v2`, imports `agentic-tools` in the
-following three places.
+The runtime package, `agentic-workflows-v2`, imports `agentic-tools` in
+three places.
 
 | Location | Imports | Notes |
 |---|---|---|
@@ -107,15 +106,15 @@ evaluation package even where the tools package is not on `sys.path`.
 
 ## Eval and runtime
 
-The two packages have **no Python import relationship**, so they meet only at the
-data level. The runtime writes run results as JSON files, by default under
-`runs/` in the project root. `agentic-v2-eval evaluate` does not read those files
+The two packages have **no Python import relationship**. They meet at the data
+level: the runtime writes run results as JSON files, by default under `runs/` in
+the project root. `agentic-v2-eval evaluate` does not read those files
 directly, because it takes a JSON list of per-criterion score objects (see
 [Evaluation architecture](architecture-eval.md)). A run file must therefore be
 converted first.
 
-The separation is deliberate, because it lets the evaluation framework score
-outputs from any source, for either offline analysis or CI batch scoring.
+The separation is deliberate. The evaluation framework can score outputs from
+any source, for either offline analysis or CI batch scoring.
 
 ```text
 [Runtime]   writes  runs/{run_id}.json

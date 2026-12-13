@@ -68,7 +68,7 @@ Treat those fields as nullable in your consumer code and branch on `status` / `r
 
 ### Replacement
 
-Use groundkit for retrieval and call it from a tool or a workflow step. Remove `[rag]` from your installation commands and dependency constraints files as well.
+Use groundkit for retrieval and call it from a tool or a workflow step. Remove `[rag]` from your install commands and constraints files.
 
 ---
 
@@ -76,7 +76,7 @@ Use groundkit for retrieval and call it from a tool or a workflow step. Remove `
 
 ### What changed
 
-The sanitization middleware's fail-open switch, which controls whether requests pass through when sanitization fails, no longer accepts the broad boolean synonyms. Prior to 2026-05-09, `AGENTIC_SANITIZER_FAIL_OPEN` accepted `"true"` and `"yes"` as truthy in addition to `"1"`. The current implementation (`server/middleware/__init__.py:_fail_open_enabled()`) uses a strict equality check: **only the exact string `"1"` enables fail-open**. Any other value — including `"true"` and `"yes"` — is treated as fail-closed.
+The sanitization middleware's fail-open switch no longer accepts the broad boolean synonyms. The switch controls whether requests pass through when sanitization fails. Prior to 2026-05-09, `AGENTIC_SANITIZER_FAIL_OPEN` accepted `"true"` and `"yes"` as truthy in addition to `"1"`. The current implementation (`server/middleware/__init__.py:_fail_open_enabled()`) uses a strict equality check: **only the exact string `"1"` enables fail-open**. Any other value — including `"true"` and `"yes"` — is treated as fail-closed.
 
 ### What breaks
 

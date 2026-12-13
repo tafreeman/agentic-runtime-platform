@@ -203,8 +203,8 @@ configured model exists for that account. With the backend running, inspect:
 Invoke-RestMethod http://127.0.0.1:8010/api/models/probe
 ```
 
-For deterministic development, use `AGENTIC_NO_LLM=1`, which proves that the
-runtime flow works, but it does not prove provider access or output quality.
+For deterministic development, use `AGENTIC_NO_LLM=1`. It proves the runtime
+flow, not provider access or output quality.
 
 ### Provider returns 401 or 403
 
@@ -245,7 +245,7 @@ isolation. See [Known limitations](../KNOWN_LIMITATIONS.md).
 
 ### The page loads but API calls fail
 
-First, confirm that FastAPI is on port `8010`. If it is running somewhere else,
+Confirm that FastAPI is on port `8010`. If it is running somewhere else,
 set `VITE_API_PROXY_TARGET` before you start Vite:
 
 ```powershell

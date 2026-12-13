@@ -3,9 +3,9 @@
 **Source:** `agentic-workflows-v2/ui/src/`  
 **System:** [Evidence Ledger](ui/evidence-ledger-design-system.md)
 
-This page lists the production component boundaries of the dashboard. A
-component gets its own specialized version when a generic one would lose
-meaning, accessibility, or performance. For the stack and the routes, see
+These are the production component boundaries of the dashboard. A component gets
+its own specialized version when a generic one would lose semantic fidelity,
+accessibility, or performance. For the stack and the routes, see
 [UI architecture](architecture-ui.md).
 
 ## Application and layout
@@ -39,8 +39,8 @@ compatibility aliases, and they define no separate theme.
 | `ModelFinderPage` | URL-backed Model Router workspace |
 | `NotFoundPage` | Unknown-route recovery |
 
-`SettingsPage` is a direct-component wrapper that is kept for tests and
-embedding, and production `/settings` redirects to the Providers tab.
+`SettingsPage` is a direct-component wrapper kept for tests and embedding.
+Production `/settings` redirects to the Providers tab.
 `PrototypeLabPage` is not imported by production code.
 
 ## Model Router

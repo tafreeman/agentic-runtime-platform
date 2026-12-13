@@ -40,10 +40,10 @@ environment-variable name, never a credential value.
 `POST /api/settings/providers/{provider_id}/probe` probes only the saved, enabled
 provider. Explicit base URLs are restricted to HTTP(S) and reject embedded
 credentials. Ollama uses its tags endpoint, and compatible providers use their
-model-list endpoint with the saved credential named by the environment variable,
-if one is required. Redirects are disabled, timeouts are bounded, and the
-response exposes only a classified status, a message, the latency, a model count,
-and a timestamp.
+model-list endpoint with the credential read from the environment variable named
+on the saved provider record, if one is required. Redirects are disabled,
+timeouts are bounded, and the response exposes only a classified status, a
+message, the latency, a model count, and a timestamp.
 
 ## Model packs
 
@@ -81,8 +81,8 @@ type ChatMessage = {
 };
 ```
 
-The request validator accepts 1–12 ordered parts, PNG, JPEG, WebP, or GIF data
-URLs, and at most five decoded MiB per image. Remote image input and SVG are
+The request validator accepts 1–12 ordered parts, PNG/JPEG/WebP/GIF data URLs,
+and at most five decoded MiB per image. Remote image input and SVG are
 rejected. The route then converts the parts to the block format of the installed
 LangChain provider.
 

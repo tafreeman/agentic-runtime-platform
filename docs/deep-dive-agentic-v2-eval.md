@@ -8,19 +8,19 @@ tags:
 
 # agentic-v2-eval: deep dive
 
-This page covers `agentic-v2-eval/src/agentic_v2_eval/` and describes the
-behavior you need to understand when you extend the package or debug an
-unexpected score. For the component overview, see
+Scope: `agentic-v2-eval/src/agentic_v2_eval/`. This page covers behavior you
+need when extending the package or debugging a score. For the component
+overview, see
 [Architecture](architecture-eval.md). For usage instructions, see
 [Runners](evaluation/runners.md), [Judges](evaluation/judge.md),
 [Rubrics](evaluation/rubrics.md), and [Datasets](evaluation/datasets.md).
 
-Static scoring is deterministic, so identical inputs produce identical results.
-An LLM judge is not deterministic, even with a fixed prompt and temperature.
+Static scoring is deterministic for the same inputs. An LLM judge is not, even
+with a fixed prompt and temperature.
 
 `agentic-tools` is a declared dependency, but the LLM adapter and the dataset
 bridge import it only when they are first used. The runtime imports
-`LLMClientProtocol` and optional scoring helpers, whereas this package never
+`LLMClientProtocol` and optional scoring helpers; this package never
 imports the runtime.
 
 ---
@@ -43,15 +43,15 @@ def generate_text(
 Because the protocol is structural, both the `agentic-tools` `LLMClient` and the
 test fakes satisfy it without importing anything from the evaluation package.
 
-**`Evaluator`**, which is declared as a Protocol in this module and as an
-abstract class in `evaluators/base.py`, defines the evaluation method
-`evaluate(output, expected=None, **kwargs) -> dict[str, Any]`. The returned
-dictionary must include both `score: float` and `passed: bool`.
+**`Evaluator`** is a Protocol here and an abstract class in
+`evaluators/base.py`. It defines
+`evaluate(output, expected=None, **kwargs) -> dict[str, Any]`, and the returned
+dict must include `score: float` and `passed: bool`.
 
 `EvaluatorRegistry` is a class-level `dict` that maps names to evaluator
-classes. `register("name")` stores the class under the lowercased key, so lookups
-with `get(name)` are case-insensitive, and `list_available()` returns the
-registered names.
+classes. `register("name")` stores the class under the lowercased key,
+`get(name)` is case-insensitive, and `list_available()` returns the registered
+names.
 
 ---
 
@@ -65,8 +65,7 @@ You can construct a `Scorer` from a YAML path, a `Path` object, or a dictionary
 with a `"criteria"` list. The scorer silently skips entries that are not mappings
 or that lack a `name`.
 
-The method `score(results: dict[str, float])` processes each configured
-criterion individually, using the following calculation sequence:
+`score(results: dict[str, float])` handles each criterion in turn:
 
 1. Look up `results[criterion.name]`; record it in `missing_criteria` if absent.
 2. Clamp to `[min_value, max_value]`.
@@ -96,15 +95,15 @@ and the configured seed.
 configured choice label on the last line of the response, after stripping and
 lowercasing that line. Failing that, it looks for a contained match anywhere in
 the last three lines. With no match, the evaluator assigns a score of `0.0` and
-sets `passed` to `False`. The original response is always returned as
-`raw_response` for inspection. Write your evaluation prompts so that the
-response ends with the choice label alone.
+sets `passed` to `False`. The raw response is always returned as
+`raw_response`. Write your evaluation prompts so that the response ends with the
+choice label alone.
 
-`QualityEvaluator` uses the same extraction procedure.
+`QualityEvaluator` uses the same extraction.
 
 ### `PatternEvaluator`
 
-`PatternScore` has 17 fields, and the following ones need an explanation:
+`PatternScore` has 17 fields. The ones that need explaining:
 
 - `overall_universal` is the sum of PIF, POI, PC, CA, SRC, and IR (maximum 30).
   PR is used only as a gate, so it is not included in the sum.
@@ -113,7 +112,7 @@ response ends with the choice label alone.
 - `pass_rate` is the fraction of judge runs that returned parseable JSON.
 - `confidence` is the median confidence across successful runs.
 
-The function `_load_pattern_data()` runs at import time and loads the judge
+`_load_pattern_data()` runs at import time and loads the judge
 prompt, instructions, score fields, phases, and state machines from
 `rubrics/prompt_pattern.yaml`. If loading fails, the module continues with empty
 dictionaries and a warning, and `score_pattern()` raises `ValueError` for any
@@ -135,12 +134,12 @@ deduplicated, and their original order is kept.
 
 Each `LLMEvaluatorDefinition` holds a `name`, `system_prompt`,
 `prompt_template`, `choices`, and `model_id`, which defaults to `"gh:gpt-4o"`.
-The method `evaluate(definition, inputs, output, model_override)` fills the
+`evaluate(definition, inputs, output, model_override)` fills the
 template with `inputs` plus `completion=output` and calls the client at
 temperature 0.0.
 
 `_load_definitions()` builds the five built-in definitions from
-`rubrics/quality.yaml` at import time, and the only supported `choices_type` is
+`rubrics/quality.yaml` at import time. The only supported `choices_type` is
 `"standard_5_point"`. The shipped YAML sets no `model_id`, so every built-in
 definition uses the `gh:gpt-4o` model identifier by default. The known
 limitations at the end of this page explain why that matters.
@@ -152,7 +151,7 @@ the `overall_score` (a plain mean), `grade`, and `passed`. It also records up to
 5 `improvements`, deduplicated in insertion order, and a `confidence` value that
 is the median judge confidence.
 
-`score_prompt()` processes its input as follows:
+`score_prompt()` handles input as follows:
 
 - **Truncation.** Input over 18,000 characters keeps the first 16,000 and the
   last 1,000, joined by a truncation marker.
@@ -161,8 +160,8 @@ is the median judge confidence.
 - **Grade.** A at 90% of 10 or more, B at 80%, C at 70%, D at 60%, F below.
   `passed` means `overall_score >= 7.0`.
 
-The language-model judge must return only a JSON object without Markdown code
-fences, and [Judges](evaluation/judge.md) documents the expected response schema.
+The judge must return only a JSON object, without Markdown code fences. The
+expected response schema is in [Judges](evaluation/judge.md).
 
 ---
 

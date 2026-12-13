@@ -67,8 +67,8 @@ port `8000`, so pass `--port 8010` to match the dashboard proxy.
 Before you debug a provider, run the deterministic workflow from the
 [quick start](getting-started/quickstart.md). A successful result verifies the
 local runtime behavior, but it does not prove provider access, streaming quality,
-retry behavior, or structured model output. When you are ready for a deliberate
-provider test, turn off placeholder mode:
+retry behavior, or structured model output. Before a deliberate
+provider test, remove placeholder mode:
 
 ```powershell
 Remove-Item Env:AGENTIC_NO_LLM

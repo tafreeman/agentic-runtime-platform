@@ -102,7 +102,7 @@ path). This protects you from an accidental provider call if you move on to an
 LLM-backed workflow, but it does not test response quality. The command may log
 input-mapping or tool-provider warnings while still completing successfully.
 
-If you want to see the execution plan and step result table, add `--verbose`:
+Add `--verbose` to print the execution plan and step result table:
 
 ```bash
 agentic run test_deterministic \
@@ -155,8 +155,8 @@ PowerShell:
 
 ## 5. Check both adapters
 
-Named workflows run on LangGraph by default, so you can also run the same
-definition through the native engine:
+Named workflows run on LangGraph by default. Run the same definition through the
+native engine:
 
 ```bash
 agentic run test_deterministic \
@@ -164,7 +164,7 @@ agentic run test_deterministic \
   --adapter native
 ```
 
-Alternatively, you can compare both engines in one command:
+Or compare both:
 
 ```bash
 agentic compare test_deterministic \

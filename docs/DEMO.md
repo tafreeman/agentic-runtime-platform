@@ -61,9 +61,9 @@ npm --prefix agentic-workflows-v2/ui run dev
 6. Open the live view and watch each step change state.
 7. Open the saved run after it completes and inspect its step results.
 
-The deterministic workflow has two tier-0 steps, so a successful live run
-confirms that the HTTP request, the execution event stream, and the saved result
-all reached the dashboard.
+The deterministic workflow has two tier-0 steps. A successful live run confirms
+that the HTTP request, execution event stream, and saved result reached the
+dashboard.
 
 ## 4. Optional provider-backed run
 

@@ -54,9 +54,9 @@ directly accept only the exact value `1`, and the tables below mark them.
 
 ## Model providers
 
-Set variables only for the providers that you actually use. Even with valid
-credentials, model availability still depends on the selected adapter, the
-installed dependency extras, endpoint access, and the configured model IDs.
+Set variables only for the providers you use. Model availability still depends on
+the selected adapter, the installed dependency extras, endpoint access, and the
+configured model IDs.
 
 | Provider | Variables |
 |---|---|
@@ -96,8 +96,8 @@ An override does not install a provider package or supply its credential.
 `AGENTIC_JUDGE_MODEL` pins the model that the server uses for evaluation-judge
 scoring. When it is unset, the judge uses the `judge_model` of the run's model
 pack, then `AGENTIC_MODEL_TIER_2`, and then `AGENTIC_MODEL_TIER_1`.
-`AGENTIC_UI_SETTINGS_PATH` relocates the JSON store to which the dashboard writes
-provider endpoints and tier rerankings.
+`AGENTIC_UI_SETTINGS_PATH` relocates the JSON store the dashboard writes
+provider endpoints and tier reranks to.
 
 Setting `AGENTIC_REGISTRY_STRICT=1` makes quarantined model-registry entries
 fatal errors instead of warnings, and `AGENTIC_STRICT_MODEL_VERIFY=1` enables
@@ -131,9 +131,9 @@ every tier is exhausted. See
 | `AGENTIC_EXTERNAL_AGENTS_DIR` | unset | Directory containing additional agent definitions |
 | `SHELL` | `/bin/bash` | Shell executable used by shell-enabled paths |
 
-Note that `AGENTIC_TOKEN_BUDGET` applies to the whole process rather than to a
-single run or tenant, because the shared client accumulates usage until the
-process ends. Placeholder calls do not consume the budget.
+`AGENTIC_TOKEN_BUDGET` applies to the whole process, not to a single run or
+tenant. The shared client accumulates usage until the process ends. Placeholder
+calls do not consume the budget.
 
 Named YAML workflows default to the LangGraph engine, while `DAG` and `Pipeline`
 objects that are generated at runtime use the native engine.
@@ -150,9 +150,9 @@ objects that are generated at runtime use the native engine.
 High-impact built-in tools can require approval even when the global flag is off,
 and a required approval with no registered provider is denied.
 
-`AGENTIC_SANITIZE_AGENT_LOOP` fails safe, which means that an unrecognized value
-leaves sanitization enabled. Sanitization is skipped under `AGENTIC_NO_LLM`, and
-what it covers differs between the two engines:
+`AGENTIC_SANITIZE_AGENT_LOOP` fails safe: an unrecognized value leaves
+sanitization enabled. Sanitization is skipped under `AGENTIC_NO_LLM`. What it
+covers differs between the two engines:
 
 - **Native engine:** the shared LLM client sanitizes every prompt and every
   response, including each turn inside the tool loop.
@@ -170,13 +170,13 @@ what it covers differs between the two engines:
 | `AGENTIC_API_KEY` | unset | Require this key on protected `/api/*` routes |
 
 When the key is set, clients may authenticate with either of two request
-headers. The first is the standard bearer header:
+headers. The first is the bearer header:
 
 ```http
 Authorization: Bearer <key>
 ```
 
-or:
+The second is:
 
 ```http
 X-API-Key: <key>
@@ -278,9 +278,9 @@ python -m pip install \
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `grpc` | `grpc` or `http/protobuf` |
 | `OTEL_SERVICE_NAME` | `agentic-workflows-v2` | Service name in traces |
 
-Be careful with `AGENTIC_TRACE_SENSITIVE=1`, because it can send prompts,
-responses, tool arguments, and retrieval queries to the tracing backend. Apply
-access control and retention rules before you enable it.
+`AGENTIC_TRACE_SENSITIVE=1` can send prompts, responses, tool arguments, and
+retrieval queries to the tracing backend. Apply access control and retention
+rules before you enable it.
 
 The following command starts the server with tracing enabled:
 
@@ -322,8 +322,10 @@ guarantees.
 
 With `auto`, the server tries Redis, then SQLite, and then process memory,
 depending on the installed dependencies and the configuration. If you select a
-backend explicitly, install the matching `redis` or `sqlite` extra. Redis does
-not make the built-in API rate limiter or authentication throttle cluster-wide.
+backend explicitly, install the matching `redis` or `sqlite` extra.
+
+Redis does not make the built-in API rate limiter or authentication throttle
+cluster-wide.
 
 ## LangGraph checkpointing
 
@@ -355,7 +357,7 @@ development server.
 | `VITE_OTEL_ENDPOINT` | unset | OTLP/HTTP endpoint for browser spans |
 | `VITE_AGENTIC_ENABLE_WORKFLOW_BUILDER` / `AGENTIC_ENABLE_WORKFLOW_BUILDER` | on in `vite` dev, off in builds | Compile-time flag for the `/workflows/:name/edit` editor route; a production build needs it set to `1` (dev can opt out with `0`) |
 
-Because of this, you need to restart Vite after changing any of these values.
+Restart Vite after changing these values.
 
 ## Minimal local configurations
 
@@ -392,8 +394,8 @@ AGENTIC_BLOCK_PRIVATE_IPS=1
 AGENTIC_SANITIZER_FAIL_OPEN=0
 ```
 
-You should also configure TLS, an edge rate limiter, storage, network egress
-controls, and secret management outside the application process. See
+Also configure TLS, an edge rate limiter, storage, network egress, and secret
+management outside the application process. See
 [Security hardening](operations/security-hardening.md).
 
 ## See also

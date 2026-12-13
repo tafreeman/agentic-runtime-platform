@@ -44,7 +44,7 @@ network, storage, secret, and tool-policy configuration deliberately.
 
 ### Evaluation
 
-You can score results in two ways:
+There are two evaluation paths:
 
 - the runtime server scores saved runs for the API and dashboard;
 - `agentic-v2-eval` scores structured results offline with rubrics, metrics,
@@ -139,6 +139,6 @@ The maintained list is [Known limitations](KNOWN_LIMITATIONS.md).
 ## Where to go next
 
 The [home page](index.md) has a reading list sorted by task, and if you are new
-to the project, you should read [Contributor onboarding](ONBOARDING.md). You can
-find past design choices, including the ones that were turned down or replaced,
-in the [ADR index](adr/ADR-INDEX.md).
+to the project, you should read [Contributor onboarding](ONBOARDING.md). The
+[ADR index](adr/ADR-INDEX.md) lists the accepted, rejected, and superseded
+decisions.
