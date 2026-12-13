@@ -1,14 +1,17 @@
 # OWASP LLM threat review
 
-This document maps the current runtime to the
-[OWASP Top 10 for LLM Applications 2025](https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/).
-Because this repository runs agents that can call tools, also use the
+This page maps the current runtime to the
+[OWASP Top 10 for LLM Applications 2025](https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/),
+so you can use it as a starting point for a deployment threat model. Because
+the runtime runs agents that can call tools, check the
 [OWASP Top 10 for Agentic Applications 2026](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/)
-when preparing a deployment threat model.
+as well.
 
 This is a source review, not a penetration test, compliance claim, or
-authorization to operate. Controls marked **conditional** only help when the
-related setting, dependency, storage backend, or deployment control is active.
+authorization to operate. Many of the controls below help only when the
+related setting, dependency, storage backend, or deployment control is active,
+and [Controls that require configuration](#controls-that-require-configuration)
+lists the settings to check.
 
 ## Scope and trust boundaries
 
@@ -18,7 +21,7 @@ The review covers:
 - the FastAPI server and workflow engine;
 - cloud and local model providers;
 - agents passing content to other agents;
-- built-in file, Git, shell, HTTP, and MCP tools;
+- built-in file, Git, shell, and HTTP tools, and the optional MCP client;
 - run, audit, trace, dataset, and evaluation storage; and
 - the React dashboard.
 
@@ -36,7 +39,7 @@ model-to-tool, tenant-to-storage, and process-to-external service.
 | LLM05 Improper Output Handling | Pydantic API contracts, validated structured outputs in selected paths, response sanitization, restricted workflow expressions, SSRF checks, and tool argument validation. | Many agent results remain free text. Each downstream consumer must treat model output as untrusted data. |
 | LLM06 Excessive Agency | Per-step tool allowlists, approval gates, file sandbox roots, shell command allowlists, Git subcommand restrictions, HTTP egress checks, timeouts, and bounded agent iterations. | An allowed interpreter, Git command, or HTTP destination may still have broad effects. Approval requires a registered provider, and the dashboard does not yet provide a complete pause-and-resume approval flow. |
 | LLM07 System Prompt Leakage | Direct extraction patterns are detected and repository prompts contain no intended secrets. | Prompt text cannot be assumed confidential. Never put credentials or access decisions in a system prompt. |
-| LLM08 Vector and Embedding Weaknesses | Not applicable — the runtime does not ship a retrieval, embedding, or vector-store component. | A deployment that adds retrieval-augmented generation through an external service must implement its own embedding, vector-store, and document-authorization controls. |
+| LLM08 Vector and Embedding Weaknesses | Not applicable, because the runtime does not ship a retrieval, embedding, or vector-store component. | A deployment that adds retrieval-augmented generation through an external service must implement its own embedding, vector-store, and document-authorization controls. |
 | LLM09 Misinformation | Rubric-based evaluation, dataset gates, multi-step review workflows, and explicit result artifacts make outputs inspectable. | There is no universal real-time factuality or citation verifier. LLM-as-judge results can also be wrong or biased. |
 | LLM10 Unbounded Consumption | Per-IP HTTP rate limiting, failed-authentication throttling, model-provider limits, circuit breakers, concurrency bulkheads, retry limits, token budgets, timeouts, and bounded agent loops. | Application counters are process-local. Multi-replica deployments need gateway limits and shared budget or quota enforcement. |
 
@@ -91,8 +94,9 @@ timeouts, output handling, and the permissions of the server process.
 
 ### Retrieval authorization and provenance
 
+The runtime ships no retrieval component, so this applies only if you add one.
 Sanitization does not determine whether a document is authorized, current, or
-true. A production retrieval pipeline needs:
+true, so a retrieval pipeline you add needs:
 
 - authorization before retrieval, not only after results are returned;
 - tenant isolation backed by validated identity;
@@ -144,4 +148,4 @@ control exists in source.
 - [Supply-chain security](SUPPLY_CHAIN.md)
 - [AI risk management](AI_RISK_MANAGEMENT.md)
 - [Known limitations](KNOWN_LIMITATIONS.md)
-- [MCP integration](../agentic-workflows-v2/agentic_v2/integrations/mcp/README.md)
+- [MCP integration](https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/agentic_v2/integrations/mcp/README.md)

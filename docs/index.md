@@ -14,7 +14,7 @@ prevents downstream steps from using failed or missing outputs.
 
 You get a Python runtime and CLI, a FastAPI server, a React dashboard, an
 evaluation package, and shared model utilities. You can develop locally without
-provider credentials; real model calls need them.
+provider credentials, although real model calls need them.
 
 [Run the quick start](getting-started/quickstart.md){ .md-button .md-button--primary }
 [Read the architecture](ARCHITECTURE.md){ .md-button }

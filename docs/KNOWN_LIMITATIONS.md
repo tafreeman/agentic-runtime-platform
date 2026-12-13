@@ -3,11 +3,11 @@
 > **Audience:** Operators, auditors, and contributors reading failing CI or trying to understand why something "works but not quite."
 > **Last verified:** 2026-12-05 (sections 2.1 to 2.4); 2026-10-18 for the rest
 
-This page records limitations confirmed in the current checkout. Some describe
-accepted design boundaries; others describe work that is not complete. Check the
-linked source and tests when a branch has moved beyond the date above. Each item
-lists its **Surface**, **Risk**, **Workaround**, **Status**, and where a fix is
-expected.
+This page records the limitations confirmed in the current checkout, so you can
+tell an accepted design boundary from work that is not complete yet. If your
+branch has moved past the date above, check the linked source and tests. Each
+item lists its **Surface**, **Risk**, **Workaround**, **Status**, and where a fix
+is expected.
 
 ---
 
@@ -31,10 +31,10 @@ Other endpoint payloads remain manually maintained.
 
 ### 1.2 The 80% coverage gate scopes out optional provider/plugin surfaces
 
-The 80% gate (`fail_under = 80` in `[tool.coverage.report]`, enforced by a `coverage report --fail-under=80` step) measures the core runtime only. By design, `[tool.coverage.run] omit` in `agentic-workflows-v2/pyproject.toml` excludes specific optional provider and plugin files from the gated number: three **LangChain adapter** modules (`agentic_v2/langchain/agents.py`, `model_builders.py`, `tools.py`), the per-provider **model backends and client glue** (`agentic_v2/models/backends_*.py`, `client.py`, `llm.py`, the ExecutionKit bridge modules), MCP integrations (`agentic_v2/integrations/mcp/*`), `workflows/runner.py`, the concrete agent implementations, and CLI/prompt scaffolding. Other modules in those packages, including the smart router, are inside the gated figure.
+The 80% gate (`fail_under = 80` in `[tool.coverage.report]`, enforced by a `coverage report --fail-under=80` step) measures the core runtime only. By design, `[tool.coverage.run] omit` in `agentic-workflows-v2/pyproject.toml` leaves specific optional provider and plugin files out of the gated number. These are three **LangChain adapter** modules (`agentic_v2/langchain/agents.py`, `model_builders.py`, `tools.py`), the per-provider **model backends and client glue** (`agentic_v2/models/backends_*.py`, `client.py`, `llm.py`, the ExecutionKit bridge modules), MCP integrations (`agentic_v2/integrations/mcp/*`), `workflows/runner.py`, the concrete agent implementations, and CLI/prompt scaffolding. Other modules in those packages, including the smart router, are inside the gated figure.
 
 - **Why:** These surfaces need external services or extras and are exercised by their own targeted suites. Folding them into the gated percentage would make the number reflect provider availability rather than core-code health.
-- **Surface:** The coverage badge reflects core coverage, not whole-repo coverage. The omitted files are tested but not inside the gated figure; for example `agentic_v2/langchain/tools.py` (the LangChain adapter's own approval-gate re-implementation, see §4.3) and `agentic_v2/models/backends_base.py` / `backends_cloud.py` / `backends_local.py` (per-provider format translation) are listed by name in the `omit` array.
+- **Surface:** The coverage badge reflects core coverage, not whole-repo coverage. The omitted files are tested but sit outside the gated figure. For example, `agentic_v2/langchain/tools.py` (the LangChain adapter's own approval-gate re-implementation, see §4.3) and `agentic_v2/models/backends_base.py` / `backends_cloud.py` / `backends_local.py` (per-provider format translation) are listed by name in the `omit` array.
 - **Status:** Intentional. CI publishes a separate ungated `whole-repo-coverage` artifact across the runtime, eval package, and shared tools for visibility.
 - **Upstream fix:** Decide whether any optional surface should move from visibility-only reporting into a blocking gate (not yet scheduled).
 
@@ -57,7 +57,7 @@ A runtime install without the `langchain` extra succeeds, but `--adapter langcha
 - **Surface:** `agentic_v2/langchain/` imports are guarded with `try/except ImportError`.
 - **Risk:** Confusing first-run failure if a contributor installed minimal extras.
 - **Workaround:** Install with the `langchain` extra (included in `just setup`), or pass `--adapter native` explicitly.
-- **Status:** The extra stays optional by design; only the error timing improved. The server and CLI now fail early. `AdapterRegistry.validate_selected()` runs at FastAPI lifespan startup and raises `ConfigurationError` with an install hint before any request is processed; the CLI path also calls it (in `agentic_v2/adapters/workflows.py`, used by `agentic run` and `agentic compare`), so `agentic run --adapter langchain` fails before any step runs. See [ADR-020](adr/ADR-020-langchain-adapter-eager-validation.md).
+- **Status:** The extra stays optional by design; only the error timing improved. The server and CLI now fail early. `AdapterRegistry.validate_selected()` runs at FastAPI lifespan startup and raises `ConfigurationError` with an install hint before any request is processed. The CLI path calls it too (in `agentic_v2/adapters/workflows.py`, used by `agentic run` and `agentic compare`), so `agentic run --adapter langchain` fails before any step runs. See [ADR-020](adr/ADR-020-langchain-adapter-eager-validation.md).
 - **Upstream fix:** Two rough edges remain, and fixing them is a code change. The CLI prints the install hint through Rich markup, which strips `[langchain]`, so you see `pip install -e '.'` (the same happens in `agentic validate`). And `agentic compare` shows only a `failed` row for the missing adapter, with no hint. The full command, from the repository root, is `python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt`.
 
 ### 2.2 A run with placeholder output reports `DEGRADED` only in the CLI
@@ -145,15 +145,15 @@ An injectable `ApprovalProvider` (`agentic_v2/governance/approval.py`) is consul
 What is **not** built yet is the UI-driven *pause-and-resume* flow: suspending a run, showing an approval prompt to an operator in the web UI, and resuming on their click.
 
 - **Surface:** `agentic_v2/governance/approval.py` (gate + providers), `agentic_v2/engine/tool_execution.py` and `agentic_v2/agents/base.py` (dispatch-point wiring), `agentic_v2/contracts/events.py` (`approval_required` / `approval_decision` events).
-- **Current behavior:** the registered provider decides synchronously. The agent loop emits the contract events on its event bus. The engine tool loop reports approval request and decision through the logger (WARNING for request, INFO for decision) and in the serialized result metadata, not as streamed events, because the engine dispatch point has no clean event channel.
-- **Risk:** Operators must wire a provider programmatically (`set_approval_provider(...)`) at process start; there is no web-UI approval queue. Gated tools fail closed until a provider is registered, which is the intended safe default but will block runs that expected those tools to execute unattended.
+- **Current behavior:** the registered provider decides synchronously. The agent loop emits the contract events on its event bus. The engine tool loop reports the approval request and decision through the logger (WARNING for request, INFO for decision) and in the serialized result metadata. It does not stream them as events, because the engine dispatch point has no clean event channel.
+- **Risk:** Operators must wire a provider programmatically (`set_approval_provider(...)`) at process start; there is no web-UI approval queue. Gated tools fail closed until you register a provider. That is the intended safe default, but it will block runs that expected those tools to execute unattended.
 - **Workaround:** Register an `ApprovalProvider` at startup (`AutoApproveProvider` for trusted environments, `CallbackApprovalProvider`/`PolicyApprovalProvider` for selective approval), or disable the requirement per tool or globally. See [Approval gates in security-hardening.md](operations/security-hardening.md#approval-gates).
 - **Status:** Programmatic gate shipped and tested (`tests/test_approval_gates.py`). UI pause/resume is an explicit follow-on; the wire events exist so the server and UI can build on them.
 - **Upstream fix:** A server-side approval queue and WebSocket-driven pause/resume in the UI, streaming `approval_required`/`approval_decision` from the engine path (not yet scheduled).
 
 ### 4.4 SSRF guard cannot fully close DNS rebinding without network-layer egress control
 
-The SSRF guard (`agentic_v2/security/url_guard.py`) validates a URL's resolved addresses before each request and re-validates every redirect hop. To resist DNS rebinding it also **pins the connection** to a validated address: the aiohttp path wraps the connector in a `GuardedResolver` that re-checks each address at connect time, and the httpx (LangChain) path rewrites the request URL to the validated IP while carrying the real hostname in the `Host` header / `sni_hostname` extension.
+The SSRF guard (`agentic_v2/security/url_guard.py`) validates a URL's resolved addresses before each request and re-validates every redirect hop. To resist DNS rebinding it also **pins the connection** to a validated address: the aiohttp path wraps the connector in a `GuardedResolver` that re-checks each address at connect time. The httpx (LangChain) path rewrites the request URL to the validated IP while carrying the real hostname in the `Host` header / `sni_hostname` extension.
 
 - **Surface:** `agentic_v2/security/url_guard.py` (`validate_url_pinned`, `check_resolved_address`), `agentic_v2/tools/builtin/http_ops.py` (`GuardedResolver`), `agentic_v2/langchain/tools.py` (`_pin_request_target`).
 - **Residual risk:** Pinning relies on the resolver returning the same answer the guard validated, and OS-level resolver caching is outside the application's control. A hostile authoritative DNS server with a near-zero TTL is a real threat model that application-layer checks alone cannot fully defeat. The guard is **defense-in-depth**, not a complete boundary.
@@ -164,7 +164,7 @@ The SSRF guard (`agentic_v2/security/url_guard.py`) validates a URL's resolved a
 
 ### 4.5 `X-Tenant-ID` is client-supplied and spoofable in the default configuration
 
-Tenant scoping ([ADR-022](adr/ADR-022-tenant-isolation.md)) resolves a tenant from OIDC claims first, then falls back to the `X-Tenant-ID` request header when OIDC is inactive, then to the `default` tenant. In the shipped default configuration, OIDC is disabled (`agentic_oidc_enabled` defaults to `False`) and no `AGENTIC_API_KEY` is set (`server/auth.py`: "all requests pass through unchanged"; `server/lifespan.py` warns "all API routes are publicly accessible"). Nothing authenticates the caller, so `X-Tenant-ID` is entirely client-supplied and any caller can select any tenant's scope by setting the header. Per ADR-022 the header is a *compatibility* mechanism, not a hard trust boundary.
+Tenant scoping ([ADR-022](adr/ADR-022-tenant-isolation.md)) resolves a tenant from OIDC claims first, then falls back to the `X-Tenant-ID` request header when OIDC is inactive, then to the `default` tenant. In the shipped default configuration, OIDC is disabled (`agentic_oidc_enabled` defaults to `False`) and no `AGENTIC_API_KEY` is set (`server/auth.py`: "all requests pass through unchanged"; `server/lifespan.py` warns "all API routes are publicly accessible"). Nothing authenticates the caller. As a result, `X-Tenant-ID` is entirely client-supplied, and any caller can select any tenant's scope by setting the header. Per ADR-022 the header is a *compatibility* mechanism, not a hard trust boundary.
 
 - **Surface:** `agentic_v2/core/tenant.py` (`get_tenant_context`), `agentic_v2/server/auth.py` (`APIKeyMiddleware`, reads `AGENTIC_API_KEY`), `agentic_v2/settings.py` (`agentic_oidc_enabled`).
 - **Risk:** With OIDC off and no API key, a caller can read or write another tenant's runs and datasets by choosing its `X-Tenant-ID`. Path-traversal checks still confine access to the *selected* tenant's directory, but nothing binds the request to the caller's *own* tenant.
@@ -174,7 +174,7 @@ Tenant scoping ([ADR-022](adr/ADR-022-tenant-isolation.md)) resolves a tenant fr
 
 ### 4.12 `execute_python` is a best-effort denylist, not a sandbox
 
-`CodeExecutionTool` (`execute_python`) runs model-supplied Python in a child process. Before running, it rejects code matching a denylist of risky imports, attributes and patterns. The `denylist=True` default enables that pre-flight check (the old `sandbox=` keyword is a deprecated alias for it); it does not isolate the process.
+`CodeExecutionTool` (`execute_python`) runs model-supplied Python in a child process. Before running, it rejects code matching a denylist of risky imports, attributes and patterns. The `denylist=True` default enables that pre-flight check (the old `sandbox=` keyword is a deprecated alias for it). The check does not isolate the process.
 
 - **Surface:** `agentic_v2/tools/builtin/code_execution.py` (`_check_code_safety`, `_child_preexec`); tests in `tests/test_code_execution.py`.
 - **Risk:** The denylist is in-child and bypassable; the child inherits the server's file system, network access, and environment. Memory and process rlimits are applied only on POSIX (`os.name != "nt"`), so on Windows only the timeout bounds the child. There is no Docker or container backend.
@@ -216,6 +216,6 @@ exist.
 
 ## 6. How this list is maintained
 
-- Add any limitation discovered in the wild here with a Status and a workaround. Do not hide limitations in issue trackers.
+- When you find a limitation in real use, add it here with a Status and a workaround. Do not hide limitations in issue trackers.
 - When a limitation is fixed, remove the entry and link the fix from `CHANGELOG.md` under the release it shipped in.
 - Refresh the "Last verified" date at the top whenever an entry is added, resolved, or materially changed.
