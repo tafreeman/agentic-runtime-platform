@@ -1,12 +1,17 @@
 # Shared tools package
 
-The repository root installs the `agentic-tools` Python package from `tools/`.
-It contains model clients, discovery utilities, local-model helpers, and
-benchmark code shared by the other packages.
+The repository root installs the `agentic-tools` Python package from `tools/`,
+which holds the model client, discovery and probe scripts, local-model helpers
+and benchmark code that the other two packages share. Use it to send a one-off
+request to a model, check which providers respond on your machine, or run a
+small model comparison before you change the runtime's routing.
 
-`agentic-tools` and the `agentic_v2` runtime have separate provider-routing
-implementations. A model setting that affects one does not automatically affect
-the other.
+`agentic-tools` and the `agentic_v2` runtime route providers separately, so a
+model setting that changes one does not change the other.
+
+GitHub retired GitHub Models upstream on 2026-07-30. Several of these tools
+still name `gh:` models as defaults or examples, and those calls now fail, so
+pass another provider's model explicitly.
 
 ## Choose a guide
 
@@ -44,16 +49,16 @@ From the repository root:
 python -m pip install -e .
 ```
 
-The root package requires Python 3.11 or newer.
+The root package requires Python 3.11 or newer and installs the `anthropic` and
+`openai` SDKs. A few features need packages it does not declare:
 
-Optional features have additional requirements:
+- Local ONNX models need the `onnxruntime-genai` package that matches your
+  hardware.
+- The provider-limit checker needs `requests`.
+- Gemini calls need `google-generativeai`.
 
-- local ONNX: install the appropriate `onnxruntime-genai` package for the
-  target hardware;
-- provider-limit inspection: install `requests`;
-- remote provider SDKs or local runtimes: follow the provider-specific guide.
-
-The repository-wide setup command installs all local packages:
+The repository-wide setup command installs the root package, both workspace
+packages and the dashboard's npm dependencies:
 
 ```powershell
 just setup
@@ -64,15 +69,14 @@ manual commands in [Installation](../getting-started/installation.md).
 
 ## Keep results reproducible
 
-When using discovery, probes, rankings, or benchmarks, record:
+Provider catalogs and limits change without a repository change, so a saved
+probe or benchmark only describes the moment it ran. When you keep a result,
+record:
 
-- the exact model identifier;
-- provider endpoint and model revision when available;
-- prompt or task revision;
-- temperature and output limit;
-- probe and benchmark timestamp;
-- whether remote providers were enabled; and
-- the generated JSON result file.
-
-Availability and provider limits change. A saved probe is evidence for its
-timestamp, not a permanent model catalog.
+- the exact model identifier
+- the provider endpoint and model revision, when available
+- the prompt or task revision
+- the temperature and output limit
+- the probe or benchmark timestamp
+- whether remote providers were enabled
+- the generated JSON result file

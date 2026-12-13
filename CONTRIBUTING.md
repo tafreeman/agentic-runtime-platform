@@ -1,7 +1,8 @@
 # Contributing
 
-Use this guide when preparing a change for review. To install and use the
-platform, start with [Getting started](docs/getting-started/index.md).
+Use this guide when you prepare a change for review.
+If you only want to install and use
+the platform, start with [Getting started](docs/getting-started/index.md).
 
 ## Repository boundaries
 
@@ -17,10 +18,10 @@ This monorepo contains three Python packages and one frontend:
 
 The runtime and evaluation packages depend on the root `agentic-tools` package
 through the workspace configuration. Do not introduce another cross-package
-import or an editable sibling-repository dependency without reviewing
-[Architecture](docs/ARCHITECTURE.md) and the relevant ADRs. The existing
-`agentic_v2/models/llm.py` import from `agentic_v2_eval` is a known legacy
-exception; do not add more.
+import or an editable sibling-repository dependency without first reviewing
+[Architecture](docs/ARCHITECTURE.md) and the relevant architecture decision
+records (ADRs). The `agentic_v2/models/llm.py` import from `agentic_v2_eval` is a
+known legacy exception, so do not add more like it.
 
 Package-specific notes are in
 [`agentic-workflows-v2/CONTRIBUTING.md`](agentic-workflows-v2/CONTRIBUTING.md).
@@ -38,9 +39,10 @@ python -m pip install pre-commit
 pre-commit install --install-hooks
 ```
 
-`just setup` installs into `.venv` but does not activate it. The
+The `just setup` command installs into `.venv` but does not activate it, and the
 `pre-commit install --install-hooks` step also installs the commit-message hook.
-The `justfile` uses PowerShell. For Linux, macOS, or a system without `just`, follow the
+Because the `justfile` uses PowerShell, on Linux, macOS, or a system without
+`just` you should follow the
 [manual installation](docs/getting-started/installation.md#manual-setup).
 
 Do not place provider credentials in committed files. Copy `.env.example` to
@@ -48,9 +50,9 @@ the ignored `.env` file only when a live-provider test needs it.
 
 ### Fast smoke check
 
-A quick check that needs no provider key. Activate the environment first,
-because `agentic validate` needs the `langchain` extra. Run it from the
-repository root.
+This quick check needs no provider key. Activate the environment first, because
+`agentic validate` needs the `langchain` extra, and then run these commands from
+the repository root.
 
 Bash:
 
@@ -91,15 +93,16 @@ git switch -c feature/short-description
 
 Use the prefix `feature/`, `fix/`, `chore/`, or `docs/`.
 
-- Keep package boundaries intact.
-- Add or update tests with behavior changes.
+- Keep the package boundaries intact.
+- Add or update tests when you change behavior.
 - Update user documentation when a command, endpoint, environment variable,
   schema, workflow, or UI behavior changes (see
   [Write documentation](#write-documentation)).
-- Do not edit `CHANGELOG.md` in a feature PR: every open PR editing its top
-  conflicted with every other. Write a clear squash-merge title instead; release
-  notes are generated from those titles (`.github/release.yml`) and the
-  changelog is updated once, when a release is cut.
+- Do not edit `CHANGELOG.md` in a feature PR, because every open PR that edited
+  its top conflicted with every other one. Write a clear squash-merge title
+  instead. Release notes are generated from those titles
+  (`.github/release.yml`), and the changelog is updated once, when a release is
+  cut.
 - Add an ADR for a material architecture or security-boundary decision.
 - Do not reformat unrelated files, and preserve generated files unless the
   source contract changed.
@@ -122,9 +125,9 @@ docs(engine): correct CLI persistence limits
 test(engine): cover timeout cancellation
 ```
 
-Temporary `wip` commits are fine on a feature branch but must be squashed before
-merge. The repository removes AI-assistant co-author trailers; human and
-service-bot co-authors are preserved.
+Temporary `wip` commits are fine on a feature branch, but you must squash them
+before merge. The repository also removes AI-assistant co-author trailers, while
+human and service-bot co-authors are preserved.
 
 ## Run checks
 
@@ -139,11 +142,11 @@ npm --prefix agentic-workflows-v2/ui run build
 
 Use `just ui-check` instead of the last command when you changed the frontend
 or the wire contracts: it also runs the UI tests with their coverage floors.
-`just test` runs the runtime, evaluation, cross-package, and UI unit tests; some
-live-provider and slow checks are intentionally separate. `just docs` runs the
-three documentation checks below.
+The `just test` command runs the runtime, evaluation, cross-package, and UI unit
+tests, but some live-provider and slow checks are intentionally separate. The
+`just docs` command runs the three documentation checks below.
 
-Narrower commands for use while you work:
+While you work, you can use these narrower commands:
 
 ```bash
 python -m pytest agentic-workflows-v2/tests -q
@@ -160,15 +163,15 @@ python scripts/check-doc-drift.py
 python scripts/generate_doc_stats.py --check
 ```
 
-`python scripts/validate-workflows.py` validates the workflow YAML files. If
-MkDocs and its plugins are installed, also run `mkdocs build --strict`. Do not
-add a command to documentation until it has been run from the directory the
+To validate the workflow YAML files, run `python scripts/validate-workflows.py`,
+and if MkDocs and its plugins are installed, also run `mkdocs build --strict`. Do
+not add a command to documentation until it has been run from the directory the
 page specifies.
 
 ### Match the checks to what you changed
 
-The checks above are the pre-PR gate. While you work, run the ones that match
-the surface you touched.
+The checks above are the gate before you open a pull request. While you work, run
+only the ones that match the code you changed.
 
 Runtime Python (`agentic-workflows-v2/agentic_v2/` and its tests). Run these
 from `agentic-workflows-v2/`:
@@ -230,10 +233,10 @@ npm run test:e2e
 npm run test:e2e:5x
 ```
 
-The single spec is the fast subset. `npm run test:e2e` runs the whole suite
-once, which is what the `e2e-streaming` pull request check runs.
-`test:e2e:5x` runs the whole suite five times and is the flake gate the
-nightly workflow uses, not a pull request check.
+Running the single spec gives you the fast subset. The `npm run test:e2e` command
+runs the whole suite once, which is what the `e2e-streaming` pull request check
+does. The `test:e2e:5x` script runs the whole suite five times, and the nightly
+workflow uses it as the flake gate rather than a pull request check.
 
 Evaluation (`agentic-v2-eval/`, `datasets/`, `scripts/eval_gate.py`, or
 `agentic_v2/scoring/`):
@@ -250,18 +253,18 @@ python -m ruff format --check src/
 python -m mypy src/agentic_v2_eval --config-file pyproject.toml
 ```
 
-The first command is a scorer regression gate: it scores committed results and
-never calls a model, so it says nothing about model output quality. The live
-gate (`--live`) runs nightly with `--require-live`, so a skip (no provider key)
-fails. Provider secrets reach only scheduled and manual runs, so a
+The first command is a scorer regression gate, which scores committed results and
+never calls a model, so it says nothing about model output quality. The live gate
+(`--live`) runs nightly with `--require-live`, so a skip caused by a missing
+provider key fails the run. Provider secrets reach only scheduled and manual runs, so a
 `run-live-eval`-labelled pull request gets no keys and exits as skipped, which
 is not evidence of a live pass. To run the live gate against a branch that
 changes live provider routing or judge prompts, start `eval-package-ci.yml`
 with "Run workflow" on that branch. A case fails if any step fell back to
 placeholder output (no model answered).
 
-Optional extras. These test modules skip themselves when the extra is missing,
-so a green run proves nothing until the extra is installed. Install all three
+Optional extras. The test modules for each optional extra skip themselves when
+the extra is missing, so a green run proves nothing until you install it. Install all three
 together, as the `EK step-delegation (approval-gate) tests` job does, and
 confirm each import first. Run the pytest commands from
 `agentic-workflows-v2/`:
@@ -317,7 +320,7 @@ constraints file:
 
 ## What CI checks
 
-The workflow files under `.github/workflows/` are the source of truth. Do not
+The workflow files under `.github/workflows/` are the source of truth, so do not
 infer a green full matrix from one local test command. The blocking checks
 include:
 
@@ -367,8 +370,8 @@ directory on its own.
 
 ## Change generated contracts
 
-When a Pydantic event or server model changes, regenerate the committed
-schemas and TypeScript types:
+When a Pydantic event or server model changes, you need to regenerate the
+committed schemas and TypeScript types so the frontend contract stays in step:
 
 ```bash
 cd agentic-workflows-v2
@@ -384,9 +387,10 @@ or JSON schema files by hand.
 ## Write documentation
 
 Use the shortest page that answers the reader's task. Prefer an exact command
-over a description, a table for field or endpoint mappings, a small verified
-example over a hypothetical large one, a direct limitation over promotional
-wording, and a link to one canonical explanation over copied sections.
+over a description, and use a table for field or endpoint mappings. A small
+verified example is better than a large hypothetical one, and a direct limitation
+is better than promotional wording. Link to one canonical explanation instead of
+copying sections.
 
 Update these documents with the matching change:
 
@@ -418,9 +422,9 @@ Add an ADR when a change:
   security boundary; or
 - establishes a pattern future contributors will need to follow.
 
-Use [ADR-INDEX.md](docs/adr/ADR-INDEX.md) to choose the next number and review
-the status of related decisions. Do not reuse a documented numbering gap. An ADR
-is not required for a local refactor that preserves public behavior.
+Use [ADR-INDEX.md](docs/adr/ADR-INDEX.md) to choose the next number and to
+review the status of related decisions, and do not reuse a documented numbering
+gap. You do not need an ADR for a local refactor that preserves public behavior.
 
 ## Pull request
 
@@ -441,7 +445,7 @@ checklist and the per-surface checks.
 
 ## Security reports
 
-Do not open a public issue for a vulnerability. Follow
+Do not open a public issue for a vulnerability. Instead, follow
 [`agentic-workflows-v2/SECURITY.md`](agentic-workflows-v2/SECURITY.md).
 
 Runtime secrets must be resolved through the repository's secret-provider

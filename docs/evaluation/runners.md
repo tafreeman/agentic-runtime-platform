@@ -7,9 +7,11 @@ tags:
 
 # Evaluation runners
 
-An evaluation runner applies a caller-supplied function to a collection of test
-cases. Runners handle iteration, progress, and errors. They do not choose a
-rubric or decide whether a score passes.
+An evaluation runner applies a function you supply to a collection of test
+cases, so you do not have to write the loop, progress reporting and error
+handling each time. Runners do not choose a rubric or decide whether a score
+passes, which stays the job of your evaluator function and of the
+[runtime evaluation gates](gating.md).
 
 ## Choose a runner
 
@@ -20,8 +22,8 @@ rubric or decide whether a score passes.
 | `AsyncStreamingRunner` | Synchronous or asynchronous | Async iterator as cases finish | Bounded; default `5` |
 
 `BatchRunner` and `StreamingRunner` are exported from
-`agentic_v2_eval.runners`. `AsyncStreamingRunner` currently requires a direct
-import from `agentic_v2_eval.runners.streaming`.
+`agentic_v2_eval.runners`, but `AsyncStreamingRunner` is not, so you import it
+directly from `agentic_v2_eval.runners.streaming`.
 
 ## Batch runner
 
@@ -58,7 +60,9 @@ print(batch.success_rate)
 | `failed` | Calls that raised |
 | `success_rate` | `successful / total` |
 
-`success_rate` measures runner completion. It does not measure answer quality.
+`success_rate` measures how many evaluator calls completed without an
+exception, not how good the answers were, so a run where every case scored
+badly can still report `1.0`.
 
 The constructor accepts:
 
@@ -71,7 +75,8 @@ BatchRunner(
 )
 ```
 
-With `continue_on_error=False`, the first evaluator exception is raised.
+With `continue_on_error=False`, the runner stops and raises the first
+evaluator exception instead of recording it in `errors`.
 
 For a result list without statistics, use:
 
@@ -106,13 +111,14 @@ for result in runner.iter_results(cases):
     print(result)
 ```
 
-`iter_results()` yields successful results. It logs and skips evaluator errors
-when `continue_on_error=True`.
+`iter_results()` yields only successful results, and when
+`continue_on_error=True` it logs each evaluator error and skips that case
+without calling `on_error`.
 
 ## Asynchronous streaming runner
 
-Use the async runner for network-bound evaluators when concurrent calls are
-safe:
+Use the async runner for network-bound evaluators, such as one that calls a
+model API, when the service can take several concurrent calls:
 
 ```python
 import asyncio
@@ -135,8 +141,9 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-The runner accepts a normal iterable or an async iterable. Results are yielded
-in completion order, which may differ from input order.
+The runner accepts a normal iterable or an async iterable, and it yields
+results in completion order, which may differ from input order, so carry an
+identifier in each result as the example does.
 
 ## Error behavior
 
@@ -149,7 +156,7 @@ in completion order, which may differ from input order.
 
 ## Reporting results
 
-Reporters accept a list of dictionaries:
+Reporters turn a list of result dictionaries into a file you can share:
 
 ```python
 from agentic_v2_eval.reporters import MarkdownReporter
@@ -158,11 +165,13 @@ MarkdownReporter().generate(batch.results, "evaluation-report.md")
 ```
 
 If an evaluator returns dataclasses such as `StandardScore` or `PatternScore`,
-call `to_dict()` before passing them to a reporter.
+call `to_dict()` on each one before passing them to a reporter, because the
+reporters expect plain dictionaries.
 
 ## CLI
 
-The CLI scores existing JSON data; it does not expose these runner classes:
+The CLI scores JSON data that already exists and does not expose these runner
+classes, so use it after a run rather than to drive one:
 
 ```powershell
 agentic-v2-eval evaluate .\results.json --output .\scored.json

@@ -1,11 +1,12 @@
 # Development without a model provider
 
 Set `AGENTIC_NO_LLM=1` to replace the runtime's normal native and LangChain
-model clients with deterministic placeholder implementations. This prevents
-those clients from calling a provider.
+model clients with deterministic placeholder implementations, which means those
+clients never call a model provider.
 
 Use this mode to test workflow structure, scheduling, events, persistence, and
-UI flow. Do not use it to test output meaning or provider behavior.
+the user interface flow. Do not use it to test what the output means or how a
+provider behaves.
 
 ## Enable it
 
@@ -25,15 +26,15 @@ $env:AGENTIC_NO_LLM = "1"
   --input agentic-workflows-v2\tests\fixtures\deterministic_input.json
 ```
 
-`test_deterministic` contains two tier-0 agent steps. In the current native
-and LangGraph paths those agents execute deterministic echo/count handlers
-without entering a model-client loop. The workflow finishes with
-`Status: SUCCESS` and returns the declared `processed_text` and `step_count`
-outputs, making it the preferred adapter smoke test.
+The `test_deterministic` workflow contains two tier-0 agent steps, and in the
+current native and LangGraph execution paths those agents run deterministic
+echo/count handlers without entering a model-client loop. The workflow finishes
+with `Status: SUCCESS` and returns the declared `processed_text` and
+`step_count` outputs, which makes it the preferred adapter smoke test.
 
-Tier-1 and higher agents still use placeholder clients in this mode. Depending
-on the client path, placeholder output may be a fixed text value or a small
-mapping such as:
+Agents at tier 1 and higher still use placeholder clients in this mode.
+Depending on the client path, the placeholder output may be a fixed text value
+or a small mapping such as:
 
 ```text
 {"placeholder": true, "reason": "llm_unavailable"}
@@ -47,8 +48,8 @@ mapping such as:
 - WebSocket and server-sent event plumbing for placeholder responses; and
 - deterministic orchestration fallback where implemented.
 
-The LangChain adapter still requires the `langchain` extra because its graph
-and message types must be importable:
+The LangChain adapter still requires you to install the `langchain`
+extra, because its graph and message types must be importable:
 
 ```text
 python -m pip install -e "./agentic-workflows-v2[langchain]"
@@ -67,23 +68,24 @@ Placeholder mode does not test:
 - latency, retry, fallback, or cost behavior; or
 - provider SDK request and response compatibility.
 
-It is also unsuitable for production or shared deployments and for capacity or
-performance tests.
+The mode is also unsuitable for production deployments, shared deployments, and
+capacity or performance tests.
 
-Placeholder output is deterministic for the selected path, but its shape is
-not a substitute for a real provider response. A step that requires a specific
-model schema may fail honestly or take a fallback path. That is not evidence
-that the same step will fail with a configured model.
+Placeholder output is deterministic for the execution path you select, but its
+shape is not a substitute for a real provider response. A step that requires a
+specific model schema may therefore fail honestly or take a fallback path, and
+that is not evidence that the same step will fail with a configured model.
 
 ## Independent features
 
-`AGENTIC_NO_LLM` does not turn every AI-related component into a fake:
+Setting `AGENTIC_NO_LLM` does not turn every AI-related component into a
+placeholder, so check these cases separately:
 
 - `agentic-v2-eval` can run deterministic rubric and metric scoring without a
   key, but its LLM-backed evaluators still need an injected live or fake client.
-- Direct provider SDK examples or integrations may have their own credential
-  gates. Confirm that a path uses the shared runtime client before assuming
-  this flag covers it.
+- Examples or integrations that call a provider SDK directly may have their own
+  credential gates. Before you assume this flag covers a path, confirm that it
+  uses the shared runtime client.
 
 ## Dashboard use
 
@@ -94,12 +96,13 @@ $env:AGENTIC_NO_LLM = "1"
 just dev
 ```
 
-A placeholder response is emitted as one chunk, so this mode tests event
-delivery but not gradual token streaming.
+Each placeholder response is emitted as one chunk, so this mode
+tests event delivery but does not test gradual token-by-token streaming.
 
 ## Disable it
 
-Start a new process without the variable. In PowerShell:
+To return to live model clients, remove the environment variable and start a new
+process. In PowerShell:
 
 ```powershell
 Remove-Item Env:AGENTIC_NO_LLM
@@ -111,8 +114,9 @@ In Bash:
 unset AGENTIC_NO_LLM
 ```
 
-Long-running Python processes cache settings and the shared model client. If a
-test or notebook deliberately changes the flag after imports, reset both:
+Long-running Python processes cache both the configuration settings and the
+shared model client. If a test or notebook deliberately changes the flag after
+the imports have run, reset both caches:
 
 ```python
 from agentic_v2.models.client import reset_client
@@ -122,10 +126,10 @@ get_settings.cache_clear()
 reset_client()
 ```
 
-Normal applications should restart instead of changing mode inside a running
-process.
+Normal applications should restart the process instead of changing mode while it
+is running.
 
 ## Accepted values
 
-The settings parser treats `1`, `true`, `yes`, and `on` as true, ignoring
-case. It treats `0`, `false`, `no`, `off`, and an empty value as false.
+The settings parser ignores case, and it treats `1`, `true`, `yes`, and
+`on` as true. It treats `0`, `false`, `no`, `off`, and an empty value as false.
