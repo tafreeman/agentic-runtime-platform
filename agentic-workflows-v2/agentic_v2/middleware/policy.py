@@ -16,6 +16,14 @@ from ..contracts.sanitization import (
     Severity,
 )
 
+# Severity is a string enum, so its members compare by spelling; rank them here.
+_SEVERITY_RANK = {
+    Severity.LOW: 0,
+    Severity.MEDIUM: 1,
+    Severity.HIGH: 2,
+    Severity.CRITICAL: 3,
+}
+
 
 class PolicyConfig(BaseModel):
     """Configurable severity-to-classification mapping."""
@@ -47,7 +55,9 @@ class ClassificationPolicy:
         if not findings:
             return Classification.CLEAN
 
-        max_severity = max(f.severity for f in findings)
+        max_severity = max(
+            (f.severity for f in findings), key=_SEVERITY_RANK.__getitem__
+        )
 
         # High-entropy strings are LOW severity but escalate on their own.
         if max_severity == Severity.LOW and any(

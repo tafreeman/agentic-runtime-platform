@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased - Sanitizer: the most severe finding now decides
+
+- `ClassificationPolicy` compared `Severity` members by spelling, so `medium`
+  outranked `high` and `critical`. A secret next to any medium finding was
+  classified `redacted` and passed through unchanged. Such content is now
+  `blocked`, on the HTTP boundary and in the native agent loop.
+
 ## Unreleased - Network exposure: loopback-only compose, authenticated Azure ingress
 
 - `docker-compose.yml` now publishes the backend as `127.0.0.1:8010:8010`; the
