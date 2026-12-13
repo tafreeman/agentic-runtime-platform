@@ -95,8 +95,8 @@ always pass `--benchmark` and the options above.
 Configuration validation accepts the prefixes `gh:`, `local:`, `ollama:`,
 `aitk:`, `openai:` and `anthropic:`. The runner sends tasks through the shared
 `LLMClient`, which has no route for `aitk:` or `anthropic:`, so use `local:`,
-`ollama:` or a hosted model name that `LLMClient` accepts. A valid prefix does
-not mean the provider, credentials or model are available.
+`ollama:` or `openai:`, and set `PROMPTEVAL_ALLOW_REMOTE=1` for `openai:`. A
+valid prefix does not mean the provider, credentials or model are available.
 
 The `--workflow` choices behave like this, and only the direct path produces
 results today:
@@ -110,7 +110,8 @@ results today:
   warning and falls back to the same direct call as `single-agent`.
 
 Each task is then scored by an LLM evaluator that uses the same model as the
-task, on a 0 to 10 scale, so a weak model also grades its own answers.
+task, on a 0 to 10 scale, so each model grades its own answers, and a weak model
+is also a weak grader.
 
 ### Presets
 

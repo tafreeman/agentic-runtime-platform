@@ -28,8 +28,9 @@ A number from 0 through 5 used to select model capacity, output limits, and
 available tools. Tier 0 means no model, and the six tier-0 agents in the resolver's
 registry (`tier0_parser`, `tier0_process`, `tier0_counter`, `tier0_consensus`,
 `tier0_overlay` and `tier0_integrity`) run deterministic Python functions. A
-`tier0_` name outside that registry still resolves to a model-backed step, so a
-tier number alone does not prove that no provider path is involved.
+`tier0_` name outside that registry resolves to a model-backed step on the native
+engine and does nothing on the default LangChain engine, so check the name against
+the list.
 
 **Checkpoint**
 
@@ -184,9 +185,8 @@ score is evidence from that judge configuration, not a human verdict.
 
 **Rubric**
 
-A set of weighted criteria used to score output. When a workflow declares
-criterion weights, the workflow loader requires them to sum to 1.0, give or
-take 0.01.
+A set of weighted criteria used to score output. The resolved criterion weights
+must sum to 1.0, give or take 0.01, or scoring raises an error.
 
 **Runner**
 

@@ -143,8 +143,8 @@ Use the pipeline to answer these questions:
 - Which model lists were returned?
 - Which providers would the repository's fixed local-first heuristic prefer?
 
-Do not use it alone to answer the following questions, because the pipeline
-measures neither quality nor cost:
+Do not use it alone to answer the following questions, because the pipeline does
+not measure them:
 
 - Which model is best for this workload?
 - How much quota remains for inference?

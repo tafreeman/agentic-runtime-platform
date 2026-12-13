@@ -78,7 +78,7 @@ always use the public name.
 ## 2. Validate
 
 Validate the file before you run it, so structural mistakes show up without
-executing any step:
+running any step:
 
 ```bash
 agentic validate ./my-first-workflow.yaml --verbose
@@ -89,12 +89,13 @@ Validation checks these things across its two stages:
 - YAML syntax
 - required workflow and step fields
 - duplicate step names
-- references to steps that do not exist
+- references to missing steps in `depends_on` and step inputs
 - LangGraph compilation
 
-The compilation check requires the `langchain` extra even if you later run
-with `--adapter native`, because validation always compiles the graph through
-LangGraph. A valid file prints this line:
+Validation does not detect every dependency cycle, so a native run can still
+fail with `Cycle detected`. The compilation check requires the `langchain` extra
+even if you later run with `--adapter native`, because validation always
+compiles the graph through LangGraph. A valid file prints this line:
 
 ```text
 OK Workflow 'my_first_workflow' is valid!
@@ -196,8 +197,10 @@ outputs:
     from: ${steps.second_count.outputs.count}
 ```
 
-Validate again after every change to the graph, so that a wrong step or output
-name shows up before you run the workflow:
+Validate again after every change to the graph. Validation catches an unknown
+step in `depends_on` or a step input, but it does not check the top-level
+`outputs` block, where a wrong name resolves to `None` in a run that still
+reports success.
 
 ```bash
 agentic validate ./my-first-workflow.yaml --verbose

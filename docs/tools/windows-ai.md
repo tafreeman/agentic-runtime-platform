@@ -117,8 +117,8 @@ PHI_SILICA_LAF_TOKEN=<token>
 PHI_SILICA_LAF_ATTESTATION=<attestation>
 ```
 
-Treat these values as credentials, which means you do not commit them to the
-repository or print them in diagnostic output.
+Treat these values as credentials. Do not commit them to the repository or print
+them in diagnostic output.
 
 ## Diagnose a failure
 

@@ -125,8 +125,8 @@ address the application sees may be a proxy's unless forwarding is configured
 correctly. Enforce the authoritative limit at the ingress or API gateway for
 those reasons.
 
-Two flags remove the application limit, and both exist for tests and
-short-term exceptions:
+Two flags let the server run without the application limit, and both exist for
+tests and short-term exceptions:
 
 ```dotenv
 AGENTIC_RATE_LIMIT_DISABLED=1
@@ -165,10 +165,10 @@ body into one of four classes:
 
 The middleware fails closed, so a sanitizer problem rejects requests instead of
 letting them through unchecked. The server refuses to start when the sanitizer
-cannot initialize, and at request time a body that cannot be decoded gets HTTP
-400, an uninitialized sanitizer returns 503 and any other error returns 500.
-`AGENTIC_SANITIZER_FAIL_OPEN=1` turns all of this off, so use it only for
-isolated diagnosis.
+cannot initialize, and at request time an uninitialized sanitizer returns 503
+and an unexpected sanitizer error returns 500. `AGENTIC_SANITIZER_FAIL_OPEN=1`
+removes the fail-closed behavior, so a sanitizer that cannot start or raises an
+error lets requests through unchecked. Use it only for isolated diagnosis.
 
 Sanitization of the agent's model loop is a separate control, and it is enabled
 by default:
@@ -177,9 +177,7 @@ by default:
 AGENTIC_SANITIZE_AGENT_LOOP=1
 ```
 
-This setting checks content returned by tools or retrieval before it goes back
-to supported model-client paths, which is where an instruction hidden in a
-fetched page or file would reach the model. An unrecognized value counts as
+On the native model-client path, this setting checks content returned by tools or retrieval before it goes back to the model, which is where an instruction hidden in a fetched page or file would reach it. It does not do that inside the default LangChain engine's agents, where it only masks secrets in each step's final response. An unrecognized value counts as
 on, so a typo in the setting cannot turn it off, and the check is skipped in
 no-LLM mode, where no model receives the content. Sanitization reduces risk, but it cannot prove that an instruction is safe or
 true.
@@ -238,9 +236,12 @@ internal services and compensating controls are in place.
 
 ## Approval gates
 
-A tool call needs approval when the tool declares `requires_approval=True`,
-when `AGENTIC_REQUIRE_TOOL_APPROVAL=1` is set, or when the tool name appears in
-`AGENTIC_APPROVAL_REQUIRED_TOOLS`.
+A tool call needs approval when the tool declares `requires_approval=True`, when
+`AGENTIC_REQUIRE_TOOL_APPROVAL=1` is set, or when the tool name appears in
+`AGENTIC_APPROVAL_REQUIRED_TOOLS`. These rules apply to the native engine's
+tools. The default LangChain engine gates only `file_write` and `shell_run`, and
+neither setting adds a gate to its other tools, such as `file_read` or
+`http_get`.
 
 High-impact built-ins, such as command execution, file changes and
 state-changing HTTP calls, need approval by default.
@@ -302,10 +303,10 @@ AGENTIC_TRACE_SENSITIVE=0
 AGENTIC_METRICS=1
 ```
 
-`/metrics` is public so that a scraper can reach it without credentials, which
-means you protect it at the network layer if metric names or labels are
-sensitive. Keep sensitive trace content disabled with
-`AGENTIC_TRACE_SENSITIVE=0` unless collection and retention have been approved.
+`/metrics` is public so that a scraper can reach it without credentials, so
+protect it at the network layer if metric names or labels are sensitive. Keep
+sensitive trace content disabled with `AGENTIC_TRACE_SENSITIVE=0` unless
+collection and retention have been approved.
 
 ## Middleware order
 

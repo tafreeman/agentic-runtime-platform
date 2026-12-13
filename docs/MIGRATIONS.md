@@ -76,7 +76,7 @@ Use groundkit for retrieval and call it from a tool or a workflow step. Remove `
 
 ### What changed
 
-The sanitization middleware's fail-open switch no longer accepts the broad boolean synonyms. The switch controls whether requests pass through when sanitization fails. Prior to 2026-05-09, `AGENTIC_SANITIZER_FAIL_OPEN` accepted `"true"` and `"yes"` as truthy in addition to `"1"`. The current implementation (`server/middleware/__init__.py:_fail_open_enabled()`) uses a strict equality check: **only the exact string `"1"` enables fail-open**. Any other value — including `"true"` and `"yes"` — is treated as fail-closed.
+The sanitization middleware's fail-open switch no longer accepts the broad boolean synonyms. The switch controls whether requests pass through when sanitization fails. Prior to 2026-05-09, `AGENTIC_SANITIZER_FAIL_OPEN` accepted `"true"` and `"yes"` as truthy in addition to `"1"`. The current implementation (`server/middleware/__init__.py:_fail_open_enabled()`) strips surrounding whitespace and then compares strictly: **only `"1"` enables fail-open**. Any other value — including `"true"` and `"yes"` — is treated as fail-closed.
 
 ### What breaks
 

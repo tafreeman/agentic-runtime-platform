@@ -20,7 +20,7 @@ syntax reference.
 |----------|---------|------------------|
 | [`app_improvement_review`](#app_improvement_review) | Evidence-based fan-out / challenge / decision | Score an existing app and compare incremental improvement with clean-sheet alternatives |
 | [`code_review`](#code_review) | Fan-out / fan-in | Review one file from several angles and combine the results |
-| [`bug_resolution`](#bug_resolution) | Sequential with verification | Triage → root cause → fix → regression check → write-up |
+| [`bug_resolution`](#bug_resolution) | Sequential with verification | Parse → root cause → fix → regression check → write-up |
 | [`fullstack_generation`](#fullstack_generation) | Parallel sub-DAG with rework | Generate API, frontend and migrations in parallel, then tests, review and one round of rework |
 | [`iterative_review`](#iterative_review) | Bounded loop with rework gate | Review and rework until the review approves or `loop_max` is reached |
 | [`conditional_branching`](#conditional_branching) | Conditional fan-out with assembly | Choose quick or thorough review steps from input values |
@@ -35,15 +35,16 @@ behind that shape.
 
 ## `app_improvement_review`
 
-Builds a shared, evidence-cited inventory of an existing application, then
-runs six independent reviews in parallel: architecture, product/UX,
+Builds a shared, evidence-cited inventory of an existing application, then runs
+six independent reviews in parallel: architecture, product/UX,
 reliability/security, delivery/maintainability, performance/cost, and a
 clean-sheet rethink. A challenge step removes unsupported claims and preserves
 disagreements before the workflow calculates a weighted current-state score,
 ranks changes, and produces a phased roadmap with success metrics and kill
 criteria. The inventory and review steps use only read-only tools (`file_read`,
-`file_list`, `search_files` and `code_analyze`), and you can set
-`AGENTIC_FILE_BASE_DIR` to keep them inside one directory.
+`file_list`, `search_files` and `code_analyze`), and you must set
+`AGENTIC_FILE_BASE_DIR` to the directory you want reviewed, because the file
+tools refuse every read without it and also refuse paths outside it.
 
 Run it with the default `langchain` adapter, because the native adapter has no
 `file_list`, `search_files` or `code_analyze` tool, so every review step would
@@ -79,6 +80,7 @@ To review the repository you are in, save an input file like this one, with
 
 ```powershell
 agentic validate app_improvement_review
+$env:AGENTIC_FILE_BASE_DIR = (Get-Location).Path
 agentic run app_improvement_review --input .\app-review-input.json --output .\app-review-result.json
 ```
 
@@ -103,12 +105,12 @@ unless `review_depth` is `quick`, in which case the run ends at the review.
 
 ## `bug_resolution`
 
-Takes a defect from report to proposed fix. Triage classifies the bug,
-root-cause analysis isolates the failing module, and the fix step generates a
-code patch. The regression-check step then reviews the fix for likely
-regressions, and the verification step writes the human-readable report, but
-when `resolution_depth` is `quick` the workflow skips both of those steps and
-stops at the fix, which trades that review for a shorter run.
+Takes a defect from report to proposed fix. Triage parses the code file's
+structure without calling a model, root-cause analysis matches the bug report
+against it, and the fix step generates a code patch. The regression-check step
+then reviews the fix for likely regressions, and the verification step writes
+the human-readable report, but when `resolution_depth` is `quick` the workflow
+skips both of those steps and stops at the fix.
 
 - **Pattern:** Sequential with verification
 - **Steps:** `triage` → `root_cause_analysis` → `generate_fix` → `regression_check` → `generate_verification`

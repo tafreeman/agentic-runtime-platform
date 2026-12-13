@@ -106,9 +106,9 @@ The keys under `input` must match the inputs that the selected workflow
 declares. A record can carry more metadata than this example, but evaluation
 code should not assume that optional fields exist in every record.
 
-The server looks for local JSON files in the folders below and skips any that
-do not exist, which is why only the first one, the test fixtures folder, is
-used in a fresh checkout.
+The server looks for local JSON files in the folders below and skips any that do
+not exist. In a fresh checkout, only the first one, the test fixtures folder,
+exists.
 
 - `agentic-workflows-v2/tests/fixtures/datasets/`
 - `agentic-workflows-v2/evaluation/datasets/`

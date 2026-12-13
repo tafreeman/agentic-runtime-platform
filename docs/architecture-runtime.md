@@ -179,9 +179,9 @@ configuration. Otherwise, requests for unmatched paths return `404`.
 Source: `agentic_v2/agents/`
 
 Every agent subclasses `BaseAgent[TInput, TOutput]`, which manages the LLM
-client, message history, tool dispatch, logging, OpenTelemetry spans, and
-retries. The concrete agents are `CoderAgent`, `ReviewerAgent`, `ArchitectAgent`,
-`TestAgent`, and `OrchestratorAgent`.
+client, message history, tool dispatch, logging and OpenTelemetry spans. The
+concrete agents are `CoderAgent`, `ReviewerAgent`, `ArchitectAgent`, `TestAgent`,
+and `OrchestratorAgent`.
 
 Agents declare their capabilities through mixin classes (`CodeGenerationMixin`,
 `CodeReviewMixin`, `TestGenerationMixin`, `OrchestrationMixin`,

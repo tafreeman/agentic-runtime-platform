@@ -186,12 +186,12 @@ agentic validate [OPTIONS] WORKFLOW
 |---|---|---|---|
 | `--verbose`, `-v` | flag | off | Print workflow counts and the execution plan |
 
-Validation runs in two stages, and the second runs only when the first passes.
-A structural lint checks YAML syntax, required fields and step references and
-needs no extras. The command then loads the full workflow configuration and
-compiles it through LangGraph without calling a provider, which is why that
-stage requires the `langchain` extra even when you intend to run the workflow
-with the native adapter.
+Validation runs in two stages, and the second runs only when the first passes. A
+structural lint checks YAML syntax, required fields and the step references in
+`depends_on` and step inputs, and it needs no extras. The command then loads the
+full workflow configuration and compiles it through LangGraph without calling a
+provider, which is why that stage requires the `langchain` extra even when you
+intend to run the workflow with the native adapter.
 
 ```bash
 agentic validate code_review --verbose

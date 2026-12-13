@@ -243,7 +243,7 @@ authentication does (see [HTTP authentication](#http-authentication)).
 | `AGENTIC_BLOCK_PRIVATE_IPS` | `1` | Reject private, loopback, link-local, and reserved HTTP targets |
 | `AGENTIC_MEMORY_PATH` | unset | File path used by the built-in memory tool |
 | `MAX_MCP_OUTPUT_TOKENS` | unset | Cap MCP tool output before it reaches model context |
-| `AGENTIC_SANITIZER_FAIL_OPEN` | unset | Exact `1` permits requests when sanitization is unavailable; every other value fails closed |
+| `AGENTIC_SANITIZER_FAIL_OPEN` | unset | Only `1` (surrounding whitespace ignored) permits requests when sanitization is unavailable; every other value fails closed |
 
 Set `AGENTIC_FILE_BASE_DIR` to the smallest directory that your tools need. Paths,
 including symlinks, are resolved before the containment check runs.

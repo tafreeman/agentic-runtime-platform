@@ -152,7 +152,8 @@ a reply of `1`, so check the `label` and `details` fields to tell them apart.
 Call `evaluate(definition, inputs, output, model_override=None)`, which returns
 one float between `0.0` and `1.0`. A provider or parse failure also returns
 `0.0`, so keep the logs if you need to tell a failed judge call from a low
-score.
+score. Always pass `model_override`, because the built-in definitions default to
+the retired `gh:gpt-4o` and you would get `0.0` for every output.
 
 ### `StandardEvaluator`
 

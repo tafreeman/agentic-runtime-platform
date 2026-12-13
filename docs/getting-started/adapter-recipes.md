@@ -175,10 +175,12 @@ backend fails loudly for them. See [Configuration](../configuration.md) and
 
 ## 3. Wire tool approval
 
-Both tool dispatchers send every tool call through
+The native engine and agents send every tool call through
 `evaluate_tool_approval()`, which allows calls that need no approval and asks
-the registered provider about the rest. A call needs approval when the tool sets
-`requires_approval` (the high-impact built-ins such as `file_write`), when
+the registered provider about the rest. The default LangChain engine gates only
+`file_write` and `shell_run`, so the two settings below do not add a gate to its
+other tools. A call needs approval when the tool sets `requires_approval` (the
+high-impact built-ins such as `file_write`), when
 `AGENTIC_REQUIRE_TOOL_APPROVAL` is on (every tool), or when its name is listed
 in `AGENTIC_APPROVAL_REQUIRED_TOOLS`. Read-only tools such as `file_read` are
 not gated by default.

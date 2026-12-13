@@ -8,9 +8,9 @@ tags:
 # Runtime evaluation gates
 
 Runtime evaluation turns a completed workflow result into a score, a letter
-grade and a pass or fail decision, so you can gate a release on more than one
-number. It is separate from the `agentic-v2-eval` CLI, which scores numeric
-JSON values with a package rubric.
+grade and a pass or fail decision, so you can gate a release on floors and hard
+gates as well as the score. It is separate from the `agentic-v2-eval` CLI, which
+scores numeric JSON values with a package rubric.
 
 The scoring rules on this page come from
 `agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py`, so check that
@@ -54,7 +54,7 @@ cannot be read as a number.
 | `required_outputs_present` | Every required workflow output resolves to a usable value |
 | `overall_status_success` | The workflow result status is `SUCCESS` |
 | `no_critical_step_failures` | No step result has status `FAILED` |
-| `release_build_verified` | Every release-build step succeeded and did not report a false `ready_for_release` value |
+| `release_build_verified` | No release-build step failed or reported a false `ready_for_release` value |
 | `schema_contract_valid` | The evaluation payload has the required fields and types |
 | `dataset_workflow_compatible` | The selected sample provides inputs compatible with the workflow |
 | `integrity_clean` | No integrity step failed, and no integrity output reports a `suspect` or `exploit` severity, a false `integrity_clean` value or any flags |
@@ -88,15 +88,18 @@ evaluation:
       formula_id: zero_one
 ```
 
-A criterion score below its floor is listed in `floor_violations`, which stops
-the evaluation from passing and lowers a grade of `A`, `B` or `C` to `D`. That way a strong
-weighted total cannot hide a failure in one criterion that the workflow treats
-as required.
+A criterion score below its floor is listed in `floor_violations`, which stops the
+evaluation from passing and lowers a grade of `A`, `B` or `C` to `D`. That way a strong
+weighted total cannot hide a failure in one criterion that the workflow treats as
+required. The runtime also applies two floors that you do not declare: 0.70 for
+`correctness` or `correctness_rubric`, and 0.80 for the first of `safety_validation`,
+`validation`, `safety` or `code_quality` that the rubric scores.
 
 ## Rubric resolution
 
 Weights are resolved from lowest to highest priority, so a source later in this
-list overrides the same criterion's weight from an earlier one:
+list overrides the same criterion's weight from an earlier one. A named scoring
+profile replaces the whole weight set rather than single criteria. The order is:
 
 1. `evaluation.scoring.weights` in the runtime evaluation configuration
 2. the workflow's named scoring profile
