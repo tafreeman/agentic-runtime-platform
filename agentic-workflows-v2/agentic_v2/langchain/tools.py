@@ -8,17 +8,18 @@ LangChain agent or ``ToolNode``.
 from __future__ import annotations
 
 import ast
-import asyncio
+import functools
+import inspect
 import json
 import os
 import re
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin
 
-from langchain_core.tools import tool
+from langchain_core.tools import BaseTool, tool
 
 if TYPE_CHECKING:
     import httpx
@@ -29,34 +30,25 @@ from ..settings import get_settings
 from ..tools.builtin.shell_ops import _shell_policy_error, _split_command
 from ..tools.subprocess_utils import minimal_subprocess_env
 from ..utils.path_safety import ensure_within_base
+from ..utils.sync_bridge import run_sync
+from .tool_output_sanitization import check_tool_output, withheld_error
 
 
 class _ApprovalGated:
-    """Marker tool exposing ``requires_approval=True`` to the shared gate.
+    """Stand-in the approval gate inspects for one LangChain-native tool.
 
-    The native ``@tool`` functions in this module are plain callables with no
-    runtime ``BaseTool`` instance, so we hand the approval gate a tiny stand-in
-    whose ``requires_approval`` flag forces the per-tool trigger. ``shell_run``
-    and ``file_write`` are shell-exec / filesystem-write tools and are always
-    treated as high-impact regardless of settings.
-
-    Note: this is a *separate* tool system from ``agentic_v2.tools.BaseTool``.
-    The ADR-047 structural gate (``BaseTool.__init_subclass__``) covers BaseTool
-    tools; it cannot reach these decorated functions, so this manual gate stays.
-    ``_check_tool_approval`` is the first statement in each sensitive function's
-    body, so it also covers a direct ``shell_run.func(...)`` call — that is NOT
-    a bypass. The residual risk is convention: a *future* sensitive ``@tool``
-    that forgets to call ``_check_tool_approval`` would be ungated (see ADR-047
-    future-work note).
+    The ``@tool`` functions in this module have no runtime ``BaseTool``
+    instance, so the gate reads the high-impact flag from this object instead.
+    ``BaseTool.__init_subclass__`` (ADR-047) cannot reach decorated functions,
+    which is why :func:`_gated_tool` applies the gate to every one of them.
     """
 
-    requires_approval = True
-
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, requires_approval: bool) -> None:
         self.name = name
+        self.requires_approval = requires_approval
 
 
-def _check_tool_approval(tool_name: str, tool_args: dict[str, Any]) -> str | None:
+def _check_tool_approval(gate: _ApprovalGated, tool_args: dict[str, Any]) -> str | None:
     """Consult the human-approval gate from a synchronous ``@tool`` function.
 
     Returns an error string (the adapter's ``ERROR: ...`` contract) when the
@@ -65,34 +57,58 @@ def _check_tool_approval(tool_name: str, tool_args: dict[str, Any]) -> str | Non
     runs the async gate to completion from a sync caller.
     """
     from ..engine.tool_execution import call_id_for
-    from ..governance.approval import evaluate_tool_approval
+    from ..governance.approval import evaluate_tool_approval, tool_requires_approval
 
-    async def _run() -> Any:
-        return await evaluate_tool_approval(
-            tool=_ApprovalGated(tool_name),
-            tool_name=tool_name,
+    # Most calls need no approval; skip starting an event loop for them.
+    if not tool_requires_approval(gate, gate.name):
+        return None
+
+    outcome = run_sync(
+        lambda: evaluate_tool_approval(
+            tool=gate,
+            tool_name=gate.name,
             tool_args=tool_args,
-            call_id=call_id_for(tool_name, tool_args),
+            call_id=call_id_for(gate.name, tool_args),
             agent_or_step=None,
         )
-
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        loop = None
-
-    if loop is not None and loop.is_running():
-        # Inside an event loop (e.g. async LangGraph node) — run on a worker.
-        import concurrent.futures
-
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            outcome = pool.submit(asyncio.run, _run()).result()
-    else:
-        outcome = asyncio.run(_run())
+    )
 
     if not outcome.allowed:
         return f"ERROR: {outcome.error_message}"
     return None
+
+
+def _gated_tool(
+    *, requires_approval: bool = False, from_web: bool = False
+) -> Callable[[Callable[..., str]], BaseTool]:
+    """Register a function as a LangChain tool with both safety checks.
+
+    Use this instead of ``@tool`` for every tool in this module. The global
+    override and the per-name list then apply to it, and ``requires_approval``
+    additionally marks a high-impact tool that is gated by default. The gate
+    runs before the function body, including on a direct ``.func(...)`` call.
+    The result then goes through :func:`check_tool_output`, which withholds a
+    failing result only when ``from_web`` marks the content as fetched.
+    """
+
+    def decorate(func: Callable[..., str]) -> BaseTool:
+        signature = inspect.signature(func)
+        gate = _ApprovalGated(func.__name__, requires_approval)
+
+        @functools.wraps(func)
+        def gated(*args: Any, **kwargs: Any) -> str:
+            bound = signature.bind(*args, **kwargs)
+            bound.apply_defaults()
+            denied = _check_tool_approval(gate, dict(bound.arguments))
+            if denied:
+                return denied
+            return check_tool_output(
+                gate.name, func(*args, **kwargs), from_web=from_web
+            )
+
+        return tool(gated)
+
+    return decorate
 
 
 # ---------------------------------------------------------------------------
@@ -240,7 +256,7 @@ def _pin_request_target(
 # ---------------------------------------------------------------------------
 
 
-@tool
+@_gated_tool()
 def file_read(path: str) -> str:
     """Read the contents of a file and return them as a string.
 
@@ -259,7 +275,7 @@ def file_read(path: str) -> str:
         return f"ERROR: {e}"
 
 
-@tool
+@_gated_tool(requires_approval=True)
 def file_write(path: str, content: str) -> str:
     """Write content to a file, creating parent directories if needed.
 
@@ -267,9 +283,6 @@ def file_write(path: str, content: str) -> str:
         path: Destination file path.
         content: Text content to write.
     """
-    denied = _check_tool_approval("file_write", {"path": path, "content": content})
-    if denied:
-        return denied
     denied = _outside_file_base(path)
     if denied:
         return denied
@@ -400,7 +413,7 @@ def _iter_glob(root: Path, pattern: str, recursive: bool = False) -> Iterator[Pa
                 yield Path(dirpath) / name
 
 
-@tool
+@_gated_tool()
 def file_list(directory: str, pattern: str = "*") -> str:
     """List files in a directory matching a glob pattern.
 
@@ -430,7 +443,7 @@ def file_list(directory: str, pattern: str = "*") -> str:
 # ---------------------------------------------------------------------------
 
 
-@tool
+@_gated_tool()
 def code_analyze(code: str, language: str = "python") -> str:
     """Analyze code and return structural metrics.
 
@@ -477,7 +490,7 @@ def code_analyze(code: str, language: str = "python") -> str:
 # ---------------------------------------------------------------------------
 
 
-@tool
+@_gated_tool(requires_approval=True)
 def shell_run(command: str, cwd: str | None = None, timeout: int = 30) -> str:
     """Execute a shell command and return stdout + stderr.
 
@@ -486,11 +499,6 @@ def shell_run(command: str, cwd: str | None = None, timeout: int = 30) -> str:
         cwd: Working directory (optional).
         timeout: Max seconds to wait (default 30).
     """
-    denied = _check_tool_approval(
-        "shell_run", {"command": command, "cwd": cwd, "timeout": timeout}
-    )
-    if denied:
-        return denied
     if _is_dangerous_command(command):
         return "ERROR: Command blocked by security policy."
     # Validate the effective directory: an omitted cwd inherits the server's.
@@ -564,7 +572,7 @@ def _scan_file_for_query(
     return False
 
 
-@tool
+@_gated_tool()
 def search_files(
     directory: str,
     query: str,
@@ -605,7 +613,7 @@ def search_files(
 # ---------------------------------------------------------------------------
 
 
-@tool
+@_gated_tool()
 def context_store(key: str, value: str) -> str:
     """Store a key-value pair in the workflow context.
 
@@ -623,7 +631,7 @@ def context_store(key: str, value: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-@tool
+@_gated_tool(from_web=True)
 def http_get(url: str) -> str:
     """Fetch content from a URL via HTTP GET.
 
@@ -774,7 +782,7 @@ def _collect_search_results(
     return results
 
 
-@tool
+@_gated_tool(from_web=True)
 def web_search(
     query: str,
     max_results: int = 5,
@@ -799,6 +807,14 @@ def web_search(
             links, snippets, allowed, blocked, max_results
         )
 
+        # Check the fetched text before JSON escaping hides it from the detectors.
+        fetched = "\n".join(
+            f"{item['title']}\n{item['url']}\n{item['snippet']}" for item in results
+        )
+        withheld = withheld_error("web_search", fetched)
+        if withheld:
+            return withheld
+
         return json.dumps(
             {
                 "query": query,
@@ -809,6 +825,7 @@ def web_search(
                 "results": results,
             },
             indent=2,
+            ensure_ascii=False,
         )
     except Exception as e:
         return f"ERROR: {e}"

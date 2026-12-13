@@ -145,7 +145,7 @@ objects that are generated at runtime use the native engine.
 | `AGENTIC_REQUIRE_TOOL_APPROVAL` | `0` | Require approval for every tool call |
 | `AGENTIC_APPROVAL_REQUIRED_TOOLS` | empty | Comma-separated extra tool names that require approval |
 | `AGENTIC_APPROVAL_TIMEOUT_SECONDS` | `1800` | Maximum wait for an approval decision; zero or negative disables the timeout |
-| `AGENTIC_SANITIZE_AGENT_LOOP` | `1` | Sanitize model output on both engines, and model input inside the native agent loop |
+| `AGENTIC_SANITIZE_AGENT_LOOP` | `1` | Sanitize model output and web tool results on both engines, and all model input inside the native agent loop |
 
 High-impact built-in tools can require approval even when the global flag is off,
 and a required approval with no registered provider is denied.
@@ -156,10 +156,12 @@ covers differs between the two engines:
 
 - **Native engine:** the shared LLM client sanitizes every prompt and every
   response, including each turn inside the tool loop.
-- **LangGraph engine:** secrets are masked in each step's final response
-  before its outputs are parsed, so step outputs, context, traces and run
-  results never carry them. The agent's intermediate turns inside a step are
-  not scanned, and prompts are not sanitized on this path.
+- **LangGraph engine:** `web_search` and `http_get` results that fail the check
+  are withheld from the model, file and shell results pass with a logged
+  warning, and secrets are masked in each step's final response before its
+  outputs are parsed, so step outputs, context, traces and run results never
+  carry them. The agent's intermediate turns inside a step are not scanned, and
+  prompts are not sanitized on this path.
 
 ## HTTP authentication
 

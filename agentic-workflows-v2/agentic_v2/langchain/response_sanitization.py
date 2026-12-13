@@ -15,7 +15,8 @@ step's final response text, under the same switches as the native path,
 before anything is parsed out of it. It covers what a step *records*. The
 native path additionally sanitizes every turn inside its tool loop; the
 LangGraph agent's intermediate turns stay inside the agent and are not
-covered here.
+covered here; what its tools return is checked in
+:mod:`~agentic_v2.langchain.tool_output_sanitization`.
 """
 
 from __future__ import annotations

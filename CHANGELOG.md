@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased - LangChain engine: every tool gated, web results checked
+
+- `AGENTIC_REQUIRE_TOOL_APPROVAL` and `AGENTIC_APPROVAL_REQUIRED_TOOLS` now apply
+  to every LangChain-engine tool. Before, only `file_write` and `shell_run` were
+  gated, so a listed `file_read` or `http_get` still ran.
+- `web_search` and `http_get` results that fail sanitization are withheld from the
+  model. File and shell results pass unchanged with a logged warning.
+  `AGENTIC_SANITIZE_AGENT_LOOP=0` turns the check off.
+
 ## Unreleased - Sanitizer: the most severe finding now decides
 
 - `ClassificationPolicy` compared `Severity` members by spelling, so `medium`
