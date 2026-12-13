@@ -8,10 +8,13 @@ tags:
 
 # Integration recipes
 
-Each recipe uses the public Python surface and runs without a provider
-credential unless it says otherwise. Run them from an environment installed
-with [`just setup` or the manual steps](installation.md), which include the
-`langchain` extra, and set `AGENTIC_NO_LLM=1` so nothing can reach a provider.
+These recipes show how to call the runtime from your own Python code to switch
+execution engines, cap model cost, wire tool approval, use a Claude sign-in and
+score output. Each one uses the public Python surface and runs without a
+provider credential unless it says otherwise. Run them from an environment
+installed with [`just setup` or the manual steps](installation.md), which
+include the `langchain` extra, and set `AGENTIC_NO_LLM=1` so nothing can reach
+a provider.
 
 If you install pieces by hand, install the root tools package first and pass
 the constraints file to every install:
@@ -26,8 +29,8 @@ Without the `langchain` extra the LangChain adapter is not registered and
 
 ## 1. Run a workflow on either execution engine
 
-Both engines are reached through the `AdapterRegistry`. A **named YAML
-workflow** loads and runs the same way on each of them:
+Both engines are reached through the `AdapterRegistry`, and a named YAML
+workflow loads and runs the same way on each of them:
 
 ```python
 import asyncio
@@ -55,7 +58,7 @@ The command-line equivalent is
 `agentic compare test_deterministic --input in.json --adapters native,langchain`;
 see the [CLI reference](../cli-reference.md).
 
-A **runtime-built `DAG`** is different: only the native engine accepts it.
+A runtime-built `DAG` is different, because only the native engine accepts it.
 `LangChainEngine` takes a workflow name, a path, or a LangChain
 `WorkflowConfig` and raises `TypeError` for a `DAG`, and `NativeEngine` raises
 `TypeError` for a bare workflow name. Step functions are `async`, and what a
@@ -172,14 +175,15 @@ backend fails loudly for them. See [Configuration](../configuration.md) and
 
 ## 3. Wire tool approval
 
-Every tool call that needs approval goes through
-`evaluate_tool_approval()`. A call needs approval when the tool sets
+Both tool dispatchers send every tool call through
+`evaluate_tool_approval()`, which allows calls that need no approval and asks
+the registered provider about the rest. A call needs approval when the tool sets
 `requires_approval` (the high-impact built-ins such as `file_write`), when
 `AGENTIC_REQUIRE_TOOL_APPROVAL` is on (every tool), or when its name is listed
 in `AGENTIC_APPROVAL_REQUIRED_TOOLS`. Read-only tools such as `file_read` are
 not gated by default.
 
-With no provider registered, a gated call is **denied** (fail-closed).
+With no provider registered, a gated call is denied (fail-closed).
 `AutoDenyProvider` is a separate, explicit kill switch and is never installed
 for you:
 
@@ -351,9 +355,9 @@ print(
 )
 ```
 
-The `0.80` figure is not a general pass mark. It is the `--threshold` the
-golden-dataset gate in CI uses, and you can run that gate locally from the
-repository root:
+The golden-dataset gate in CI scores committed cases with
+`--threshold 0.80`. That threshold belongs to the gate, not to every rubric,
+and you can run the same gate locally from the repository root:
 
 ```bash
 AGENTIC_NO_LLM=1 python scripts/eval_gate.py \

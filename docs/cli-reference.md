@@ -8,9 +8,9 @@ tags:
 
 # CLI reference
 
-The `agentic` command is installed by the `agentic-workflows-v2` package.
-Install the root `agentic-tools` package first, because the runtime depends on
-it. From the repository root:
+The `agentic` command is installed by the `agentic-workflows-v2` package, which
+depends on the root `agentic-tools` package, so install `agentic-tools` first.
+From the repository root:
 
 ```bash
 python -m pip install -e . -c ci-constraints.txt
@@ -19,14 +19,14 @@ agentic --help
 ```
 
 The `langchain` extra provides the default engine and is needed by
-`agentic validate`. The `server` extra is needed by `agentic serve`. When the
-`langchain` extra is missing, the CLI prints its install hint as
-`pip install -e '.'`, because the text formatter strips `[langchain]`. Use the
-full command above instead.
+`agentic validate`, and the `server` extra is needed by `agentic serve`. When
+its extra is missing, each of those two commands exits 1 and prints an install
+command that works from the repository root, such as
+`pip install -e './agentic-workflows-v2[langchain]'`.
 
-Run commands from the repository root or pass explicit paths. Relative workflow
-paths, input files, output files, and checkpoint directories are resolved from
-the current directory.
+Run commands from the repository root or pass explicit paths, because relative
+workflow paths, input files, output files and checkpoint directories are
+resolved from the current directory.
 
 ## Command map
 
@@ -48,8 +48,9 @@ the current directory.
 agentic run [OPTIONS] WORKFLOW
 ```
 
-`WORKFLOW` is either a built-in workflow name such as `code_review` or a path
-to a YAML file.
+`WORKFLOW` is either the name of a built-in workflow such as `code_review` or a
+path to a YAML file of your own, so you can run a custom workflow without
+adding it to the package.
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
@@ -59,7 +60,8 @@ to a YAML file.
 | `--verbose`, `-v` | flag | off | Print step-level details |
 | `--adapter`, `-a` | text | `langchain` | Use `langchain` or `native` |
 
-The input option accepts a file path:
+The input option takes the path to a JSON file whose keys match the inputs that
+the workflow declares:
 
 ```bash
 agentic run code_review --input review-input.json --adapter native
@@ -72,18 +74,20 @@ not the full `WorkflowResult` model, so there is no `final_output` or
 | Key | Contents |
 |---|---|
 | `workflow_name` | Workflow that ran |
-| `status` | Lowercase overall status, for example `success` or `failed` |
+| `status` | Lowercase overall status, for example `success`, `failed` or `degraded` |
 | `outputs` | The workflow's declared outputs |
 | `steps` | Map of step name to `status`, `outputs`, and `error` |
 | `errors` | List of error messages |
 | `elapsed_seconds` | Wall-clock duration |
 
 The command exits 1 when the workflow cannot be loaded or run, or when the
-run's overall status is `failed`. Any other status exits 0. The exit code
-says whether the engine finished, not whether the output is useful: a native
-run of `code_review` with no model configured has been seen to print
-`Status: SUCCESS` and exit 0 with placeholder output. See
-[Known limitations](KNOWN_LIMITATIONS.md) section 2.
+run's overall status is `failed` or `degraded`, and exits 0 otherwise. A run is
+`degraded` when it finished but one or more steps returned placeholder output
+because no model provider was available. The CLI names those steps, so you know
+which part of the result is not real output. With `AGENTIC_NO_LLM=1`
+placeholders are expected and the run keeps its normal status. API and server
+runs do not report `degraded` yet; see
+[Known limitations](KNOWN_LIMITATIONS.md) section 2.2.
 
 ## `agentic compare`
 
@@ -102,10 +106,10 @@ agentic compare code_review \
   --adapters native,langchain
 ```
 
-The command prints status, step count, and elapsed time for each adapter. It
-exits non-zero if any adapter fails, because a one-sided result is not a valid
-comparison. A failed row does not show why. If the `langchain` row fails,
-first check that the `langchain` extra is installed.
+The command prints status, step count and elapsed time for each adapter, and
+exits 1 if any adapter's run is `failed` or `degraded`, because a one-sided
+result is not a valid comparison. A failed row does not show why, so if the
+`langchain` row fails, first check that the `langchain` extra is installed.
 
 ## `agentic orchestrate`
 
@@ -113,12 +117,12 @@ first check that the `langchain` extra is installed.
 agentic orchestrate [OPTIONS] TASK
 ```
 
-`TASK` is a text description. The command is currently a stub: it prints that
-dynamic orchestration is not exposed through the default LangGraph workflow path
-yet, points to `agentic run <workflow>`, and **exits with status 1** without
-planning or running anything, whatever the options or `AGENTIC_NO_LLM` setting.
-The options below are accepted but unused. The orchestrator itself is available
-from Python (see the [Pattern catalog](PATTERN_CATALOG.md)).
+`TASK` is a text description, but the command is currently a stub. It prints
+that dynamic orchestration is not exposed through the default LangGraph
+workflow path yet, points to `agentic run <workflow>`, and exits with status 1
+without planning or running anything, whatever the options or `AGENTIC_NO_LLM`
+setting. The options below are accepted but unused, and the orchestrator itself
+is available from Python, as the [Pattern catalog](PATTERN_CATALOG.md) shows.
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
@@ -133,7 +137,8 @@ Use `agentic run <workflow>` for YAML-defined workflows.
 agentic resume [OPTIONS] NAME
 ```
 
-`NAME` is the checkpoint file stem.
+`NAME` is the checkpoint file name without its `.json` extension, and the
+command loads `<checkpoint-dir>/<NAME>.json`.
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
@@ -146,11 +151,12 @@ agentic resume my_run --checkpoint-dir ./checkpoints --fork experiment_a
 ```
 
 The command restores an `ExecutionContext`, compares tracked files with their
-saved state, and reports which files changed. It does not restore a model's
-hidden conversation state. `--fork` only calls `ExecutionContext.fork_session`
-and prints the new run id; the CLI does not write a checkpoint for the fork or
-continue the run. Exit status is 1 when the checkpoint file is missing or cannot
-be restored.
+saved state, and reports which files changed, so you can add that notice to the
+prompt of a resumed session. It does not restore a model's hidden conversation
+state. `--fork` only calls `ExecutionContext.fork_session` and prints the new
+run id, and the CLI does not write a checkpoint for the fork or continue the
+run. Exit status is 1 when the checkpoint file is missing or cannot be
+restored.
 
 ## `agentic list`
 
@@ -180,10 +186,12 @@ agentic validate [OPTIONS] WORKFLOW
 |---|---|---|---|
 | `--verbose`, `-v` | flag | off | Print workflow counts and the execution plan |
 
-Validation checks YAML syntax, the workflow schema, missing dependencies,
-cycles, and LangGraph compilation. The compilation check requires the
-`langchain` extra even when you intend to execute the workflow with the native
-adapter.
+Validation runs in two stages, and the second runs only when the first passes.
+A structural lint checks YAML syntax, required fields and step references and
+needs no extras. The command then loads the full workflow configuration and
+compiles it through LangGraph without calling a provider, which is why that
+stage requires the `langchain` extra even when you intend to run the workflow
+with the native adapter.
 
 ```bash
 agentic validate code_review --verbose
@@ -207,12 +215,14 @@ agentic serve --port 8010 --dev --no-open
 ```
 
 The repository's `just dev` launcher uses backend port `8010` and Vite port
-`5173`. The standalone CLI uses port `8000` unless you override it. The server
-binds to `127.0.0.1` only. It needs the `server` extra; without it the command
-exits 1 with a hint to install `uvicorn`, but the full set of server packages
-comes from `python -m pip install -e "./agentic-workflows-v2[server]" -c ci-constraints.txt`.
-When `agentic-workflows-v2/ui/dist` exists (after `npm --prefix agentic-workflows-v2/ui run build`),
-the server also serves the dashboard from the same address.
+`5173`, while the standalone CLI uses port `8000` unless you override it. The
+server binds to `127.0.0.1` only, so other machines cannot reach it without a
+proxy in front, and it needs the `server` extra, which you install with
+`python -m pip install -e "./agentic-workflows-v2[server]" -c ci-constraints.txt`.
+Unless you pass `--no-open`, it also opens `http://localhost:<port>` in your
+browser. When `agentic-workflows-v2/ui/dist` exists (after
+`npm --prefix agentic-workflows-v2/ui run build`), the server also serves the
+dashboard from the same address.
 
 ## `agentic version`
 
@@ -220,7 +230,7 @@ the server also serves the dashboard from the same address.
 agentic version
 ```
 
-Prints one line, `agentic-workflows-v2 version <version>`; it reports no other environment information.
+Prints one line, `agentic-workflows-v2 version <version>`, and nothing about the environment.
 
 ## `agentic devex`
 
@@ -230,9 +240,9 @@ Prints one line, `agentic-workflows-v2 version <version>`; it reports no other e
 agentic devex port-guard --backend-port 8010 --frontend-port 5173
 ```
 
-The command's built-in defaults are `8012` and `5174`, which differ from
-`just dev`. Pass the ports explicitly when checking the standard development
-launcher.
+The command's built-in defaults are `8012` and `5174`, which differ from the
+`8010` and `5173` that `just dev` uses, so pass the ports explicitly when you
+check the standard development launcher. It exits 1 if either port is in use.
 
 ### Workspace tests
 
@@ -255,7 +265,9 @@ agentic devex workflow-linter code_review
 agentic devex workflow-linter ./workflow.yaml --strict
 ```
 
-`--strict` treats warnings as violations.
+Without `--strict` the linter drops warnings and exits 1 only on errors, and
+with it warnings count as violations too, so a workflow that has only warnings
+fails the check.
 
 ## Environment behavior
 
@@ -277,5 +289,6 @@ agentic run --help
 agentic devex workspace-test-runner --help
 ```
 
-Typer's generated help is the source of truth for installed command options.
-This page records the command behavior in the current repository.
+Typer's generated help is the source of truth for the options of the version
+you have installed, while this page describes the command behavior in the
+current repository, so check `--help` first if the two disagree.

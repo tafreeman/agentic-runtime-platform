@@ -7,43 +7,45 @@ tags:
 
 # Runtime evaluation gates
 
-Runtime evaluation turns a completed workflow result into a score, grade, and
-pass/fail decision. It is separate from the `agentic-v2-eval` CLI, which scores
-numeric JSON values with a package rubric.
+Runtime evaluation turns a completed workflow result into a score, a letter
+grade and a pass or fail decision, so you can gate a release on more than one
+number. It is separate from the `agentic-v2-eval` CLI, which scores numeric
+JSON values with a package rubric.
 
-The implementation is in
-`agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py`.
+The scoring rules on this page come from
+`agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py`, so check that
+file when a result does not match what you expected.
 
 ## When evaluation runs
 
-The server can evaluate:
-
-- a workflow run requested with dataset-backed evaluation settings; or
-- a saved run through `POST /api/runs/{filename}/evaluate`.
-
-Read a saved result with:
+The server evaluates a workflow run when you start it with dataset-backed
+evaluation settings, and it rescores a saved run when you call
+`POST /api/runs/{filename}/evaluate`. Either way the result is stored in the run
+record under `extra.evaluation`, which you can read back with this route:
 
 ```text
 GET /api/runs/{filename}/evaluation
 ```
 
-The evaluation is stored in the run record under `extra.evaluation`.
-
 ## Decision order
 
-The runtime:
+The runtime works through these steps in order, so a criterion floor or a hard
+gate applied near the end can override the grade that the weighted score
+produced:
 
-1. resolves the rubric ID, weights, criteria, and scoring profile;
-2. calculates objective criterion scores from the workflow result and expected
-   data;
-3. calculates advisory similarity and efficiency signals;
-4. optionally calls the runtime `LLMJudge`;
-5. combines the available layers into a 0–100 weighted score;
-6. assigns a letter grade;
-7. applies criterion floors; and
-8. applies hard gates and the pass threshold.
+1. Resolve the rubric ID, weights, criteria and scoring profile.
+2. Calculate objective criterion scores from the workflow result and expected
+   data.
+3. Calculate advisory similarity and efficiency signals.
+4. Call the runtime `LLMJudge`, when one is configured.
+5. Combine the available layers into a weighted score from 0 to 100.
+6. Assign a letter grade.
+7. Apply criterion floors.
+8. Apply hard gates and the pass threshold.
 
-The default pass threshold is `70.0`.
+The pass threshold comes from `evaluation.scoring.pass_threshold` on the same
+0 to 100 scale, and the runtime uses `70.0` when that setting is missing or
+cannot be read as a number.
 
 ## Hard gates
 
@@ -52,21 +54,28 @@ The default pass threshold is `70.0`.
 | `required_outputs_present` | Every required workflow output resolves to a usable value |
 | `overall_status_success` | The workflow result status is `SUCCESS` |
 | `no_critical_step_failures` | No step result has status `FAILED` |
-| `release_build_verified` | Any recognized release-build step succeeded and did not report a false readiness value |
+| `release_build_verified` | Every release-build step succeeded and did not report a false `ready_for_release` value |
 | `schema_contract_valid` | The evaluation payload has the required fields and types |
 | `dataset_workflow_compatible` | The selected sample provides inputs compatible with the workflow |
+| `integrity_clean` | No integrity step failed, and no integrity output reports a `suspect` or `exploit` severity, a false `integrity_clean` value or any flags |
 
-When `enforce_hard_gates=True`, any failed hard gate:
+Hard-gate enforcement is on by default (`enforce_hard_gates=True`), and while
+it is on any failed hard gate sets the grade to `F` and makes `passed` false,
+whatever the weighted score.
 
-- sets the grade to `F`; and
-- makes `passed` false regardless of the weighted score.
-
-The release-build gate passes when a workflow has no recognized release-build
-step.
+A release-build step is one whose name starts with `build_verify_release` or
+`release_build_verify`. An integrity step is one whose name starts with
+`integrity_check` or `tier0_integrity`, or whose output holds
+`integrity_clean`, `integrity_severity` or `integrity_report`, and the runtime
+also checks the workflow's final output for those integrity fields. Both gates
+pass when a workflow has no such step, so workflows written before these gates
+existed are not affected.
 
 ## Criterion floors
 
-A workflow criterion may declare a `critical_floor`:
+A workflow criterion may declare a `critical_floor`, which is the lowest
+normalized score from 0 to 1 that the criterion can have before it blocks a
+pass:
 
 ```yaml
 evaluation:
@@ -79,26 +88,25 @@ evaluation:
       formula_id: zero_one
 ```
 
-A score below a required floor:
-
-- appears in `floor_violations`;
-- prevents the evaluation from passing; and
-- caps an otherwise passing letter grade at `D`.
-
-Floors prevent a strong aggregate from hiding failure in one required
-dimension.
+A criterion score below its floor is listed in `floor_violations`, which stops
+the evaluation from passing and lowers a grade of `A`, `B` or `C` to `D`. That way a strong
+weighted total cannot hide a failure in one criterion that the workflow treats
+as required.
 
 ## Rubric resolution
 
-Weights are resolved from lowest to highest priority:
+Weights are resolved from lowest to highest priority, so a source later in this
+list overrides the same criterion's weight from an earlier one:
 
-1. `evaluation.scoring.weights` in the runtime evaluation configuration;
-2. the workflow's named scoring profile;
-3. `weight` on each inline workflow criterion; and
-4. the workflow's explicit `evaluation.weights` mapping.
+1. `evaluation.scoring.weights` in the runtime evaluation configuration
+2. the workflow's named scoring profile
+3. `weight` on each inline workflow criterion
+4. the workflow's explicit `evaluation.weights` mapping
 
-If a workflow declares criteria, inherited weights for undeclared criteria are
-removed. Resolved weights must be positive and sum to approximately `1.0`.
+If a workflow declares criteria, inherited weights for criteria it does not
+declare are removed. The resolved weights must be positive and sum to `1.0`
+within `0.01`, and the runtime raises an error instead of scoring when they do
+not.
 
 The built-in fallback weights are:
 
@@ -109,13 +117,16 @@ The built-in fallback weights are:
 | `efficiency` | 0.15 |
 | `documentation` | 0.10 |
 
-Do not compare results from different rubric versions, weight sets, or
-efficiency SLO bands as though they used the same scale.
+Do not compare results from different rubric versions, weight sets or
+efficiency SLO (service-level objective) bands as though they used the same
+scale, because each of those changes what a given score means.
 
 ## Optional judge
 
-The judge is optional by default. If it is absent or fails, the payload records
-`judge_skipped`, `judge_skip_reason`, and `judge_skip_code`.
+The judge is optional by default, so environments without model keys can
+still score runs. If the judge is absent or fails, the evaluation continues on
+the objective and advisory layers and the payload records `judge_skipped`,
+`judge_skip_reason` and `judge_skip_code`.
 
 Set this configuration when evaluation must fail rather than continue without
 a judge:
@@ -127,8 +138,11 @@ evaluation:
 ```
 
 With `judge_required: true`, an unavailable or failed judge raises
-`JudgeRequiredError`. The workflow run is still recorded, and the server maps
-the evaluation policy failure to HTTP 422.
+`JudgeRequiredError`, and what the server does next depends on where the
+evaluation ran. On a live run it keeps the run record, so a completed workflow
+does not drop out of run history over a scoring policy, and it reports the
+error on the run's event stream. On `POST /api/runs/{filename}/evaluate` it
+returns HTTP 422 instead.
 
 See [model-backed judges](judge.md) for calibration and interpretation.
 
@@ -143,28 +157,29 @@ passed =
   and all hard gates passed
 ```
 
-Disabling hard-gate enforcement removes only the final hard-gate condition.
-Criterion floors and the score threshold still apply.
+Disabling hard-gate enforcement removes only the final hard-gate condition, so
+criterion floors and the score threshold still decide `passed`.
 
 ## Result fields
 
-The evaluation payload includes:
+The evaluation payload includes these fields:
 
-- rubric ID and version;
-- criterion scores and weights;
-- objective, advisory, and judge layer details;
-- weighted score and overall score;
-- grade and whether it was capped;
-- pass threshold and final `passed` value;
-- hard-gate results and failures;
-- criterion floor violations; and
-- judge metadata or the reason the judge was skipped.
+- rubric ID and version
+- criterion scores and weights
+- objective, advisory and judge layer details
+- weighted score and overall score
+- grade and whether it was capped
+- pass threshold and final `passed` value
+- hard-gate results and failures
+- criterion floor violations
+- judge metadata, or the reason the judge was skipped
 
-Use the structured fields when building automation. Do not parse display text.
+Build automation on these structured fields, not on display text.
 
 ## Release use
 
-Before using an evaluation as a release gate:
+Before you use an evaluation as a release gate, work through these steps, so
+that a pass means the same thing from one release to the next:
 
 1. Fix the workflow, dataset, rubric, provider, judge prompt, and model
    versions.
@@ -175,7 +190,8 @@ Before using an evaluation as a release gate:
 6. Require human review for high-impact decisions.
 
 For simple numeric file scoring in CI, use the evaluation package's
-`--fail-under` option instead:
+`--fail-under` option instead, which exits with code 2 when the average
+weighted score falls below the value you pass:
 
 ```powershell
 agentic-v2-eval evaluate .\results.json --fail-under 0.80

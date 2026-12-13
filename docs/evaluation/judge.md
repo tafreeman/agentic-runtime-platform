@@ -7,31 +7,34 @@ tags:
 
 # Model-backed judges
 
-A model-backed judge asks one model to score another output. It can make review
-cheaper and repeatable, but it does not turn a subjective model response into
-ground truth.
+A model-backed judge asks one model to score another model's output, which
+makes review cheaper and easier to repeat than scoring every result by hand. A
+judge's score is still a model's opinion rather than ground truth, so read it
+alongside the objective checks described in [runtime evaluation gates](gating.md).
 
-The repository contains two separate judge systems:
+The repository contains two separate judge systems, one inside the runtime and
+one in the evaluation package:
 
 | System | Location | Purpose |
 | --- | --- | --- |
 | Runtime `LLMJudge` | `agentic_v2/scoring/judge.py` | Score a workflow result against anchored criteria |
 | Evaluation-package evaluators | `agentic_v2_eval/evaluators/` | Score choices, quality dimensions, prompts, and named reasoning patterns |
 
-The `agentic-v2-eval evaluate` CLI does not call these judges. That command
-applies a numeric YAML rubric to values already present in a JSON file.
+The `agentic-v2-eval evaluate` CLI does not call either of them, because that
+command only applies a numeric YAML rubric to values already in a JSON file.
 
 ## Runtime judge
 
-`LLMJudge` accepts:
+`LLMJudge` takes a candidate output, an optional expected output, one or more
+criteria with names, definitions and anchors from 1 to 5, and an optional
+second candidate for an order-consistency check.
 
-- a candidate output;
-- an optional expected output;
-- one or more criteria with names, definitions, and 1–5 anchors; and
-- an optional second candidate for an order-consistency check.
-
-It requires a configured runtime model client or an injected
-`response_provider`.
+It needs a configured runtime model client or an injected `response_provider`,
+which is a callable that returns the judge's reply and lets you test without a
+provider, as the example below does. When you pass no `model`, it uses the
+`judge_default` entry in the model registry, which is `nvidia:z-ai/glm-5.3`
+today. Temperature defaults to `0.1` and is clamped to the range `0.0` to
+`0.1`, and `max_tokens` defaults to `1200`.
 
 ```python
 from agentic_v2.scoring.judge import LLMJudge
@@ -72,30 +75,38 @@ result = judge.evaluate(
 print(result.normalized_score)
 ```
 
-The judge:
+The judge works through these steps on every call, and a reply that fails
+step 3 raises `ValueError` instead of returning a partial score:
 
-1. shuffles criterion order from a stable seed;
-2. requests strict JSON;
-3. rejects missing, duplicate, unexpected, or out-of-range criterion results;
-4. normalizes 1–5 scores to `0.0`–`1.0`; and
-5. returns the mean normalized score.
+1. Shuffle criterion order from a seed to reduce position bias. Unless you
+   pass `seed`, it is built from the candidate, the expected output and the
+   prompt version, so the same input gets the same order.
+2. Request strict JSON.
+3. Reject missing, duplicate, unexpected or out-of-range criterion results, and
+   any result without evidence.
+4. Map scores from 1 to 5 onto `0.0` to `1.0`.
+5. Return the mean of those scores.
 
-When `pairwise_reference_output` is supplied, the judge evaluates both
-presentation orders. It reports criteria whose raw scores differ by more than
-the configured consistency tolerance. This checks order sensitivity; it does
-not prove either candidate is correct.
+When you supply `pairwise_reference_output`, the judge scores both
+presentation orders and reports each criterion whose raw scores differ by more
+than 1 point, a limit that is fixed in the code rather than configurable. The
+check shows whether the order of presentation changed the score, but it does
+not show that either candidate is correct.
 
-The result records the judge model, model version, prompt version, temperature,
-criterion evidence, and pairwise consistency fields.
+The result records the judge model, model version, prompt version,
+temperature, criterion evidence and pairwise consistency fields, so you can
+tell later which judge setup produced a given score.
 
 ## Evaluation-package judges
 
-All evaluation-package judges receive an injected client that implements
-`generate_text(...)`. Provider setup stays outside the package.
+Every evaluation-package judge receives an injected client that implements
+`generate_text(...)`, so provider setup and credentials stay in your code and
+outside the package.
 
 ### `LLMEvaluator`
 
-`LLMEvaluator` maps a judge response to caller-defined choices:
+`LLMEvaluator` sends your prompt to the judge model and maps its reply to one of
+the choices you define, each of which pairs a label with a score:
 
 ```python
 from agentic_v2_eval.evaluators import (
@@ -120,9 +131,13 @@ result = evaluator.evaluate("A complete response")
 print(result["score"])  # 0.75
 ```
 
-The built-in choices map `1`, `2`, `3`, `4`, and `5` to `0.0`, `0.25`,
-`0.5`, `0.75`, and `1.0`. Choice matching checks the last lines of the
-response. Write prompts that require only the choice label on the final line.
+The built-in choices map `1`, `2`, `3`, `4` and `5` to `0.0`, `0.25`, `0.5`,
+`0.75` and `1.0`. Matching first looks for a final line that is exactly a
+label, and failing that it takes the first label, in list order, that appears
+anywhere in the last three lines, so a reply such as "5 out of 10" matches `1`.
+Write prompts that ask for only the label on the final line for that reason.
+When no label matches, or the call fails, the score is `0.0`, the same score as
+a reply of `1`, so check the `label` and `details` fields to tell them apart.
 
 ### `QualityEvaluator`
 
@@ -134,49 +149,53 @@ response. Write prompts that require only the choice label on the final line.
 - `GROUNDEDNESS`
 - `SIMILARITY`
 
-Call `evaluate(definition, inputs, output, model_override=None)`. It returns a
-single normalized float. A provider or parse failure returns `0.0`, so preserve
-logs if you need to distinguish a failed judge call from a low score.
+Call `evaluate(definition, inputs, output, model_override=None)`, which returns
+one float between `0.0` and `1.0`. A provider or parse failure also returns
+`0.0`, so keep the logs if you need to tell a failed judge call from a low
+score.
 
 ### `StandardEvaluator`
 
-`StandardEvaluator.score_prompt()` evaluates prompt clarity, effectiveness,
-structure, specificity, and completeness. It returns `StandardScore` on a
-0–10 scale.
+`StandardEvaluator.score_prompt()` rates a prompt's clarity, effectiveness,
+structure, specificity and completeness, and it returns a `StandardScore` on a
+scale from 0 to 10.
 
 ```python
 score = evaluator.score_prompt(
     prompt_name="reviewer",
     prompt_content=prompt_text,
-    model="gh:gpt-4o",
+    model="ollama:llama3",
     runs=1,
     temperature=0.1,
 )
 ```
 
-The default is one run. When `runs` is greater than one, the evaluator takes
-the median for each dimension.
+Always pass `model`, because the default is `gh:gpt-4o`, a GitHub Models ID,
+and GitHub retired GitHub Models upstream on 2026-07-30. The default is one
+run, and when `runs` is greater than one the evaluator takes the median for
+each dimension to reduce variance between runs.
 
 ### `PatternEvaluator`
 
 `PatternEvaluator.score_pattern()` checks one of the patterns defined in
 `prompt_pattern.yaml`: `react`, `cove`, `reflexion`, or `rag`.
 
-It returns a `PatternScore` containing universal scores, pattern-specific
-scores, hard-gate results, parse success counts, and judge metadata. The
-default is one run.
+It returns a `PatternScore` with universal scores, pattern-specific scores,
+hard-gate results, parse success counts and judge metadata. The default is one
+run, and the default model is also the retired `gh:gpt-4o`, so pass `model`
+here too.
 
 ## Using judge scores responsibly
 
 - Keep the judge prompt and model version with the result.
 - Calibrate against human-scored examples from the intended domain.
 - Use more than one run when score variance matters.
-- Test position, verbosity, and style bias.
+- Test position, verbosity and style bias.
 - Treat parse failures and provider failures separately from low-quality
   answers.
 - Do not use a judge score as the only approval for a high-impact action.
 - Do not claim the judge exposes or audits a model's private reasoning.
 
 The runtime server exposes recorded evaluation data at
-`GET /api/runs/{filename}/evaluation`. See [production
-gating](gating.md) for how runtime scores become pass or fail decisions.
+`GET /api/runs/{filename}/evaluation`, and [production gating](gating.md)
+explains how runtime scores become pass or fail decisions.
