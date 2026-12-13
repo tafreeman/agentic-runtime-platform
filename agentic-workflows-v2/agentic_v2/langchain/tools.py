@@ -814,6 +814,10 @@ def web_search(
         withheld = withheld_error("web_search", fetched)
         if withheld:
             return withheld
+        for item in results:
+            for key in ("title", "url", "snippet"):
+                # Normalizing each field drops the invisible characters.
+                item[key] = check_tool_output("web_search", item[key], from_web=True)
 
         return json.dumps(
             {
