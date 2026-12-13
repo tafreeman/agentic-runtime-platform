@@ -68,15 +68,17 @@ Implementation notes:
 
 - One gate per `BaseTool` call — no double-consult, no idempotency mechanism,
   no double-prompt. The bypass (`.execute()` / `__call__` / registry) is closed.
-- **The LangChain-native `@tool` system (`langchain/tools.py`) is a separate
-  tool system** — those are decorated functions, not `BaseTool` instances, so
-  this wrapper cannot reach them. Their manual `_check_tool_approval` gate stays;
-  it is the first statement in each sensitive function's body, so it also covers
-  a direct `shell_run.func(...)` call (that is not a bypass). The residual there
-  is convention — a *future* sensitive `@tool` that forgets to call
+- **The LangChain-native `@tool` system (`langchain/tools.py`) is a separate tool
+  system** — those are decorated functions, not `BaseTool` instances, so this
+  wrapper cannot reach them. Their manual `_check_tool_approval` gate stays; it
+  is the first statement in each sensitive function's body, so it also covers a
+  direct `shell_run.func(...)` call (that is not a bypass). The residual there is
+  convention — a *future* sensitive `@tool` that forgets to call
   `_check_tool_approval` would be ungated — so making that structural (a
   decorator over the `@tool` callables) is **named future work**, out of scope
-  here.
+  here. *Update 2026-12-13:* that decorator is `_gated_tool` in
+  `langchain/tools.py`. Every tool there now passes the gate, with `file_write`
+  and `shell_run` gated by default.
 - **Accepted trade-offs (behavioral):**
   1. *Provenance on the agent path.* The removed `agents/base.py` pre-gate passed
      `agent_or_step=self.config.name` and a normalized `call_id`; the wrapper

@@ -406,14 +406,13 @@ validated:
 - **Human-approval gate** (`approval.py`). It intercepts tool calls that need
   operator consent: a tool sets `requires_approval = True`,
   `Settings.agentic_require_tool_approval` is on, or the tool name is in
-  `Settings.agentic_approval_required_tools`. It fails closed: when approval
-  is required and no provider is registered, the call is denied. Built-in
-  providers are `AutoApproveProvider`, `AutoDenyProvider`,
-  `PolicyApprovalProvider`, and `CallbackApprovalProvider`; register one with
-  `set_approval_provider()`. Both dispatch points (the engine tool loop and
-  `BaseAgent`) call `evaluate_tool_approval()`, which returns a typed
-  `ApprovalOutcome`. Timeouts follow
-  [ADR-041](adr/ADR-041-approval-gate-timeout.md).
+  `Settings.agentic_approval_required_tools`. It fails closed: when approval is
+  required and no provider is registered, the call is denied. Built-in providers
+  are `AutoApproveProvider`, `AutoDenyProvider`, `PolicyApprovalProvider`, and
+  `CallbackApprovalProvider`; register one with `set_approval_provider()`. The
+  engine tool loop, `BaseAgent` and every LangChain-native tool call
+  `evaluate_tool_approval()`, which returns a typed `ApprovalOutcome`. Timeouts
+  follow [ADR-041](adr/ADR-041-approval-gate-timeout.md).
 - **Escalation sink** (`escalation.py`). It handles the handoff emitted when
   every agent in an orchestrator's fallback chain has failed a subtask.
   `HandoffSummary.from_exhausted_chain()` builds a summary with

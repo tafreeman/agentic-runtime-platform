@@ -177,7 +177,7 @@ by default:
 AGENTIC_SANITIZE_AGENT_LOOP=1
 ```
 
-On the native model-client path, this setting checks content returned by tools or retrieval before it goes back to the model, which is where an instruction hidden in a fetched page or file would reach it. It does not do that inside the default LangChain engine's agents, where it only masks secrets in each step's final response. An unrecognized value counts as
+This setting checks content returned by tools or retrieval before it goes back to the model, which is where an instruction hidden in a fetched page or file would reach it. The native engine blocks any content that fails the check. The default LangChain engine withholds a failing result only from `web_search` and `http_get`; file and shell output passes unchanged with a logged warning, because ordinary source code often matches the injection patterns. It also masks secrets in each step's final response. An instruction planted in a repository you review can therefore still reach the model on the default engine. An unrecognized value counts as
 on, so a typo in the setting cannot turn it off, and the check is skipped in
 no-LLM mode, where no model receives the content. Sanitization reduces risk, but it cannot prove that an instruction is safe or
 true.
@@ -238,10 +238,9 @@ internal services and compensating controls are in place.
 
 A tool call needs approval when the tool declares `requires_approval=True`, when
 `AGENTIC_REQUIRE_TOOL_APPROVAL=1` is set, or when the tool name appears in
-`AGENTIC_APPROVAL_REQUIRED_TOOLS`. These rules apply to the native engine's
-tools. The default LangChain engine gates only `file_write` and `shell_run`, and
-neither setting adds a gate to its other tools, such as `file_read` or
-`http_get`.
+`AGENTIC_APPROVAL_REQUIRED_TOOLS`. Both engines apply these rules to every tool,
+including read-only ones such as `file_read` when you turn on the global flag or
+list them by name.
 
 High-impact built-ins, such as command execution, file changes and
 state-changing HTTP calls, need approval by default.
