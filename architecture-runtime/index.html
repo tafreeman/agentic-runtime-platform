@@ -3583,12 +3583,12 @@
 <p>How <code>agentic-workflows-v2</code> is built: the server, the two execution engines, the
 agent and model layers, and the safety controls around them. For the
 repository-wide view, start with <a href="../ARCHITECTURE/">Architecture</a>. This page
-covers the runtime package only. The React UI and the evaluation package have
-their own pages.</p>
+covers the runtime package only,
+because the React UI and the evaluation package have their own pages.</p>
 <p><code>agentic-workflows-v2</code> is the multi-agent workflow runtime of the platform. It
 exposes a FastAPI HTTP and WebSocket server that accepts workflow requests,
-dispatches them to one of two execution engines, and streams events back to
-clients. It has four layers:</p>
+dispatches them to one of two execution engines, and streams execution events
+back to clients. It has four layers:</p>
 <ol>
 <li><strong>Server</strong>: FastAPI app with CORS, rate limiting, API-key auth, and prompt
    sanitization. See <a href="../deep-dive-server/">Server internals</a>.</li>
@@ -3627,15 +3627,17 @@ clients. It has four layers:</p>
 </span></code></pre></div>
 <hr />
 <h2 id="execution-engines">Execution engines<a class="headerlink" href="#execution-engines" title="Permanent link">&para;</a></h2>
-<p>The runtime keeps two engines. Both implement <code>ExecutionEngine</code> from
-<code>core/protocols.py</code>. Named CLI and API runs default to <code>langchain</code>. See
-<a href="../adr/ADR-001-002-003-architecture-decisions/">ADR-001</a>; a proposal to keep
-only the native engine (<a href="../adr/ADR-031-native-dag-single-engine/">ADR-031</a>) was
-not adopted.</p>
+<p>The runtime keeps two execution engines, and both of them implement the
+<code>ExecutionEngine</code> protocol from <code>core/protocols.py</code>. Named CLI and API runs
+default to <code>langchain</code>. See
+<a href="../adr/ADR-001-002-003-architecture-decisions/">ADR-001</a> for the decision. A
+proposal to keep only the native engine
+(<a href="../adr/ADR-031-native-dag-single-engine/">ADR-031</a>) was not adopted.</p>
 <h3 id="native-dag-executor">Native DAG executor<a class="headerlink" href="#native-dag-executor" title="Permanent link">&para;</a></h3>
 <p>Source: <code>engine/dag.py</code>, <code>engine/dag_executor.py</code></p>
-<p>A workflow is a <code>DAG</code> of <code>StepDefinition</code> objects with explicit <code>depends_on</code>
-edges. The scheduler tracks in-degree (Kahn's algorithm) at run time:</p>
+<p>In this engine, a workflow is a <code>DAG</code> of <code>StepDefinition</code> objects that are
+connected by explicit <code>depends_on</code> edges. The scheduler tracks the in-degree of
+each step at run time, following Kahn's algorithm:</p>
 <ul>
 <li><code>asyncio.wait(FIRST_COMPLETED)</code> unblocks a downstream step the moment its
   last dependency finishes, instead of waiting for a whole wave.</li>
@@ -3662,10 +3664,11 @@ edges. The scheduler tracks in-degree (Kahn's algorithm) at run time:</p>
 </span></code></pre></div>
 <h3 id="langgraph-engine">LangGraph engine<a class="headerlink" href="#langgraph-engine" title="Permanent link">&para;</a></h3>
 <p>Source: <code>langchain/</code> (adapter: <code>adapters/langchain/engine.py</code>)</p>
-<p>The engine compiles a YAML workflow into a LangGraph <code>StateGraph</code> once and
-runs it with <code>graph.ainvoke()</code>. Each step becomes a node. A step with several
-dependencies gets a waiting edge, so it runs once after all of them, as on the
-native executor (<a href="../adr/ADR-062-langgraph-join-once-semantics/">ADR-062</a>).</p>
+<p>This engine compiles a YAML workflow into a LangGraph <code>StateGraph</code> once and then
+executes it with <code>graph.ainvoke()</code>, and each step becomes a node in that graph. A
+step with several dependencies gets a waiting edge, so it runs only once, after
+all of them have finished, which matches the behavior of the native executor
+(<a href="../adr/ADR-062-langgraph-join-once-semantics/">ADR-062</a>).</p>
 <ul>
 <li>Checkpoints are in memory (<code>MemorySaver</code>) by default, PostgreSQL when
   <code>AGENTIC_CHECKPOINTER_URL</code> is set (<code>postgres</code> extra), or any checkpointer
@@ -3678,29 +3681,33 @@ native executor (<a href="../adr/ADR-062-langgraph-join-once-semantics/">ADR-062
 </ul>
 <h3 id="adapter-registry">Adapter registry<a class="headerlink" href="#adapter-registry" title="Permanent link">&para;</a></h3>
 <p>Source: <code>adapters/registry.py</code></p>
-<p><code>AdapterRegistry</code> is a process-wide singleton (guarded by a <code>threading.Lock</code>)
-with <code>register()</code>, <code>get_adapter()</code>, <code>list_adapters()</code>, and
-<code>validate_selected()</code>. Each engine package registers itself on import:</p>
+<p><code>AdapterRegistry</code> is a process-wide singleton, guarded by a <code>threading.Lock</code>,
+that exposes <code>register()</code>, <code>get_adapter()</code>, <code>list_adapters()</code>, and
+<code>validate_selected()</code>. Each engine package registers itself with the registry
+when it is imported:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">get_registry</span><span class="p">()</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="s2">"native"</span><span class="p">,</span> <span class="n">NativeEngine</span><span class="p">)</span>        <span class="c1"># adapters/native/__init__.py</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">get_registry</span><span class="p">()</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="s2">"langchain"</span><span class="p">,</span> <span class="n">LangChainEngine</span><span class="p">)</span>  <span class="c1"># adapters/langchain/__init__.py</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
 </span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">engine</span> <span class="o">=</span> <span class="n">get_registry</span><span class="p">()</span><span class="o">.</span><span class="n">get_adapter</span><span class="p">(</span><span class="s2">"native"</span><span class="p">)</span>
 </span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">engine</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">dag</span><span class="p">,</span> <span class="n">ctx</span><span class="p">,</span> <span class="n">on_update</span><span class="o">=</span><span class="n">broadcast_fn</span><span class="p">)</span>
 </span></code></pre></div>
-<p>Instances are cached per name. Runnable examples for both engines are in
-<a href="../getting-started/adapter-recipes/">Integration recipes</a>.</p>
+<p>The registry caches one instance per adapter name.
+<a href="../getting-started/adapter-recipes/">Integration recipes</a> provides runnable
+examples for both engines.</p>
 <p>At server startup, <code>validate_selected()</code> checks the adapter named by
-<code>AGENTIC_DEFAULT_ADAPTER</code> (default <code>langchain</code>). If its extras are missing, the
-server raises <code>ConfigurationError</code> with an install hint and refuses to start
+<code>AGENTIC_DEFAULT_ADAPTER</code>, which defaults to <code>langchain</code>. If its extras
+are missing, the server raises <code>ConfigurationError</code> with an installation hint
+and refuses to start
 (<a href="../adr/ADR-020-langchain-adapter-eager-validation/">ADR-020</a>).</p>
 <hr />
 <h2 id="server-layer">Server layer<a class="headerlink" href="#server-layer" title="Permanent link">&para;</a></h2>
 <p>Source: <code>agentic_v2/server/</code></p>
-<p>The server owns the HTTP interface, auth, streaming, and background dispatch.
-<a href="../deep-dive-server/">Server internals</a> covers the middleware order, auth,
-sanitization, lifespan, and WebSocket hub. <a href="../api-contracts-runtime/">Runtime API contracts</a>
-lists every route.</p>
-<p>A workflow request flows like this:</p>
+<p>The server layer handles the HTTP interface, authentication, streaming, and
+background dispatch. <a href="../deep-dive-server/">Server internals</a>
+covers the middleware order, authentication, sanitization, application lifespan,
+and WebSocket hub. <a href="../api-contracts-runtime/">Runtime API contracts</a> lists every
+route.</p>
+<p>A workflow execution request passes through the server in this order:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>POST /api/run
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>  -&gt; middleware (CORS, rate limit, metrics, traceparent, sanitization, auth)
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>  -&gt; workflows.run_workflow(): sanitize inputs, resolve adapter, load workflow
@@ -3711,32 +3718,33 @@ lists every route.</p>
 </span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>       -&gt; SSE listeners (GET /api/runs/{run_id}/stream)
 </span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>  -&gt; RunLogger.save_run(result)   # JSON on disk
 </span></code></pre></div>
-<p>The HTTP response returns immediately with <code>{"run_id": "...", "status": "pending"}</code>.
-Execution continues in a FastAPI background task (<code>BackgroundTasks.add_task</code>) on the server's event loop.</p>
+<p>The HTTP response returns immediately with <code>{"run_id": "...", "status": "pending"}</code>,
+while execution continues in a FastAPI background task (<code>BackgroundTasks.add_task</code>) on the server's event loop.</p>
 <p>When <code>ui/dist/index.html</code> exists, a catch-all route serves the compiled React
-app so client-side routing works without per-route server setup. Otherwise
-unmatched paths return <code>404</code>.</p>
+application, so client-side routing works without per-route server
+configuration. Otherwise, requests for unmatched paths return <code>404</code>.</p>
 <hr />
 <h2 id="agents-layer">Agents layer<a class="headerlink" href="#agents-layer" title="Permanent link">&para;</a></h2>
 <p>Source: <code>agentic_v2/agents/</code></p>
 <p>Every agent subclasses <code>BaseAgent[TInput, TOutput]</code>, which manages the LLM
-client, message history, tool dispatch, logging, OpenTelemetry spans, and
-retries. The concrete agents are <code>CoderAgent</code>, <code>ReviewerAgent</code>, <code>ArchitectAgent</code>,
-<code>TestAgent</code>, and <code>OrchestratorAgent</code>.</p>
-<p>Agents declare what they can do through capability mixins (<code>CodeGenerationMixin</code>,
+client, message history, tool dispatch, logging and OpenTelemetry spans. The
+concrete agents are <code>CoderAgent</code>, <code>ReviewerAgent</code>, <code>ArchitectAgent</code>, <code>TestAgent</code>,
+and <code>OrchestratorAgent</code>.</p>
+<p>Agents declare their capabilities through mixin classes (<code>CodeGenerationMixin</code>,
 <code>CodeReviewMixin</code>, <code>TestGenerationMixin</code>, <code>OrchestrationMixin</code>,
-<code>SelfReflectionMixin</code>). The orchestrator scores those capabilities against each
-subtask. Its planning helpers in <code>orchestrator_planning.py</code> also back the
-<code>AGENTIC_NO_LLM</code> deterministic decomposition path.</p>
-<p>Personas are Markdown prompt files in <code>agentic_v2/prompts/</code>, loaded when the
-agent starts and used as system prompt context. <a href="../deep-dive-agents/">Agents</a>
-covers the extension contract.</p>
+<code>SelfReflectionMixin</code>), and the orchestrator scores those capabilities against
+each subtask. Its planning helpers in <code>orchestrator_planning.py</code> also support the
+<code>AGENTIC_NO_LLM</code> deterministic task decomposition path.</p>
+<p>Personas are Markdown prompt files in <code>agentic_v2/prompts/</code>, which are loaded
+when the agent starts and used as system prompt context.
+<a href="../deep-dive-agents/">Agents</a> covers the extension contract.</p>
 <hr />
 <h2 id="models-layer">Models layer<a class="headerlink" href="#models-layer" title="Permanent link">&para;</a></h2>
 <p>Source: <code>agentic_v2/models/</code></p>
 <h3 id="smart-router-and-tiers">Smart router and tiers<a class="headerlink" href="#smart-router-and-tiers" title="Permanent link">&para;</a></h3>
-<p><code>smart_router.py</code> is the dispatch point for LLM calls. It selects a provider
-and model for a numeric <code>ModelTier</code> (<code>models/router.py</code>):</p>
+<p><code>smart_router.py</code> is the central dispatch point for LLM calls, and it selects a
+provider and model for a numeric capability level called <code>ModelTier</code>
+(<code>models/router.py</code>):</p>
 <table>
 <thead>
 <tr>
@@ -3771,15 +3779,15 @@ and model for a numeric <code>ModelTier</code> (<code>models/router.py</code>):<
 </tr>
 </tbody>
 </table>
-<p>Per-tier fallback chains come from the curated registry
-<code>config/defaults/model_registry.yaml</code>, which <code>models/model_registry.py</code> loads
-and caches (<a href="../adr/ADR-040-curated-model-registry/">ADR-040</a>).
-<code>tier_chain(tier)</code> returns a tier's ordered chain, and
-<code>ModelRouter.register_chain()</code> (<code>models/router.py</code>) overrides one. The same
-registry holds cost lanes and prices.</p>
-<p>Provider credentials and endpoint variables are listed in
-<a href="../configuration/#model-providers">Configuration</a>. The shared <code>LLMClient</code> in
-<code>agentic-tools</code> is a separate client; see
+<p>The fallback chain for each tier comes from the curated registry in
+<code>config/defaults/model_registry.yaml</code>, which <code>models/model_registry.py</code> loads and
+caches (<a href="../adr/ADR-040-curated-model-registry/">ADR-040</a>). The <code>tier_chain(tier)</code>
+function returns the ordered chain for a tier, and
+<code>ModelRouter.register_chain()</code> (<code>models/router.py</code>) can override it. The same
+registry also records cost lanes and prices.</p>
+<p><a href="../configuration/#model-providers">Configuration</a> lists the provider credentials
+and endpoint variables. The shared <code>LLMClient</code> in <code>agentic-tools</code> is a separate
+client, which is described in
 <a href="../integration-architecture/#runtime-imports-from-tools">Integration architecture</a>.</p>
 <h3 id="circuit-breaker-and-fallback">Circuit breaker and fallback<a class="headerlink" href="#circuit-breaker-and-fallback" title="Permanent link">&para;</a></h3>
 <ul>
@@ -3793,8 +3801,8 @@ registry holds cost lanes and prices.</p>
   with exponential backoff before the breaker engages.</li>
 </ul>
 <h3 id="executionkit-seam-adr-023">ExecutionKit seam (ADR-023)<a class="headerlink" href="#executionkit-seam-adr-023" title="Permanent link">&para;</a></h3>
-<p>The runtime and ExecutionKit (EK) LLM contracts meet at one seam, using the
-<code>executionkit</code> package:</p>
+<p>The LLM contracts of the runtime and of ExecutionKit (EK) meet at a single
+integration seam, which is implemented with the <code>executionkit</code> package:</p>
 <ul>
 <li>The runtime has one backend interface: the <code>LLMBackend</code> ABC in
   <code>models/backends_base.py</code>, re-exported from <code>models/client.py</code>.</li>
@@ -3815,8 +3823,7 @@ registry holds cost lanes and prices.</p>
 <p>The tool layer denies high-risk operations by default. A workflow step must
 allowlist shell, code execution, file writes and deletes, and outbound HTTP in
 its <code>tools</code> block. Low-risk reads are allowed, with path containment enforced.
-Reviewing a workflow's YAML allowlist is enough to review what its agents can
-do.</p>
+Reviewing a workflow's YAML allowlist is enough to review what its agents can do.</p>
 <table>
 <thead>
 <tr>
@@ -3879,8 +3886,8 @@ do.</p>
 <h2 id="scoring-package">Scoring package<a class="headerlink" href="#scoring-package" title="Permanent link">&para;</a></h2>
 <p>Source: <code>agentic_v2/scoring/</code> (extracted from <code>server/</code> per
 <a href="../adr/ADR-032-extract-scoring-package/">ADR-032</a>)</p>
-<p>Scoring and judging have no dependency on the FastAPI layer. <code>server/</code> imports
-from <code>scoring/</code>; the reverse never happens.</p>
+<p>The scoring and judging code has no dependency on the FastAPI layer, because
+<code>server/</code> imports from <code>scoring/</code> and the reverse never happens.</p>
 <table>
 <thead>
 <tr>
@@ -3927,14 +3934,16 @@ from <code>scoring/</code>; the reverse never happens.</p>
 </tr>
 </tbody>
 </table>
-<p>This in-server pipeline is independent of the offline <code>agentic-v2-eval</code>
-package; see <a href="../integration-architecture/#eval-and-runtime">Integration architecture</a>.
-Gates and thresholds are in <a href="../evaluation/gating/">Runtime evaluation gates</a>.</p>
+<p>This in-server scoring pipeline is independent of the offline <code>agentic-v2-eval</code>
+package, as described in
+<a href="../integration-architecture/#eval-and-runtime">Integration architecture</a>. The
+evaluation gates and thresholds are documented in
+<a href="../evaluation/gating/">Runtime evaluation gates</a>.</p>
 <hr />
 <h2 id="core-protocols">Core protocols<a class="headerlink" href="#core-protocols" title="Permanent link">&para;</a></h2>
 <p><code>agentic_v2/core/protocols.py</code> defines eight <code>@runtime_checkable</code> structural
-protocols (PEP 544). The table is in <a href="../ARCHITECTURE/#core-protocols">Architecture</a>.
-Two details belong here:</p>
+protocols (PEP 544), and <a href="../ARCHITECTURE/#core-protocols">Architecture</a> lists
+them in a table. Two implementation details belong here:</p>
 <ul>
 <li><code>ExecutionEngine</code> is implemented by <code>DAGExecutor</code>, <code>PipelineExecutor</code>,
   <code>WorkflowExecutor</code>, and <code>LangChainEngine</code>.</li>
@@ -3960,9 +3969,9 @@ Two details belong here:</p>
 </ul>
 <hr />
 <h2 id="security-controls">Security controls<a class="headerlink" href="#security-controls" title="Permanent link">&para;</a></h2>
-<p>Controls are layered. Server auth, throttling, and sanitization behavior is
-detailed in <a href="../deep-dive-server/">Server internals</a>; deployment guidance is in
-<a href="../operations/security-hardening/">Security hardening</a>.</p>
+<p>The security controls are applied in layers. <a href="../deep-dive-server/">Server internals</a>
+details how the server handles authentication, throttling, and sanitization, and
+<a href="../operations/security-hardening/">Security hardening</a> gives deployment guidance.</p>
 <h3 id="transport-and-authentication">Transport and authentication<a class="headerlink" href="#transport-and-authentication" title="Permanent link">&para;</a></h3>
 <ul>
 <li>HTTPS is the deployment's job (reverse proxy or load balancer). The app does
@@ -4009,9 +4018,10 @@ detailed in <a href="../deep-dive-server/">Server internals</a>; deployment guid
 </tr>
 </tbody>
 </table>
-<p><code>BLOCKED</code> requests get <code>422</code> (a malformed body gets <code>400</code>; <code>POST /api/run</code>
-re-checks workflow inputs and answers <code>400</code> for blocked values). <code>REDACTED</code>
-requests proceed with <code>[REDACTED]</code> markers. The middleware fails closed;
+<p>A <code>BLOCKED</code> request receives <code>422</code>, and a malformed body receives <code>400</code>.
+<code>POST /api/run</code> also re-checks the workflow inputs and returns <code>400</code> for blocked
+values. <code>REDACTED</code> requests proceed with <code>[REDACTED]</code> markers. The
+middleware fails closed: it rejects a request it cannot check.
 <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code> overrides that.</p>
 <h3 id="runtime-safety-controls">Runtime safety controls<a class="headerlink" href="#runtime-safety-controls" title="Permanent link">&para;</a></h3>
 <table>
@@ -4062,7 +4072,8 @@ requests proceed with <code>[REDACTED]</code> markers. The middleware fails clos
 </table>
 <h3 id="governance">Governance<a class="headerlink" href="#governance" title="Permanent link">&para;</a></h3>
 <p>Source: <code>agentic_v2/governance/</code></p>
-<p>Two policy gates run on the tool-execution path before parameter validation:</p>
+<p>Two policy gates run on the tool-execution path before the tool parameters are
+validated:</p>
 <ul>
 <li><strong>Human-approval gate</strong> (<code>approval.py</code>). It intercepts tool calls that need
   operator consent: a tool sets <code>requires_approval = True</code>,
@@ -4138,11 +4149,11 @@ chosen at startup by <code>ConnectionManager.initialize_store()</code>:</p>
 <p>All variables above are described in <a href="../configuration/">Configuration</a>.</p>
 <hr />
 <h2 id="no-llm-mode">No-LLM mode<a class="headerlink" href="#no-llm-mode" title="Permanent link">&para;</a></h2>
-<p><code>AGENTIC_NO_LLM=1</code> installs deterministic placeholders at both engine
-chokepoints: <code>get_client()</code> returns a <code>MockBackend</code> that echoes structured
-JSON, and <code>get_chat_model()</code> returns a <code>PlaceholderChatModel</code> with fixed
-responses. Both engines then run end to end without provider credentials. It is
-meant for CI smoke tests and keyless local development; see
+<p>Setting <code>AGENTIC_NO_LLM=1</code> installs deterministic placeholders at the point where
+each engine obtains its model. <code>get_client()</code> returns a <code>MockBackend</code> that echoes
+structured JSON, and <code>get_chat_model()</code> returns a <code>PlaceholderChatModel</code> with
+fixed responses. Both engines then run end to end without provider credentials.
+It is meant for CI smoke tests and keyless local development. See
 <a href="../NO_LLM_MODE/">No-LLM mode</a>.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -4208,7 +4219,7 @@ meant for CI smoke tests and keyless local development; see
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

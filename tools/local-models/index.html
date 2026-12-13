@@ -3115,12 +3115,13 @@
 
 <h1 id="local-onnx-models">Local ONNX models<a class="headerlink" href="#local-onnx-models" title="Permanent link">&para;</a></h1>
 <p><code>tools.llm.local_model.LocalModel</code> runs a local text-generation model through
-ONNX Runtime GenAI. The model weights must already exist on disk.</p>
-<p>Local execution avoids a hosted model request. It does not guarantee that
-prompts, logs, or generated files stay private; that depends on the rest of the
-application and operating environment.</p>
+ONNX Runtime GenAI, and it does not download anything, so the model weights
+must already exist on disk.</p>
+<p>Local execution avoids a request to a hosted model, but it does not guarantee
+that prompts, logs or generated files stay private, because that depends on the rest
+of the application and the operating environment.</p>
 <h2 id="install-a-runtime">Install a runtime<a class="headerlink" href="#install-a-runtime" title="Permanent link">&para;</a></h2>
-<p>Install one package that matches the target:</p>
+<p>Install the one runtime package that matches your target hardware:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c"># CPU</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">pip</span> <span class="n">install</span> <span class="n">onnxruntime-genai</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
@@ -3142,12 +3143,12 @@ directory containing an <code>.onnx</code> file.</p>
 <p>Check discovery without loading a model:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">llm</span><span class="p">.</span><span class="n">local_model_cli</span> <span class="p">-</span><span class="n">-check</span>
 </span></code></pre></div>
-<p>The command exits <code>0</code> when a model directory is found and <code>1</code> otherwise. The
-result also reports whether <code>onnxruntime_genai</code> is importable.</p>
-<p>Discovery is a filesystem check. It does not prove that the model can load on
-the current hardware.</p>
+<p>The command exits <code>0</code> when a model directory is found and <code>1</code> otherwise, and
+the result also reports whether <code>onnxruntime_genai</code> is importable.</p>
+<p>Discovery is a filesystem check, so it does not prove that the model can load
+on the current hardware or fit in its memory.</p>
 <h2 id="generate-text">Generate text<a class="headerlink" href="#generate-text" title="Permanent link">&para;</a></h2>
-<p>Use an explicit model directory when repeatability matters:</p>
+<p>Pass an explicit model directory when you need the same model on every run:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.llm.local_model</span><span class="w"> </span><span class="kn">import</span> <span class="n">LocalModel</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">LocalModel</span><span class="p">(</span>
@@ -3187,14 +3188,16 @@ the current hardware.</p>
 </tr>
 </tbody>
 </table>
-<p>If neither path nor key is supplied, discovery selects the first known model it
-finds in a stable search order.</p>
-<p><code>generate()</code> defaults to <code>max_tokens=1024</code>, <code>temperature=0.7</code>, and
-<code>top_p=0.9</code>.</p>
+<p>Without a path, discovery tries the key's directory first and then falls back to
+the first known model it finds, in the order <code>phi4mini</code>, <code>phi3.5</code>, <code>phi3</code>,
+<code>mistral</code>. A mistyped or missing key therefore loads a different model without
+an error, so pass <code>model_path</code> when the exact model matters.</p>
+<p><code>generate()</code> defaults to <code>max_tokens=1024</code>, <code>temperature=0.7</code> and <code>top_p=0.9</code>,
+so pass lower sampling values when you need repeatable output.</p>
 <p>The wrapper currently formats every text prompt with Mistral-style
-<code>&lt;s&gt;[INST] ... [/INST]</code> markers. Verify that format against the tokenizer and
-chat template of the selected model. A model can load successfully and still
-produce poor output when the template is wrong.</p>
+<code>&lt;s&gt;[INST] ... [/INST]</code> markers, so verify that format against the tokenizer
+and chat template of the selected model. A model can load successfully and
+still produce poor output when the template is wrong.</p>
 <h2 id="command-line">Command line<a class="headerlink" href="#command-line" title="Permanent link">&para;</a></h2>
 <p>Send one prompt:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">llm</span><span class="p">.</span><span class="n">local_model_cli</span> <span class="p">`</span>
@@ -3218,8 +3221,8 @@ produce poor output when the template is wrong.</p>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>  <span class="p">-</span><span class="n">-model-path</span> <span class="n">C</span><span class="p">:\</span><span class="n">models</span><span class="p">\</span><span class="n">phi4</span><span class="p">\</span><span class="n">cpu-int4</span> <span class="p">`</span>
 </span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>  <span class="p">-</span><span class="n">-batch-evaluate</span> <span class="p">.\</span><span class="n">prompt-files</span><span class="p">.</span><span class="n">json</span>
 </span></code></pre></div>
-<p>The evaluation modes use model-generated scoring. Treat their output as judge
-evidence, not an objective measurement.</p>
+<p>The evaluation modes use model-generated scoring, so treat their output as
+judge evidence rather than an objective measurement.</p>
 <h2 id="shared-client">Shared client<a class="headerlink" href="#shared-client" title="Permanent link">&para;</a></h2>
 <p>The root shared client accepts catalog keys:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.llm.llm_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">LLMClient</span>
@@ -3232,7 +3235,8 @@ evidence, not an objective measurement.</p>
 <p>Catalog resolution and <code>LocalModel</code> discovery use related but not identical
 maps. Pass an explicit path to <code>LocalModel</code> when a catalog alias is ambiguous.</p>
 <h2 id="operational-checks">Operational checks<a class="headerlink" href="#operational-checks" title="Permanent link">&para;</a></h2>
-<p>Before using a local model in a benchmark or workflow:</p>
+<p>Before you use a local model in a benchmark or workflow, work through these
+checks:</p>
 <ol>
 <li>Record the full model directory and weight hashes.</li>
 <li>Confirm the execution provider matches the hardware.</li>
@@ -3295,7 +3299,7 @@ maps. Pass an explicit path to <code>LocalModel</code> when a catalog alias is a
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="July 29, 2026 06:46:36 UTC">July 29, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

@@ -3502,12 +3502,13 @@
 
 
 <h1 id="workflow-authoring-guide">Workflow authoring guide<a class="headerlink" href="#workflow-authoring-guide" title="Permanent link">&para;</a></h1>
-<p>This guide shows how to write, validate, and run a YAML workflow.</p>
+<p>This guide shows you how to write, validate, and run a YAML workflow.</p>
 <p>A workflow is a YAML file of steps and the dependencies between them. Each step
-runs either deterministic Python or a model-backed agent, and can read workflow
-inputs and the outputs of earlier steps. The executor starts a step as soon as
-its dependencies finish, up to its concurrency limit.</p>
-<p>Built-in definitions live in
+runs either deterministic Python or a model-backed agent, and it can read the
+workflow inputs and the outputs of earlier steps. The executor starts a step as
+soon as its dependencies finish, up to its concurrency limit, so independent
+steps with satisfied dependencies can run in parallel.</p>
+<p>The built-in workflow definitions live in
 <code>agentic-workflows-v2/agentic_v2/workflows/definitions/*.yaml</code>. At run time:</p>
 <ol>
 <li><code>WorkflowLoader</code> parses the YAML and builds the dependency graph.</li>
@@ -3579,7 +3580,8 @@ its dependencies finish, up to its concurrency limit.</p>
 </tr>
 </tbody>
 </table>
-<p>Minimal skeleton:</p>
+<p>The following minimal skeleton contains one input, one step, and one output
+declaration:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my_workflow</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">A short description of what this workflow does</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">"1.0"</span>
@@ -3605,8 +3607,9 @@ its dependencies finish, up to its concurrency limit.</p>
 </span></code></pre></div>
 <hr />
 <h2 id="inputs">Inputs<a class="headerlink" href="#inputs" title="Permanent link">&para;</a></h2>
-<p>Each key under <code>inputs:</code> declares a workflow parameter. The runner applies
-defaults and validates supplied values.</p>
+<p>Each key under <code>inputs:</code> declares a parameter that a caller can supply to the
+workflow. Before any step executes, the runner applies the declared default
+values and validates the supplied arguments.</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">inputs</span><span class="p">:</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">feature_spec</span><span class="p">:</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">string</span><span class="w">                     </span><span class="c1"># descriptive label</span>
@@ -3623,12 +3626,13 @@ defaults and validates supplied values.</p>
 </span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="w">    </span><span class="nt">required</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 </span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="w">    </span><span class="nt">default</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[]</span>
 </span></code></pre></div>
-<p><code>type</code> is descriptive metadata; the runner does not enforce it. Shipped
-definitions use <code>string</code>, <code>integer</code>, <code>number</code>, <code>object</code>, and <code>array</code>. Runtime
-validation enforces required values and <code>enum</code> constraints only.</p>
+<p>The <code>type</code> field is descriptive metadata, and the runner does not enforce it.
+Shipped definitions use <code>string</code>, <code>integer</code>, <code>number</code>, <code>object</code>, and <code>array</code>,
+but runtime validation enforces only required values and <code>enum</code> constraints.</p>
 <h2 id="outputs">Outputs<a class="headerlink" href="#outputs" title="Permanent link">&para;</a></h2>
-<p>Each key under <code>outputs:</code> maps a workflow-level output name to a <code>from:</code>
-expression that resolves against step results.</p>
+<p>Outputs determine what the caller receives after execution finishes. Each key
+under <code>outputs:</code> maps a workflow-level output name to a <code>from:</code> expression, which
+is resolved against the step results.</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">outputs</span><span class="p">:</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">review</span><span class="p">:</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${steps.review_code.outputs.review}</span>
@@ -3646,7 +3650,8 @@ expression that resolves against step results.</p>
 </span></code></pre></div>
 <hr />
 <h2 id="steps">Steps<a class="headerlink" href="#steps" title="Permanent link">&para;</a></h2>
-<p>Each entry in <code>steps:</code> is a node in the dependency graph.</p>
+<p>Each entry in <code>steps:</code> becomes a node in the dependency graph, and the following
+configuration fields control what the node runs and when it runs.</p>
 <table>
 <thead>
 <tr>
@@ -3762,8 +3767,9 @@ expression that resolves against step results.</p>
 </span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">      </span><span class="nt">suggested_fixes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">fixes</span>
 </span></code></pre></div>
 <h3 id="agent-names">Agent names<a class="headerlink" href="#agent-names" title="Permanent link">&para;</a></h3>
-<p>Agent names follow <code>tier{N}_{role}</code>. The tier sets the model class and the
-output token limit:</p>
+<p>Agent names follow the <code>tier{N}_{role}</code> naming convention, in which the numbered
+capability tier determines both the category of model and the maximum number of
+output tokens:</p>
 <table>
 <thead>
 <tr>
@@ -3805,15 +3811,16 @@ output token limit:</p>
 </tr>
 </tbody>
 </table>
-<p>The resolver recognizes <code>tier4_</code> and <code>tier5_</code>, but no shipped workflow uses
-them.</p>
-<p>The role suffix (for example <code>coder</code>) selects a persona prompt,
-<code>agentic_v2/prompts/{role}.md</code>. When no such file exists, the loader falls
-back to <code>prompts/default.md</code>. No <code>default.md</code> ships, so the agent then runs
-with only the engine's inline output-format instructions.</p>
+<p>The resolver also recognizes the <code>tier4_</code> and <code>tier5_</code> prefixes, but no shipped
+workflow currently uses either of them.</p>
+<p>The role suffix (for example <code>coder</code>) selects the persona prompt file at
+<code>agentic_v2/prompts/{role}.md</code>. When that file does not exist, the loader falls
+back to <code>prompts/default.md</code>. No <code>default.md</code> ships with the repository, so the
+agent then runs with only the engine's inline output-format instructions.</p>
 <h3 id="typed-artifact-contracts">Typed artifact contracts<a class="headerlink" href="#typed-artifact-contracts" title="Permanent link">&para;</a></h3>
-<p>Step input and output mappings normally check names only. For generated code,
-opt in to content checks with <code>input_contracts</code> and <code>output_contracts</code>:</p>
+<p>Step input and output mappings normally check only the declared names, not the
+values behind them. For generated code, you can opt in to content validation by
+declaring <code>input_contracts</code> and <code>output_contracts</code>:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">steps</span><span class="p">:</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">generate_api</span>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tier2_coder</span>
@@ -3843,10 +3850,10 @@ opt in to content checks with <code>input_contracts</code> and <code>output_cont
 </span><span id="__span-4-27"><a id="__codelineno-4-27" name="__codelineno-4-27" href="#__codelineno-4-27"></a><span class="w">    </span><span class="nt">outputs</span><span class="p">:</span>
 </span><span id="__span-4-28"><a id="__codelineno-4-28" name="__codelineno-4-28" href="#__codelineno-4-28"></a><span class="w">      </span><span class="nt">review_report</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">review_report</span>
 </span></code></pre></div>
-<p><code>code_artifact</code> accepts a non-empty mapping of safe relative file paths to
-non-blank source strings, or one or more complete <code>FILE</code>/<code>ENDFILE</code> blocks. It
-rejects absolute or traversal paths, empty content, placeholders, refusals,
-and reference-only prose.</p>
+<p>The <code>code_artifact</code> contract accepts either a non-empty mapping of safe relative
+file paths to non-blank source strings, or one or more complete <code>FILE</code>/<code>ENDFILE</code>
+blocks. It rejects absolute or traversal paths, empty content, placeholders,
+refusals, and prose that only refers to code elsewhere.</p>
 <ul>
 <li>Use one canonical name in <code>outputs</code>. A contract alias is not requested from
   the model; it is promoted only when the canonical value is absent or
@@ -3861,19 +3868,20 @@ materialization proposed in
 <a href="../adr/ADR-052-typed-step-artifact-contracts/">ADR-052</a> for what it does cover.</p>
 <hr />
 <h2 id="expression-language">Expression language<a class="headerlink" href="#expression-language" title="Permanent link">&para;</a></h2>
-<p><code>${...}</code> expressions reference inputs and step outputs, call <code>coalesce()</code>, and
-drive conditions. <code>ExpressionEvaluator</code> parses each expression and rejects
-anything outside a small allowlist: imports, function calls other than
-<code>coalesce()</code>, attribute assignment, lambdas, comprehensions, built-in Python
-functions, and names that start with <code>__</code>.</p>
+<p>You use <code>${...}</code> expressions to reference inputs and step outputs, to call
+<code>coalesce()</code>, and to control conditional execution. <code>ExpressionEvaluator</code> parses
+each expression and rejects anything outside a small allowlist. The rejected
+constructs include imports, function calls other than <code>coalesce()</code>, attribute
+assignment, lambdas, comprehensions, built-in Python functions, and names that
+start with <code>__</code>.</p>
 <h3 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h3>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">topic</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${inputs.topic}</span><span class="w">                                   </span><span class="c1"># workflow input</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nt">ast</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${steps.parse_code.outputs.ast}</span><span class="w">                     </span><span class="c1"># step output</span>
 </span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nt">status</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${steps.review_code.outputs.review_report.overall_status}</span><span class="w">   </span><span class="c1"># nested</span>
 </span></code></pre></div>
 <h3 id="coalesce"><code>coalesce()</code><a class="headerlink" href="#coalesce" title="Permanent link">&para;</a></h3>
-<p>Returns the first non-null argument, which is how a workflow falls back when a
-step was skipped:</p>
+<p><code>coalesce()</code> returns its first non-null argument, which is how a workflow falls
+back to an earlier result when a conditional step was skipped:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nt">evidence</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${coalesce(</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">steps.round3.outputs.evidence,</span>
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">steps.round2.outputs.evidence,</span>
@@ -3917,16 +3925,18 @@ step was skipped:</p>
 </tbody>
 </table>
 <h3 id="skipped-steps">Skipped steps<a class="headerlink" href="#skipped-steps" title="Permanent link">&para;</a></h3>
-<p>Reading the outputs of a skipped step does not raise. The engine returns a
-<code>_NullSafe</code> sentinel that allows deep attribute chaining, is false in boolean
-context, equals <code>None</code> in comparisons, and is ignored by <code>coalesce()</code>. So
+<p>Reading the outputs of a skipped step does not raise an exception. The engine
+instead returns a <code>_NullSafe</code> sentinel (a placeholder object) that allows deep
+attribute chaining, is false in a boolean context, equals <code>None</code> in
+comparisons, and is ignored by <code>coalesce()</code>. So
 <code>${steps.skipped_step.outputs.some_value}</code> resolves to <code>None</code>.</p>
 <hr />
 <h2 id="execution-patterns">Execution patterns<a class="headerlink" href="#execution-patterns" title="Permanent link">&para;</a></h2>
 <p><strong>Sequential.</strong> Chain steps with <code>depends_on</code>. Each step waits for the previous
 one.</p>
-<p><strong>Fan-out and fan-in.</strong> Steps that share a dependency run in parallel. A
-downstream step that lists all of them waits for every one:</p>
+<p><strong>Fan-out and fan-in.</strong> Steps that share the same dependency can run in
+parallel. A downstream step that lists all of those parallel steps as
+dependencies waits until every one of them has finished:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nt">steps</span><span class="p">:</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">design</span>
 </span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">    </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tier3_architect</span>
@@ -3967,8 +3977,8 @@ downstream step that lists all of them waits for every one:</p>
 </span><span id="__span-8-38"><a id="__codelineno-8-38" name="__codelineno-8-38" href="#__codelineno-8-38"></a><span class="w">    </span><span class="nt">outputs</span><span class="p">:</span>
 </span><span id="__span-8-39"><a id="__codelineno-8-39" name="__codelineno-8-39" href="#__codelineno-8-39"></a><span class="w">      </span><span class="nt">tests</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">integration_tests</span>
 </span></code></pre></div>
-<p><strong>Bounded iteration.</strong> <code>loop_until</code> re-runs a step until the condition is
-true or <code>loop_max</code> is reached:</p>
+<p><strong>Bounded iteration.</strong> <code>loop_until</code> runs a step repeatedly until its
+condition becomes true or the <code>loop_max</code> iteration limit is reached:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">qa_rework_loop</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tier2_coder</span>
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Run tests, review, and rework until passing</span>
@@ -3981,8 +3991,9 @@ true or <code>loop_max</code> is reached:</p>
 </span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">    </span><span class="nt">review_report</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">qa_review</span>
 </span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">    </span><span class="nt">overall_test_status</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">qa_status</span>
 </span></code></pre></div>
-<p><strong>Conditional steps.</strong> A step whose <code>when:</code> is false gets status <code>SKIPPED</code>.
-Steps that depend on it still run, and its outputs resolve to <code>None</code>:</p>
+<p><strong>Conditional steps.</strong> A step whose <code>when:</code> condition is false receives the
+status <code>SKIPPED</code>. Its dependent steps still run, and any reference to its
+outputs resolves to <code>None</code>:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">developer_rework</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tier2_coder</span>
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Rework code from review feedback</span>
@@ -3994,18 +4005,19 @@ Steps that depend on it still run, and its outputs resolve to <code>None</code>:
 </span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">  </span><span class="nt">outputs</span><span class="p">:</span>
 </span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="w">    </span><span class="nt">backend_code</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">reworked_backend</span>
 </span></code></pre></div>
-<p><strong>Combined.</strong> Real workflows mix all four. The shipped <code>fullstack_generation</code>
-workflow runs a sequential design step, fans out into four parallel
-generators, fans in to a review, then runs a conditional rework pass. A
-deterministic <code>tier0_overlay</code> step (<code>apply_rework</code>) merges the reworked files
-over the generated ones, and one re-review checks the merged code. It uses
-<code>coalesce()</code> throughout to fall back across alternate output keys and skipped
-steps.</p>
+<p><strong>Combined.</strong> Real workflows mix all four. The shipped
+<code>fullstack_generation</code> workflow runs a sequential design step, fans out into four
+parallel generators, fans in to a review, and then runs a conditional rework
+pass. A deterministic <code>tier0_overlay</code> step (<code>apply_rework</code>) merges the reworked
+files over the generated ones, and one re-review checks the merged code. The
+definition uses <code>coalesce()</code> throughout, so it can fall back across alternate
+output keys and skipped steps.</p>
 <hr />
 <h2 id="advanced-features">Advanced features<a class="headerlink" href="#advanced-features" title="Permanent link">&para;</a></h2>
 <h3 id="yaml-anchors-for-shared-step-settings">YAML anchors for shared step settings<a class="headerlink" href="#yaml-anchors-for-shared-step-settings" title="Permanent link">&para;</a></h3>
-<p>Define anchors (<code>&amp;name</code>) under <code>_templates</code> and merge them with <code>&lt;&lt;: *name</code>.
-PyYAML resolves the merge before the loader sees the step.</p>
+<p>YAML anchors let you avoid repeating the same configuration across several
+steps. Define anchors (<code>&amp;name</code>) under <code>_templates</code> and merge them into a step
+with <code>&lt;&lt;: *name</code>. PyYAML resolves the merge before the loader sees the step.</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nt">_templates</span><span class="p">:</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nt">retrieval_step</span><span class="p">:</span><span class="w"> </span><span class="nl">&amp;retrieval_step</span>
 </span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tier2_researcher</span>
@@ -4021,13 +4033,14 @@ PyYAML resolves the merge before the loader sees the step.</p>
 </span><span id="__span-11-13"><a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="w">    </span><span class="nt">outputs</span><span class="p">:</span>
 </span><span id="__span-11-14"><a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="w">      </span><span class="nt">evidence</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">evidence_round1</span>
 </span></code></pre></div>
-<p>Each step inherits <code>agent</code> and <code>tools</code> and defines its own <code>name</code>,
-<code>description</code>, <code>depends_on</code>, <code>inputs</code>, and <code>outputs</code>.</p>
+<p>Each step that merges this anchor inherits the <code>agent</code> and <code>tools</code> settings, and
+it defines its own <code>name</code>, <code>description</code>, <code>depends_on</code>, <code>inputs</code>, and <code>outputs</code>.</p>
 <h3 id="inline-evaluation-rubrics">Inline evaluation rubrics<a class="headerlink" href="#inline-evaluation-rubrics" title="Permanent link">&para;</a></h3>
-<p>A workflow can embed a scoring rubric. Each criterion has a 1-5 scale, a
-weight, and a critical floor. This excerpt is from the shipped
-<code>code_review.yaml</code>, which declares four criteria (<code>correctness_rubric</code>,
-<code>code_quality</code>, <code>efficiency</code>, <code>documentation</code>) whose weights sum to 1.0:</p>
+<p>A workflow can embed a scoring rubric. Each criterion has a 1-5 rating scale, a
+relative weight, and a critical floor, which is a minimum normalized score. The
+following excerpt is from the shipped <code>code_review.yaml</code>, which declares four
+criteria (<code>correctness_rubric</code>, <code>code_quality</code>, <code>efficiency</code>, <code>documentation</code>)
+whose weights sum to 1.0:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nt">evaluation</span><span class="p">:</span>
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">rubric_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">code_review_v1</span>
 </span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span><span class="nt">scoring_profile</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">B</span>
@@ -4045,43 +4058,47 @@ weight, and a critical floor. This excerpt is from the shipped
 </span><span id="__span-12-15"><a id="__codelineno-12-15" name="__codelineno-12-15" href="#__codelineno-12-15"></a><span class="w">      </span><span class="nt">critical_floor</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.70</span>
 </span><span id="__span-12-16"><a id="__codelineno-12-16" name="__codelineno-12-16" href="#__codelineno-12-16"></a><span class="w">      </span><span class="nt">formula_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">zero_one</span>
 </span></code></pre></div>
-<p>Rules:</p>
+<p>The loader applies these validation rules to the evaluation configuration:</p>
 <ul>
 <li>Criterion weights must sum to 1.0 (+/- 0.01).</li>
 <li><code>critical_floor</code> must be in <code>[0.0, 1.0]</code>.</li>
 <li><code>formula_id</code> must be a registered normalization formula, such as <code>zero_one</code>.</li>
 </ul>
 <p>See <a href="../evaluation/gating/">Runtime evaluation gates</a> for how floors and weights
-affect the result.</p>
+affect the final evaluation result.</p>
 <h3 id="model-override">Model override<a class="headerlink" href="#model-override" title="Permanent link">&para;</a></h3>
-<p>The step's tier comes from the <code>tier{N}_</code> prefix. To pin a model for one step,
-use <code>model_override</code>. It can read an environment variable and fall back to a
-fixed model:</p>
+<p>A step's capability tier comes from the <code>tier{N}_</code> prefix of the agent name. To
+pin a specific model for one step, use <code>model_override</code>, which can read
+an environment variable and fall back to a fixed model:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">review_code</span>
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tier3_reviewer</span>
 </span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span><span class="nt">model_override</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">env:REVIEW_MODEL|gemini:gemini-2.5-flash</span>
 </span></code></pre></div>
-<p>The format is <code>env:ENV_VAR_NAME|provider:model_name</code>. If the variable is set,
-its value is used; otherwise the model after <code>|</code> is used.</p>
+<p>The expected format is <code>env:ENV_VAR_NAME|provider:model_name</code>. If the
+environment variable is set, the runtime uses its value, and otherwise it uses
+the model that follows the <code>|</code> separator.</p>
 <h3 id="tool-allowlist">Tool allowlist<a class="headerlink" href="#tool-allowlist" title="Permanent link">&para;</a></h3>
-<p>By default a step can use every tool registered for its tier. Restrict it with
-<code>tools:</code>:</p>
+<p>By default a step can use every tool that is registered for its capability tier.
+You can restrict that default access with an explicit <code>tools:</code> allowlist in the
+step configuration:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">analysis</span>
 </span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tier3_analyst</span>
 </span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span><span class="nt">tools</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">context_store</span><span class="p p-Indicator">]</span><span class="w">   </span><span class="c1"># only this tool</span>
 </span></code></pre></div>
-<p><code>tools: []</code> disables all tools. <code>GET /api/tools</code> lists the tool names a step
-can allow: <code>file_read</code>, <code>file_write</code>, <code>file_list</code>, <code>code_analyze</code>,
+<p>An empty list (<code>tools: []</code>) disables all tools for the step. The
+<code>GET /api/tools</code> endpoint lists the tool names that a step can allow: <code>file_read</code>, <code>file_write</code>, <code>file_list</code>, <code>code_analyze</code>,
 <code>shell_run</code>, <code>search_files</code>, <code>web_search</code>, <code>context_store</code>, and <code>http_get</code>.</p>
 <h3 id="prompt-file-override">Prompt file override<a class="headerlink" href="#prompt-file-override" title="Permanent link">&para;</a></h3>
-<p><code>prompt_file</code> replaces the persona prompt derived from the agent role:</p>
+<p>The <code>prompt_file</code> field replaces the persona prompt that would otherwise be
+derived from the agent role:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">implement_shared</span>
 </span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">  </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tier2_coder</span>
 </span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">  </span><span class="nt">prompt_file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">reviewer.md</span><span class="w">   </span><span class="c1"># uses prompts/reviewer.md instead of prompts/coder.md</span>
 </span></code></pre></div>
 <h3 id="capabilities">Capabilities<a class="headerlink" href="#capabilities" title="Permanent link">&para;</a></h3>
-<p>The <code>capabilities</code> block lists the workflow's input and output names. The
-evaluation framework uses it to match workflows to compatible datasets:</p>
+<p>The <code>capabilities</code> block lists the names of the workflow's inputs and outputs,
+and the evaluation framework uses those names to match the workflow to
+compatible datasets:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="nt">capabilities</span><span class="p">:</span>
 </span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">  </span><span class="nt">inputs</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">feature_spec</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">tech_stack</span><span class="p p-Indicator">]</span>
 </span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">  </span><span class="nt">outputs</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">feature_package</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">review_report</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">all_code</span><span class="p p-Indicator">]</span>
@@ -4092,7 +4109,8 @@ evaluation framework uses it to match workflows to compatible datasets:</p>
 </span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>agentic<span class="w"> </span>run<span class="w"> </span>&lt;workflow_name&gt;<span class="w"> </span>--input<span class="w"> </span>params.json
 </span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>agentic<span class="w"> </span>list<span class="w"> </span>workflows
 </span></code></pre></div>
-<p>Validation checks:</p>
+<p>Run validation before you execute a new or modified definition. It checks the
+following properties:</p>
 <ol>
 <li>YAML syntax and the top-level mapping.</li>
 <li>At least one executable step, for a non-experimental workflow.</li>
@@ -4101,7 +4119,7 @@ evaluation framework uses it to match workflows to compatible datasets:</p>
 <li>Artifact-contract configuration.</li>
 <li>Evaluation weights, floors, and normalization formula names.</li>
 </ol>
-<p>From Python:</p>
+<p>You can also load, validate, and run workflows from Python:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">agentic_v2.workflows.loader</span><span class="w"> </span><span class="kn">import</span> <span class="n">WorkflowLoader</span>
 </span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">agentic_v2.workflows.runner</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_workflow</span>
 </span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>
@@ -4112,8 +4130,10 @@ evaluation framework uses it to match workflows to compatible datasets:</p>
 </span></code></pre></div>
 <hr />
 <h2 id="worked-example-bounded-review-with-conditional-rework">Worked example: bounded review with conditional rework<a class="headerlink" href="#worked-example-bounded-review-with-conditional-rework" title="Permanent link">&para;</a></h2>
-<p>Generate code, review it, rework only if the review does not approve, then
-re-review. The final step picks the best available code with <code>coalesce()</code>.</p>
+<p>This example generates an implementation and reviews it. It reworks the code
+only if the first review does not approve it. A second review then checks the
+reworked code, and the final step picks the best available code with
+<code>coalesce()</code>.</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">codegen_with_review</span>
 </span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Generate code with bounded review cycle (max 2 passes)</span>
 </span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">"1.0"</span>
@@ -4221,7 +4241,7 @@ re-review. The final step picks the best available code with <code>coalesce()</c
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

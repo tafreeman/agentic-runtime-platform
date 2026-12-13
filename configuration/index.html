@@ -3458,8 +3458,9 @@
 
 
 <h1 id="configuration-reference">Configuration reference<a class="headerlink" href="#configuration-reference" title="Permanent link">&para;</a></h1>
-<p>The runtime reads configuration from process environment variables and a
-repository-root <code>.env</code> file. Copy the template:</p>
+<p>The runtime reads its configuration from process environment variables and from
+a <code>.env</code> file at the repository root. To create your own file, copy the provided
+template:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>cp<span class="w"> </span>.env.example<span class="w"> </span>.env
 </span></code></pre></div>
 <p>PowerShell:</p>
@@ -3467,17 +3468,18 @@ repository-root <code>.env</code> file. Copy the template:</p>
 </span></code></pre></div>
 <p>Do not commit <code>.env</code>.</p>
 <h2 id="loading-and-precedence">Loading and precedence<a class="headerlink" href="#loading-and-precedence" title="Permanent link">&para;</a></h2>
-<p>Most runtime settings are fields on <code>agentic_v2.settings.Settings</code>, backed by
-<code>pydantic-settings</code>.</p>
-<p>Precedence, from highest to lowest:</p>
+<p>Most runtime configuration values are fields on <code>agentic_v2.settings.Settings</code>,
+which is backed by <code>pydantic-settings</code>.</p>
+<p>When the same value is defined in several places, the precedence from highest to
+lowest is:</p>
 <ol>
 <li>process environment;</li>
 <li>values loaded from <code>.env</code>; and</li>
 <li>the field default.</li>
 </ol>
-<p>The <code>Settings</code> object is cached. Treat its values as startup configuration
-unless a section below says otherwise.</p>
-<p>Some subsystems read variables directly:</p>
+<p>The <code>Settings</code> object is cached, so treat its values as startup configuration
+unless a section below says otherwise. Some subsystems instead read environment
+variables directly, and the following table shows when each of them is read:</p>
 <table>
 <thead>
 <tr>
@@ -3516,17 +3518,18 @@ unless a section below says otherwise.</p>
 </tr>
 </tbody>
 </table>
-<p>The environment-backed secret provider loads <code>.env</code> once. Editing the <code>.env</code>
-file does not automatically refresh a running process. Changing
-<code>os.environ</code> in the running process is visible to per-call lookups; normal
-deployments should update the secret source and restart unless they explicitly
-call the secret provider's refresh path.</p>
-<p>Boolean <code>Settings</code> fields accept <code>1</code>, <code>true</code>, <code>yes</code>, or <code>on</code> for true and
-<code>0</code>, <code>false</code>, <code>no</code>, <code>off</code>, or an empty value for false. A few direct-read flags
-accept only the exact value <code>1</code>; those are marked below.</p>
+<p>The environment-backed secret provider loads <code>.env</code> only once, so editing the
+<code>.env</code> file does not automatically refresh a running process. A change to
+<code>os.environ</code> inside the running process is visible to per-call lookups. Normal
+deployments should update the secret source and restart, unless they explicitly
+call the refresh path of the secret provider.</p>
+<p>Boolean <code>Settings</code> fields accept <code>1</code>, <code>true</code>, <code>yes</code>, or <code>on</code> for true, and <code>0</code>,
+<code>false</code>, <code>no</code>, <code>off</code>, or an empty value for false. A few flags that are read
+directly accept only the exact value <code>1</code>, and the tables below mark them.</p>
 <h2 id="model-providers">Model providers<a class="headerlink" href="#model-providers" title="Permanent link">&para;</a></h2>
-<p>Set only the providers you use. Model availability still depends on the
-selected adapter, installed extras, endpoint access, and configured model IDs.</p>
+<p>Set variables only for the providers you use. Model availability still depends on
+the selected adapter, the installed dependency extras, endpoint access, and the
+configured model IDs.</p>
 <table>
 <thead>
 <tr>
@@ -3589,37 +3592,39 @@ selected adapter, installed extras, endpoint access, and configured model IDs.</
 </tr>
 </tbody>
 </table>
-<p>The runtime Ollama backend uses <code>OLLAMA_BASE_URL</code>. Some repository-level model
-inventory and benchmark tools use <code>OLLAMA_HOST</code>. Set both to the same URL when
-you use both surfaces.</p>
-<p>Provider quotas and model catalogs change outside this repository. Check the
-provider account or official documentation instead of relying on a copied
+<p>The runtime Ollama backend uses <code>OLLAMA_BASE_URL</code>, but some repository-level
+model inventory and benchmark tools use <code>OLLAMA_HOST</code>. Set both variables to the
+same URL when you use the runtime and those tools together.</p>
+<p>Provider quotas and model catalogs change outside this repository, so check the
+provider account or the official documentation instead of relying on a copied
 quota table.</p>
 <h3 id="model-overrides">Model overrides<a class="headerlink" href="#model-overrides" title="Permanent link">&para;</a></h3>
-<p><code>AGENTIC_MODEL_TIER_&lt;N&gt;</code> forces a model ID for a capability tier. LangChain-path
-ids are provider-prefixed with a colon:</p>
+<p>Model overrides let you replace the model that the router would otherwise choose.
+<code>AGENTIC_MODEL_TIER_&lt;N&gt;</code> forces a model ID for a capability tier, and model IDs
+on the LangChain path carry a provider prefix followed by a colon:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">AGENTIC_MODEL_TIER_2</span><span class="o">=</span>gemini:gemini-2.5-flash
 </span></code></pre></div>
 <p>An override does not install a provider package or supply its credential.
-<code>AGENTIC_JUDGE_MODEL</code> pins the model the server uses for evaluation-judge scoring;
-when unset the judge uses the run's model-pack <code>judge_model</code>, then
-<code>AGENTIC_MODEL_TIER_2</code>, then <code>AGENTIC_MODEL_TIER_1</code>. <code>AGENTIC_UI_SETTINGS_PATH</code> relocates the JSON store the
-dashboard writes provider endpoints and tier reranks to.</p>
-<p><code>AGENTIC_REGISTRY_STRICT=1</code> makes quarantined model-registry entries fatal
-instead of warnings. <code>AGENTIC_STRICT_MODEL_VERIFY=1</code> enables strict local model
-hash verification. <code>AGENTIC_TRUSTED_MODEL_HASHES</code> may point to an operator
-override for trusted model hashes.</p>
-<p><code>AGENTIC_MAX_COST_LANE=local|free|paid</code> caps the candidate models a tier may
-route to by curated <code>cost_lane</code> (see <code>model_registry.yaml</code>), filtering the
-candidate list rather than reordering it -- a pinned <code>model_override</code> is
-filtered too. Default <code>paid</code> (unset) filters nothing, matching prior
-behavior. If every candidate is filtered out, the request fails with
-<code>CostLaneCeilingExceededError</code> naming the ceiling rather than silently
-returning nothing or falling back to an unfiltered chain. That refusal is
-the behavior of <code>ModelRouter</code> and the LangChain model builder;
-<code>SmartModelRouter</code> instead excludes over-ceiling models within a tier,
-degrades to another tier, and records it on <code>last_selection</code> (it raises only
-when every tier is exhausted). See
+<code>AGENTIC_JUDGE_MODEL</code> pins the model that the server uses for evaluation-judge
+scoring. When it is unset, the judge uses the <code>judge_model</code> of the run's model
+pack, then <code>AGENTIC_MODEL_TIER_2</code>, and then <code>AGENTIC_MODEL_TIER_1</code>.
+<code>AGENTIC_UI_SETTINGS_PATH</code> relocates the JSON store the dashboard writes
+provider endpoints and tier reranks to.</p>
+<p>Setting <code>AGENTIC_REGISTRY_STRICT=1</code> makes quarantined model-registry entries
+fatal errors instead of warnings, and <code>AGENTIC_STRICT_MODEL_VERIFY=1</code> enables
+strict verification of local model hashes. <code>AGENTIC_TRUSTED_MODEL_HASHES</code> may
+point to an operator override for the trusted model hashes.</p>
+<p><code>AGENTIC_MAX_COST_LANE=local|free|paid</code> caps the candidate models that a tier may
+route to, based on the curated <code>cost_lane</code> of each model (see
+<code>model_registry.yaml</code>). The ceiling filters the candidate list rather than
+reordering it, so a pinned <code>model_override</code> is filtered too. The default, <code>paid</code>
+(unset), filters nothing and matches prior behavior.</p>
+<p>If every candidate is filtered out, <code>ModelRouter</code> and the LangChain model builder
+fail the request with <code>CostLaneCeilingExceededError</code>, which names the ceiling.
+They do not silently return nothing or fall back to an unfiltered chain.
+<code>SmartModelRouter</code> instead excludes over-ceiling models within a tier, degrades
+to another tier, and records that on <code>last_selection</code>, and it raises only when
+every tier is exhausted. See
 <a href="../adr/ADR-059-model-cost-lane-ceiling/">ADR-059</a> and the
 <a href="../getting-started/adapter-recipes/">integration recipes</a>.</p>
 <h2 id="execution-and-model-call-settings">Execution and model-call settings<a class="headerlink" href="#execution-and-model-call-settings" title="Permanent link">&para;</a></h2>
@@ -3669,11 +3674,11 @@ when every tier is exhausted). See
 </tr>
 </tbody>
 </table>
-<p><code>AGENTIC_TOKEN_BUDGET</code> is process-wide, not per run or tenant. The shared
-client accumulates usage until the process ends. Placeholder calls do not
-consume the budget.</p>
-<p>Named YAML workflows default to LangGraph. Runtime-generated <code>DAG</code> and
-<code>Pipeline</code> objects use the native engine.</p>
+<p><code>AGENTIC_TOKEN_BUDGET</code> applies to the whole process, not to a single run or
+tenant. The shared client accumulates usage until the process ends. Placeholder
+calls do not consume the budget.</p>
+<p>Named YAML workflows default to the LangGraph engine, while <code>DAG</code> and <code>Pipeline</code>
+objects that are generated at runtime use the native engine.</p>
 <h2 id="tool-approval-and-agent-loop-safety">Tool approval and agent-loop safety<a class="headerlink" href="#tool-approval-and-agent-loop-safety" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3706,11 +3711,11 @@ consume the budget.</p>
 </tr>
 </tbody>
 </table>
-<p>High-impact built-in tools can require approval even when the global flag is
-off. A required approval with no registered provider is denied.</p>
+<p>High-impact built-in tools can require approval even when the global flag is off,
+and a required approval with no registered provider is denied.</p>
 <p><code>AGENTIC_SANITIZE_AGENT_LOOP</code> fails safe: an unrecognized value leaves
-sanitization enabled. It is skipped under <code>AGENTIC_NO_LLM</code>.</p>
-<p>What it covers differs by engine:</p>
+sanitization enabled. Sanitization is skipped under <code>AGENTIC_NO_LLM</code>. What it
+covers differs between the two engines:</p>
 <ul>
 <li><strong>Native engine:</strong> the shared LLM client sanitizes every prompt and every
   response, including each turn inside the tool loop.</li>
@@ -3737,21 +3742,24 @@ sanitization enabled. It is skipped under <code>AGENTIC_NO_LLM</code>.</p>
 </tr>
 </tbody>
 </table>
-<p>Clients may send:</p>
+<p>When the key is set, clients may authenticate with either of two request
+headers. The first is the bearer header:</p>
 <div class="language-http highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="err">Authorization: Bearer &lt;key&gt;</span>
 </span></code></pre></div>
-<p>or:</p>
+<p>The second is:</p>
 <div class="language-http highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="err">X-API-Key: &lt;key&gt;</span>
 </span></code></pre></div>
-<p>When the variable is unset, protected API routes are open. Set authentication
-before exposing the server.</p>
+<p>When the variable is unset, the protected API routes are open to any caller, so
+set authentication before you expose the server.</p>
 <p>Within <code>/api/</code>, only <code>/api/health</code> is public. OpenAPI (<code>/openapi.json</code>), Swagger
-UI (<code>/docs</code>), ReDoc (<code>/redoc</code>) and <code>/metrics</code> are public too, and so is every
-other path outside <code>/api/</code> (the static UI and <code>/ws/*</code>): the HTTP key middleware
-and the rate limiter both skip them. WebSocket connections are checked by the
-WebSocket handler itself, not by this middleware.</p>
+UI (<code>/docs</code>), ReDoc (<code>/redoc</code>), and <code>/metrics</code> are public too, and so is every
+other path outside <code>/api/</code>, such as the static UI and <code>/ws/*</code>. The HTTP key
+middleware and the rate limiter both skip these paths. WebSocket connections are
+checked by the WebSocket handler itself rather than by this middleware.</p>
 <h3 id="oidc">OIDC<a class="headerlink" href="#oidc" title="Permanent link">&para;</a></h3>
-<p>OIDC validates a bearer JWT and preserves the static API key as a fallback.</p>
+<p>OIDC (OpenID Connect) lets the server validate a bearer JWT (JSON Web Token)
+from your identity provider, and the static API key remains available as a
+fallback.</p>
 <table>
 <thead>
 <tr>
@@ -3803,8 +3811,8 @@ WebSocket handler itself, not by this middleware.</p>
 </tr>
 </tbody>
 </table>
-<p>The server stops at startup if OIDC is enabled without issuer, audience, or
-JWKS URL. The <code>server</code> extra supplies the JWT dependency.</p>
+<p>The server stops at startup if OIDC is enabled without an issuer, an audience, or
+a JWKS URL. The <code>server</code> dependency extra supplies the JWT library.</p>
 <h2 id="cors-rate-limiting-and-lockout">CORS, rate limiting, and lockout<a class="headerlink" href="#cors-rate-limiting-and-lockout" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3852,14 +3860,15 @@ JWKS URL. The <code>server</code> extra supplies the JWT dependency.</p>
 </tr>
 </tbody>
 </table>
-<p>The default CORS list includes <code>localhost</code> and <code>127.0.0.1</code> on ports <code>5173</code>,
-<code>8000</code>, and <code>8010</code>. The implementation also permits loopback origins for local
-development. Set an explicit deployment origin at the edge and in this
-variable.</p>
-<p>Rate-limit and auth-throttle state are process-local. Multiple replicas multiply
-the effective allowance unless an external gateway enforces a shared limit.</p>
-<p>The rate limiter exempts the same public paths as authentication (see
-<a href="#http-authentication">HTTP authentication</a>).</p>
+<p>CORS (cross-origin resource sharing) controls which browser origins may call the
+server. The default list includes <code>localhost</code> and <code>127.0.0.1</code> on ports <code>5173</code>,
+<code>8000</code>, and <code>8010</code>, and the implementation also permits loopback origins for
+local development. For a deployment, set an explicit origin at the edge and in
+this variable.</p>
+<p>Rate-limit and authentication-throttle state is local to each process. Multiple
+replicas therefore multiply the effective allowance unless an external gateway
+enforces a shared limit. The rate limiter exempts the same public paths as
+authentication does (see <a href="#http-authentication">HTTP authentication</a>).</p>
 <h2 id="file-shell-http-and-mcp-boundaries">File, shell, HTTP, and MCP boundaries<a class="headerlink" href="#file-shell-http-and-mcp-boundaries" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3898,21 +3907,22 @@ the effective allowance unless an external gateway enforces a shared limit.</p>
 <tr>
 <td><code>AGENTIC_SANITIZER_FAIL_OPEN</code></td>
 <td>unset</td>
-<td>Exact <code>1</code> permits requests when sanitization is unavailable; every other value fails closed</td>
+<td>Only <code>1</code> (surrounding whitespace ignored) permits requests when sanitization is unavailable; every other value fails closed</td>
 </tr>
 </tbody>
 </table>
-<p>Set <code>AGENTIC_FILE_BASE_DIR</code> to the smallest directory tools need. Paths are
-resolved before containment checks, including symlinks.</p>
-<p><code>AGENTIC_SHELL_ALLOWED_COMMANDS</code> is an allowlist, not a sandbox. The tool also
-blocks selected destructive commands and flags, but a deployment should still
-use OS, container, and identity boundaries.</p>
+<p>Set <code>AGENTIC_FILE_BASE_DIR</code> to the smallest directory that your tools need. Paths,
+including symlinks, are resolved before the containment check runs.</p>
+<p><code>AGENTIC_SHELL_ALLOWED_COMMANDS</code> is an allowlist, not a sandbox. The shell tool
+also blocks selected destructive commands and flags, but your deployment should
+still enforce operating system, container, and identity boundaries.</p>
 <p>Disabling <code>AGENTIC_BLOCK_PRIVATE_IPS</code> is appropriate only when workflows need
-internal endpoints and another egress control covers SSRF and DNS-rebinding
-risk.</p>
+internal endpoints and another egress control covers the risk of server-side
+request forgery (SSRF) and DNS rebinding.</p>
 <p>Do not set <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code> on an exposed deployment.</p>
 <h2 id="tracing-and-metrics">Tracing and metrics<a class="headerlink" href="#tracing-and-metrics" title="Permanent link">&para;</a></h2>
-<p>Install the tracing extra:</p>
+<p>Tracing requires additional dependencies, which you install with the tracing
+extra:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span>-e<span class="w"> </span><span class="s2">"./agentic-workflows-v2[tracing]"</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span>-c<span class="w"> </span>ci-constraints.txt
@@ -3960,8 +3970,8 @@ risk.</p>
 </table>
 <p><code>AGENTIC_TRACE_SENSITIVE=1</code> can send prompts, responses, tool arguments, and
 retrieval queries to the tracing backend. Apply access control and retention
-rules before enabling it.</p>
-<p>Example:</p>
+rules before you enable it.</p>
+<p>The following command starts the server with tracing enabled:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nv">AGENTIC_TRACING</span><span class="o">=</span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nv">OTEL_EXPORTER_OTLP_ENDPOINT</span><span class="o">=</span>http://localhost:4317<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="nv">OTEL_EXPORTER_OTLP_PROTOCOL</span><span class="o">=</span>grpc<span class="w"> </span><span class="se">\</span>
@@ -4009,9 +4019,10 @@ rules before enabling it.</p>
 </tr>
 </tbody>
 </table>
-<p>The audit format uses chained hashes to make later modification detectable. It
-is not an immutable external ledger. Protect the storage and export it when
-your retention policy requires stronger guarantees.</p>
+<p>The audit format uses chained hashes, which make later modification of a record
+detectable. It is not an immutable external ledger, however, so protect the
+storage and export the records when your retention policy requires stronger
+guarantees.</p>
 <h2 id="redis-and-replay-storage">Redis and replay storage<a class="headerlink" href="#redis-and-replay-storage" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -4064,9 +4075,9 @@ your retention policy requires stronger guarantees.</p>
 </tr>
 </tbody>
 </table>
-<p><code>auto</code> tries Redis, then SQLite, then process memory according to installed
-dependencies and configuration. Install the matching <code>redis</code> or <code>sqlite</code>
-extra when selecting it explicitly.</p>
+<p>With <code>auto</code>, the server tries Redis, then SQLite, and then process memory,
+depending on the installed dependencies and the configuration. If you select a
+backend explicitly, install the matching <code>redis</code> or <code>sqlite</code> extra.</p>
 <p>Redis does not make the built-in API rate limiter or authentication throttle
 cluster-wide.</p>
 <h2 id="langgraph-checkpointing">LangGraph checkpointing<a class="headerlink" href="#langgraph-checkpointing" title="Permanent link">&para;</a></h2>
@@ -4086,15 +4097,17 @@ cluster-wide.</p>
 </tr>
 </tbody>
 </table>
-<p>Install the <code>postgres</code> extra and set the URL:</p>
+<p>To keep LangGraph checkpoints in PostgreSQL, install the <code>postgres</code> extra and
+set the connection URL:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>-e<span class="w"> </span><span class="s2">"./agentic-workflows-v2[postgres]"</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>-c<span class="w"> </span>ci-constraints.txt
 </span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="nv">AGENTIC_CHECKPOINTER_URL</span><span class="o">=</span>postgresql://user:pass@host:5432/database
 </span></code></pre></div>
-<p>When unset, LangGraph uses its in-memory checkpoint path.</p>
+<p>When the variable is unset, LangGraph uses its in-memory checkpoint path.</p>
 <h2 id="ui-variables">UI variables<a class="headerlink" href="#ui-variables" title="Permanent link">&para;</a></h2>
-<p>Vite reads frontend variables at build or development-server start.</p>
+<p>Vite reads the frontend variables when it builds the application or starts the
+development server.</p>
 <table>
 <thead>
 <tr>
@@ -4131,17 +4144,17 @@ cluster-wide.</p>
 <h3 id="no-provider-calls">No provider calls<a class="headerlink" href="#no-provider-calls" title="Permanent link">&para;</a></h3>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nv">AGENTIC_NO_LLM</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>agentic<span class="w"> </span>serve<span class="w"> </span>--port<span class="w"> </span><span class="m">8010</span><span class="w"> </span>--no-open
 </span></code></pre></div>
-<p>Placeholder mode checks application flow only; see
-<a href="../NO_LLM_MODE/">No-LLM mode</a> for what it does not prove.</p>
+<p>Placeholder mode checks only the flow of the application.
+<a href="../NO_LLM_MODE/">No-LLM mode</a> explains what it does not prove.</p>
 <h3 id="native-engine-without-langgraph">Native engine without LangGraph<a class="headerlink" href="#native-engine-without-langgraph" title="Permanent link">&para;</a></h3>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nv">AGENTIC_DEFAULT_ADAPTER</span><span class="o">=</span>native<span class="w"> </span>agentic<span class="w"> </span>serve<span class="w"> </span>--port<span class="w"> </span><span class="m">8010</span><span class="w"> </span>--no-open
 </span></code></pre></div>
-<p>This only lets the server start without the <code>langchain</code> extra. A <code>POST /api/run</code>
-request still defaults to <code>adapter: "langchain"</code> and fails unless the client
-sends <code>"adapter": "native"</code>. The <code>agentic validate</code> command still performs
-LangGraph compilation and needs the <code>langchain</code> extra.</p>
+<p>This configuration only lets the server start without the <code>langchain</code> extra. A
+<code>POST /api/run</code> request still defaults to <code>adapter: "langchain"</code>, so it fails
+unless the client sends <code>"adapter": "native"</code>. The <code>agentic validate</code> command
+also still performs LangGraph compilation, which needs the <code>langchain</code> extra.</p>
 <h3 id="exposed-service-baseline">Exposed service baseline<a class="headerlink" href="#exposed-service-baseline" title="Permanent link">&para;</a></h3>
-<p>At minimum:</p>
+<p>Before you expose the service to other users, set at least the following values:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="nv">AGENTIC_API_KEY</span><span class="o">=</span>&lt;random-secret&gt;
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="nv">AGENTIC_CORS_ORIGINS</span><span class="o">=</span>https://app.example.com
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="nv">AGENTIC_FILE_BASE_DIR</span><span class="o">=</span>/app/data
@@ -4150,7 +4163,7 @@ LangGraph compilation and needs the <code>langchain</code> extra.</p>
 </span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="nv">AGENTIC_SANITIZER_FAIL_OPEN</span><span class="o">=</span><span class="m">0</span>
 </span></code></pre></div>
 <p>Also configure TLS, an edge rate limiter, storage, network egress, and secret
-management outside the process. See
+management outside the application process. See
 <a href="../operations/security-hardening/">Security hardening</a>.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
@@ -4182,7 +4195,7 @@ management outside the process. See
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

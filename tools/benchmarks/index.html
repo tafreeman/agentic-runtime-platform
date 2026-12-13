@@ -3126,19 +3126,22 @@
 
 
 <h1 id="model-and-agent-benchmarks">Model and agent benchmarks<a class="headerlink" href="#model-and-agent-benchmarks" title="Permanent link">&para;</a></h1>
-<p>The repository has two separate benchmark tools:</p>
+<p>The repository has two separate benchmark tools, one for picking a model and
+one for running task datasets:</p>
 <ul>
 <li><code>tools.llm.model_bakeoff</code> compares a small set of models on four fixed prompts.</li>
 <li><code>tools.agents.benchmarks.runner</code> runs task datasets through a model or an
   agent workflow.</li>
 </ul>
 <p>Use the model bakeoff to choose a model for local development. Use the
-benchmark runner when you need task-level results.</p>
+benchmark runner when you need task-level results, and read its limits below
+first, because only the direct single-model path works today.</p>
 <h2 id="model-bakeoff">Model bakeoff<a class="headerlink" href="#model-bakeoff" title="Permanent link">&para;</a></h2>
-<p>Start by checking which models are runnable:</p>
+<p>Start with a dry run, which probes and selects models and prints the runnable
+ones without sending any benchmark prompt:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">llm</span><span class="p">.</span><span class="n">model_bakeoff</span> <span class="p">-</span><span class="n">-dry-run</span>
 </span></code></pre></div>
-<p>Run the four built-in tasks:</p>
+<p>Then run the four built-in tasks against the models you want to compare:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">llm</span><span class="p">.</span><span class="n">model_bakeoff</span> <span class="p">`</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>  <span class="p">-</span><span class="n">-models</span> <span class="n">ollama</span><span class="p">:</span><span class="n">llama3</span><span class="p">.</span><span class="n">2</span> <span class="n">ollama</span><span class="p">:</span><span class="n">qwen2</span><span class="p">.</span><span class="n">5-coder</span> <span class="p">`</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>  <span class="p">-</span><span class="n">-out-dir</span> <span class="n">reports</span><span class="p">/</span><span class="n">model-bakeoff</span>
@@ -3151,7 +3154,7 @@ release-quality evaluation.</p>
 <p>By default, discovery looks for <code>local_onnx</code>, <code>ollama</code>, <code>ai_toolkit</code>, and
 <code>openai</code> providers. Remote OpenAI, Gemini, and Anthropic calls remain disabled
 unless you pass <code>--allow-remote</code>.</p>
-<p>Useful options:</p>
+<p>These options control which models run and how the run is reported:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>--providers &lt;comma-separated names&gt;
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>--models &lt;model IDs&gt;
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>--max-models-per-provider &lt;count&gt;
@@ -3165,13 +3168,15 @@ unless you pass <code>--allow-remote</code>.</p>
 </span></code></pre></div>
 <p>Each completed run writes timestamped JSON and Markdown reports. <code>--write-env</code>
 also writes suggested <code>DEEP_RESEARCH_*</code> and <code>AGENTIC_MODEL_TIER_*</code> values to
-the requested file. Review those suggestions before using them; the selection
-is based only on this small bakeoff.</p>
+the file you name, and because it replaces that whole file, point it at a new
+file rather than your <code>.env</code>. The suggestions come only from this small bakeoff, so
+review them before you use them.</p>
 <h2 id="task-benchmark-runner">Task benchmark runner<a class="headerlink" href="#task-benchmark-runner" title="Permanent link">&para;</a></h2>
 <p>List the registered datasets without calling a model:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">agents</span><span class="p">.</span><span class="n">benchmarks</span><span class="p">.</span><span class="n">runner</span> <span class="p">-</span><span class="n">-list</span>
 </span></code></pre></div>
-<p>The current registry includes:</p>
+<p>The current registry includes these dataset IDs, the same ones that the
+evaluation package lists:</p>
 <ul>
 <li><code>swe-bench</code>, <code>swe-bench-verified</code>, and <code>swe-bench-lite</code></li>
 <li><code>humaneval</code> and <code>humaneval-plus</code></li>
@@ -3179,73 +3184,90 @@ is based only on this small bakeoff.</p>
 <li><code>codeclash</code></li>
 <li><code>custom-local</code></li>
 </ul>
-<p>Run a small sample:</p>
+<p>Run a small sample first, and always pass <code>--model</code> and <code>--workflow</code>, because
+neither the default model nor the default workflow works today:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">agents</span><span class="p">.</span><span class="n">benchmarks</span><span class="p">.</span><span class="n">runner</span> <span class="p">`</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>  <span class="p">-</span><span class="n">-benchmark</span> <span class="n">humaneval</span> <span class="p">`</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>  <span class="p">-</span><span class="n">-model</span> <span class="n">gh</span><span class="p">:</span><span class="n">gpt</span><span class="p">-</span><span class="n">4o-mini</span> <span class="p">`</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>  <span class="p">-</span><span class="n">-model</span> <span class="n">ollama</span><span class="p">:</span><span class="n">qwen2</span><span class="p">.</span><span class="n">5-coder</span> <span class="p">`</span>
 </span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>  <span class="p">-</span><span class="n">-limit</span> <span class="n">5</span> <span class="p">`</span>
 </span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>  <span class="p">-</span><span class="n">-workflow</span> <span class="n">single-agent</span>
 </span></code></pre></div>
-<p>The accepted model prefixes are <code>gh:</code>, <code>local:</code>, <code>ollama:</code>, <code>aitk:</code>,
-<code>openai:</code>, and <code>anthropic:</code>. A prefix identifies the client route; it does not
-guarantee that the provider, credentials, or model are available.</p>
-<p>The workflow choices are:</p>
+<p>The default model is <code>gh:gpt-4o-mini</code>, a GitHub Models ID, and GitHub Models
+was retired upstream on 2026-07-30. Running the command with no arguments
+starts an interactive prompt instead of a run, so scripts and CI jobs should
+always pass <code>--benchmark</code> and the options above.</p>
+<p>Configuration validation accepts the prefixes <code>gh:</code>, <code>local:</code>, <code>ollama:</code>,
+<code>aitk:</code>, <code>openai:</code> and <code>anthropic:</code>. The runner sends tasks through the shared
+<code>LLMClient</code>, which has no route for <code>aitk:</code> or <code>anthropic:</code>, so use <code>local:</code>,
+<code>ollama:</code> or <code>openai:</code>, and set <code>PROMPTEVAL_ALLOW_REMOTE=1</code> for <code>openai:</code>. A
+valid prefix does not mean the provider, credentials or model are available.</p>
+<p>The <code>--workflow</code> choices behave like this, and only the direct path produces
+results today:</p>
 <ul>
-<li><code>single-agent</code>: send each task directly to the selected model.</li>
-<li><code>multi-agent</code>: run the repository's benchmark orchestrator.</li>
-<li><code>react</code>: use the named ReAct workflow implementation.</li>
-<li><code>chain-of-thought</code>: use the legacy workflow mode with this name.</li>
+<li><code>single-agent</code> sends each task directly to the selected model, although the
+  runner still prints a "not yet implemented" warning for it.</li>
+<li><code>multi-agent</code> is the default, but it imports
+  <code>tools.agents.multi_agent_orchestrator</code>, which is not in the repository, so
+  the run fails before the first task.</li>
+<li><code>react</code> and <code>chain-of-thought</code> are not implemented yet. The runner prints a
+  warning and falls back to the same direct call as <code>single-agent</code>.</li>
 </ul>
-<p>The last option is a configuration label in the existing runner. Benchmark
-artifacts should contain results and evidence, not private model reasoning.</p>
+<p>Each task is then scored by an LLM evaluator that uses the same model as the
+task, on a 0 to 10 scale, so each model grades its own answers, and a weak model
+is also a weak grader.</p>
 <h3 id="presets">Presets<a class="headerlink" href="#presets" title="Permanent link">&para;</a></h3>
-<p>Inspect presets before running them:</p>
+<p>Inspect the presets before you run one, because each preset sets the model,
+benchmark and workflow for you:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">agents</span><span class="p">.</span><span class="n">benchmarks</span><span class="p">.</span><span class="n">runner</span> <span class="p">-</span><span class="n">-presets</span>
 </span></code></pre></div>
-<p>The current presets are <code>quick-test</code>, <code>swe-bench-eval</code>, <code>local-dev</code>, and
-<code>full-eval</code>. They select concrete models and can make network calls. Confirm
-provider access, expected cost, and dataset size first.</p>
-<p>Run a preset:</p>
-<div class="language-powershell highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">agents</span><span class="p">.</span><span class="n">benchmarks</span><span class="p">.</span><span class="n">runner</span> <span class="p">-</span><span class="n">-preset</span> <span class="n">quick-test</span>
-</span></code></pre></div>
+<p>The current presets are <code>quick-test</code>, <code>swe-bench-eval</code>, <code>local-dev</code> and
+<code>full-eval</code>. All four use the <code>multi-agent</code> workflow, so none of them runs as
+shipped, and three of them also name <code>gh:</code> models. <code>--model</code>, <code>--benchmark</code>
+and <code>--limit</code> override a preset, but <code>--workflow</code> does not. Until the
+orchestrator exists, copy a preset's settings into a <code>BenchmarkConfig</code> with
+<code>workflow="single-agent"</code> (see the Python API below).</p>
+<p>Presets can download large datasets, such as 50 SWE-bench Lite tasks, and make
+network calls, so check provider access, cost and dataset size first.</p>
 <h3 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h3>
-<p>Every run creates a timestamped directory under <code>benchmark_results/</code> unless
-<code>BenchmarkConfig.output_dir</code> supplies another base path. It writes
-<code>results_summary.json</code> and, when available, per-task output, evaluation, and
+<p>Every run creates <code>results/benchmark_runs/&lt;benchmark&gt;_&lt;timestamp&gt;/</code> at the
+repository root. <code>BenchmarkConfig.output_dir</code> is not used. The directory holds
+<code>results_summary.json</code> and, when available, per-task output, evaluation and
 workflow files.</p>
-<p><code>--output &lt;path&gt;</code> writes an additional copy of the returned results JSON. It
+<p><code>--output &lt;path&gt;</code> writes an additional copy of the returned results JSON and
 does not replace the timestamped run directory.</p>
-<p>Task success means the configured execution path produced output without
-reporting failure. LLM-based evaluator scores are model judgments. Before
-using results for a release decision:</p>
+<p>On the direct path, task success only means the model returned non-empty
+text, and evaluator scores are model judgments rather than test results.
+Before you use results for a release decision, work through these checks:</p>
 <ol>
-<li>confirm that the expected tasks loaded;</li>
-<li>inspect failed and empty outputs;</li>
-<li>record the exact model, workflow, and configuration;</li>
-<li>review the generated task artifacts;</li>
-<li>repeat material comparisons to measure variance.</li>
+<li>Confirm that the expected tasks loaded.</li>
+<li>Inspect failed and empty outputs.</li>
+<li>Record the exact model, workflow and configuration.</li>
+<li>Review the generated task artifacts.</li>
+<li>Repeat important comparisons to measure variance.</li>
 </ol>
 <h2 id="python-api">Python API<a class="headerlink" href="#python-api" title="Permanent link">&para;</a></h2>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.agents.benchmarks</span><span class="w"> </span><span class="kn">import</span> <span class="n">BenchmarkConfig</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.agents.benchmarks.runner</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_benchmark</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="n">config</span> <span class="o">=</span> <span class="n">BenchmarkConfig</span><span class="p">(</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    <span class="n">benchmark_id</span><span class="o">=</span><span class="s2">"custom-local"</span><span class="p">,</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="n">model</span><span class="o">=</span><span class="s2">"ollama:qwen2.5-coder"</span><span class="p">,</span>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    <span class="n">workflow</span><span class="o">=</span><span class="s2">"single-agent"</span><span class="p">,</span>
-</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>    <span class="n">limit</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
-</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>    <span class="n">timeout_seconds</span><span class="o">=</span><span class="mi">120</span><span class="p">,</span>
-</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="p">)</span>
-</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>
-</span><span id="__span-7-12"><a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="n">results</span> <span class="o">=</span> <span class="n">run_benchmark</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
-</span><span id="__span-7-13"><a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="nb">print</span><span class="p">(</span><span class="n">results</span><span class="p">[</span><span class="s2">"summary"</span><span class="p">])</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.agents.benchmarks</span><span class="w"> </span><span class="kn">import</span> <span class="n">BenchmarkConfig</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.agents.benchmarks.runner</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_benchmark</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">config</span> <span class="o">=</span> <span class="n">BenchmarkConfig</span><span class="p">(</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="n">benchmark_id</span><span class="o">=</span><span class="s2">"custom-local"</span><span class="p">,</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="n">model</span><span class="o">=</span><span class="s2">"ollama:qwen2.5-coder"</span><span class="p">,</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>    <span class="n">workflow</span><span class="o">=</span><span class="s2">"single-agent"</span><span class="p">,</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>    <span class="n">limit</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="p">)</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>
+</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="n">results</span> <span class="o">=</span> <span class="n">run_benchmark</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
+</span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">results</span><span class="p">[</span><span class="s2">"summary"</span><span class="p">])</span>
 </span></code></pre></div>
 <p>Validate programmatic configurations with
-<code>BenchmarkRegistry.validate_config(config)</code> before running them.</p>
+<code>BenchmarkRegistry.validate_config(config)</code> before you run them. The runner
+does not enforce <code>timeout_seconds</code>, <code>parallel</code> or <code>max_workers</code>, and the CLI
+<code>--timeout</code> flag has no effect, so a slow model can hold a task for as long as
+its provider allows.</p>
 <h2 id="safety-and-reproducibility">Safety and reproducibility<a class="headerlink" href="#safety-and-reproducibility" title="Permanent link">&para;</a></h2>
 <ul>
-<li>A benchmark may download datasets or send prompts to model providers.</li>
-<li>Do not include secrets, customer data, or private source code in prompts.</li>
+<li>A benchmark can download datasets or send prompts to model providers.</li>
+<li>Do not include secrets, customer data or private source code in prompts.</li>
 <li>Keep generated reports out of commits unless they are intentional evidence.</li>
 <li>Record model versions and local server configuration alongside results.</li>
 <li>Do not compare scores from different task sets or evaluator settings as if
@@ -3273,7 +3295,7 @@ using results for a release decision:</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="July 29, 2026 06:46:36 UTC">July 29, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

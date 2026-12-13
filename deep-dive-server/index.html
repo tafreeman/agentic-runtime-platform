@@ -3259,20 +3259,22 @@
 
 <h1 id="server-internals">Server internals<a class="headerlink" href="#server-internals" title="Permanent link">&para;</a></h1>
 <p>How <code>agentic-workflows-v2/agentic_v2/server/</code> works: the middleware stack,
-startup, authentication, sanitization, and the WebSocket and SSE hub. Read it
-before extending the server, reviewing its security, or deploying it. The
-complete route list is in <a href="../api-contracts-runtime/">Runtime API contracts</a>.</p>
-<p>The package is the HTTP, WebSocket, and SSE boundary of the runtime. It wraps
-the execution engines, agent registry, and evaluation pipeline in a FastAPI
-app that serves both the REST API and the built React dashboard.</p>
+startup, authentication, sanitization, and the WebSocket and SSE (server-sent
+events) hub. Read it before you extend the
+server, review its security, or deploy it. The complete route list is in
+<a href="../api-contracts-runtime/">Runtime API contracts</a>.</p>
+<p>The server package is the HTTP, WebSocket, and SSE boundary of the runtime. It
+wraps the execution engines, the agent registry, and the evaluation pipeline in a
+FastAPI application that serves both the REST API and the built React
+dashboard.</p>
 <p>Key source files: <code>server/app.py</code>, <code>auth.py</code>, <code>websocket.py</code>,
 <code>middleware/__init__.py</code>, <code>routes/</code>, <code>execution.py</code>, <code>_step_events.py</code>,
 <code>_stream_merge.py</code>.</p>
 <hr />
 <h2 id="1-application-factory">1. Application factory<a class="headerlink" href="#1-application-factory" title="Permanent link">&para;</a></h2>
 <p>Source: <code>server/app.py</code></p>
-<p><code>create_app()</code> returns a configured <code>FastAPI</code> instance, and a module-level
-<code>app = create_app()</code> serves <code>uvicorn</code>.</p>
+<p><code>create_app()</code> returns a configured <code>FastAPI</code> instance, and the module-level
+<code>app = create_app()</code> is the object <code>uvicorn</code> serves.</p>
 <p><strong>Middleware order</strong> (outermost first, which is request processing order):</p>
 <ol>
 <li><code>CORSMiddleware</code>: answers preflight <code>OPTIONS</code> before any other layer; origins
@@ -3286,12 +3288,12 @@ app that serves both the REST API and the built React dashboard.</p>
    <code>401</code> throttle. <code>OIDCAuthMiddleware</code> replaces it when
    <code>AGENTIC_OIDC_ENABLED</code> is set.</li>
 </ol>
-<p>Route groups (<code>health</code>, <code>agents</code>, <code>catalog</code>, <code>settings_routes</code>, <code>models</code>,
-<code>chat</code>, <code>workflows</code>, <code>evaluation_routes</code>, <code>model_finder</code>, <code>runs</code>) mount under
-<code>/api</code>. The WebSocket router mounts at the root. If <code>ui/dist/</code> exists, a static
-fallback serves <code>index.html</code> for the SPA. Its path guard resolves the
-requested path and serves it only when <code>ui/dist</code> is one of its parents, which
-blocks <code>../</code> traversal.</p>
+<p>The route groups (<code>health</code>, <code>agents</code>, <code>catalog</code>, <code>settings_routes</code>, <code>models</code>,
+<code>chat</code>, <code>workflows</code>, <code>evaluation_routes</code>, <code>model_finder</code>, <code>runs</code>) are mounted
+under <code>/api</code>, while the WebSocket router is mounted at the root. If <code>ui/dist/</code>
+exists, a static fallback serves <code>index.html</code> for the single-page application
+(SPA). Its path guard resolves the requested path and serves it only when
+<code>ui/dist</code> is one of its parents, which blocks <code>../</code> traversal.</p>
 <hr />
 <h2 id="2-lifespan">2. Lifespan<a class="headerlink" href="#2-lifespan" title="Permanent link">&para;</a></h2>
 <p>Source: <code>server/lifespan.py</code></p>
@@ -3322,34 +3324,39 @@ tasks, then call <code>shutdown_tracing()</code> and <code>shutdown_metrics()</c
 <h2 id="3-authentication">3. Authentication<a class="headerlink" href="#3-authentication" title="Permanent link">&para;</a></h2>
 <p>Source: <code>server/auth.py</code></p>
 <h3 id="apikeymiddleware"><code>APIKeyMiddleware</code><a class="headerlink" href="#apikeymiddleware" title="Permanent link">&para;</a></h3>
-<p>When <code>AGENTIC_API_KEY</code> is set, the middleware requires a key on every <code>/api/</code>
-route:</p>
+<p>When <code>AGENTIC_API_KEY</code> is set, the middleware requires a valid key on every
+<code>/api/</code> route that is not public, and it applies the following checks in order:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>AGENTIC_API_KEY not set  -&gt;  pass through
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>path is public           -&gt;  pass through
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>token matches api_key    -&gt;  pass through
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>otherwise                -&gt;  HTTP 401 {"detail": "Invalid or missing API key"}
 </span></code></pre></div>
-<p>Public paths are <code>/api/health*</code>, <code>/docs</code>, <code>/openapi.json</code>, <code>/redoc</code>, and the
-exact path <code>/metrics</code>. Everything outside <code>/api/</code> (static UI files, WebSocket
-upgrades) also bypasses it; the WebSocket handler authenticates for itself.</p>
-<p>The token comes from <code>Authorization: Bearer &lt;key&gt;</code> first, then <code>X-API-Key:
-&lt;key&gt;</code>. Comparison uses <code>secrets.compare_digest()</code> to avoid timing leaks.</p>
+<p>The public paths are <code>/api/health*</code>, <code>/docs</code>, <code>/openapi.json</code>, <code>/redoc</code>, and the
+exact path <code>/metrics</code>. Everything outside <code>/api/</code>, such as static UI files and
+WebSocket upgrade requests, also bypasses this authentication middleware,
+although the WebSocket handler authenticates for itself.</p>
+<p>The authentication middleware reads the token from the
+<code>Authorization: Bearer &lt;key&gt;</code> header first and then from the <code>X-API-Key: &lt;key&gt;</code>
+header. It compares the supplied value with <code>secrets.compare_digest()</code>, which
+avoids leaking information through response timing.</p>
 <p><strong>Throttle (<code>AuthThrottle</code>).</strong> After <code>AGENTIC_AUTH_LOCKOUT_THRESHOLD</code> (default
 5) failures within <code>AGENTIC_AUTH_LOCKOUT_WINDOW_SECONDS</code> (default 60), the
-middleware returns <code>429</code> with <code>Retry-After</code> for
-<code>AGENTIC_AUTH_LOCKOUT_DURATION_SECONDS</code> (default 300). State is per IP and
-in-process, and a successful login resets it.</p>
-<p><strong>Key rotation.</strong> <code>_get_api_key()</code> reads <code>AGENTIC_API_KEY</code> through the
-configured secret provider on every request. Whether a changed value shows up
-without a restart depends on that provider and your platform, so test the real
-rotation path before relying on it.</p>
+middleware returns <code>429</code> with a <code>Retry-After</code> header for
+<code>AGENTIC_AUTH_LOCKOUT_DURATION_SECONDS</code> (default 300). This state is tracked per
+IP address and in-process, and a successful login resets it.</p>
+<p><strong>Key rotation.</strong> <code>_get_api_key()</code> reads <code>AGENTIC_API_KEY</code> through the configured
+secret provider on every request. Whether a changed value takes effect without a
+restart depends on that provider and on your platform, so test the real rotation
+procedure before you rely on it.</p>
 <h3 id="cors">CORS<a class="headerlink" href="#cors" title="Permanent link">&para;</a></h3>
-<p><code>get_allowed_origins()</code> reads <code>AGENTIC_CORS_ORIGINS</code> (comma-separated). The
-defaults are <code>http://localhost</code> and <code>http://127.0.0.1</code> on ports 5173, 8000,
-and 8010. Allowed methods are <code>GET, POST, PUT, DELETE, OPTIONS</code>. Allowed
-headers are <code>Authorization, X-API-Key, Content-Type, Accept</code>.</p>
+<p><code>get_allowed_origins()</code> reads <code>AGENTIC_CORS_ORIGINS</code> (comma-separated), which
+sets the browser origins allowed to call the server. The defaults are
+<code>http://localhost</code> and <code>http://127.0.0.1</code> on ports 5173, 8000, and 8010. The
+allowed methods are <code>GET, POST, PUT, DELETE, OPTIONS</code>, and
+the allowed headers are <code>Authorization, X-API-Key, Content-Type, Accept</code>.</p>
 <h3 id="websocket-origin-validation">WebSocket origin validation<a class="headerlink" href="#websocket-origin-validation" title="Permanent link">&para;</a></h3>
-<p><code>is_websocket_origin_allowed()</code> allows a connection when:</p>
+<p><code>is_websocket_origin_allowed()</code> allows a connection when any one of the following
+conditions is true:</p>
 <ol>
 <li>there is no <code>Origin</code> header (non-browser clients);</li>
 <li>the origin matches the request <code>Host</code> header;</li>
@@ -3357,13 +3364,16 @@ headers are <code>Authorization, X-API-Key, Content-Type, Accept</code>.</p>
    dev ports); or</li>
 <li>the origin is in <code>AGENTIC_CORS_ORIGINS</code>.</li>
 </ol>
-<p>Otherwise it closes with code 1008. Query-string tokens (<code>?token=...</code>) are
-rejected for WebSockets; clients must send headers.</p>
+<p>Otherwise, the server closes the connection with code 1008. It also rejects
+query-string tokens (<code>?token=...</code>) for WebSockets, so clients must send the key
+in headers.</p>
 <hr />
 <h2 id="4-sanitization-middleware">4. Sanitization middleware<a class="headerlink" href="#4-sanitization-middleware" title="Permanent link">&para;</a></h2>
 <p>Source: <code>server/middleware/__init__.py</code></p>
-<p><code>SanitizationASGIMiddleware</code> uses <code>app.state.sanitization</code>. It inspects
-<code>application/json</code> request bodies only; other content types pass through.</p>
+<p><code>SanitizationASGIMiddleware</code> uses the sanitization service stored in
+<code>app.state.sanitization</code>. It inspects only <code>application/json</code> request bodies, so
+other content types pass through unchanged. The classification of each body
+determines what happens to the request:</p>
 <table>
 <thead>
 <tr>
@@ -3407,9 +3417,9 @@ rejected for WebSockets; clients must send headers.</p>
 <hr />
 <h2 id="5-websocket-and-sse-hub">5. WebSocket and SSE hub<a class="headerlink" href="#5-websocket-and-sse-hub" title="Permanent link">&para;</a></h2>
 <p>Source: <code>server/websocket.py</code></p>
-<p>The module-level <code>ConnectionManager</code> (<code>manager</code>) is a pub/sub hub with three
-per-run structures: <code>connections</code>, <code>event_buffers</code> (a <code>deque</code> with
-<code>maxlen=500</code>), and <code>_sse_listeners</code> (bounded <code>asyncio.Queue</code>s).</p>
+<p>The module-level <code>ConnectionManager</code> instance (<code>manager</code>) is a publish/subscribe
+hub that keeps three structures for each run: <code>connections</code>, <code>event_buffers</code> (a
+<code>deque</code> with <code>maxlen=500</code>), and <code>_sse_listeners</code> (bounded <code>asyncio.Queue</code>s).</p>
 <p><strong><code>broadcast(run_id, event)</code>:</strong></p>
 <ol>
 <li>Validate the event against the <code>ExecutionEvent</code> union. A malformed event
@@ -3419,14 +3429,14 @@ per-run structures: <code>connections</code>, <code>event_buffers</code> (a <cod
    list. Dead sockets are collected and removed after the loop.</li>
 <li>Push to every SSE queue. A full queue logs a warning and drops the event.</li>
 </ol>
-<p><strong>Late join.</strong> When a client connects mid-run, <code>replay()</code> sends the buffered
-events first, so it can rebuild current state without polling.</p>
+<p><strong>Late join.</strong> When a client connects mid-run, <code>replay()</code> sends
+the buffered events first, so it can rebuild current state without polling.</p>
 <p><strong>SSE.</strong> <code>GET /api/runs/{run_id}/stream</code> registers a bounded queue with
-<code>register_sse_listener</code> and yields <code>data: &lt;json&gt;\n\n</code> frames. After 30 seconds
-of silence it yields a <code>keepalive</code> and stays open. The stream ends (and the
-queue is unregistered) after an <code>error</code> event, an <code>evaluation_complete</code> event,
-or a <code>workflow_end</code> event with no evaluation pending.</p>
-<p><strong><code>WS /ws/execution/{run_id}</code></strong> connection steps:</p>
+<code>register_sse_listener</code> and yields <code>data: &lt;json&gt;\n\n</code> frames. After 30 seconds of
+silence it yields a <code>keepalive</code> and stays open. The stream ends, and the queue is
+unregistered, after an <code>error</code> event, an <code>evaluation_complete</code> event, or a
+<code>workflow_end</code> event with no evaluation pending.</p>
+<p><strong><code>WS /ws/execution/{run_id}</code>.</strong> A WebSocket connection goes through these steps:</p>
 <ol>
 <li>Check the origin.</li>
 <li>Reject query-string API keys.</li>
@@ -3439,8 +3449,8 @@ or a <code>workflow_end</code> event with no evaluation pending.</p>
 <hr />
 <h2 id="6-background-execution">6. Background execution<a class="headerlink" href="#6-background-execution" title="Permanent link">&para;</a></h2>
 <p>Source: <code>server/execution.py</code></p>
-<p><code>POST /api/run</code> adds <code>_run_and_evaluate()</code> as a FastAPI background task
-(<code>BackgroundTasks.add_task</code>). It:</p>
+<p><code>POST /api/run</code> schedules <code>_run_and_evaluate()</code> as a FastAPI background task
+with <code>BackgroundTasks.add_task</code>. The task:</p>
 <ol>
 <li>gets the engine from <code>AdapterRegistry.get_adapter(adapter_name)</code>;</li>
 <li>calls <code>engine.execute(workflow, ctx, on_update=broadcast_fn)</code>, where the
@@ -3448,11 +3458,12 @@ or a <code>workflow_end</code> event with no evaluation pending.</p>
 <li>runs the scoring pipeline afterward if evaluation is enabled; and</li>
 <li>saves the result through <code>RunLogger</code>.</li>
 </ol>
-<p>The task runs on the server's event loop, not in a separate thread or process.
-Isolation for long runs comes from <code>execution_profile.runtime</code> (subprocess or
-Docker), not from asyncio.</p>
-<p><code>run_id</code> values must match <code>^[a-zA-Z0-9_-]{1,128}$</code>. The pattern excludes <code>/</code>,
-<code>.</code>, <code>%</code>, <code>\</code>, and null bytes, so a <code>run_id</code> cannot traverse paths.</p>
+<p>The task runs on the server's event loop rather than in a separate thread or
+process. Isolation for long runs comes from <code>execution_profile.runtime</code>
+(subprocess or Docker), not from asyncio.</p>
+<p>Every <code>run_id</code> value must match <code>^[a-zA-Z0-9_-]{1,128}$</code>. The pattern excludes
+<code>/</code>, <code>.</code>, <code>%</code>, <code>\</code>, and null bytes, so a <code>run_id</code> cannot be used for path
+traversal.</p>
 <p>For the run flow end to end, see
 <a href="../architecture-runtime/#server-layer">Runtime architecture</a>. For security
 controls beyond the server, see
@@ -3570,8 +3581,9 @@ controls beyond the server, see
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>python<span class="w"> </span>-m<span class="w"> </span>uvicorn<span class="w"> </span>agentic_v2.server.app:app<span class="w"> </span>--host<span class="w"> </span><span class="m">127</span>.0.0.1<span class="w"> </span>--port<span class="w"> </span><span class="m">8010</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nv">AGENTIC_NO_LLM</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>uvicorn<span class="w"> </span>agentic_v2.server.app:app<span class="w"> </span>--port<span class="w"> </span><span class="m">8010</span><span class="w">   </span><span class="c1"># no-LLM smoke test</span>
 </span></code></pre></div>
-<p>The backend listens on 8010 and the Vite dev server on 5173 (<code>npm run dev</code> in
-<code>ui/</code>). See the <a href="../development-guide/">Development guide</a> for the full setup.</p>
+<p>The backend listens on 8010 and the Vite development server on 5173
+(<code>npm run dev</code> in <code>ui/</code>). The <a href="../development-guide/">Development guide</a> covers
+the full setup.</p>
 
 
 
@@ -3594,7 +3606,7 @@ controls beyond the server, see
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

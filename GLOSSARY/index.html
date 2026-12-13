@@ -3131,9 +3131,12 @@ names its agent with the <code>agent:</code> field.</p>
 <p>See <code>agentic_v2/engine/agent_resolver.py</code>.</p>
 <p><strong>Agent tier</strong></p>
 <p>A number from 0 through 5 used to select model capacity, output limits, and
-available tools. Tier 0 is intended for deterministic or lowest-capability
-work, but the current resolver can still pass a tier-0 agent through the model
-client. A tier number alone does not prove that no provider path is involved.</p>
+available tools. Tier 0 means no model, and the six tier-0 agents in the resolver's
+registry (<code>tier0_parser</code>, <code>tier0_process</code>, <code>tier0_counter</code>, <code>tier0_consensus</code>,
+<code>tier0_overlay</code> and <code>tier0_integrity</code>) run deterministic Python functions. A
+<code>tier0_</code> name outside that registry resolves to a model-backed step on the native
+engine and does nothing on the default LangChain engine, so check the name against
+the list.</p>
 <p><strong>Checkpoint</strong></p>
 <p>Saved workflow state that a compatible execution engine can use to resume work.
 Checkpoint support is an optional engine capability, not a guarantee for every
@@ -3220,14 +3223,15 @@ successor.</p>
 <p><strong>Dataset</strong></p>
 <p>Input cases and expected values used by an evaluation runner.</p>
 <p><strong>Evaluator</strong></p>
-<p>Code that scores a result. The evaluation package includes structural,
-pattern-based, standard, quality, and model-backed evaluators.</p>
+<p>Code that scores a result. The <code>agentic-v2-eval</code> package registers four
+evaluators: <code>LLMEvaluator</code> (model-backed judge), <code>PatternEvaluator</code>,
+<code>QualityEvaluator</code> and <code>StandardEvaluator</code>.</p>
 <p><strong>LLM judge</strong></p>
 <p>A model-backed evaluator that scores output against explicit criteria. Its
 score is evidence from that judge configuration, not a human verdict.</p>
 <p><strong>Rubric</strong></p>
-<p>A set of weighted criteria used to score output. Criterion weights must sum to
-1.0 within the loader's tolerance.</p>
+<p>A set of weighted criteria used to score output. The resolved criterion weights
+must sum to 1.0, give or take 0.01, or scoring raises an error.</p>
 <p><strong>Runner</strong></p>
 <p>Code that applies an evaluator to one or more dataset cases and collects the
 results.</p>
@@ -3269,7 +3273,7 @@ recommended provider-free workflow smoke test.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 18, 2026 16:53:41 UTC">October 18, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

@@ -3758,21 +3758,21 @@
 
 
 <h1 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h1>
-<p>Start with the symptom, confirm the cause, and change one setting at a time.
-For behavior that is intentionally unsupported, see
-<a href="../../KNOWN_LIMITATIONS/">Known limitations</a>.</p>
+<p>Start with the symptom, confirm the cause, and then change one setting at a time
+so you know which change fixed it. For behavior that is intentionally
+unsupported, see <a href="../../KNOWN_LIMITATIONS/">Known limitations</a>.</p>
 <h2 id="collect-basic-state">Collect basic state<a class="headerlink" href="#collect-basic-state" title="Permanent link">&para;</a></h2>
 <p>On Windows, the development scripts can report their process and port state:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>just dev-status
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>agentic devex port-guard --backend-port 8010 --frontend-port 5173
 </span></code></pre></div>
-<p>Check the backend separately:</p>
+<p>You can also check the backend on its own:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">Invoke-RestMethod</span> <span class="n">http</span><span class="p">://</span><span class="n">127</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">1</span><span class="p">:</span><span class="n">8010</span><span class="p">/</span><span class="n">api</span><span class="p">/</span><span class="n">health</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nb">Invoke-RestMethod</span> <span class="n">http</span><span class="p">://</span><span class="n">127</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">1</span><span class="p">:</span><span class="n">8010</span><span class="p">/</span><span class="n">api</span><span class="p">/</span><span class="n">health</span><span class="p">/</span><span class="n">ready</span>
 </span></code></pre></div>
-<p><code>/api/health</code> confirms that the process is running. <code>/api/health/ready</code> also
-checks configured required dependencies, including Redis when a Redis URL is
-set.</p>
+<p>The <code>/api/health</code> endpoint confirms that the process is running, while
+<code>/api/health/ready</code> also checks the required dependencies you have configured,
+including Redis when a Redis URL is set.</p>
 <p>When reporting a problem, include:</p>
 <ul>
 <li>the exact command;</li>
@@ -3803,7 +3803,7 @@ resolved:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>python -m pip install -e .
 </span></code></pre></div>
 <h3 id="langgraph-or-langchain-extra-is-missing">LangGraph or LangChain extra is missing<a class="headerlink" href="#langgraph-or-langchain-extra-is-missing" title="Permanent link">&para;</a></h3>
-<p>The default <code>agentic run</code> adapter is <code>langchain</code>. Install the extra:</p>
+<p>The default <code>agentic run</code> adapter is <code>langchain</code>, so install its extra:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>python -m pip install -e "./agentic-workflows-v2[langchain]"
 </span></code></pre></div>
 <p>For a workflow that supports it, select the native engine instead:</p>
@@ -3822,18 +3822,18 @@ environment:</p>
 <p>The standalone <code>agentic serve</code> command defaults to port <code>8000</code>, while
 <code>just dev</code> uses backend port <code>8010</code> and dashboard port <code>5173</code>.</p>
 <h3 id="sanitization-initialization-fails">Sanitization initialization fails<a class="headerlink" href="#sanitization-initialization-fails" title="Permanent link">&para;</a></h3>
-<p>The server fails closed when the sanitization layer cannot initialize. Fix the
-startup error or missing dependency. <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code> bypasses
-sanitization and is only suitable for isolated debugging; do not use it on an
-exposed service.</p>
+<p>The server fails closed when the sanitization layer cannot initialize, so fix the
+startup error or the missing dependency. Setting <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code>
+bypasses sanitization and is only suitable for isolated debugging. Do not use it
+on an exposed service.</p>
 <h2 id="authentication-and-request-limits">Authentication and request limits<a class="headerlink" href="#authentication-and-request-limits" title="Permanent link">&para;</a></h2>
 <h3 id="http-401">HTTP 401<a class="headerlink" href="#http-401" title="Permanent link">&para;</a></h3>
 <p>When <code>AGENTIC_API_KEY</code> is set, send the same value with either:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>Authorization: Bearer &lt;key&gt;
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>X-API-Key: &lt;key&gt;
 </span></code></pre></div>
-<p>Health and API-documentation routes remain public. If OIDC is enabled, verify
-the issuer, audience, and JWKS settings in
+<p>The health and API-documentation routes remain public. If OIDC is enabled, check
+that the issuer, audience, and JWKS settings are correct, as described in
 <a href="../../configuration/#http-authentication">Configuration</a>.</p>
 <h3 id="http-429">HTTP 429<a class="headerlink" href="#http-429" title="Permanent link">&para;</a></h3>
 <p>There are two independent limits:</p>
@@ -3843,13 +3843,13 @@ the issuer, audience, and JWKS settings in
 <li>the failed-authentication lockout, configured by the
   <code>AGENTIC_AUTH_LOCKOUT_*</code> variables.</li>
 </ul>
-<p>Inspect the response body and server log to determine which limit rejected the
-request. Honor <code>Retry-After</code> rather than retrying immediately. The disable
-flags are for tests or an explicitly accepted deployment risk, not a normal
-fix.</p>
-<p>Authentication failure counters are in-process and are not shared across
-replicas. There is currently no Redis-backed authentication lockout. Account
-for that limit in the deployment design; Redis support elsewhere in the
+<p>Inspect the response body and the server log to find out which limit rejected the
+request, and honor <code>Retry-After</code> rather than retrying immediately. The disable
+flags are meant for tests or for a deployment risk you have explicitly accepted,
+so they are not a normal fix.</p>
+<p>The authentication failure counters are held in-process, so replicas do not share
+them, and there is currently no Redis-backed authentication lockout. Account for
+that limit in your deployment design, because Redis support elsewhere in the
 runtime does not make this counter global.</p>
 <h2 id="workflow-execution">Workflow execution<a class="headerlink" href="#workflow-execution" title="Permanent link">&para;</a></h2>
 <h3 id="-input-does-not-parse"><code>--input</code> does not parse<a class="headerlink" href="#-input-does-not-parse" title="Permanent link">&para;</a></h3>
@@ -3861,39 +3861,39 @@ runtime does not make this counter global.</p>
 <p>List packaged workflows:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>agentic list workflows
 </span></code></pre></div>
-<p>For a custom workflow, pass its <code>.yaml</code> or <code>.yml</code> path directly. Validate it
-before execution:</p>
+<p>For a custom workflow, pass the path to its <code>.yaml</code> or <code>.yml</code> file directly, and
+validate it before you run it:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>agentic validate .\workflows\my_workflow.yaml
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>agentic devex workflow-linter .\workflows\my_workflow.yaml --strict
 </span></code></pre></div>
 <h3 id="a-step-is-skipped-after-another-step-fails">A step is skipped after another step fails<a class="headerlink" href="#a-step-is-skipped-after-another-step-fails" title="Permanent link">&para;</a></h3>
-<p>Dependent steps are skipped when a prerequisite fails. Find the first <code>FAILED</code>
-step in graph order; later <code>SKIPPED</code> results are usually consequences, not
-independent failures.</p>
+<p>The runtime skips dependent steps when a prerequisite fails, so look for the
+first <code>FAILED</code> step in graph order. Later <code>SKIPPED</code> results are usually
+consequences of that failure rather than independent failures.</p>
 <h3 id="the-native-and-langgraph-results-differ">The native and LangGraph results differ<a class="headerlink" href="#the-native-and-langgraph-results-differ" title="Permanent link">&para;</a></h3>
 <p>Check the workflow capability response or <code>agentic compare</code> output. Conditional
 edges, retry policy, budgets, and other native features may not have matching
 LangGraph behavior. Use the adapter required by the workflow rather than
 assuming the engines are interchangeable.</p>
 <h3 id="execution-reaches-its-timeout">Execution reaches its timeout<a class="headerlink" href="#execution-reaches-its-timeout" title="Permanent link">&para;</a></h3>
-<p>Inspect per-step durations and provider retries in the saved run. Raise a
-timeout only after confirming the expected worst-case duration; otherwise fix
-the slow or retrying step.</p>
+<p>Inspect the per-step durations and provider retries in the saved run. Raise a
+timeout only after you have confirmed the expected worst-case duration, and
+otherwise fix the step that is slow or retrying.</p>
 <h2 id="model-providers">Model providers<a class="headerlink" href="#model-providers" title="Permanent link">&para;</a></h2>
 <h3 id="no-model-is-available-for-a-tier">No model is available for a tier<a class="headerlink" href="#no-model-is-available-for-a-tier" title="Permanent link">&para;</a></h3>
 <p>Confirm that the process received the intended provider variable and that the
 configured model exists for that account. With the backend running, inspect:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nb">Invoke-RestMethod</span> <span class="n">http</span><span class="p">://</span><span class="n">127</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">1</span><span class="p">:</span><span class="n">8010</span><span class="p">/</span><span class="n">api</span><span class="p">/</span><span class="n">models</span><span class="p">/</span><span class="n">probe</span>
 </span></code></pre></div>
-<p>Use <code>AGENTIC_NO_LLM=1</code> for deterministic development. It proves runtime flow,
-not provider access or output quality.</p>
+<p>For deterministic development, use <code>AGENTIC_NO_LLM=1</code>. It proves the runtime
+flow, not provider access or output quality.</p>
 <h3 id="provider-returns-401-or-403">Provider returns 401 or 403<a class="headerlink" href="#provider-returns-401-or-403" title="Permanent link">&para;</a></h3>
 <p>Check that the credential is active, has no surrounding whitespace, and is
 allowed to use the requested model. Do not print the key while debugging.</p>
 <h3 id="provider-returns-429">Provider returns 429<a class="headerlink" href="#provider-returns-429" title="Permanent link">&para;</a></h3>
-<p>Honor the provider's retry guidance and inspect the router's fallback result.
-Do not copy rate or quota values from documentation; provider limits depend on
-the current account and can change.</p>
+<p>Honor the provider's retry guidance and inspect the router's fallback result. Do
+not copy rate or quota values from documentation, because provider limits depend
+on your current account and can change.</p>
 <h2 id="file-shell-and-code-tools">File, shell, and code tools<a class="headerlink" href="#file-shell-and-code-tools" title="Permanent link">&para;</a></h2>
 <h3 id="file-or-git-tool-says-agentic_file_base_dir-is-not-set">File or Git tool says <code>AGENTIC_FILE_BASE_DIR</code> is not set<a class="headerlink" href="#file-or-git-tool-says-agentic_file_base_dir-is-not-set" title="Permanent link">&para;</a></h3>
 <p>Set <code>AGENTIC_FILE_BASE_DIR</code> to the absolute directory the tool may access.
@@ -3904,15 +3904,15 @@ basenames. Keep it as small as possible:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="nv">$env:AGENTIC_SHELL_ALLOWED_COMMANDS</span> <span class="p">=</span> <span class="s2">"git,python"</span>
 </span></code></pre></div>
 <h3 id="code-execution-blocks-an-import">Code execution blocks an import<a class="headerlink" href="#code-execution-blocks-an-import" title="Permanent link">&para;</a></h3>
-<p>The local code runner uses a best-effort denylist, not a security sandbox.
-Code execution requires approval, and the child process retains the file and
-network permissions of its operating-system user. Run only trusted code in a
-local environment; do not use approval or the denylist as a substitute for
+<p>The local code runner uses a best-effort denylist, which is not a security
+sandbox. Code execution requires approval, and the child process retains the file
+and network permissions of its operating-system user. Run only trusted code in a
+local environment, and do not use approval or the denylist as a substitute for
 isolation. See <a href="../../KNOWN_LIMITATIONS/">Known limitations</a>.</p>
 <h2 id="dashboard">Dashboard<a class="headerlink" href="#dashboard" title="Permanent link">&para;</a></h2>
 <h3 id="the-page-loads-but-api-calls-fail">The page loads but API calls fail<a class="headerlink" href="#the-page-loads-but-api-calls-fail" title="Permanent link">&para;</a></h3>
-<p>Confirm that FastAPI is on port <code>8010</code>. If it is elsewhere, set
-<code>VITE_API_PROXY_TARGET</code> before starting Vite:</p>
+<p>Confirm that FastAPI is on port <code>8010</code>. If it is running somewhere else,
+set <code>VITE_API_PROXY_TARGET</code> before you start Vite:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="nv">$env:VITE_API_PROXY_TARGET</span> <span class="p">=</span> <span class="s2">"http://127.0.0.1:9000"</span>
 </span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="n">npm</span> <span class="p">-</span><span class="n">-prefix</span> <span class="n">agentic-workflows-v2</span><span class="p">/</span><span class="n">ui</span> <span class="n">run</span> <span class="n">dev</span>
 </span></code></pre></div>
@@ -3992,7 +3992,7 @@ handling policy.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

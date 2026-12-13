@@ -3137,10 +3137,11 @@
 
 <h1 id="development-without-a-model-provider">Development without a model provider<a class="headerlink" href="#development-without-a-model-provider" title="Permanent link">&para;</a></h1>
 <p>Set <code>AGENTIC_NO_LLM=1</code> to replace the runtime's normal native and LangChain
-model clients with deterministic placeholder implementations. This prevents
-those clients from calling a provider.</p>
+model clients with deterministic placeholder implementations, which means those
+clients never call a model provider.</p>
 <p>Use this mode to test workflow structure, scheduling, events, persistence, and
-UI flow. Do not use it to test output meaning or provider behavior.</p>
+the user interface flow. Do not use it to test what the output means or how a
+provider behaves.</p>
 <h2 id="enable-it">Enable it<a class="headerlink" href="#enable-it" title="Permanent link">&para;</a></h2>
 <p>Bash:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">AGENTIC_NO_LLM</span><span class="o">=</span><span class="m">1</span>
@@ -3152,14 +3153,14 @@ UI flow. Do not use it to test output meaning or provider behavior.</p>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="p">.\.</span><span class="n">venv</span><span class="p">\</span><span class="n">Scripts</span><span class="p">\</span><span class="n">agentic</span><span class="p">.</span><span class="n">exe</span> <span class="n">run</span> <span class="n">test_deterministic</span> <span class="p">`</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>  <span class="p">-</span><span class="n">-input</span> <span class="n">agentic-workflows-v2</span><span class="p">\</span><span class="n">tests</span><span class="p">\</span><span class="n">fixtures</span><span class="p">\</span><span class="n">deterministic_input</span><span class="p">.</span><span class="n">json</span>
 </span></code></pre></div>
-<p><code>test_deterministic</code> contains two tier-0 agent steps. In the current native
-and LangGraph paths those agents execute deterministic echo/count handlers
-without entering a model-client loop. The workflow finishes with
-<code>Status: SUCCESS</code> and returns the declared <code>processed_text</code> and <code>step_count</code>
-outputs, making it the preferred adapter smoke test.</p>
-<p>Tier-1 and higher agents still use placeholder clients in this mode. Depending
-on the client path, placeholder output may be a fixed text value or a small
-mapping such as:</p>
+<p>The <code>test_deterministic</code> workflow contains two tier-0 agent steps, and in the
+current native and LangGraph execution paths those agents run deterministic
+echo/count handlers without entering a model-client loop. The workflow finishes
+with <code>Status: SUCCESS</code> and returns the declared <code>processed_text</code> and
+<code>step_count</code> outputs, which makes it the preferred adapter smoke test.</p>
+<p>Agents at tier 1 and higher still use placeholder clients in this mode.
+Depending on the client path, the placeholder output may be a fixed text value
+or a small mapping such as:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>{"placeholder": true, "reason": "llm_unavailable"}
 </span></code></pre></div>
 <h2 id="what-it-covers">What it covers<a class="headerlink" href="#what-it-covers" title="Permanent link">&para;</a></h2>
@@ -3170,8 +3171,8 @@ mapping such as:</p>
 <li>WebSocket and server-sent event plumbing for placeholder responses; and</li>
 <li>deterministic orchestration fallback where implemented.</li>
 </ul>
-<p>The LangChain adapter still requires the <code>langchain</code> extra because its graph
-and message types must be importable:</p>
+<p>The LangChain adapter still requires you to install the <code>langchain</code>
+extra, because its graph and message types must be importable:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>python -m pip install -e "./agentic-workflows-v2[langchain]"
 </span></code></pre></div>
 <h2 id="what-it-does-not-prove">What it does not prove<a class="headerlink" href="#what-it-does-not-prove" title="Permanent link">&para;</a></h2>
@@ -3186,48 +3187,51 @@ and message types must be importable:</p>
 <li>latency, retry, fallback, or cost behavior; or</li>
 <li>provider SDK request and response compatibility.</li>
 </ul>
-<p>It is also unsuitable for production or shared deployments and for capacity or
-performance tests.</p>
-<p>Placeholder output is deterministic for the selected path, but its shape is
-not a substitute for a real provider response. A step that requires a specific
-model schema may fail honestly or take a fallback path. That is not evidence
-that the same step will fail with a configured model.</p>
+<p>The mode is also unsuitable for production deployments, shared deployments, and
+capacity or performance tests.</p>
+<p>Placeholder output is deterministic for the execution path you select, but its
+shape is not a substitute for a real provider response. A step that requires a
+specific model schema may therefore fail honestly or take a fallback path, and
+that is not evidence that the same step will fail with a configured model.</p>
 <h2 id="independent-features">Independent features<a class="headerlink" href="#independent-features" title="Permanent link">&para;</a></h2>
-<p><code>AGENTIC_NO_LLM</code> does not turn every AI-related component into a fake:</p>
+<p>Setting <code>AGENTIC_NO_LLM</code> does not turn every AI-related component into a
+placeholder, so check these cases separately:</p>
 <ul>
 <li><code>agentic-v2-eval</code> can run deterministic rubric and metric scoring without a
   key, but its LLM-backed evaluators still need an injected live or fake client.</li>
-<li>Direct provider SDK examples or integrations may have their own credential
-  gates. Confirm that a path uses the shared runtime client before assuming
-  this flag covers it.</li>
+<li>Examples or integrations that call a provider SDK directly may have their own
+  credential gates. Before you assume this flag covers a path, confirm that it
+  uses the shared runtime client.</li>
 </ul>
 <h2 id="dashboard-use">Dashboard use<a class="headerlink" href="#dashboard-use" title="Permanent link">&para;</a></h2>
 <p>Set the variable in the shell that starts the backend:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nv">$env:AGENTIC_NO_LLM</span> <span class="p">=</span> <span class="s2">"1"</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">just</span> <span class="n">dev</span>
 </span></code></pre></div>
-<p>A placeholder response is emitted as one chunk, so this mode tests event
-delivery but not gradual token streaming.</p>
+<p>Each placeholder response is emitted as one chunk, so this mode
+tests event delivery but does not test gradual token-by-token streaming.</p>
 <h2 id="disable-it">Disable it<a class="headerlink" href="#disable-it" title="Permanent link">&para;</a></h2>
-<p>Start a new process without the variable. In PowerShell:</p>
+<p>To return to live model clients, remove the environment variable and start a new
+process. In PowerShell:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nb">Remove-Item</span> <span class="n">Env</span><span class="p">:</span><span class="n">AGENTIC_NO_LLM</span>
 </span></code></pre></div>
 <p>In Bash:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nb">unset</span><span class="w"> </span>AGENTIC_NO_LLM
 </span></code></pre></div>
-<p>Long-running Python processes cache settings and the shared model client. If a
-test or notebook deliberately changes the flag after imports, reset both:</p>
+<p>Long-running Python processes cache both the configuration settings and the
+shared model client. If a test or notebook deliberately changes the flag after
+the imports have run, reset both caches:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">agentic_v2.models.client</span><span class="w"> </span><span class="kn">import</span> <span class="n">reset_client</span>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">agentic_v2.settings</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_settings</span>
 </span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
 </span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="n">get_settings</span><span class="o">.</span><span class="n">cache_clear</span><span class="p">()</span>
 </span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="n">reset_client</span><span class="p">()</span>
 </span></code></pre></div>
-<p>Normal applications should restart instead of changing mode inside a running
-process.</p>
+<p>Normal applications should restart the process instead of changing mode while it
+is running.</p>
 <h2 id="accepted-values">Accepted values<a class="headerlink" href="#accepted-values" title="Permanent link">&para;</a></h2>
-<p>The settings parser treats <code>1</code>, <code>true</code>, <code>yes</code>, and <code>on</code> as true, ignoring
-case. It treats <code>0</code>, <code>false</code>, <code>no</code>, <code>off</code>, and an empty value as false.</p>
+<p>The settings parser ignores case, and it treats <code>1</code>, <code>true</code>, <code>yes</code>, and
+<code>on</code> as true. It treats <code>0</code>, <code>false</code>, <code>no</code>, <code>off</code>, and an empty value as false.</p>
 
 
 
@@ -3250,7 +3254,7 @@ case. It treats <code>0</code>, <code>false</code>, <code>no</code>, <code>off</
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

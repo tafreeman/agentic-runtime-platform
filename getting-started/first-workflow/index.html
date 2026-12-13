@@ -3282,9 +3282,10 @@
 
 
 <h1 id="first-workflow">First workflow<a class="headerlink" href="#first-workflow" title="Permanent link">&para;</a></h1>
-<p>This guide creates a two-step workflow that runs without a model. It uses the
-same tier-0 agents as the repository's deterministic smoke test, so you can
-focus on the YAML contract.</p>
+<p>You will write a two-step workflow that runs without a model, validate it, and
+run it on both execution engines. It uses the same tier-0 agents as the
+repository's deterministic smoke test, so you can focus on the YAML contract
+instead of provider setup.</p>
 <h2 id="1-create-the-definition">1. Create the definition<a class="headerlink" href="#1-create-the-definition" title="Permanent link">&para;</a></h2>
 <p>Save this file as <code>my-first-workflow.yaml</code> in the repository root:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my_first_workflow</span>
@@ -3321,7 +3322,7 @@ focus on the YAML contract.</p>
 </span><span id="__span-0-32"><a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a><span class="w">    </span><span class="nt">outputs</span><span class="p">:</span>
 </span><span id="__span-0-33"><a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a><span class="w">      </span><span class="nt">count</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">count_value</span>
 </span></code></pre></div>
-<p>The top-level sections have distinct jobs:</p>
+<p>Each top-level section of the definition has a distinct job:</p>
 <table>
 <thead>
 <tr>
@@ -3348,34 +3349,39 @@ focus on the YAML contract.</p>
 </tr>
 </tbody>
 </table>
-<p>Each step has a unique <code>name</code> and an <code>agent</code>. <code>depends_on</code> creates a graph
-edge. Here, <code>count</code> cannot run until <code>process</code> succeeds.</p>
-<p>Expressions connect values:</p>
+<p>Each step has a unique <code>name</code> and an <code>agent</code>, and <code>depends_on</code> creates a graph
+edge, so here <code>count</code> cannot run until <code>process</code> succeeds.</p>
+<p>Expressions connect the values that flow between the workflow and its steps:</p>
 <ul>
 <li><code>${inputs.input_text}</code> reads a workflow input.</li>
 <li><code>${steps.process.outputs.result}</code> reads an earlier step output.</li>
 <li>top-level <code>outputs</code> select the values returned in <code>final_output</code>.</li>
 </ul>
-<p>The mapping under a step's <code>outputs</code> declares the public output name and its
-internal context alias. Downstream expressions use the public name on the left.</p>
+<p>The mapping under a step's <code>outputs</code> declares the public output name on the
+left and its internal context alias on the right, and downstream expressions
+always use the public name.</p>
 <h2 id="2-validate">2. Validate<a class="headerlink" href="#2-validate" title="Permanent link">&para;</a></h2>
+<p>Validate the file before you run it, so structural mistakes show up without
+running any step:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>agentic<span class="w"> </span>validate<span class="w"> </span>./my-first-workflow.yaml<span class="w"> </span>--verbose
 </span></code></pre></div>
-<p>Validation checks:</p>
+<p>Validation checks these things across its two stages:</p>
 <ul>
-<li>YAML syntax;</li>
-<li>required workflow fields;</li>
-<li>duplicate or missing step names;</li>
-<li>dependency references;</li>
-<li>cycles; and</li>
-<li>LangGraph compilation.</li>
+<li>YAML syntax</li>
+<li>required workflow and step fields</li>
+<li>duplicate step names</li>
+<li>references to missing steps in <code>depends_on</code> and step inputs</li>
+<li>LangGraph compilation</li>
 </ul>
-<p>The final compilation check requires the <code>langchain</code> extra even if you later
-run with <code>--adapter native</code>.</p>
-<p>Expected result:</p>
+<p>Validation does not detect every dependency cycle, so a native run can still
+fail with <code>Cycle detected</code>. The compilation check requires the <code>langchain</code> extra
+even if you later run with <code>--adapter native</code>, because validation always
+compiles the graph through LangGraph. A valid file prints this line:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>OK Workflow 'my_first_workflow' is valid!
 </span></code></pre></div>
 <h2 id="3-create-an-input-file">3. Create an input file<a class="headerlink" href="#3-create-an-input-file" title="Permanent link">&para;</a></h2>
+<p>The workflow declares <code>input_text</code> as required, so put that value in a JSON
+file that you pass to the run command.</p>
 <p>Bash:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nb">printf</span><span class="w"> </span><span class="s1">'{"input_text":"hello"}\n'</span><span class="w"> </span>&gt;<span class="w"> </span>/tmp/my-first-input.json
 </span></code></pre></div>
@@ -3395,26 +3401,29 @@ run with <code>--adapter native</code>.</p>
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>  <span class="p">-</span><span class="n">-input</span> <span class="p">.\</span><span class="n">my-first-input</span><span class="p">.</span><span class="n">json</span> <span class="p">`</span>
 </span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>  <span class="p">-</span><span class="n">-verbose</span>
 </span></code></pre></div>
-<p>Expected status:</p>
+<p>The <code>AGENTIC_NO_LLM=1</code> setting keeps the run free of any provider call, and a
+successful run prints this status line:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>Status: SUCCESS
 </span></code></pre></div>
-<p>The resolved output should contain the processed text and its character count.
-Save the full result when you want to inspect the contract:</p>
+<p>The resolved output should contain the processed text and its character
+count. To inspect the result as JSON, write the run summary to a file with
+<code>--output</code>, which records the status, outputs and per-step results:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>agentic<span class="w"> </span>run<span class="w"> </span>./my-first-workflow.yaml<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span>--input<span class="w"> </span>/tmp/my-first-input.json<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span>--output<span class="w"> </span>my-first-result.json
 </span></code></pre></div>
 <h2 id="5-run-through-the-native-engine">5. Run through the native engine<a class="headerlink" href="#5-run-through-the-native-engine" title="Permanent link">&para;</a></h2>
-<p>The default named-workflow adapter is LangGraph. Select the native engine
-explicitly:</p>
+<p><code>agentic run</code> uses the LangGraph adapter by default, so select the native
+engine explicitly to compare them:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>agentic<span class="w"> </span>run<span class="w"> </span>./my-first-workflow.yaml<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span>--input<span class="w"> </span>/tmp/my-first-input.json<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span>--adapter<span class="w"> </span>native
 </span></code></pre></div>
-<p>For this simple workflow, both adapters should return the same output.</p>
+<p>Both adapters should return the same output for this workflow, because tier-0
+agents run deterministic Python handlers on both engines.</p>
 <h2 id="6-add-a-parallel-branch">6. Add a parallel branch<a class="headerlink" href="#6-add-a-parallel-branch" title="Permanent link">&para;</a></h2>
-<p>Steps with the same satisfied dependencies are eligible to run at the same
-time. Add this step after <code>count</code>:</p>
+<p>Steps whose dependencies are all satisfied can run at the same time, which is
+how a workflow fans out work. Add this step after <code>count</code>:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">second_count</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">    </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tier0_counter</span>
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Independently count the original input</span>
@@ -3423,8 +3432,8 @@ time. Add this step after <code>count</code>:</p>
 </span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">    </span><span class="nt">outputs</span><span class="p">:</span>
 </span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">      </span><span class="nt">count</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">original_count</span>
 </span></code></pre></div>
-<p><code>second_count</code> has no dependency, so it can run at the same time as <code>process</code>.
-Add its result to the top-level outputs:</p>
+<p><code>second_count</code> has no dependency, so it can run at the same time as
+<code>process</code>. Next, add its result to the top-level outputs:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nt">outputs</span><span class="p">:</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nt">processed_text</span><span class="p">:</span>
 </span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="nt">from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${steps.process.outputs.result}</span>
@@ -3433,33 +3442,38 @@ Add its result to the top-level outputs:</p>
 </span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">  </span><span class="nt">original_character_count</span><span class="p">:</span>
 </span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w">    </span><span class="nt">from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${steps.second_count.outputs.count}</span>
 </span></code></pre></div>
-<p>Validate again after every graph change:</p>
+<p>Validate again after every change to the graph. Validation catches an unknown
+step in <code>depends_on</code> or a step input, but it does not check the top-level
+<code>outputs</code> block, where a wrong name resolves to <code>None</code> in a run that still
+reports success.</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>agentic<span class="w"> </span>validate<span class="w"> </span>./my-first-workflow.yaml<span class="w"> </span>--verbose
 </span></code></pre></div>
 <h2 id="common-errors">Common errors<a class="headerlink" href="#common-errors" title="Permanent link">&para;</a></h2>
 <h3 id="input-is-missing">Input is missing<a class="headerlink" href="#input-is-missing" title="Permanent link">&para;</a></h3>
-<p><code>agentic validate</code> does not read your input file. If the input JSON omits
-<code>input_text</code>, <code>agentic run</code> rejects it with an input-validation error before any
-step executes. Compare the file with the top-level <code>inputs</code> block.</p>
+<p><code>agentic validate</code> does not read your input file, so a missing input shows up
+only at run time. If the input JSON omits <code>input_text</code>, <code>agentic run</code> rejects
+it with an input-validation error before any step executes, and you fix it by
+comparing the file with the top-level <code>inputs</code> block.</p>
 <h3 id="dependency-name-is-wrong">Dependency name is wrong<a class="headerlink" href="#dependency-name-is-wrong" title="Permanent link">&para;</a></h3>
-<p><code>depends_on</code> uses step names, not agent names. A dependency such as
+<p><code>depends_on</code> uses step names, not agent names, so a dependency such as
 <code>depends_on: [tier0_process]</code> is invalid unless a step is actually named
 <code>tier0_process</code>.</p>
 <h3 id="output-cannot-be-resolved">Output cannot be resolved<a class="headerlink" href="#output-cannot-be-resolved" title="Permanent link">&para;</a></h3>
-<p>Check all three names:</p>
+<p>An unresolved output usually means one of three names does not match, so check
+each of them:</p>
 <ol>
-<li>the producer step name;</li>
-<li>the step's public output name; and</li>
-<li>the top-level <code>from</code> expression.</li>
+<li>the producer step name</li>
+<li>the step's public output name</li>
+<li>the top-level <code>from</code> expression</li>
 </ol>
 <p>An expression for this file must use
 <code>${steps.process.outputs.result}</code>, not the internal alias
 <code>processed_text</code>.</p>
 <h3 id="llm-backed-step-returns-placeholder-text">LLM-backed step returns placeholder text<a class="headerlink" href="#llm-backed-step-returns-placeholder-text" title="Permanent link">&para;</a></h3>
-<p>Tier-1 and higher agents call a model. Under <code>AGENTIC_NO_LLM=1</code>, they receive
-fixed placeholder text. That text may not satisfy JSON or typed-artifact
-contracts. Use tier-0 steps while learning the graph, then configure a real
-provider before testing model-dependent output.</p>
+<p>Tier-1 and higher agents call a model, and under <code>AGENTIC_NO_LLM=1</code> they
+receive fixed placeholder text that may not satisfy JSON or typed-artifact
+contracts. Use tier-0 steps while you learn the graph, then configure a real
+provider before you test model-dependent output.</p>
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../../WORKFLOW_AUTHORING/">Workflow authoring</a></li>
@@ -3489,7 +3503,7 @@ provider before testing model-dependent output.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 18, 2026 16:53:41 UTC">October 18, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

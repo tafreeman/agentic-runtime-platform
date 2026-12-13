@@ -3202,8 +3202,8 @@
 
 
 <h1 id="contributor-onboarding">Contributor onboarding<a class="headerlink" href="#contributor-onboarding" title="Permanent link">&para;</a></h1>
-<p>A path from a clean checkout to a verified workflow run and your first change.
-Each step links to the page that owns the details.</p>
+<p>Follow these steps to get from a clean checkout to a verified workflow run and
+your first change, with a link at each step to the page that holds the details.</p>
 <h2 id="what-is-in-this-repository">What is in this repository<a class="headerlink" href="#what-is-in-this-repository" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3239,21 +3239,21 @@ Each step links to the page that owns the details.</p>
 </tr>
 </tbody>
 </table>
-<p>The runtime has two execution engines. <code>native</code> implements the
-platform-specific DAG behavior. <code>langchain</code> compiles compatible workflows to
-LangGraph and is the default for <code>agentic run</code>. Use <code>agentic compare</code> to check
-whether both produce compatible results; not every native-only feature is
-supported by the LangGraph adapter. The <a href="../project-overview/">project overview</a>
+<p>The runtime has two execution engines. The <code>native</code> engine implements the
+platform-specific behavior for directed acyclic graphs (DAGs), while <code>langchain</code>
+compiles compatible workflows to LangGraph and is the default for <code>agentic run</code>.
+You can use <code>agentic compare</code> to check whether both produce compatible results,
+but the LangGraph adapter does not support every native-only feature. The <a href="../project-overview/">project overview</a>
 has the full repository map.</p>
 <h2 id="1-install-the-workspace">1. Install the workspace<a class="headerlink" href="#1-install-the-workspace" title="Permanent link">&para;</a></h2>
 <p>You need Python 3.11 or newer, Node.js 22.22.2 or newer, Git, and PowerShell for
-the repository's <code>just</code> recipes. Provider keys are optional. From the repository
-root on Windows:</p>
+the repository's <code>just</code> recipes. Provider keys are optional. On Windows, run this
+command from the repository root:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>just setup
 </span></code></pre></div>
 <p>On Linux and macOS, or on Windows without <code>just</code>, follow the
 <a href="../getting-started/installation/#manual-setup">manual installation commands</a>.
-Then verify the entry points:</p>
+Once installation finishes, verify that the command-line entry points work:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>agentic version
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>agentic list workflows
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>agentic-v2-eval --version
@@ -3261,22 +3261,23 @@ Then verify the entry points:</p>
 <p>If the virtual environment is not activated, call the executable directly in
 PowerShell: <code>.\.venv\Scripts\agentic.exe version</code>.</p>
 <h2 id="2-run-a-workflow-without-a-provider">2. Run a workflow without a provider<a class="headerlink" href="#2-run-a-workflow-without-a-provider" title="Permanent link">&para;</a></h2>
-<p>Follow the <a href="../getting-started/quickstart/">quick start</a>. It runs
-<code>test_deterministic</code> with <code>AGENTIC_NO_LLM=1</code> and expects <code>Status: SUCCESS</code>. This
-confirms workflow discovery, JSON input loading, dependency ordering, and result
-construction. It does not test a provider. <code>--input</code> always takes a JSON file
-path. For every command, see the <a href="../cli-reference/">CLI reference</a>.</p>
+<p>Follow the <a href="../getting-started/quickstart/">quick start</a>, which runs
+<code>test_deterministic</code> with <code>AGENTIC_NO_LLM=1</code> and expects <code>Status: SUCCESS</code>. That
+result confirms workflow discovery, JSON input loading, dependency ordering, and
+result construction, but it does not test a provider. <code>--input</code> always takes the
+path to a JSON file. For every command, see the
+<a href="../cli-reference/">CLI reference</a>.</p>
 <h2 id="3-start-the-backend-and-dashboard">3. Start the backend and dashboard<a class="headerlink" href="#3-start-the-backend-and-dashboard" title="Permanent link">&para;</a></h2>
-<p>Run <code>just dev</code> on Windows, or start the two processes manually. Ports, health
-endpoints, and lifecycle commands are in the
+<p>On Windows, run <code>just dev</code>, or start the two processes manually on any system.
+You can find the ports, health endpoints, and lifecycle commands in the
 <a href="../development-guide/#start-the-development-services">development guide</a>.</p>
 <h2 id="4-understand-one-workflow">4. Understand one workflow<a class="headerlink" href="#4-understand-one-workflow" title="Permanent link">&para;</a></h2>
 <p>Start with
 <code>agentic-workflows-v2/agentic_v2/workflows/definitions/test_deterministic.yaml</code>.
-It has two tier-0 agent steps. Tier-0 agents run deterministic Python handlers on
-both engines, so this workflow never calls a model, with or without
+It has two tier-0 agent steps. Tier-0 agents run deterministic Python handlers
+on both engines, so this workflow never calls a model, with or without
 <code>AGENTIC_NO_LLM=1</code>.</p>
-<p>Then read <code>code_review.yaml</code>:</p>
+<p>Next, read <code>code_review.yaml</code> and follow how a run moves through it:</p>
 <ol>
 <li>the workflow declares an input schema;</li>
 <li>each step names an agent and its dependencies;</li>
@@ -3290,17 +3291,17 @@ the <a href="../getting-started/first-workflow/">first workflow tutorial</a>,
 <a href="../architecture-runtime/">Runtime architecture</a>, and the
 <a href="../adr/ADR-INDEX/">ADR index</a>.</p>
 <h2 id="5-configure-a-provider-only-when-needed">5. Configure a provider only when needed<a class="headerlink" href="#5-configure-a-provider-only-when-needed" title="Permanent link">&para;</a></h2>
-<p>Copy <code>.env.example</code> to <code>.env</code> and set the credential for the one provider you
-intend to use. The variable for each provider is listed in
-<a href="../configuration/#model-providers">Configuration</a>. With the backend running,
-probe the current routing:</p>
+<p>When you need live inference, copy <code>.env.example</code> to <code>.env</code> and set the
+credential for the one provider you intend to use. The variable for each provider
+is listed in <a href="../configuration/#model-providers">Configuration</a>. With the backend
+running, you can then probe the current routing:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nb">Invoke-RestMethod</span> <span class="n">http</span><span class="p">://</span><span class="n">127</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">1</span><span class="p">:</span><span class="n">8010</span><span class="p">/</span><span class="n">api</span><span class="p">/</span><span class="n">models</span><span class="p">/</span><span class="n">probe</span>
 </span></code></pre></div>
 <p>A successful deterministic run is a runtime smoke test, not proof that live
 inference works.</p>
 <h2 id="6-run-an-evaluation">6. Run an evaluation<a class="headerlink" href="#6-run-an-evaluation" title="Permanent link">&para;</a></h2>
-<p>The evaluation package scores structured results. It does not run a workflow
-for you. Create <code>results.json</code>:</p>
+<p>The evaluation package scores structured results, but it does not run a workflow
+for you. To try it, create a file named <code>results.json</code>:</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">[</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="p">{</span>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">"Accuracy"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.9</span><span class="p">,</span>
@@ -3313,8 +3314,8 @@ for you. Create <code>results.json</code>:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>agentic-v2-eval evaluate results.json --output scored.json
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>agentic-v2-eval report scored.json --format markdown --output report.md
 </span></code></pre></div>
-<p>Use <code>--fail-under &lt;0.0-1.0&gt;</code> when a script or CI job should fail below a
-threshold. See the
+<p>Add <code>--fail-under &lt;0.0-1.0&gt;</code> when you want a script or CI job to fail if the
+score falls below a threshold. See the
 <a href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-v2-eval/README.md">evaluation package README</a>
 for its exit codes and Python API.</p>
 <h2 id="7-make-a-change">7. Make a change<a class="headerlink" href="#7-make-a-change" title="Permanent link">&para;</a></h2>
@@ -3363,12 +3364,13 @@ a cross-package dependency. Paths in this table are relative to
 </tr>
 </tbody>
 </table>
-<p>Add a focused regression test beside the package you change. If a Pydantic
-wire contract changes, regenerate its JSON Schema and TypeScript types as
+<p>Add a focused regression test beside the package you
+edit. If a Pydantic wire contract changes, regenerate its JSON Schema and TypeScript types as
 described in <a href="../CONTRIBUTING/#change-generated-contracts">Contributing</a>.</p>
 <h2 id="8-validate-before-review">8. Validate before review<a class="headerlink" href="#8-validate-before-review" title="Permanent link">&para;</a></h2>
-<p>Use the narrow test commands in the <a href="../development-guide/#choose-the-right-test">development guide</a>
-while editing. Before requesting review, run the checks in
+<p>While you are editing, use the narrow test commands in the
+<a href="../development-guide/#choose-the-right-test">development guide</a> for fast
+feedback. Before you request a review, run the checks in
 <a href="../CONTRIBUTING/#run-checks">Contributing</a>, which also covers the branch,
 commit, and pull request rules.</p>
 <h2 id="common-problems">Common problems<a class="headerlink" href="#common-problems" title="Permanent link">&para;</a></h2>
@@ -3433,7 +3435,7 @@ For usage questions, use
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

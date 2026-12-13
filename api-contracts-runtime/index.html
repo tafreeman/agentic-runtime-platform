@@ -3410,18 +3410,19 @@ standard development setup the base URL is <code>http://localhost:8010</code>.</
 <li>Swagger UI: <code>GET /docs</code></li>
 <li>ReDoc: <code>GET /redoc</code></li>
 </ul>
-<p><strong>Authentication.</strong> When <code>AGENTIC_API_KEY</code> is set, protected endpoints need one
-of:</p>
+<p><strong>Authentication.</strong> When <code>AGENTIC_API_KEY</code> is set, protected endpoints require
+the key in one of the following request headers:</p>
 <ul>
 <li><code>Authorization: Bearer &lt;key&gt;</code></li>
 <li><code>X-API-Key: &lt;key&gt;</code></li>
 </ul>
 <p>The <code>/api/health</code> prefix (including <code>/api/health/ready</code>), <code>/docs</code>,
-<code>/openapi.json</code>, and <code>/redoc</code> skip API-key auth. So does every path outside
-<code>/api/</code>: the static UI, <code>/metrics</code>, and <code>/ws/*</code>. WebSocket handlers
-authenticate for themselves. For OIDC, see
-<a href="../configuration/#http-authentication">Configuration</a>. How auth, throttling,
-and sanitization work is in <a href="../deep-dive-server/">Server internals</a>.</p>
+<code>/openapi.json</code>, and <code>/redoc</code> skip API-key authentication. Every path outside
+<code>/api/</code> also skips it, which includes the static UI, <code>/metrics</code>, and <code>/ws/*</code>,
+although the WebSocket handlers authenticate for themselves. For OIDC
+(OpenID Connect), see <a href="../configuration/#http-authentication">Configuration</a>.
+<a href="../deep-dive-server/">Server internals</a> explains how authentication, throttling,
+and sanitization work.</p>
 <h2 id="route-map">Route map<a class="headerlink" href="#route-map" title="Permanent link">&para;</a></h2>
 <h3 id="health-and-catalogs">Health and catalogs<a class="headerlink" href="#health-and-catalogs" title="Permanent link">&para;</a></h3>
 <table>
@@ -3567,9 +3568,11 @@ and sanitization work is in <a href="../deep-dive-server/">Server internals</a>.
 </tr>
 </tbody>
 </table>
-<p>Provider and tier settings are stored in <code>.agentic_ui_settings.json</code> at the
-repository root (override with <code>AGENTIC_UI_SETTINGS_PATH</code>). Secrets stay in
-environment variables, and the settings API never returns secret values.</p>
+<p>The server persists provider and tier configuration in
+<code>.agentic_ui_settings.json</code> at the repository root, and you can override that
+location with
+<code>AGENTIC_UI_SETTINGS_PATH</code>. Secrets stay in environment variables, and the
+settings API never returns secret values.</p>
 <h3 id="model-finder">Model finder<a class="headerlink" href="#model-finder" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -3722,13 +3725,14 @@ environment variables, and the settings API never returns secret values.</p>
 </tbody>
 </table>
 <p>The query-string routes <code>/api/eval/datasets/sample-list</code> and
-<code>/api/eval/datasets/sample-detail</code> are deprecated and remain for older
-clients. New clients should use the path-based routes.</p>
+<code>/api/eval/datasets/sample-detail</code> are deprecated, but they remain available for
+older clients. New clients should use the path-based routes instead.</p>
 <hr />
 <h2 id="endpoint-notes">Endpoint notes<a class="headerlink" href="#endpoint-notes" title="Permanent link">&para;</a></h2>
 <h3 id="get-apihealthready"><code>GET /api/health/ready</code><a class="headerlink" href="#get-apihealthready" title="Permanent link">&para;</a></h3>
-<p>Readiness probe for deployments; use <code>/api/health</code> for liveness. It returns
-<code>503</code> when a required dependency is unavailable.</p>
+<p>This is the readiness probe for deployments, while <code>/api/health</code> is the separate
+endpoint for liveness checks. The readiness endpoint returns <code>503</code> when a
+required dependency is unavailable.</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ready"</span><span class="p">,</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">"dependencies"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"redis"</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"skipped"</span><span class="p">,</span><span class="w"> </span><span class="nt">"detail"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">}],</span>
@@ -3736,35 +3740,42 @@ clients. New clients should use the path-based routes.</p>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span><span class="nt">"open_circuit_breakers"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="p">}</span>
 </span></code></pre></div>
-<p><code>status</code> is <code>ready</code> (HTTP 200) or <code>not_ready</code> (HTTP 503). Redis is the only
-critical dependency, and only when <code>REDIS_URL</code> is set (<code>ok</code>, <code>down</code>, or
-<code>skipped</code>). Open circuit breakers are reported but do not cause <code>503</code> by
-themselves.</p>
+<p>The <code>status</code> field is either <code>ready</code> (HTTP 200) or <code>not_ready</code> (HTTP 503). Redis
+is the only critical dependency, and it is checked only when <code>REDIS_URL</code> is
+configured (<code>ok</code>, <code>down</code>, or <code>skipped</code>). The response reports open circuit
+breakers, but they do not cause a <code>503</code> by themselves.</p>
 <h3 id="get-apimodelsprobe"><code>GET /api/models/probe</code><a class="headerlink" href="#get-apimodelsprobe" title="Permanent link">&para;</a></h3>
-<p>Re-runs the provider availability check and returns the tier-to-model mapping,
-so you can pick up a rotated key or a new provider without a restart. It
-needs the LangChain extra and returns <code>503</code> without it.</p>
+<p>Repeats the provider availability check and returns the resulting
+tier-to-model mapping, so you can pick up a rotated API key or a new provider
+without restarting the server. It requires the optional LangChain dependency
+extra and returns <code>503</code> without it.</p>
 <h3 id="post-apichat"><code>POST /api/chat</code><a class="headerlink" href="#post-apichat" title="Permanent link">&para;</a></h3>
-<p>Streams inference over SSE. Send exactly one of <code>model</code> or <code>tier</code>:</p>
+<p>Streams model inference incrementally over SSE (server-sent
+events). Your request body must specify exactly one of <code>model</code> or <code>tier</code>:</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lmstudio:qwen2.5-0.5b-instruct"</span><span class="p">,</span><span class="w"> </span><span class="nt">"messages"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"role"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user"</span><span class="p">,</span><span class="w"> </span><span class="nt">"content"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Reply with ok"</span><span class="p">}],</span><span class="w"> </span><span class="nt">"temperature"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2</span><span class="p">}</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="p">{</span><span class="nt">"tier"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"messages"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"role"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user"</span><span class="p">,</span><span class="w"> </span><span class="nt">"content"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Reply with ok"</span><span class="p">}],</span><span class="w"> </span><span class="nt">"temperature"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2</span><span class="p">}</span>
 </span></code></pre></div>
-<p>Tiers <code>1</code> to <code>5</code> resolve through the model-router overrides, the probed default,
-and the ordered fallback chain. A tier request emits the chosen model first:</p>
+<p>Requests for tiers <code>1</code> to <code>5</code> resolve through the model-router overrides, the
+probed default, and the ordered fallback chain. The response to a tier request
+first emits an event that identifies the selected model:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>data: {"type":"route","requested_tier":2,"model":"lmstudio:qwen2.5-0.5b-instruct"}
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>data: {"type":"token","delta":"ok"}
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>data: {"type":"done","model":"lmstudio:qwen2.5-0.5b-instruct"}
 </span></code></pre></div>
-<p>Provider failures arrive as terminal in-stream <code>error</code> events on an HTTP <code>200</code>.
-Validation failures return <code>422</code>; missing LangChain extras return <code>503</code>.
-Message parts and media events are covered in
-<a href="../ui/api-integration/#chat-and-multimodal-wire-format">UI API integration</a>.</p>
+<p>Provider failures arrive as terminal <code>error</code> events inside a stream that has an
+HTTP <code>200</code> status. Validation failures return <code>422</code>, and missing LangChain
+extras return <code>503</code>.
+<a href="../ui/api-integration/#chat-and-multimodal-wire-format">UI API integration</a>
+describes the message parts and media events.</p>
 <h3 id="put-apiworkflowsname-and-post-apiworkflowsvalidate"><code>PUT /api/workflows/{name}</code> and <code>POST /api/workflows/validate</code><a class="headerlink" href="#put-apiworkflowsname-and-post-apiworkflowsvalidate" title="Permanent link">&para;</a></h3>
-<p>Both accept either <code>document</code> (a JSON object) or <code>yaml_text</code> (raw YAML).
-<code>validate</code> also compiles the graph (cycles, missing dependencies) without
-saving. <code>PUT</code> clears the workflow config cache after saving. Errors: <code>404</code> if
-the workflow file is missing, <code>422</code> when parsing or validation fails (detail
-holds the schema errors), <code>503</code> when the definitions directory is not writable.</p>
+<p>Both endpoints accept either <code>document</code> (a JSON object) or <code>yaml_text</code> (raw
+YAML) as the workflow definition. The <code>validate</code> endpoint also compiles
+the dependency graph, which detects cycles and missing dependencies, without
+saving anything. The <code>PUT</code> endpoint
+clears the workflow configuration cache after saving. Errors are <code>404</code> if the
+workflow file is missing, <code>422</code> when parsing or validation fails (the detail
+holds the schema errors), and <code>503</code> when the definitions directory is not
+writable.</p>
 <h3 id="post-apirun"><code>POST /api/run</code><a class="headerlink" href="#post-apirun" title="Permanent link">&para;</a></h3>
 <p>Starts a workflow in a background task and returns immediately.</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
@@ -3853,11 +3864,11 @@ holds the schema errors), <code>503</code> when the definitions directory is not
 </tr>
 </tbody>
 </table>
-<p><code>evaluation</code> fields: <code>enabled</code> (default <code>false</code>), <code>enforce_hard_gates</code> (default
+<p>The <code>evaluation</code> object accepts <code>enabled</code> (default <code>false</code>), <code>enforce_hard_gates</code> (default
 <code>true</code>), <code>dataset_source</code> (<code>none</code>, <code>repository</code>, or <code>local</code>), <code>dataset_id</code>,
 <code>local_dataset_path</code>, <code>sample_index</code> (0 or more), <code>rubric_id</code>, and the
 deprecated <code>rubric</code>.</p>
-<p><code>execution_profile</code> fields:</p>
+<p>The <code>execution_profile</code> object accepts the following runtime control fields:</p>
 <table>
 <thead>
 <tr>
@@ -3894,7 +3905,8 @@ deprecated <code>rubric</code>.</p>
 </tr>
 </tbody>
 </table>
-<p>The response is <code>{"run_id": "code_review-a3f12b89", "status": "pending"}</code>.</p>
+<p>A successful submission returns the response
+<code>{"run_id": "code_review-a3f12b89", "status": "pending"}</code>.</p>
 <table>
 <thead>
 <tr>
@@ -3931,13 +3943,14 @@ deprecated <code>rubric</code>.</p>
 </table>
 <h3 id="get-apirunsfilename"><code>GET /api/runs/{filename}</code><a class="headerlink" href="#get-apirunsfilename" title="Permanent link">&para;</a></h3>
 <p>Returns the raw run log: <code>run_id</code>, <code>workflow_name</code>, <code>status</code>, <code>steps[]</code>,
-<code>final_output</code>, and <code>extra.evaluation</code> when the run was scored. <code>filename</code> can
-be the JSON filename on disk or the run id. It returns <code>404</code> if the run is
-missing or a path-traversal attempt is detected.</p>
+<code>final_output</code>, and <code>extra.evaluation</code> when the run was scored. The <code>filename</code>
+parameter can be either the JSON filename on disk or the
+run identifier. The server returns <code>404</code> if the run is missing or if it detects a
+path-traversal attempt.</p>
 <h3 id="get-apirunsfilenameevaluation"><code>GET /api/runs/{filename}/evaluation</code><a class="headerlink" href="#get-apirunsfilenameevaluation" title="Permanent link">&para;</a></h3>
-<p>Returns the rubric breakdown for a scored run: criterion scores, hard-gate
-results, and floor violations. Field meanings are in
-<a href="../evaluation/gating/">Runtime evaluation gates</a>.</p>
+<p>Returns the detailed rubric breakdown for a scored run, including
+the criterion scores, hard-gate results, and floor violations.
+<a href="../evaluation/gating/">Runtime evaluation gates</a> explains what each field means.</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review-a3f12b89-2026-05-01.json"</span><span class="p">,</span>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="nt">"run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review-a3f12b89"</span><span class="p">,</span>
@@ -3957,23 +3970,24 @@ results, and floor violations. Field meanings are in
 </span><span id="__span-4-17"><a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="w">  </span><span class="p">}</span>
 </span><span id="__span-4-18"><a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>The example is abridged.</p>
+<p>The example response above is abridged.</p>
 <h3 id="get-apirunsrun_idstream-sse"><code>GET /api/runs/{run_id}/stream</code> (SSE)<a class="headerlink" href="#get-apirunsrun_idstream-sse" title="Permanent link">&para;</a></h3>
-<p>A <code>text/event-stream</code> of execution events for a running or recently finished
-run of the caller's tenant. An unknown run, or another tenant's run, returns
-<code>404</code>.</p>
+<p>Provides a <code>text/event-stream</code> of execution events for a running
+or recently finished run that belongs to the caller's tenant. A request for an
+unknown run, or for another tenant's run, returns <code>404</code>.</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>data: {"type": "workflow_start", "run_id": "...", "workflow_name": "code_review", "timestamp": "..."}
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>data: {"type": "step_start", "run_id": "...", "step": "load_code", "timestamp": "..."}
 </span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>data: {"type": "step_end", "run_id": "...", "step": "load_code", "status": "success", "duration_ms": 120.3}
 </span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>data: {"type": "workflow_end", "run_id": "...", "status": "success", "timestamp": "..."}
 </span></code></pre></div>
-<p>While idle, the server sends <code>data: {"type": "keepalive"}</code> every 30 seconds and
-keeps the stream open. The stream ends after an <code>error</code> event, an
-<code>evaluation_complete</code> event, or a <code>workflow_end</code> event with no evaluation
-pending.</p>
+<p>While no events are available, the server sends <code>data: {"type": "keepalive"}</code>
+every 30 seconds and keeps the stream open. The stream ends after an <code>error</code>
+event, an <code>evaluation_complete</code> event, or a <code>workflow_end</code> event with no
+evaluation pending.</p>
 <h3 id="ws-wsexecutionrun_id"><code>WS /ws/execution/{run_id}</code><a class="headerlink" href="#ws-wsexecutionrun_id" title="Permanent link">&para;</a></h3>
-<p>Real-time execution events. Use it instead of SSE when the client wants
-events as they happen with reconnect support.</p>
+<p>Delivers workflow execution events in real time. Use it instead of SSE when your
+client wants events as they happen and also needs reconnection support. The
+server handles each connection in the following order:</p>
 <ol>
 <li>The server checks the browser <code>Origin</code> header when one is present.</li>
 <li>It validates the API key from <code>Authorization: Bearer &lt;key&gt;</code> or
@@ -3986,19 +4000,21 @@ events as they happen with reconnect support.</p>
 <li>On disconnect the connection is removed. The replay buffer stays until
    <code>clear_buffer()</code> is called.</li>
 </ol>
-<p>Failures close with code <code>1008</code>: origin not allowed, a query-string key, an
-invalid or missing key, too many failed authentication attempts from the IP, or
-a run that is unknown or owned by another tenant. Code <code>1013</code> means the OIDC
-provider is unavailable.</p>
-<p>Event payloads are defined in
+<p>The server closes a rejected connection with code <code>1008</code> when the origin is not
+allowed, the key is in the query string, or the key is invalid or missing. It
+uses the same code for too many failed authentication attempts from the IP, and
+for a run that is unknown or owned by another tenant. Code <code>1013</code> means that the
+OIDC provider is unavailable.</p>
+<p>The event payload structures are defined in
 <a href="../data-models-runtime/#execution-events">Runtime data contracts</a>.</p>
 <hr />
 <h2 id="error-format">Error format<a class="headerlink" href="#error-format" title="Permanent link">&para;</a></h2>
-<p>Errors use FastAPI's JSON shape:</p>
+<p>Error responses follow FastAPI's standard JSON structure, which places the
+explanation in a <code>detail</code> field:</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span><span class="nt">"detail"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Human-readable error description"</span><span class="p">}</span>
 </span></code></pre></div>
-<p>For <code>422</code> body-validation failures, <code>detail</code> is a list of per-field errors
-(<code>loc</code>, <code>msg</code>, <code>type</code>).</p>
+<p>For <code>422</code> request-body validation failures, <code>detail</code> is instead a list of
+per-field errors, each of which has <code>loc</code>, <code>msg</code>, and <code>type</code> properties.</p>
 <table>
 <thead>
 <tr>
@@ -4045,21 +4061,22 @@ provider is unavailable.</p>
 </tr>
 </tbody>
 </table>
-<p>Rate limits default to <code>60/minute</code> per IP and are in-process only
-(<code>AGENTIC_RATE_LIMIT_DEFAULT</code>). See <a href="../deep-dive-server/">Server internals</a> and
+<p>Rate limits default to <code>60/minute</code> per IP address, and you can configure them
+with <code>AGENTIC_RATE_LIMIT_DEFAULT</code>. The limits are tracked in-process only. See
+<a href="../deep-dive-server/">Server internals</a> and
 <a href="../adr/ADR-018-api-rate-limiting-and-auth-throttle/">ADR-018</a>.</p>
 <h2 id="wire-format-drift">Wire-format drift<a class="headerlink" href="#wire-format-drift" title="Permanent link">&para;</a></h2>
 <p>The Pydantic contracts in <code>agentic_v2/contracts/</code> and several <code>server/models</code>
 types are the source for the committed JSON schemas under <code>tests/schemas/</code> and
-the generated TypeScript in <code>ui/src/api/</code>. The <code>wire-format-drift</code> CI job fails
-a PR when the committed artifacts differ from regenerated output. To
-regenerate, see
+for the generated TypeScript in <code>ui/src/api/</code>. The <code>wire-format-drift</code> CI job
+fails a pull request when the committed artifacts differ from regenerated output.
+For the regeneration procedure, see
 <a href="../data-models-runtime/#regenerate-typescript-contracts">Data models</a> and
 <a href="../adr/ADR-014-pydantic-wire-format/">ADR-014</a>.</p>
-<p><code>DAGNodeModel.depends_on</code> and <code>WorkflowEditorStep.depends_on</code> are required
-fields with no default. Code that builds these models from dicts must pass
-<code>depends_on</code> explicitly, even as an empty list, or it raises <code>ValidationError</code>.
-The generated TypeScript types require the field too.</p>
+<p><code>DAGNodeModel.depends_on</code> and <code>WorkflowEditorStep.depends_on</code> are required fields
+with no default value. Code that builds these models from dictionaries must pass
+<code>depends_on</code> explicitly, even as an empty list, or construction raises
+<code>ValidationError</code>. The generated TypeScript types require the field as well.</p>
 
 
 
@@ -4082,7 +4099,7 @@ The generated TypeScript types require the field too.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

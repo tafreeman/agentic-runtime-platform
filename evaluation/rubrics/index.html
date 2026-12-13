@@ -3106,10 +3106,11 @@
 
 
 <h1 id="rubrics">Rubrics<a class="headerlink" href="#rubrics" title="Permanent link">&para;</a></h1>
-<p>A scoring rubric names the values expected in a result and assigns a weight to
-each value. <code>Scorer</code> normalizes each supplied value to <code>0.0</code>–<code>1.0</code>, applies the
+<p>A scoring rubric names the values you expect in a result and gives each one a
+weight. <code>Scorer</code> normalizes each supplied value to <code>0.0</code>–<code>1.0</code>, applies the
 weights, and returns a weighted score.</p>
-<p>Rubric names and result keys are case-sensitive.</p>
+<p>Rubric names and result keys are case-sensitive, so spell them exactly as the
+rubric defines them.</p>
 <h2 id="bundled-files">Bundled files<a class="headerlink" href="#bundled-files" title="Permanent link">&para;</a></h2>
 <p>The package ships these YAML files:</p>
 <table>
@@ -3163,9 +3164,9 @@ weights, and returns a weighted score.</p>
 </tr>
 </tbody>
 </table>
-<p>Only files with a <code>criteria</code> list can be passed directly to <code>Scorer</code>.
-<code>quality</code>, <code>prompt_standard</code>, and <code>prompt_pattern</code> configure model-backed
-evaluators instead.</p>
+<p>You can pass a file directly to <code>Scorer</code> only if it defines a <code>criteria</code> list.
+The <code>quality</code>, <code>prompt_standard</code>, and <code>prompt_pattern</code> files instead provide
+configuration for evaluators that call a language model.</p>
 <p>List and load the current files at runtime:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">agentic_v2_eval.rubrics</span><span class="w"> </span><span class="kn">import</span> <span class="n">list_rubrics</span><span class="p">,</span> <span class="n">load_rubric</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
@@ -3190,7 +3191,7 @@ evaluators instead.</p>
 </span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">criterion_scores</span><span class="p">)</span>
 </span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">missing_criteria</span><span class="p">)</span>
 </span></code></pre></div>
-<p>The returned fields mean:</p>
+<p>The returned result object exposes the following fields:</p>
 <table>
 <thead>
 <tr>
@@ -3217,10 +3218,11 @@ evaluators instead.</p>
 </tr>
 </tbody>
 </table>
-<p>Missing criteria receive no points while their weight remains in the
-denominator. This lowers both aggregate scores.</p>
+<p>A missing criterion receives no points, but its weight remains in the
+denominator, which lowers both of the aggregate scores.</p>
 <h2 id="normalization">Normalization<a class="headerlink" href="#normalization" title="Permanent link">&para;</a></h2>
-<p>Each criterion may define:</p>
+<p>Normalization converts raw measurements on different numerical ranges into
+comparable values. Each criterion may define:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Correctness</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The result satisfies the stated requirements.</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="nt">weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span>
@@ -3235,23 +3237,26 @@ denominator. This lowers both aggregate scores.</p>
    <code>(value - min_value) / (max_value - min_value)</code>; and</li>
 <li>applies the criterion weight.</li>
 </ol>
-<p>If <code>min_value</code> and <code>max_value</code> are omitted, they default to <code>0.0</code> and <code>1.0</code>.</p>
-<p>The scorer divides by the sum of the configured weights. Weights do not need to
-sum to <code>1.0</code>, although normalized weights are easier to review.</p>
+<p>If you omit <code>min_value</code> and <code>max_value</code>, they default to <code>0.0</code> and <code>1.0</code>
+respectively.</p>
+<p>The scorer divides the weighted total by the sum of the configured weights.
+Your weights therefore do not need to sum to <code>1.0</code>, although normalized weights
+are easier to review.</p>
 <h2 id="thresholds">Thresholds<a class="headerlink" href="#thresholds" title="Permanent link">&para;</a></h2>
-<p>Some bundled scoring rubrics contain <code>thresholds</code> metadata such as:</p>
+<p>Several of the bundled scoring rubrics also include descriptive <code>thresholds</code>
+metadata, as shown in the following configuration example:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">thresholds</span><span class="p">:</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">pass</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.70</span>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="nt">excellent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.90</span>
 </span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nt">warning</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.50</span>
 </span></code></pre></div>
-<p><code>Scorer.score()</code> does not apply these thresholds. A caller must compare
-<code>weighted_score</code> with the intended threshold, or use the CLI's explicit
-<code>--fail-under</code> option.</p>
+<p><code>Scorer.score()</code> does not apply these thresholds automatically. A caller
+must compare <code>weighted_score</code> with the intended threshold, or use the CLI's
+explicit <code>--fail-under</code> option.</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">agentic-v2-eval</span> <span class="n">evaluate</span> <span class="p">.\</span><span class="n">results</span><span class="p">.</span><span class="n">json</span> <span class="p">-</span><span class="n">-fail-under</span> <span class="n">0</span><span class="p">.</span><span class="n">80</span>
 </span></code></pre></div>
-<p>The command exits with code <code>2</code> when the average weighted score is below the
-requested threshold.</p>
+<p>The command exits with status code <code>2</code> when the average weighted score is below
+the requested threshold, so an automated pipeline can detect the failure.</p>
 <h2 id="custom-rubric">Custom rubric<a class="headerlink" href="#custom-rubric" title="Permanent link">&para;</a></h2>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Release review</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">"1.0"</span>
@@ -3268,7 +3273,7 @@ requested threshold.</p>
 </span><span id="__span-5-13"><a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="w">    </span><span class="nt">min_value</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0</span>
 </span><span id="__span-5-14"><a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="w">    </span><span class="nt">max_value</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
 </span></code></pre></div>
-<p>Use it from Python:</p>
+<p>Once you have saved the file, you can load your custom rubric from Python:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">agentic_v2_eval</span><span class="w"> </span><span class="kn">import</span> <span class="n">Scorer</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">scorer</span> <span class="o">=</span> <span class="n">Scorer</span><span class="p">(</span><span class="s2">"release-rubric.yaml"</span><span class="p">)</span>
@@ -3278,7 +3283,7 @@ requested threshold.</p>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>  <span class="p">-</span><span class="n">-rubric</span> <span class="p">.\</span><span class="n">release-rubric</span><span class="p">.</span><span class="n">yaml</span> <span class="p">`</span>
 </span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>  <span class="p">-</span><span class="n">-output</span> <span class="p">.\</span><span class="n">scored</span><span class="p">.</span><span class="n">json</span>
 </span></code></pre></div>
-<p>Before using a rubric as a release gate:</p>
+<p>Before you use a rubric as a release gate:</p>
 <ul>
 <li>define how each raw value is produced;</li>
 <li>keep criterion names identical across producers and the rubric;</li>
@@ -3308,7 +3313,7 @@ requested threshold.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

@@ -3194,35 +3194,38 @@
 
 
 <h1 id="runtime-evaluation-gates">Runtime evaluation gates<a class="headerlink" href="#runtime-evaluation-gates" title="Permanent link">&para;</a></h1>
-<p>Runtime evaluation turns a completed workflow result into a score, grade, and
-pass/fail decision. It is separate from the <code>agentic-v2-eval</code> CLI, which scores
-numeric JSON values with a package rubric.</p>
-<p>The implementation is in
-<code>agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py</code>.</p>
+<p>Runtime evaluation turns a completed workflow result into a score, a letter
+grade and a pass or fail decision, so you can gate a release on floors and hard
+gates as well as the score. It is separate from the <code>agentic-v2-eval</code> CLI, which
+scores numeric JSON values with a package rubric.</p>
+<p>The scoring rules on this page come from
+<code>agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py</code>, so check that
+file when a result does not match what you expected.</p>
 <h2 id="when-evaluation-runs">When evaluation runs<a class="headerlink" href="#when-evaluation-runs" title="Permanent link">&para;</a></h2>
-<p>The server can evaluate:</p>
-<ul>
-<li>a workflow run requested with dataset-backed evaluation settings; or</li>
-<li>a saved run through <code>POST /api/runs/{filename}/evaluate</code>.</li>
-</ul>
-<p>Read a saved result with:</p>
+<p>The server evaluates a workflow run when you start it with dataset-backed
+evaluation settings, and it rescores a saved run when you call
+<code>POST /api/runs/{filename}/evaluate</code>. Either way the result is stored in the run
+record under <code>extra.evaluation</code>, which you can read back with this route:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>GET /api/runs/{filename}/evaluation
 </span></code></pre></div>
-<p>The evaluation is stored in the run record under <code>extra.evaluation</code>.</p>
 <h2 id="decision-order">Decision order<a class="headerlink" href="#decision-order" title="Permanent link">&para;</a></h2>
-<p>The runtime:</p>
+<p>The runtime works through these steps in order, so a criterion floor or a hard
+gate applied near the end can override the grade that the weighted score
+produced:</p>
 <ol>
-<li>resolves the rubric ID, weights, criteria, and scoring profile;</li>
-<li>calculates objective criterion scores from the workflow result and expected
-   data;</li>
-<li>calculates advisory similarity and efficiency signals;</li>
-<li>optionally calls the runtime <code>LLMJudge</code>;</li>
-<li>combines the available layers into a 0–100 weighted score;</li>
-<li>assigns a letter grade;</li>
-<li>applies criterion floors; and</li>
-<li>applies hard gates and the pass threshold.</li>
+<li>Resolve the rubric ID, weights, criteria and scoring profile.</li>
+<li>Calculate objective criterion scores from the workflow result and expected
+   data.</li>
+<li>Calculate advisory similarity and efficiency signals.</li>
+<li>Call the runtime <code>LLMJudge</code>, when one is configured.</li>
+<li>Combine the available layers into a weighted score from 0 to 100.</li>
+<li>Assign a letter grade.</li>
+<li>Apply criterion floors.</li>
+<li>Apply hard gates and the pass threshold.</li>
 </ol>
-<p>The default pass threshold is <code>70.0</code>.</p>
+<p>The pass threshold comes from <code>evaluation.scoring.pass_threshold</code> on the same
+0 to 100 scale, and the runtime uses <code>70.0</code> when that setting is missing or
+cannot be read as a number.</p>
 <h2 id="hard-gates">Hard gates<a class="headerlink" href="#hard-gates" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3246,7 +3249,7 @@ numeric JSON values with a package rubric.</p>
 </tr>
 <tr>
 <td><code>release_build_verified</code></td>
-<td>Any recognized release-build step succeeded and did not report a false readiness value</td>
+<td>No release-build step failed or reported a false <code>ready_for_release</code> value</td>
 </tr>
 <tr>
 <td><code>schema_contract_valid</code></td>
@@ -3256,17 +3259,26 @@ numeric JSON values with a package rubric.</p>
 <td><code>dataset_workflow_compatible</code></td>
 <td>The selected sample provides inputs compatible with the workflow</td>
 </tr>
+<tr>
+<td><code>integrity_clean</code></td>
+<td>No integrity step failed, and no integrity output reports a <code>suspect</code> or <code>exploit</code> severity, a false <code>integrity_clean</code> value or any flags</td>
+</tr>
 </tbody>
 </table>
-<p>When <code>enforce_hard_gates=True</code>, any failed hard gate:</p>
-<ul>
-<li>sets the grade to <code>F</code>; and</li>
-<li>makes <code>passed</code> false regardless of the weighted score.</li>
-</ul>
-<p>The release-build gate passes when a workflow has no recognized release-build
-step.</p>
+<p>Hard-gate enforcement is on by default (<code>enforce_hard_gates=True</code>), and while
+it is on any failed hard gate sets the grade to <code>F</code> and makes <code>passed</code> false,
+whatever the weighted score.</p>
+<p>A release-build step is one whose name starts with <code>build_verify_release</code> or
+<code>release_build_verify</code>. An integrity step is one whose name starts with
+<code>integrity_check</code> or <code>tier0_integrity</code>, or whose output holds
+<code>integrity_clean</code>, <code>integrity_severity</code> or <code>integrity_report</code>, and the runtime
+also checks the workflow's final output for those integrity fields. Both gates
+pass when a workflow has no such step, so workflows written before these gates
+existed are not affected.</p>
 <h2 id="criterion-floors">Criterion floors<a class="headerlink" href="#criterion-floors" title="Permanent link">&para;</a></h2>
-<p>A workflow criterion may declare a <code>critical_floor</code>:</p>
+<p>A workflow criterion may declare a <code>critical_floor</code>, which is the lowest
+normalized score from 0 to 1 that the criterion can have before it blocks a
+pass:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">evaluation</span><span class="p">:</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">rubric_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">code_review_v1</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="nt">criteria</span><span class="p">:</span>
@@ -3276,24 +3288,26 @@ step.</p>
 </span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">      </span><span class="nt">critical_floor</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.70</span>
 </span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">      </span><span class="nt">formula_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">zero_one</span>
 </span></code></pre></div>
-<p>A score below a required floor:</p>
-<ul>
-<li>appears in <code>floor_violations</code>;</li>
-<li>prevents the evaluation from passing; and</li>
-<li>caps an otherwise passing letter grade at <code>D</code>.</li>
-</ul>
-<p>Floors prevent a strong aggregate from hiding failure in one required
-dimension.</p>
+<p>A criterion score below its floor is listed in <code>floor_violations</code>, which stops the
+evaluation from passing and lowers a grade of <code>A</code>, <code>B</code> or <code>C</code> to <code>D</code>. That way a strong
+weighted total cannot hide a failure in one criterion that the workflow treats as
+required. The runtime also applies two floors that you do not declare: 0.70 for
+<code>correctness</code> or <code>correctness_rubric</code>, and 0.80 for the first of <code>safety_validation</code>,
+<code>validation</code>, <code>safety</code> or <code>code_quality</code> that the rubric scores.</p>
 <h2 id="rubric-resolution">Rubric resolution<a class="headerlink" href="#rubric-resolution" title="Permanent link">&para;</a></h2>
-<p>Weights are resolved from lowest to highest priority:</p>
+<p>Weights are resolved from lowest to highest priority, so a source later in this
+list overrides the same criterion's weight from an earlier one. A named scoring
+profile replaces the whole weight set rather than single criteria. The order is:</p>
 <ol>
-<li><code>evaluation.scoring.weights</code> in the runtime evaluation configuration;</li>
-<li>the workflow's named scoring profile;</li>
-<li><code>weight</code> on each inline workflow criterion; and</li>
-<li>the workflow's explicit <code>evaluation.weights</code> mapping.</li>
+<li><code>evaluation.scoring.weights</code> in the runtime evaluation configuration</li>
+<li>the workflow's named scoring profile</li>
+<li><code>weight</code> on each inline workflow criterion</li>
+<li>the workflow's explicit <code>evaluation.weights</code> mapping</li>
 </ol>
-<p>If a workflow declares criteria, inherited weights for undeclared criteria are
-removed. Resolved weights must be positive and sum to approximately <code>1.0</code>.</p>
+<p>If a workflow declares criteria, inherited weights for criteria it does not
+declare are removed. The resolved weights must be positive and sum to <code>1.0</code>
+within <code>0.01</code>, and the runtime raises an error instead of scoring when they do
+not.</p>
 <p>The built-in fallback weights are:</p>
 <table>
 <thead>
@@ -3321,11 +3335,14 @@ removed. Resolved weights must be positive and sum to approximately <code>1.0</c
 </tr>
 </tbody>
 </table>
-<p>Do not compare results from different rubric versions, weight sets, or
-efficiency SLO bands as though they used the same scale.</p>
+<p>Do not compare results from different rubric versions, weight sets or
+efficiency SLO (service-level objective) bands as though they used the same
+scale, because each of those changes what a given score means.</p>
 <h2 id="optional-judge">Optional judge<a class="headerlink" href="#optional-judge" title="Permanent link">&para;</a></h2>
-<p>The judge is optional by default. If it is absent or fails, the payload records
-<code>judge_skipped</code>, <code>judge_skip_reason</code>, and <code>judge_skip_code</code>.</p>
+<p>The judge is optional by default, so environments without model keys can
+still score runs. If the judge is absent or fails, the evaluation continues on
+the objective and advisory layers and the payload records <code>judge_skipped</code>,
+<code>judge_skip_reason</code> and <code>judge_skip_code</code>.</p>
 <p>Set this configuration when evaluation must fail rather than continue without
 a judge:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">evaluation</span><span class="p">:</span>
@@ -3333,8 +3350,11 @@ a judge:</p>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">judge_required</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 </span></code></pre></div>
 <p>With <code>judge_required: true</code>, an unavailable or failed judge raises
-<code>JudgeRequiredError</code>. The workflow run is still recorded, and the server maps
-the evaluation policy failure to HTTP 422.</p>
+<code>JudgeRequiredError</code>, and what the server does next depends on where the
+evaluation ran. On a live run it keeps the run record, so a completed workflow
+does not drop out of run history over a scoring policy, and it reports the
+error on the run's event stream. On <code>POST /api/runs/{filename}/evaluate</code> it
+returns HTTP 422 instead.</p>
 <p>See <a href="../judge/">model-backed judges</a> for calibration and interpretation.</p>
 <h2 id="pass-logic">Pass logic<a class="headerlink" href="#pass-logic" title="Permanent link">&para;</a></h2>
 <p>With hard-gate enforcement enabled:</p>
@@ -3343,24 +3363,25 @@ the evaluation policy failure to HTTP 422.</p>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>  and no criterion floor violations
 </span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>  and all hard gates passed
 </span></code></pre></div>
-<p>Disabling hard-gate enforcement removes only the final hard-gate condition.
-Criterion floors and the score threshold still apply.</p>
+<p>Disabling hard-gate enforcement removes only the final hard-gate condition, so
+criterion floors and the score threshold still decide <code>passed</code>.</p>
 <h2 id="result-fields">Result fields<a class="headerlink" href="#result-fields" title="Permanent link">&para;</a></h2>
-<p>The evaluation payload includes:</p>
+<p>The evaluation payload includes these fields:</p>
 <ul>
-<li>rubric ID and version;</li>
-<li>criterion scores and weights;</li>
-<li>objective, advisory, and judge layer details;</li>
-<li>weighted score and overall score;</li>
-<li>grade and whether it was capped;</li>
-<li>pass threshold and final <code>passed</code> value;</li>
-<li>hard-gate results and failures;</li>
-<li>criterion floor violations; and</li>
-<li>judge metadata or the reason the judge was skipped.</li>
+<li>rubric ID and version</li>
+<li>criterion scores and weights</li>
+<li>objective, advisory and judge layer details</li>
+<li>weighted score and overall score</li>
+<li>grade and whether it was capped</li>
+<li>pass threshold and final <code>passed</code> value</li>
+<li>hard-gate results and failures</li>
+<li>criterion floor violations</li>
+<li>judge metadata, or the reason the judge was skipped</li>
 </ul>
-<p>Use the structured fields when building automation. Do not parse display text.</p>
+<p>Build automation on these structured fields, not on display text.</p>
 <h2 id="release-use">Release use<a class="headerlink" href="#release-use" title="Permanent link">&para;</a></h2>
-<p>Before using an evaluation as a release gate:</p>
+<p>Before you use an evaluation as a release gate, work through these steps, so
+that a pass means the same thing from one release to the next:</p>
 <ol>
 <li>Fix the workflow, dataset, rubric, provider, judge prompt, and model
    versions.</li>
@@ -3371,7 +3392,8 @@ Criterion floors and the score threshold still apply.</p>
 <li>Require human review for high-impact decisions.</li>
 </ol>
 <p>For simple numeric file scoring in CI, use the evaluation package's
-<code>--fail-under</code> option instead:</p>
+<code>--fail-under</code> option instead, which exits with code 2 when the average
+weighted score falls below the value you pass:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">agentic-v2-eval</span> <span class="n">evaluate</span> <span class="p">.\</span><span class="n">results</span><span class="p">.</span><span class="n">json</span> <span class="p">-</span><span class="n">-fail-under</span> <span class="n">0</span><span class="p">.</span><span class="n">80</span>
 </span></code></pre></div>
 
@@ -3396,7 +3418,7 @@ Criterion floors and the score threshold still apply.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="July 29, 2026 06:46:36 UTC">July 29, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

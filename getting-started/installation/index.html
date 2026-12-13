@@ -3310,17 +3310,17 @@
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/tafreeman/agentic-runtime-platform.git
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">cd</span><span class="w"> </span>agentic-runtime-platform
 </span></code></pre></div>
-<p>On Windows, the repository shortcut creates <code>.venv</code>, installs all Python
+<p>On Windows, the repository shortcut creates <code>.venv</code>, installs all of the Python
 packages, and installs the UI dependencies:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>just<span class="w"> </span>setup
 </span></code></pre></div>
-<p><code>just setup</code> installs into <code>.venv</code> but does not activate it in your shell.
-Activate it before using the <code>agentic</code> command:</p>
+<p>The <code>just setup</code> command installs into <code>.venv</code> but does not activate it in your
+shell, so activate it before you use the <code>agentic</code> command:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">.\.</span><span class="n">venv</span><span class="p">\</span><span class="n">Scripts</span><span class="p">\</span><span class="n">Activate</span><span class="p">.</span><span class="n">ps1</span>
 </span></code></pre></div>
-<p>The current <code>justfile</code> selects <code>powershell.exe</code>. Use the manual setup below on
-Linux or macOS.</p>
-<p>Verify the installation:</p>
+<p>The current <code>justfile</code> selects <code>powershell.exe</code>, so on Linux or macOS
+use the manual setup below.</p>
+<p>To confirm that the installation worked, run:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>agentic<span class="w"> </span>version
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>agentic<span class="w"> </span>list<span class="w"> </span>workflows
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>npm<span class="w"> </span>--prefix<span class="w"> </span>agentic-workflows-v2/ui<span class="w"> </span>run<span class="w"> </span>build
@@ -3349,14 +3349,16 @@ Linux or macOS.</p>
 </span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">pip</span> <span class="n">install</span> <span class="n">-e</span> <span class="s2">"./agentic-v2-eval[dev]"</span> <span class="n">-c</span> <span class="n">ci-constraints</span><span class="p">.</span><span class="n">txt</span>
 </span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="n">npm</span> <span class="p">-</span><span class="n">-prefix</span> <span class="n">agentic-workflows-v2</span><span class="p">/</span><span class="n">ui</span> <span class="n">install</span>
 </span></code></pre></div>
-<p>Installing the root package first matters: both child packages resolve shared
-code through the workspace's <code>agentic-tools</code> package.</p>
+<p>Install the root package first, because both child packages resolve shared code
+through the workspace's <code>agentic-tools</code> package.</p>
 <p>The root <code>agentic-tools</code> package pulls in <code>langchain-core</code>, <code>anthropic</code>,
-<code>openai</code>, and <code>numpy</code> as base dependencies, so every install gets them, even one
-that skips the <code>langchain</code> extra. <code>ci-constraints.txt</code> is generated from
-<code>uv.lock</code>; using it keeps local dependency versions aligned with CI.</p>
+<code>openai</code>, and <code>numpy</code> as base dependencies, so every installation gets them, even
+one that skips the <code>langchain</code> extra. The <code>ci-constraints.txt</code> file is generated
+from <code>uv.lock</code>, and using it keeps your local dependency versions aligned with
+CI.</p>
 <h2 id="runtime-extras">Runtime extras<a class="headerlink" href="#runtime-extras" title="Permanent link">&para;</a></h2>
-<p>Extras are declared in <code>agentic-workflows-v2/pyproject.toml</code>.</p>
+<p>Extras are optional groups of dependencies, declared in
+<code>agentic-workflows-v2/pyproject.toml</code>.</p>
 <table>
 <thead>
 <tr>
@@ -3419,14 +3421,14 @@ that skips the <code>langchain</code> extra. <code>ci-constraints.txt</code> is 
 </tr>
 </tbody>
 </table>
-<p>Add extras to the same editable install:</p>
+<p>Add extras to the same editable install command:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>-e<span class="w"> </span><span class="s2">"./agentic-workflows-v2[dev,server,langchain,tracing,redis]"</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span>-c<span class="w"> </span>ci-constraints.txt
 </span></code></pre></div>
-<p>Optional packages fail when their feature is selected, not when the base
-runtime is imported. For example, requesting the PostgreSQL checkpointer
-without the <code>postgres</code> extra raises an install hint.</p>
+<p>A missing optional package causes a failure only when you select its feature, not
+when the base runtime is imported. For example, if you request the PostgreSQL
+checkpointer without the <code>postgres</code> extra, the runtime raises an install hint.</p>
 <p>The <code>langchain</code> extra is the one most people miss, because named workflows
 use the LangGraph engine by default. Without it, <code>agentic run</code> (with no
 <code>--adapter native</code>) and <code>agentic validate</code> stop with an install hint, and
@@ -3436,11 +3438,13 @@ prints the hint as <code>pip install -e '.'</code>, because its text formatter s
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">"./agentic-workflows-v2[langchain]"</span><span class="w"> </span>-c<span class="w"> </span>ci-constraints.txt
 </span></code></pre></div>
 <h2 id="verify-with-a-deterministic-run">Verify with a deterministic run<a class="headerlink" href="#verify-with-a-deterministic-run" title="Permanent link">&para;</a></h2>
-<p>Run the <code>test_deterministic</code> workflow as shown in the <a href="../quickstart/">quick start</a>.
-It does not call a model. Setting <code>AGENTIC_NO_LLM=1</code> also protects you if you
-continue with an LLM-backed workflow before configuring provider credentials.</p>
+<p>Run the <code>test_deterministic</code> workflow as shown in the
+<a href="../quickstart/">quick start</a>. It does not call a model. Setting
+<code>AGENTIC_NO_LLM=1</code> also protects you if you continue with an LLM-backed workflow
+before you have configured provider credentials.</p>
 <h2 id="provider-configuration">Provider configuration<a class="headerlink" href="#provider-configuration" title="Permanent link">&para;</a></h2>
-<p>Copy the environment template and set only the providers you intend to use:</p>
+<p>To use a real model, copy the environment template and set only the providers you
+intend to use:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>cp<span class="w"> </span>.env.example<span class="w"> </span>.env
 </span></code></pre></div>
 <p>PowerShell:</p>
@@ -3451,7 +3455,7 @@ on) is listed in <a href="../../configuration/#model-providers">Configuration</a
 with model overrides, endpoint settings, authentication, storage, and security
 controls. Do not commit <code>.env</code> or provider credentials.</p>
 <h2 id="dashboard">Dashboard<a class="headerlink" href="#dashboard" title="Permanent link">&para;</a></h2>
-<p>After installing the UI dependencies:</p>
+<p>Once the UI dependencies are installed, you can start the dashboard with:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>just<span class="w"> </span>dev
 </span></code></pre></div>
 <p>Or start the two processes manually.</p>
@@ -3472,7 +3476,7 @@ same origin as the API.</p>
 <p>The runtime package also includes a Windows setup script:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="p">.\</span><span class="n">agentic-workflows-v2</span><span class="p">\</span><span class="n">scripts</span><span class="p">\</span><span class="n">setup-dev</span><span class="p">.</span><span class="n">ps1</span>
 </span></code></pre></div>
-<p>Run it from the repository root. Use <code>-SkipFrontend</code> to skip the UI and
+<p>Run it from the repository root, and add <code>-SkipFrontend</code> to skip the UI or
 <code>-SkipSmokeTest</code> to skip its workflow smoke check.</p>
 <h2 id="evaluation-package">Evaluation package<a class="headerlink" href="#evaluation-package" title="Permanent link">&para;</a></h2>
 <p>The full setup installs the evaluation package. Verify its command:</p>
@@ -3518,7 +3522,7 @@ selected runtime modules; the local hook does not. See
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

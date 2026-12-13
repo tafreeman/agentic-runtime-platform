@@ -3294,13 +3294,14 @@ ports, and the path from a workflow run to the UI and to offline evaluation.</p>
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    ▼
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>agentic-workflows-v2/ui
 </span></code></pre></div>
-<p>Dependencies point downward or sideways. <code>agentic-workflows-v2</code> has no runtime
-import of <code>agentic-v2-eval</code>. The one source-level reference is
-<code>agentic_v2/models/llm.py</code>, an adapter nothing else imports (it is omitted from
-coverage), which imports <code>agentic_v2_eval.interfaces.LLMClientProtocol</code>.
-<code>devex/workspace_test_runner.py</code> also names the package. The eval package does
-not import the runtime. The UI has no Python imports; it talks to the server
-over HTTP and WebSocket only.</p>
+<p>In this diagram, dependencies point downward or sideways. <code>agentic-workflows-v2</code>
+has no runtime import of <code>agentic-v2-eval</code>. The one source-level reference is in
+<code>agentic_v2/models/llm.py</code>, which imports
+<code>agentic_v2_eval.interfaces.LLMClientProtocol</code>. That module is an adapter that
+nothing else imports, and it is omitted from coverage.
+<code>devex/workspace_test_runner.py</code> also names the evaluation package. The
+evaluation package does not import the runtime. The UI has no Python imports,
+and it talks to the server over HTTP and WebSocket only.</p>
 <hr />
 <h2 id="runtime-and-ui">Runtime and UI<a class="headerlink" href="#runtime-and-ui" title="Permanent link">&para;</a></h2>
 <h3 id="transport">Transport<a class="headerlink" href="#transport" title="Permanent link">&para;</a></h3>
@@ -3334,34 +3335,37 @@ over HTTP and WebSocket only.</p>
 </tr>
 </tbody>
 </table>
-<p>The full route list is in <a href="../api-contracts-runtime/">Runtime API contracts</a>.
-Authentication is controlled by <code>AGENTIC_API_KEY</code> (see
-<a href="../deployment-guide/">Deployment guide</a>).</p>
+<p><a href="../api-contracts-runtime/">Runtime API contracts</a> lists every route.
+Authentication is controlled by the <code>AGENTIC_API_KEY</code> environment variable, as
+the <a href="../deployment-guide/">Deployment guide</a> describes.</p>
 <h3 id="development-proxy">Development proxy<a class="headerlink" href="#development-proxy" title="Permanent link">&para;</a></h3>
-<p>The Vite dev server (<code>ui/vite.config.ts</code>) proxies <code>/api/</code> and <code>/ws/</code> to the
-backend, <code>http://localhost:8010</code> by default. Set <code>VITE_API_PROXY_TARGET</code> to
-point the frontend at a remote or Docker-hosted backend.</p>
+<p>During development, the Vite development server (<code>ui/vite.config.ts</code>) proxies
+requests for <code>/api/</code> and <code>/ws/</code> to the backend, which is <code>http://localhost:8010</code>
+by default. Set <code>VITE_API_PROXY_TARGET</code> if you want the frontend to use a remote
+or Docker-hosted backend.</p>
 <h3 id="production-static-serving">Production static serving<a class="headerlink" href="#production-static-serving" title="Permanent link">&para;</a></h3>
 <p>When a production build exists in <code>agentic-workflows-v2/ui/dist/</code>, the FastAPI
-server serves it directly. <code>GET /assets/*</code> returns the built files, and every
-other path outside <code>/api/</code> falls through to <code>ui/dist/index.html</code> for client-side
-routing. One <code>uvicorn</code> process can therefore serve both the API and the UI.</p>
+server serves it directly. A <code>GET /assets/*</code> request returns the built files, and
+every other path outside <code>/api/</code> falls through to <code>ui/dist/index.html</code> for
+client-side routing. As a result, one <code>uvicorn</code> process can serve both the API
+and the UI.</p>
 <h3 id="execution-events">Execution events<a class="headerlink" href="#execution-events" title="Permanent link">&para;</a></h3>
-<p><code>POST /api/run</code> starts a run and returns a <code>run_id</code>. The UI then connects to
-<code>ws://host/ws/execution/{run_id}</code> for step lifecycle events. Each frame is one
-member of the discriminated union in <code>agentic_v2/contracts/events.py</code>, the
-single source of truth for the wire format (<a href="../adr/ADR-014-pydantic-wire-format/">ADR-014</a>).
-The event types and fields are in
-<a href="../data-models-runtime/#execution-events">Execution events</a>; the connection
-sequence is in the WebSocket section of
-<a href="../api-contracts-runtime/">Runtime API contracts</a>.</p>
-<p>The TypeScript mirror <code>ui/src/api/events.generated.ts</code> is generated from the
-contract, and the <code>wire-format-drift</code> CI job blocks divergence. The
-<code>useWorkflowStream</code> hook (<code>ui/src/hooks/useWorkflowStream.ts</code>) maps events to
-React state.</p>
+<p><code>POST /api/run</code> starts a run and returns a <code>run_id</code>, and the UI then connects to
+<code>ws://host/ws/execution/{run_id}</code> to receive step lifecycle events. Each frame is
+one member of the discriminated union in <code>agentic_v2/contracts/events.py</code>, which
+is the single source of truth for the wire format
+(<a href="../adr/ADR-014-pydantic-wire-format/">ADR-014</a>).
+<a href="../data-models-runtime/#execution-events">Execution events</a> lists the event types
+and fields, and the WebSocket section of
+<a href="../api-contracts-runtime/">Runtime API contracts</a> gives the connection sequence.</p>
+<p>The TypeScript mirror <code>ui/src/api/events.generated.ts</code> is generated from this
+contract, and the <code>wire-format-drift</code> CI job blocks any divergence between the
+two. The <code>useWorkflowStream</code> hook (<code>ui/src/hooks/useWorkflowStream.ts</code>) maps the
+incoming events to React state.</p>
 <hr />
 <h2 id="runtime-imports-from-tools">Runtime imports from Tools<a class="headerlink" href="#runtime-imports-from-tools" title="Permanent link">&para;</a></h2>
-<p><code>agentic-workflows-v2</code> imports <code>agentic-tools</code> in three places.</p>
+<p>The runtime package, <code>agentic-workflows-v2</code>, imports <code>agentic-tools</code> in
+three places.</p>
 <table>
 <thead>
 <tr>
@@ -3390,8 +3394,8 @@ React state.</p>
 </table>
 <h2 id="eval-imports-from-tools">Eval imports from Tools<a class="headerlink" href="#eval-imports-from-tools" title="Permanent link">&para;</a></h2>
 <p><code>agentic-v2-eval</code> declares <code>agentic-tools</code> as a dependency (<code>dependencies =
-["pyyaml&gt;=6.0", "agentic-tools"]</code>) but imports it lazily, so the package can be
-imported where the tools package is not on <code>sys.path</code>.</p>
+["pyyaml&gt;=6.0", "agentic-tools"]</code>) but imports it lazily, so you can import the
+evaluation package even where the tools package is not on <code>sys.path</code>.</p>
 <ul>
 <li><code>agentic_v2_eval/adapters/llm_client.py</code>: <code>LLMClientAdapter</code> imports
   <code>tools.llm.llm_client.LLMClient</code> when constructed. If the import fails, it
@@ -3404,28 +3408,28 @@ imported where the tools package is not on <code>sys.path</code>.</p>
 <hr />
 <h2 id="eval-and-runtime">Eval and runtime<a class="headerlink" href="#eval-and-runtime" title="Permanent link">&para;</a></h2>
 <p>The two packages have <strong>no Python import relationship</strong>. They meet at the data
-level: the runtime writes run results as JSON (by default under <code>runs/</code> in the
-project root). <code>agentic-v2-eval evaluate</code> does not read those files directly.
-It takes a JSON list of per-criterion score objects (see
-<a href="../architecture-eval/">Evaluation architecture</a>), so a run file must be
+level: the runtime writes run results as JSON files, by default under <code>runs/</code> in
+the project root. <code>agentic-v2-eval evaluate</code> does not read those files
+directly, because it takes a JSON list of per-criterion score objects (see
+<a href="../architecture-eval/">Evaluation architecture</a>). A run file must therefore be
 converted first.</p>
-<p>The split is deliberate. The eval framework can score outputs from any source,
-for offline analysis or CI batch scoring.</p>
+<p>The separation is deliberate. The evaluation framework can score outputs from
+any source, for either offline analysis or CI batch scoring.</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>[Runtime]   writes  runs/{run_id}.json
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>[Converter] reads that file, writes results.json (a list of score dicts)
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>[Eval CLI]  agentic-v2-eval evaluate results.json  -&gt;  reports/{run_id}.{json|md|html}
 </span></code></pre></div>
 <p>The runtime's own scoring is separate and does not depend on <code>agentic-v2-eval</code>.
-<code>server/evaluation.py</code> orchestrates it, and the transport-free
-<code>agentic_v2/scoring/</code> package implements it (extracted per ADR-032). It runs
-when a <code>POST /api/run</code> request carries evaluation parameters.</p>
+<code>server/evaluation.py</code> orchestrates this scoring, and the transport-free
+<code>agentic_v2/scoring/</code> package, which was extracted per ADR-032, implements it. It
+runs when a <code>POST /api/run</code> request carries evaluation parameters.</p>
 <hr />
 <h2 id="shared-dependencies">Shared dependencies<a class="headerlink" href="#shared-dependencies" title="Permanent link">&para;</a></h2>
-<p><code>pydantic</code>, <code>pyyaml</code>, <code>aiohttp</code>, and <code>anthropic</code> are declared by more than one
-package and must stay compatible. The ranges are in each package's
-<code>pyproject.toml</code> and in <code>uv.lock</code>, which are the source of truth. Every package
-uses the Pydantic v2 API (<code>model_dump()</code>, <code>model_validate()</code>, <code>model_fields</code>)
-and none uses the v1 <code>.dict()</code> or <code>.parse_obj()</code>.</p>
+<p>More than one package declares <code>pydantic</code>, <code>pyyaml</code>, <code>aiohttp</code>, and <code>anthropic</code>,
+so their version ranges must stay compatible. The authoritative ranges are in the
+<code>pyproject.toml</code> of each package and in <code>uv.lock</code>. Every package uses the
+Pydantic v2 API (<code>model_dump()</code>, <code>model_validate()</code>, <code>model_fields</code>), and none
+uses the v1 <code>.dict()</code> or <code>.parse_obj()</code> methods.</p>
 <hr />
 <h2 id="request-lifecycle">Request lifecycle<a class="headerlink" href="#request-lifecycle" title="Permanent link">&para;</a></h2>
 <ol>
@@ -3445,13 +3449,14 @@ and none uses the v1 <code>.dict()</code> or <code>.parse_obj()</code>.</p>
    <code>scoring/judge.py</code> score it.</li>
 <li>Offline, <code>agentic-v2-eval</code> can score exported results.</li>
 </ol>
-<p>The server side of this flow is detailed in
+<p>For more detail about the server side of this flow, see
 <a href="../architecture-runtime/#server-layer">Runtime architecture</a> and
 <a href="../deep-dive-server/">Server internals</a>.</p>
 <hr />
 <h2 id="opentelemetry-tracing">OpenTelemetry tracing<a class="headerlink" href="#opentelemetry-tracing" title="Permanent link">&para;</a></h2>
-<p>Tracing is off unless <code>AGENTIC_TRACING=1</code>. The span names and exporter
-variables are in <a href="../architecture-runtime/#observability">Runtime architecture</a>.</p>
+<p>OpenTelemetry tracing is disabled unless you set <code>AGENTIC_TRACING=1</code>.
+<a href="../architecture-runtime/#observability">Runtime architecture</a> describes the span
+names and exporter variables. The spans differ between the two engines.</p>
 <ul>
 <li>The native path creates <code>engine.execute</code> and <code>agent.&lt;name&gt;</code> spans.</li>
 <li>The LangGraph path emits <code>workflow_start</code>, <code>workflow_end</code>, <code>step_start</code>, and
@@ -3508,9 +3513,9 @@ variables are in <a href="../architecture-runtime/#observability">Runtime archit
 </tr>
 </tbody>
 </table>
-<p>Allowed CORS origins default to <code>localhost</code> and <code>127.0.0.1</code> on ports 5173,
-8000, and 8010. Override them with <code>AGENTIC_CORS_ORIGINS</code>
-(<a href="../deep-dive-server/#cors">Server internals</a>).</p>
+<p>The allowed CORS origins default to <code>localhost</code> and <code>127.0.0.1</code> on ports 5173,
+8000, and 8010, and you can override them with <code>AGENTIC_CORS_ORIGINS</code>. See
+<a href="../deep-dive-server/#cors">Server internals</a>.</p>
 
 
 
@@ -3533,7 +3538,7 @@ variables are in <a href="../architecture-runtime/#observability">Runtime archit
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

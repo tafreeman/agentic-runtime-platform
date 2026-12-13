@@ -2079,6 +2079,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#azure-foundry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Azure Foundry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#hosted-openai-gemini-and-claude" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3165,6 +3176,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#azure-foundry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Azure Foundry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#hosted-openai-gemini-and-claude" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3258,10 +3280,13 @@
 
 
 <h1 id="shared-llm-client">Shared LLM client<a class="headerlink" href="#shared-llm-client" title="Permanent link">&para;</a></h1>
-<p><code>tools.llm.llm_client.LLMClient</code> is a stateless text-generation facade for the
-root <code>agentic-tools</code> package. It selects a provider from the model-name prefix.</p>
-<p>This client is separate from <code>agentic_v2.models</code>. Runtime workflows normally
-use the runtime model client and router, not this class.</p>
+<p><code>tools.llm.llm_client.LLMClient</code> sends one prompt to one model and returns the
+reply as a string, choosing the provider from the prefix of the model name. It
+keeps no state between calls, which makes it suited to scripts, probes and
+benchmarks that each need a single answer from a named model.</p>
+<p>This client is separate from <code>agentic_v2.models</code>, and runtime workflows go
+through the runtime model client and router instead of this class, so a change
+here does not change how a workflow picks its model.</p>
 <h2 id="basic-call">Basic call<a class="headerlink" href="#basic-call" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.llm.llm_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">LLMClient</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
@@ -3274,7 +3299,9 @@ use the runtime model client and router, not this class.</p>
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span>
 </span></code></pre></div>
 <p><code>generate_text()</code> returns a string. Its defaults are <code>temperature=0.7</code> and
-<code>max_tokens=4096</code>.</p>
+<code>max_tokens=4096</code>, but only the <code>local:</code>, <code>azure-openai:</code>, <code>azure-foundry:</code> and
+OpenAI routes pass those two values to the provider. Ollama, GitHub Models,
+Gemini and Claude ignore them, and Claude always requests 4,096 output tokens.</p>
 <h2 id="model-names">Model names<a class="headerlink" href="#model-names" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3303,7 +3330,7 @@ use the runtime model client and router, not this class.</p>
 <tr>
 <td><code>gh:&lt;model&gt;</code></td>
 <td><code>gh models run</code> subprocess</td>
-<td>Authenticated GitHub CLI with Models access</td>
+<td>Retired upstream on 2026-07-30; calls now fail</td>
 </tr>
 <tr>
 <td><code>azure-openai:&lt;deployment&gt;</code></td>
@@ -3318,7 +3345,7 @@ use the runtime model client and router, not this class.</p>
 <tr>
 <td><code>azure-foundry:&lt;name&gt;</code></td>
 <td>OpenAI-compatible Azure Foundry endpoint</td>
-<td><code>AZURE_FOUNDRY_API_KEY</code>, endpoint variables</td>
+<td><code>AZURE_FOUNDRY_API_KEY</code>, <code>AZURE_FOUNDRY_ENDPOINT_&lt;n&gt;</code></td>
 </tr>
 <tr>
 <td><code>openai:&lt;model&gt;</code></td>
@@ -3337,34 +3364,33 @@ use the runtime model client and router, not this class.</p>
 </tr>
 </tbody>
 </table>
-<p>Plain names containing <code>gpt</code>, <code>gemini</code>, or <code>claude</code> are also inferred, but
-explicit prefixes are easier to review.</p>
-<p>Model availability, names, and provider access change. Use
-<a href="../model-probing/">model probing</a> before a benchmark or release decision.</p>
+<p>The client also infers a provider from plain names that contain <code>gpt</code>,
+<code>gemini</code> or <code>claude</code>, but explicit prefixes are easier to review. Model names
+and provider access change over time, so run <a href="../model-probing/">model probing</a>
+before a benchmark or release decision.</p>
 <h2 id="remote-provider-gate">Remote-provider gate<a class="headerlink" href="#remote-provider-gate" title="Permanent link">&para;</a></h2>
 <p>The shared client blocks OpenAI, Gemini, Claude, Azure OpenAI, and Azure
 Foundry calls unless this flag is enabled:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>PROMPTEVAL_ALLOW_REMOTE=1
 </span></code></pre></div>
-<p>Local ONNX, Ollama, Windows AI, AI Toolkit, and GitHub Models prefixes are
-allowed without that flag. GitHub Models is still a remote service; the flag
-name does not describe a network isolation boundary.</p>
-<p>The gate is intended to prevent an accidental paid-provider call during prompt
-evaluation. It does not provide authorization, budget enforcement, or network
+<p>The <code>local:</code>, <code>ollama:</code>, <code>windows-ai:</code> and <code>gh:</code> prefixes pass without the
+flag, even though GitHub Models was a remote service, so the flag name does not
+describe a network boundary. The gate also lets <code>aitk:</code> and <code>ai-toolkit:</code>
+through, but the client has no route for those prefixes and raises
+<code>LLMClientError</code> instead.</p>
+<p>The gate exists to stop an accidental paid-provider call during prompt
+evaluation. It does not provide authorization, budget enforcement or network
 egress control.</p>
 <h2 id="provider-notes">Provider notes<a class="headerlink" href="#provider-notes" title="Permanent link">&para;</a></h2>
 <h3 id="github-models">GitHub Models<a class="headerlink" href="#github-models" title="Permanent link">&para;</a></h3>
-<p><code>gh:&lt;model&gt;</code> executes:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>gh models run &lt;publisher/model&gt;
-</span></code></pre></div>
-<p>The adapter maps several short names such as <code>gpt-4o-mini</code> to full catalog
-names. Other values are passed through.</p>
-<p>The subprocess removes <code>GITHUB_TOKEN</code> from its environment and relies on the
-GitHub CLI's own authenticated state. Check it before running:</p>
-<div class="language-powershell highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">gh</span> <span class="n">auth</span> <span class="n">status</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">gh</span> <span class="n">models</span> <span class="p">-</span><span class="n">-help</span>
-</span></code></pre></div>
-<p>Rate-limit behavior is controlled by:</p>
+<p>GitHub retired GitHub Models upstream on 2026-07-30, so this route no longer
+returns model output. The code is still in place: <code>gh:&lt;model&gt;</code> runs
+<code>gh models run &lt;publisher/model&gt;</code> with <code>GITHUB_TOKEN</code> removed from the
+subprocess environment, after mapping short names such as <code>gpt-4o-mini</code> to full
+catalog names.</p>
+<p>This adapter returns failures as text that starts with <code>gh models error:</code>
+instead of raising an exception, so check for that prefix before you treat the
+string as model output. Its retry settings and their defaults are:</p>
 <table>
 <thead>
 <tr>
@@ -3388,56 +3414,78 @@ GitHub CLI's own authenticated state. Check it before running:</p>
 </tbody>
 </table>
 <h3 id="ollama">Ollama<a class="headerlink" href="#ollama" title="Permanent link">&para;</a></h3>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>OLLAMA_HOST=http://localhost:11434
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>OLLAMA_TIMEOUT_SECONDS=180
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>OLLAMA_HOST=http://localhost:11434
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>OLLAMA_TIMEOUT_SECONDS=180
 </span></code></pre></div>
-<p>The adapter sends a non-streaming request to <code>/api/generate</code>. Confirm the
-requested model is already installed in Ollama.</p>
+<p>The adapter sends a non-streaming request to <code>/api/generate</code> with a timeout of
+<code>OLLAMA_TIMEOUT_SECONDS</code>, and it folds any system instruction into the prompt
+as <code>System:</code> and <code>User:</code> lines rather than sending a separate role. Confirm
+that the requested model is already installed in Ollama before you call it.</p>
 <h3 id="azure-openai">Azure OpenAI<a class="headerlink" href="#azure-openai" title="Permanent link">&para;</a></h3>
 <p>For one endpoint:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com/
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>AZURE_OPENAI_API_KEY=&lt;secret&gt;
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>AZURE_OPENAI_API_VERSION=2024-02-15-preview
+<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com/
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>AZURE_OPENAI_API_KEY=&lt;secret&gt;
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>AZURE_OPENAI_API_VERSION=2024-02-15-preview
 </span></code></pre></div>
-<p>The model name after <code>azure-openai:</code> is the deployment name, not necessarily
-the provider's base model name.</p>
+<p>The model name after <code>azure-openai:</code> is the Azure deployment name, which is not
+always the same as the provider's base model name.</p>
+<p>Numbered settings let you keep several Azure resources side by side. A name
+such as <code>azure-openai:2:gpt-4o</code> reads <code>AZURE_OPENAI_ENDPOINT_2</code> and
+<code>AZURE_OPENAI_API_KEY_2</code>, and an unnumbered name falls back to the <code>_0</code>
+variables when the plain ones are unset.</p>
+<h3 id="azure-foundry">Azure Foundry<a class="headerlink" href="#azure-foundry" title="Permanent link">&para;</a></h3>
+<p><code>azure-foundry:</code> names choose an endpoint variable. <code>1</code>, <code>phi4mini</code>, <code>phi4</code> and
+<code>phi</code> read <code>AZURE_FOUNDRY_ENDPOINT_1</code>, <code>2</code> and <code>mistral</code> read
+<code>AZURE_FOUNDRY_ENDPOINT_2</code>, and any other name reads
+<code>AZURE_FOUNDRY_ENDPOINT_&lt;name&gt;</code> before falling back to slot 1. Every slot uses
+the same <code>AZURE_FOUNDRY_API_KEY</code>.</p>
 <h3 id="hosted-openai-gemini-and-claude">Hosted OpenAI, Gemini, and Claude<a class="headerlink" href="#hosted-openai-gemini-and-claude" title="Permanent link">&para;</a></h3>
 <p>These paths require <code>PROMPTEVAL_ALLOW_REMOTE=1</code> and the provider credential.
-Provider-specific optional SDKs must also be installed when they are not part
-of the root package.</p>
+The root package installs the <code>openai</code> and <code>anthropic</code> SDKs, and Gemini calls
+also need <code>google-generativeai</code>.</p>
 <h2 id="local-onnx">Local ONNX<a class="headerlink" href="#local-onnx" title="Permanent link">&para;</a></h2>
-<p>Local names come from <code>tools.llm.local_models.LOCAL_MODELS</code>. A key such as
-<code>local:phi4mini</code> is resolved under:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>~/.cache/aigallery/
+<p>Local names come from <code>tools.llm.local_models.LOCAL_MODELS</code>, and a key such as
+<code>local:phi4mini</code> is resolved to a model folder under this cache directory:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>~/.cache/aigallery/
 </span></code></pre></div>
-<p>The selected model directory must contain an ONNX file. See
+<p>The selected model directory must contain an ONNX file. Before loading it, the
+client runs the runtime's weight verifier when <code>agentic_v2</code> is importable. Set
+<code>AGENTIC_STRICT_MODEL_VERIFY=1</code> to make a missing verifier or an unresolved
+model path an error instead of a skipped check. See
 <a href="../local-models/">Local models</a> for setup and direct use.</p>
 <h2 id="errors">Errors<a class="headerlink" href="#errors" title="Permanent link">&para;</a></h2>
-<p>Provider failures are normally wrapped in <code>LLMClientError</code>, which includes the
-requested model and keeps the original exception in <code>original_error</code>.
-Configuration gates and some provider validation can raise <code>RuntimeError</code>,
-<code>ValueError</code>, or <code>ImportError</code> before a provider call.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.llm.llm_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">LLMClient</span><span class="p">,</span> <span class="n">LLMClientError</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="k">try</span><span class="p">:</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="n">response</span> <span class="o">=</span> <span class="n">LLMClient</span><span class="o">.</span><span class="n">generate_text</span><span class="p">(</span><span class="s2">"ollama:missing-model"</span><span class="p">,</span> <span class="s2">"Hello"</span><span class="p">)</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="k">except</span> <span class="n">LLMClientError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">model</span><span class="p">)</span>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">original_error</span><span class="p">)</span>
+<p>Exceptions raised while a provider call runs, including missing credentials
+and missing SDKs, are wrapped in <code>LLMClientError</code>, which records the requested
+model and keeps the original exception in <code>original_error</code>. The remote-provider
+gate runs before that and raises a plain <code>RuntimeError</code>. Two routes return
+failures as text instead of raising: GitHub Models (<code>gh models error:</code>) and
+Windows AI (<code>[ERROR]</code>).</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.llm.llm_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">LLMClient</span><span class="p">,</span> <span class="n">LLMClientError</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="k">try</span><span class="p">:</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="n">response</span> <span class="o">=</span> <span class="n">LLMClient</span><span class="o">.</span><span class="n">generate_text</span><span class="p">(</span><span class="s2">"ollama:missing-model"</span><span class="p">,</span> <span class="s2">"Hello"</span><span class="p">)</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="k">except</span> <span class="n">LLMClientError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">model</span><span class="p">)</span>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">original_error</span><span class="p">)</span>
 </span></code></pre></div>
-<p>Do not log prompts, credentials, or complete provider responses by default.</p>
+<p>Do not log prompts, credentials or complete provider responses by default,
+because they can contain user data and secrets that should not reach a log
+store.</p>
 <h2 id="response-cache">Response cache<a class="headerlink" href="#response-cache" title="Permanent link">&para;</a></h2>
-<p>The client attempts to use the shared response cache when it is importable.
-Set <code>PROMPTS_CACHE_ENABLED=0</code> when every call must reach the provider.</p>
+<p>The client imports a top-level module named <code>cache</code>, which resolves to
+<code>tools/core/cache.py</code> only when <code>tools/core</code> is on <code>sys.path</code>. In a normal
+install that import fails and caching stays off. When the cache does load, a
+cached reply returns before the remote-provider gate runs, so set
+<code>PROMPTS_CACHE_ENABLED=0</code> when every call must reach the provider.</p>
 <p>A cache hit is not proof that a provider is currently available. Disable or
 clear caches for availability probes and time-sensitive comparisons.</p>
 <h2 id="minimal-langchain-adapter">Minimal LangChain adapter<a class="headerlink" href="#minimal-langchain-adapter" title="Permanent link">&para;</a></h2>
 <p><code>tools.llm.langchain_adapter.LangChainAdapter</code> exposes <code>predict()</code>,
 <code>generate()</code>, and <code>__call__()</code> over <code>LLMClient</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.llm.langchain_adapter</span><span class="w"> </span><span class="kn">import</span> <span class="n">LangChainAdapter</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">LangChainAdapter</span><span class="p">(</span><span class="s2">"ollama:llama3"</span><span class="p">)</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="s2">"Summarize this change."</span><span class="p">))</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.llm.langchain_adapter</span><span class="w"> </span><span class="kn">import</span> <span class="n">LangChainAdapter</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">LangChainAdapter</span><span class="p">(</span><span class="s2">"ollama:llama3"</span><span class="p">)</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="s2">"Summarize this change."</span><span class="p">))</span>
 </span></code></pre></div>
 <p>This is a small compatibility shim, not the runtime's LangGraph execution
 adapter. Test it against the exact LangChain version used by the caller.</p>
@@ -3463,7 +3511,7 @@ adapter. Test it against the exact LangChain version used by the caller.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="July 29, 2026 06:46:36 UTC">July 29, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

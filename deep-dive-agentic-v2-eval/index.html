@@ -3284,14 +3284,16 @@
 <h1 id="agentic-v2-eval-deep-dive">agentic-v2-eval: deep dive<a class="headerlink" href="#agentic-v2-eval-deep-dive" title="Permanent link">&para;</a></h1>
 <p>Scope: <code>agentic-v2-eval/src/agentic_v2_eval/</code>. This page covers behavior you
 need when extending the package or debugging a score. For the component
-overview, see <a href="../architecture-eval/">Architecture</a>. For usage, see
+overview, see
+<a href="../architecture-eval/">Architecture</a>. For usage instructions, see
 <a href="../evaluation/runners/">Runners</a>, <a href="../evaluation/judge/">Judges</a>,
 <a href="../evaluation/rubrics/">Rubrics</a>, and <a href="../evaluation/datasets/">Datasets</a>.</p>
-<p>Static scoring is deterministic for the same inputs. An LLM judge is not,
-even with a fixed prompt and temperature.</p>
+<p>Static scoring is deterministic for the same inputs. An LLM judge is not, even
+with a fixed prompt and temperature.</p>
 <p><code>agentic-tools</code> is a declared dependency, but the LLM adapter and the dataset
-bridge import it only on first use. The runtime imports <code>LLMClientProtocol</code>
-and optional scoring helpers; this package never imports the runtime.</p>
+bridge import it only when they are first used. The runtime imports
+<code>LLMClientProtocol</code> and optional scoring helpers; this package never
+imports the runtime.</p>
 <hr />
 <h2 id="protocols-interfacespy">Protocols (<code>interfaces.py</code>)<a class="headerlink" href="#protocols-interfacespy" title="Permanent link">&para;</a></h2>
 <p><strong><code>LLMClientProtocol</code></strong> (<code>@runtime_checkable</code>) requires one method:</p>
@@ -3304,21 +3306,24 @@ and optional scoring helpers; this package never imports the runtime.</p>
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span> <span class="o">...</span>
 </span></code></pre></div>
-<p>The <code>agentic-tools</code> <code>LLMClient</code> and test fakes satisfy it without importing
-anything from the package.</p>
-<p><strong><code>Evaluator</code></strong> (a Protocol here, an abstract class in <code>evaluators/base.py</code>)
-defines <code>evaluate(output, expected=None, **kwargs) -&gt; dict[str, Any]</code>. The
-returned dict must include <code>score: float</code> and <code>passed: bool</code>.</p>
-<p><code>EvaluatorRegistry</code> is a class-level <code>dict</code>. <code>register("name")</code> stores the class
-under the lowercased key, <code>get(name)</code> is case-insensitive, and
-<code>list_available()</code> returns the names.</p>
+<p>Because the protocol is structural, both the <code>agentic-tools</code> <code>LLMClient</code> and the
+test fakes satisfy it without importing anything from the evaluation package.</p>
+<p><strong><code>Evaluator</code></strong> is a Protocol here and an abstract class in
+<code>evaluators/base.py</code>. It defines
+<code>evaluate(output, expected=None, **kwargs) -&gt; dict[str, Any]</code>, and the returned
+dict must include <code>score: float</code> and <code>passed: bool</code>.</p>
+<p><code>EvaluatorRegistry</code> is a class-level <code>dict</code> that maps names to evaluator
+classes. <code>register("name")</code> stores the class under the lowercased key,
+<code>get(name)</code> is case-insensitive, and <code>list_available()</code> returns the registered
+names.</p>
 <hr />
 <h2 id="scorer">Scorer<a class="headerlink" href="#scorer" title="Permanent link">&para;</a></h2>
-<p><code>scorer.py</code> has three classes: <code>Criterion</code> (<code>name</code>, <code>weight</code>, <code>description</code>,
-<code>min_value</code>, <code>max_value</code>; default weight 1.0, default range 0.0-1.0),
-<code>ScoringResult</code>, and <code>Scorer</code>.</p>
-<p><code>Scorer</code> takes a YAML path, a <code>Path</code>, or a dict with a <code>"criteria"</code> list.
-Entries that are not mappings, or that lack a <code>name</code>, are silently skipped.</p>
+<p>The <code>scorer.py</code> module defines three classes, <code>Criterion</code>, <code>ScoringResult</code>, and
+<code>Scorer</code>. A <code>Criterion</code> has a <code>name</code>, <code>weight</code>, <code>description</code>, <code>min_value</code>, and
+<code>max_value</code>, with a default weight of 1.0 and a default range of 0.0-1.0.</p>
+<p>You can construct a <code>Scorer</code> from a YAML path, a <code>Path</code> object, or a dictionary
+with a <code>"criteria"</code> list. The scorer silently skips entries that are not mappings
+or that lack a <code>name</code>.</p>
 <p><code>score(results: dict[str, float])</code> handles each criterion in turn:</p>
 <ol>
 <li>Look up <code>results[criterion.name]</code>; record it in <code>missing_criteria</code> if absent.</li>
@@ -3327,59 +3332,68 @@ Entries that are not mappings, or that lack a <code>name</code>, are silently sk
    when the range is zero or negative.</li>
 <li>Add <code>weight * normalized</code> to the weighted sum.</li>
 </ol>
-<p><code>weighted_score = weighted_sum / total_weight</code>, in <code>[0.0, 1.0]</code>.
-<code>total_score</code> is the unweighted mean of the normalized scores.
-<code>criterion_scores</code> holds the clamped raw values. <code>validate_results(results)</code>
-returns the missing names without scoring.</p>
+<p>The final result is <code>weighted_score = weighted_sum / total_weight</code>, which falls
+within <code>[0.0, 1.0]</code>, while <code>total_score</code> is the unweighted mean of the
+normalized scores. The <code>criterion_scores</code> field holds the clamped raw values. If you only
+want to check completeness, <code>validate_results(results)</code> returns the missing
+criterion names without scoring anything.</p>
 <hr />
 <h2 id="evaluators">Evaluators<a class="headerlink" href="#evaluators" title="Permanent link">&para;</a></h2>
 <h3 id="llmevaluator"><code>LLMEvaluator</code><a class="headerlink" href="#llmevaluator" title="Permanent link">&para;</a></h3>
-<p>A dataclass with <code>model_id</code>, <code>system_prompt</code>, <code>prompt_template</code>, <code>choices</code>,
-<code>llm_client</code>, and <code>seed</code> (default 0). It replaces <code>{{variable}}</code> placeholders
-from <code>kwargs</code>, prefixes the system prompt with <code>"System: "</code>, and calls the
-client with <code>temperature=0.0</code> and the configured seed.</p>
-<p><strong>Score extraction.</strong> It first looks for an exact match of a choice label on the
-last line (stripped, lowercased). Failing that, it looks for a contained match
-in the last three lines. With no match, the score is <code>0.0</code> and <code>passed</code> is
-<code>False</code>. The raw response is always returned as <code>raw_response</code>. Write prompts
-that end with the choice label alone.</p>
+<p><code>LLMEvaluator</code> is a dataclass whose configuration fields are <code>model_id</code>,
+<code>system_prompt</code>, <code>prompt_template</code>, <code>choices</code>, <code>llm_client</code>, and <code>seed</code>, which
+defaults to 0. During evaluation, it substitutes values from <code>kwargs</code> for the <code>{{variable}}</code> placeholders, prefixes
+the system prompt with <code>"System: "</code>, and calls the client with <code>temperature=0.0</code>
+and the configured seed.</p>
+<p><strong>Score extraction.</strong> The evaluator first looks for an exact match of a
+configured choice label on the last line of the response, after stripping and
+lowercasing that line. Failing that, it looks for a contained match anywhere in
+the last three lines. With no match, the evaluator assigns a score of <code>0.0</code> and
+sets <code>passed</code> to <code>False</code>. The raw response is always returned as
+<code>raw_response</code>. Write your evaluation prompts so that the response ends with the
+choice label alone.</p>
 <p><code>QualityEvaluator</code> uses the same extraction.</p>
 <h3 id="patternevaluator"><code>PatternEvaluator</code><a class="headerlink" href="#patternevaluator" title="Permanent link">&para;</a></h3>
 <p><code>PatternScore</code> has 17 fields. The ones that need explaining:</p>
 <ul>
 <li><code>overall_universal</code> is the sum of PIF, POI, PC, CA, SRC, and IR (maximum 30).
-  PR is a gate only and is not in the sum.</li>
+  PR is used only as a gate, so it is not included in the sum.</li>
 <li><code>overall_pattern</code> is the sum of the pattern-specific dimensions, and
   <code>combined_score = overall_universal + overall_pattern</code>.</li>
 <li><code>pass_rate</code> is the fraction of judge runs that returned parseable JSON.</li>
 <li><code>confidence</code> is the median confidence across successful runs.</li>
 </ul>
-<p><code>_load_pattern_data()</code> runs at import and fills the judge prompt, instructions,
-score fields, phases, and state machines from <code>rubrics/prompt_pattern.yaml</code>. If
-loading fails, the module continues with empty dicts and a warning, and
-<code>score_pattern()</code> raises <code>ValueError</code> for any pattern it does not know.</p>
-<p><code>score_pattern()</code> escapes brace characters in the prompt content and model
-output so they cannot inject into the judge's format string. It runs the judge
-<code>runs</code> times, parses each reply with <code>_parse_json_response</code> (which strips
-Markdown code fences), and logs and skips replies that do not parse.</p>
-<p><strong>Aggregation and gates.</strong> <code>_aggregate_scores()</code> takes the median per
-dimension across successful runs. The hard gates apply to those medians, not to
-single runs: POI at least 4, PC at least 4, CA at least 4, and PR at least 0.75
-(PR is on a 0-1 scale). Failure messages from all runs are deduplicated with
-order kept.</p>
+<p><code>_load_pattern_data()</code> runs at import time and loads the judge
+prompt, instructions, score fields, phases, and state machines from
+<code>rubrics/prompt_pattern.yaml</code>. If loading fails, the module continues with empty
+dictionaries and a warning, and <code>score_pattern()</code> raises <code>ValueError</code> for any
+pattern that it does not know.</p>
+<p><code>score_pattern()</code> escapes the brace characters in the prompt content and the
+model output so that they cannot inject into the judge's format string. It then
+runs the judge <code>runs</code> times and parses each reply with <code>_parse_json_response</code>,
+which strips Markdown code fences. Replies that do not parse are logged and
+skipped.</p>
+<p><strong>Aggregation and gates.</strong> <code>_aggregate_scores()</code> takes the median for each
+dimension across the successful runs. The hard gates apply to those medians
+rather than to single runs. POI, PC, and CA must each be at least 4, and PR must
+be at least 0.75 on its 0-1 scale. Failure messages from all runs are
+deduplicated, and their original order is kept.</p>
 <h3 id="qualityevaluator"><code>QualityEvaluator</code><a class="headerlink" href="#qualityevaluator" title="Permanent link">&para;</a></h3>
-<p><code>LLMEvaluatorDefinition</code> holds <code>name</code>, <code>system_prompt</code>, <code>prompt_template</code>,
-<code>choices</code>, and <code>model_id</code> (default <code>"gh:gpt-4o"</code>).
-<code>evaluate(definition, inputs, output, model_override)</code> fills the template with
-<code>inputs</code> plus <code>completion=output</code> and calls the client at temperature 0.0.</p>
+<p>Each <code>LLMEvaluatorDefinition</code> holds a <code>name</code>, <code>system_prompt</code>,
+<code>prompt_template</code>, <code>choices</code>, and <code>model_id</code>, which defaults to <code>"gh:gpt-4o"</code>.
+<code>evaluate(definition, inputs, output, model_override)</code> fills the
+template with <code>inputs</code> plus <code>completion=output</code> and calls the client at
+temperature 0.0.</p>
 <p><code>_load_definitions()</code> builds the five built-in definitions from
-<code>rubrics/quality.yaml</code> at import. The only supported <code>choices_type</code> is
+<code>rubrics/quality.yaml</code> at import time. The only supported <code>choices_type</code> is
 <code>"standard_5_point"</code>. The shipped YAML sets no <code>model_id</code>, so every built-in
-definition uses the <code>gh:gpt-4o</code> default. See the limitations below.</p>
+definition uses the <code>gh:gpt-4o</code> model identifier by default. The known
+limitations at the end of this page explain why that matters.</p>
 <h3 id="standardevaluator"><code>StandardEvaluator</code><a class="headerlink" href="#standardevaluator" title="Permanent link">&para;</a></h3>
-<p><code>StandardScore</code> has 12 fields: per-dimension <code>scores</code> (0-10), <code>overall_score</code>
-(the plain mean), <code>grade</code>, <code>passed</code>, <code>improvements</code> (up to 5, deduplicated in
-insertion order), and <code>confidence</code> (median judge confidence).</p>
+<p><code>StandardScore</code> has 12 fields, which include the per-dimension <code>scores</code> (0-10),
+the <code>overall_score</code> (a plain mean), <code>grade</code>, and <code>passed</code>. It also records up to
+5 <code>improvements</code>, deduplicated in insertion order, and a <code>confidence</code> value that
+is the median judge confidence.</p>
 <p><code>score_prompt()</code> handles input as follows:</p>
 <ul>
 <li><strong>Truncation.</strong> Input over 18,000 characters keeps the first 16,000 and the
@@ -3389,13 +3403,13 @@ insertion order), and <code>confidence</code> (median judge confidence).</p>
 <li><strong>Grade.</strong> A at 90% of 10 or more, B at 80%, C at 70%, D at 60%, F below.
   <code>passed</code> means <code>overall_score &gt;= 7.0</code>.</li>
 </ul>
-<p>The judge must return only a JSON object, without Markdown fences. The schema
-is in <a href="../evaluation/judge/">Judges</a>.</p>
+<p>The judge must return only a JSON object, without Markdown code fences. The
+expected response schema is in <a href="../evaluation/judge/">Judges</a>.</p>
 <hr />
 <h2 id="runners">Runners<a class="headerlink" href="#runners" title="Permanent link">&para;</a></h2>
-<p><code>BatchRunner</code>, <code>StreamingRunner</code>, and <code>AsyncStreamingRunner</code> live in
-<code>runners/</code>; usage is in <a href="../evaluation/runners/">Runners</a>. Behavior that is easy
-to miss:</p>
+<p>The <code>BatchRunner</code>, <code>StreamingRunner</code>, and <code>AsyncStreamingRunner</code> classes are
+defined in <code>runners/</code>, and <a href="../evaluation/runners/">Runners</a> describes how to use
+them. The following behavior is easy to miss:</p>
 <ul>
 <li><code>BatchRunner.run()</code> calls <code>on_progress(current, total)</code> after every case,
   failures included. <code>run_batch_evaluation()</code> returns only the successful
@@ -3492,9 +3506,9 @@ to miss:</p>
 </span><span id="__span-1-22"><a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="nt">metadata</span><span class="p">:</span><span class="w">                  </span><span class="c1"># optional, free-form</span>
 </span><span id="__span-1-23"><a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="w">  </span><span class="nt">author</span><span class="p">:</span><span class="w"> </span><span class="s">"..."</span>
 </span></code></pre></div>
-<p><code>Scorer</code> requires only <code>criteria[].name</code>. The other fields are advisory or are
-read by specific evaluators. Shipped rubrics are in
-<code>agentic_v2_eval/rubrics/</code>; see <a href="../evaluation/rubrics/">Rubrics</a>.</p>
+<p><code>Scorer</code> requires only <code>criteria[].name</code>, while the other fields are advisory or
+are read by specific evaluators. The shipped rubrics are in
+<code>agentic_v2_eval/rubrics/</code>, and <a href="../evaluation/rubrics/">Rubrics</a> describes them.</p>
 <hr />
 <h2 id="known-limitations">Known limitations<a class="headerlink" href="#known-limitations" title="Permanent link">&para;</a></h2>
 <ol>
@@ -3537,7 +3551,7 @@ read by specific evaluators. Shipped rubrics are in
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

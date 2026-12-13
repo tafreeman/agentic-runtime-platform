@@ -2979,12 +2979,16 @@
 
 
 <h1 id="shared-tools-package">Shared tools package<a class="headerlink" href="#shared-tools-package" title="Permanent link">&para;</a></h1>
-<p>The repository root installs the <code>agentic-tools</code> Python package from <code>tools/</code>.
-It contains model clients, discovery utilities, local-model helpers, and
-benchmark code shared by the other packages.</p>
-<p><code>agentic-tools</code> and the <code>agentic_v2</code> runtime have separate provider-routing
-implementations. A model setting that affects one does not automatically affect
-the other.</p>
+<p>The repository root installs the <code>agentic-tools</code> Python package from <code>tools/</code>,
+which holds the model client, discovery and probe scripts, local-model helpers
+and benchmark code that the other two packages share. Use it to send a one-off
+request to a model, check which providers respond on your machine, or run a
+small model comparison before you change the runtime's routing.</p>
+<p><code>agentic-tools</code> and the <code>agentic_v2</code> runtime route providers separately, so a
+model setting that changes one does not change the other.</p>
+<p>GitHub retired GitHub Models upstream on 2026-07-30. Several of these tools
+still name <code>gh:</code> models as defaults or examples, and those calls now fail, so
+pass another provider's model explicitly.</p>
 <h2 id="choose-a-guide">Choose a guide<a class="headerlink" href="#choose-a-guide" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3083,32 +3087,33 @@ the other.</p>
 <p>From the repository root:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">pip</span> <span class="n">install</span> <span class="n">-e</span> <span class="p">.</span>
 </span></code></pre></div>
-<p>The root package requires Python 3.11 or newer.</p>
-<p>Optional features have additional requirements:</p>
+<p>The root package requires Python 3.11 or newer and installs the <code>anthropic</code> and
+<code>openai</code> SDKs. A few features need packages it does not declare:</p>
 <ul>
-<li>local ONNX: install the appropriate <code>onnxruntime-genai</code> package for the
-  target hardware;</li>
-<li>provider-limit inspection: install <code>requests</code>;</li>
-<li>remote provider SDKs or local runtimes: follow the provider-specific guide.</li>
+<li>Local ONNX models need the <code>onnxruntime-genai</code> package that matches your
+  hardware.</li>
+<li>The provider-limit checker needs <code>requests</code>.</li>
+<li>Gemini calls need <code>google-generativeai</code>.</li>
 </ul>
-<p>The repository-wide setup command installs all local packages:</p>
+<p>The repository-wide setup command installs the root package, both workspace
+packages and the dashboard's npm dependencies:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">just</span> <span class="n">setup</span>
 </span></code></pre></div>
 <p>The current <code>justfile</code> uses PowerShell recipes. On Linux or macOS, follow the
 manual commands in <a href="../getting-started/installation/">Installation</a>.</p>
 <h2 id="keep-results-reproducible">Keep results reproducible<a class="headerlink" href="#keep-results-reproducible" title="Permanent link">&para;</a></h2>
-<p>When using discovery, probes, rankings, or benchmarks, record:</p>
+<p>Provider catalogs and limits change without a repository change, so a saved
+probe or benchmark only describes the moment it ran. When you keep a result,
+record:</p>
 <ul>
-<li>the exact model identifier;</li>
-<li>provider endpoint and model revision when available;</li>
-<li>prompt or task revision;</li>
-<li>temperature and output limit;</li>
-<li>probe and benchmark timestamp;</li>
-<li>whether remote providers were enabled; and</li>
-<li>the generated JSON result file.</li>
+<li>the exact model identifier</li>
+<li>the provider endpoint and model revision, when available</li>
+<li>the prompt or task revision</li>
+<li>the temperature and output limit</li>
+<li>the probe or benchmark timestamp</li>
+<li>whether remote providers were enabled</li>
+<li>the generated JSON result file</li>
 </ul>
-<p>Availability and provider limits change. A saved probe is evidence for its
-timestamp, not a permanent model catalog.</p>
 
 
 
@@ -3131,7 +3136,7 @@ timestamp, not a permanent model catalog.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="July 29, 2026 06:46:36 UTC">July 29, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

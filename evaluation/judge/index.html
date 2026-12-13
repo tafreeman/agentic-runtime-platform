@@ -3162,10 +3162,12 @@
 
 
 <h1 id="model-backed-judges">Model-backed judges<a class="headerlink" href="#model-backed-judges" title="Permanent link">&para;</a></h1>
-<p>A model-backed judge asks one model to score another output. It can make review
-cheaper and repeatable, but it does not turn a subjective model response into
-ground truth.</p>
-<p>The repository contains two separate judge systems:</p>
+<p>A model-backed judge asks one model to score another model's output, which
+makes review cheaper and easier to repeat than scoring every result by hand. A
+judge's score is still a model's opinion rather than ground truth, so read it
+alongside the objective checks described in <a href="../gating/">runtime evaluation gates</a>.</p>
+<p>The repository contains two separate judge systems, one inside the runtime and
+one in the evaluation package:</p>
 <table>
 <thead>
 <tr>
@@ -3187,18 +3189,18 @@ ground truth.</p>
 </tr>
 </tbody>
 </table>
-<p>The <code>agentic-v2-eval evaluate</code> CLI does not call these judges. That command
-applies a numeric YAML rubric to values already present in a JSON file.</p>
+<p>The <code>agentic-v2-eval evaluate</code> CLI does not call either of them, because that
+command only applies a numeric YAML rubric to values already in a JSON file.</p>
 <h2 id="runtime-judge">Runtime judge<a class="headerlink" href="#runtime-judge" title="Permanent link">&para;</a></h2>
-<p><code>LLMJudge</code> accepts:</p>
-<ul>
-<li>a candidate output;</li>
-<li>an optional expected output;</li>
-<li>one or more criteria with names, definitions, and 1–5 anchors; and</li>
-<li>an optional second candidate for an order-consistency check.</li>
-</ul>
-<p>It requires a configured runtime model client or an injected
-<code>response_provider</code>.</p>
+<p><code>LLMJudge</code> takes a candidate output, an optional expected output, one or more
+criteria with names, definitions and anchors from 1 to 5, and an optional
+second candidate for an order-consistency check.</p>
+<p>It needs a configured runtime model client or an injected <code>response_provider</code>,
+which is a callable that returns the judge's reply and lets you test without a
+provider, as the example below does. When you pass no <code>model</code>, it uses the
+<code>judge_default</code> entry in the model registry, which is <code>nvidia:z-ai/glm-5.3</code>
+today. Temperature defaults to <code>0.1</code> and is clamped to the range <code>0.0</code> to
+<code>0.1</code>, and <code>max_tokens</code> defaults to <code>1200</code>.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">agentic_v2.scoring.judge</span><span class="w"> </span><span class="kn">import</span> <span class="n">LLMJudge</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="k">def</span><span class="w"> </span><span class="nf">fixed_response</span><span class="p">(</span><span class="o">**</span><span class="n">_</span><span class="p">):</span>
@@ -3236,25 +3238,33 @@ applies a numeric YAML rubric to values already present in a JSON file.</p>
 </span><span id="__span-0-35"><a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>
 </span><span id="__span-0-36"><a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">normalized_score</span><span class="p">)</span>
 </span></code></pre></div>
-<p>The judge:</p>
+<p>The judge works through these steps on every call, and a reply that fails
+step 3 raises <code>ValueError</code> instead of returning a partial score:</p>
 <ol>
-<li>shuffles criterion order from a stable seed;</li>
-<li>requests strict JSON;</li>
-<li>rejects missing, duplicate, unexpected, or out-of-range criterion results;</li>
-<li>normalizes 1–5 scores to <code>0.0</code>–<code>1.0</code>; and</li>
-<li>returns the mean normalized score.</li>
+<li>Shuffle criterion order from a seed to reduce position bias. Unless you
+   pass <code>seed</code>, it is built from the candidate, the expected output and the
+   prompt version, so the same input gets the same order.</li>
+<li>Request strict JSON.</li>
+<li>Reject missing, duplicate, unexpected or out-of-range criterion results, and
+   any result without evidence.</li>
+<li>Map scores from 1 to 5 onto <code>0.0</code> to <code>1.0</code>.</li>
+<li>Return the mean of those scores.</li>
 </ol>
-<p>When <code>pairwise_reference_output</code> is supplied, the judge evaluates both
-presentation orders. It reports criteria whose raw scores differ by more than
-the configured consistency tolerance. This checks order sensitivity; it does
-not prove either candidate is correct.</p>
-<p>The result records the judge model, model version, prompt version, temperature,
-criterion evidence, and pairwise consistency fields.</p>
+<p>When you supply <code>pairwise_reference_output</code>, the judge scores both
+presentation orders and reports each criterion whose raw scores differ by more
+than 1 point, a limit that is fixed in the code rather than configurable. The
+check shows whether the order of presentation changed the score, but it does
+not show that either candidate is correct.</p>
+<p>The result records the judge model, model version, prompt version,
+temperature, criterion evidence and pairwise consistency fields, so you can
+tell later which judge setup produced a given score.</p>
 <h2 id="evaluation-package-judges">Evaluation-package judges<a class="headerlink" href="#evaluation-package-judges" title="Permanent link">&para;</a></h2>
-<p>All evaluation-package judges receive an injected client that implements
-<code>generate_text(...)</code>. Provider setup stays outside the package.</p>
+<p>Every evaluation-package judge receives an injected client that implements
+<code>generate_text(...)</code>, so provider setup and credentials stay in your code and
+outside the package.</p>
 <h3 id="llmevaluator"><code>LLMEvaluator</code><a class="headerlink" href="#llmevaluator" title="Permanent link">&para;</a></h3>
-<p><code>LLMEvaluator</code> maps a judge response to caller-defined choices:</p>
+<p><code>LLMEvaluator</code> sends your prompt to the judge model and maps its reply to one of
+the choices you define, each of which pairs a label with a score:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">agentic_v2_eval.evaluators</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="n">LLMEvaluator</span><span class="p">,</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="n">STANDARD_CHOICES</span><span class="p">,</span>
@@ -3276,9 +3286,13 @@ criterion evidence, and pairwise consistency fields.</p>
 </span><span id="__span-1-19"><a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="n">result</span> <span class="o">=</span> <span class="n">evaluator</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="s2">"A complete response"</span><span class="p">)</span>
 </span><span id="__span-1-20"><a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="p">[</span><span class="s2">"score"</span><span class="p">])</span>  <span class="c1"># 0.75</span>
 </span></code></pre></div>
-<p>The built-in choices map <code>1</code>, <code>2</code>, <code>3</code>, <code>4</code>, and <code>5</code> to <code>0.0</code>, <code>0.25</code>,
-<code>0.5</code>, <code>0.75</code>, and <code>1.0</code>. Choice matching checks the last lines of the
-response. Write prompts that require only the choice label on the final line.</p>
+<p>The built-in choices map <code>1</code>, <code>2</code>, <code>3</code>, <code>4</code> and <code>5</code> to <code>0.0</code>, <code>0.25</code>, <code>0.5</code>,
+<code>0.75</code> and <code>1.0</code>. Matching first looks for a final line that is exactly a
+label, and failing that it takes the first label, in list order, that appears
+anywhere in the last three lines, so a reply such as "5 out of 10" matches <code>1</code>.
+Write prompts that ask for only the label on the final line for that reason.
+When no label matches, or the call fails, the score is <code>0.0</code>, the same score as
+a reply of <code>1</code>, so check the <code>label</code> and <code>details</code> fields to tell them apart.</p>
 <h3 id="qualityevaluator"><code>QualityEvaluator</code><a class="headerlink" href="#qualityevaluator" title="Permanent link">&para;</a></h3>
 <p><code>QualityEvaluator</code> loads five definitions from <code>quality.yaml</code>:</p>
 <ul>
@@ -3288,43 +3302,48 @@ response. Write prompts that require only the choice label on the final line.</p
 <li><code>GROUNDEDNESS</code></li>
 <li><code>SIMILARITY</code></li>
 </ul>
-<p>Call <code>evaluate(definition, inputs, output, model_override=None)</code>. It returns a
-single normalized float. A provider or parse failure returns <code>0.0</code>, so preserve
-logs if you need to distinguish a failed judge call from a low score.</p>
+<p>Call <code>evaluate(definition, inputs, output, model_override=None)</code>, which returns
+one float between <code>0.0</code> and <code>1.0</code>. A provider or parse failure also returns
+<code>0.0</code>, so keep the logs if you need to tell a failed judge call from a low
+score. Always pass <code>model_override</code>, because the built-in definitions default to
+the retired <code>gh:gpt-4o</code> and you would get <code>0.0</code> for every output.</p>
 <h3 id="standardevaluator"><code>StandardEvaluator</code><a class="headerlink" href="#standardevaluator" title="Permanent link">&para;</a></h3>
-<p><code>StandardEvaluator.score_prompt()</code> evaluates prompt clarity, effectiveness,
-structure, specificity, and completeness. It returns <code>StandardScore</code> on a
-0–10 scale.</p>
+<p><code>StandardEvaluator.score_prompt()</code> rates a prompt's clarity, effectiveness,
+structure, specificity and completeness, and it returns a <code>StandardScore</code> on a
+scale from 0 to 10.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">score</span> <span class="o">=</span> <span class="n">evaluator</span><span class="o">.</span><span class="n">score_prompt</span><span class="p">(</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="n">prompt_name</span><span class="o">=</span><span class="s2">"reviewer"</span><span class="p">,</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="n">prompt_content</span><span class="o">=</span><span class="n">prompt_text</span><span class="p">,</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">model</span><span class="o">=</span><span class="s2">"gh:gpt-4o"</span><span class="p">,</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">model</span><span class="o">=</span><span class="s2">"ollama:llama3"</span><span class="p">,</span>
 </span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">runs</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
 </span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="n">temperature</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
 </span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="p">)</span>
 </span></code></pre></div>
-<p>The default is one run. When <code>runs</code> is greater than one, the evaluator takes
-the median for each dimension.</p>
+<p>Always pass <code>model</code>, because the default is <code>gh:gpt-4o</code>, a GitHub Models ID,
+and GitHub retired GitHub Models upstream on 2026-07-30. The default is one
+run, and when <code>runs</code> is greater than one the evaluator takes the median for
+each dimension to reduce variance between runs.</p>
 <h3 id="patternevaluator"><code>PatternEvaluator</code><a class="headerlink" href="#patternevaluator" title="Permanent link">&para;</a></h3>
 <p><code>PatternEvaluator.score_pattern()</code> checks one of the patterns defined in
 <code>prompt_pattern.yaml</code>: <code>react</code>, <code>cove</code>, <code>reflexion</code>, or <code>rag</code>.</p>
-<p>It returns a <code>PatternScore</code> containing universal scores, pattern-specific
-scores, hard-gate results, parse success counts, and judge metadata. The
-default is one run.</p>
+<p>It returns a <code>PatternScore</code> with universal scores, pattern-specific scores,
+hard-gate results, parse success counts and judge metadata. The default is one
+run, and the default model is also the retired <code>gh:gpt-4o</code>, so pass <code>model</code>
+here too.</p>
 <h2 id="using-judge-scores-responsibly">Using judge scores responsibly<a class="headerlink" href="#using-judge-scores-responsibly" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Keep the judge prompt and model version with the result.</li>
 <li>Calibrate against human-scored examples from the intended domain.</li>
 <li>Use more than one run when score variance matters.</li>
-<li>Test position, verbosity, and style bias.</li>
+<li>Test position, verbosity and style bias.</li>
 <li>Treat parse failures and provider failures separately from low-quality
   answers.</li>
 <li>Do not use a judge score as the only approval for a high-impact action.</li>
 <li>Do not claim the judge exposes or audits a model's private reasoning.</li>
 </ul>
 <p>The runtime server exposes recorded evaluation data at
-<code>GET /api/runs/{filename}/evaluation</code>. See <a href="../gating/">production
-gating</a> for how runtime scores become pass or fail decisions.</p>
+<code>GET /api/runs/{filename}/evaluation</code>, and <a href="../gating/">production gating</a>
+explains how runtime scores become pass or fail decisions.</p>
 
 
 
@@ -3347,7 +3366,7 @@ gating</a> for how runtime scores become pass or fail decisions.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="July 29, 2026 06:46:36 UTC">July 29, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

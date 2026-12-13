@@ -3303,12 +3303,13 @@
 
 <h1 id="security-hardening">Security hardening<a class="headerlink" href="#security-hardening" title="Permanent link">&para;</a></h1>
 <p>This guide covers the security controls built into the FastAPI server and its
-tools. It does not replace a deployment threat model, network policy, secret
-manager, or incident-response plan.</p>
+tools, so you know what to turn on before anyone else can reach the server. It
+does not replace a deployment threat model, network policy, secret manager or
+incident-response plan.</p>
 <p>See <a href="../../configuration/">Configuration</a> for every setting and
 <a href="../../KNOWN_LIMITATIONS/">Known limitations</a> for remaining gaps.</p>
 <h2 id="before-exposing-the-server">Before exposing the server<a class="headerlink" href="#before-exposing-the-server" title="Permanent link">&para;</a></h2>
-<p>At minimum:</p>
+<p>Do at least these things first:</p>
 <ol>
 <li>Enable API-key or OIDC authentication.</li>
 <li>Put TLS and an ingress or API gateway in front of the server.</li>
@@ -3318,15 +3319,16 @@ manager, or incident-response plan.</p>
 <li>Register an approval provider before enabling tools with side effects.</li>
 <li>Keep private-address blocking enabled for HTTP tools.</li>
 <li>Add gateway-level rate limits for multi-replica deployments.</li>
-<li>Choose durable, access-controlled storage for runs, replay events, and
+<li>Choose durable, access-controlled storage for runs, replay events and
    audit records.</li>
-<li>Decide which prompt, output, trace, and audit fields may be retained.</li>
+<li>Decide which prompt, output, trace and audit fields you may keep.</li>
 </ol>
-<p>The defaults support local development. They are not a complete
-internet-facing deployment policy.</p>
+<p>These steps matter because the defaults are set for local development, with
+open API routes and localhost CORS origins, not for a server on the internet.</p>
 <h2 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Permanent link">&para;</a></h2>
 <h3 id="api-key">API key<a class="headerlink" href="#api-key" title="Permanent link">&para;</a></h3>
-<p>Set <code>AGENTIC_API_KEY</code> to protect <code>/api/*</code> routes:</p>
+<p>Set <code>AGENTIC_API_KEY</code> to require a key on every <code>/api/*</code> route except the
+public paths listed below:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>AGENTIC_API_KEY=&lt;secret-from-your-secret-manager&gt;
 </span></code></pre></div>
 <p>Clients can send either header:</p>
@@ -3334,9 +3336,10 @@ internet-facing deployment policy.</p>
 </span></code></pre></div>
 <div class="language-http highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="err">X-API-Key: &lt;key&gt;</span>
 </span></code></pre></div>
-<p>The server uses constant-time comparison. When no key is configured and OIDC
-is disabled, API routes are open.</p>
-<p>The following remain public:</p>
+<p>The server compares keys in constant time, so response timing does not reveal
+how much of a guessed key was right. When no key is configured and OIDC is
+disabled, API routes are open to anyone who can reach the server.</p>
+<p>These paths stay public:</p>
 <ul>
 <li><code>/api/health</code> and paths below it, including <code>/api/health/ready</code></li>
 <li><code>/docs</code></li>
@@ -3345,53 +3348,64 @@ is disabled, API routes are open.</p>
 <li><code>/metrics</code>, when enabled</li>
 <li>non-API static UI paths</li>
 </ul>
-<p>The WebSocket endpoint validates the browser origin and uses the same API key.
-Send the key in a header. Query-string WebSocket tokens are rejected.</p>
-<p>The key lookup occurs for each request, but changing a running process's
-environment is deployment-platform specific. Use a secret provider or restart
-strategy that you have tested before relying on live rotation.</p>
+<p>The WebSocket endpoint checks the browser origin and accepts the same API key,
+or an OIDC bearer token when OIDC is on. Send the credential in a header,
+because the server closes a WebSocket that passes a token in the query string.</p>
+<p>The server reads the key on every request, but how you change a running
+process's environment depends on your platform, so test your secret provider
+or restart process before you rely on live key rotation.</p>
 <h3 id="oidc">OIDC<a class="headerlink" href="#oidc" title="Permanent link">&para;</a></h3>
-<p>OIDC mode validates JWT signatures, issuer, audience, expiry, subject, and the
-configured signing-algorithm allowlist.</p>
+<p>OIDC mode checks the JWT signature, issuer, audience, expiry and subject, and
+accepts only the algorithms in the allowlist, which defaults to <code>RS256</code>. It
+allows 60 seconds of clock skew and caches the JWKS, the identity provider's
+published set of signing keys, for 300 seconds.</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>AGENTIC_OIDC_ENABLED=1
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>AGENTIC_OIDC_ISSUER=https://identity.example.com/
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>AGENTIC_OIDC_AUDIENCE=agentic-runtime
 </span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>AGENTIC_OIDC_JWKS_URL=https://identity.example.com/.well-known/jwks.json
 </span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>AGENTIC_OIDC_ALGORITHMS=RS256
 </span></code></pre></div>
-<p>Startup fails if OIDC is enabled without issuer, audience, or JWKS URL.
-<code>AGENTIC_API_KEY</code> remains a compatibility fallback in OIDC mode.</p>
-<p>Keep the signing-algorithm list narrow. Test key rotation, JWKS outage, expired
-tokens, incorrect audiences, and clock skew.</p>
+<p>Startup fails if OIDC is enabled without an issuer, audience or JWKS URL, so a
+missing setting shows up at deploy time rather than as rejected logins.
+<code>AGENTIC_API_KEY</code> still works as a compatibility fallback in OIDC mode, so a
+client holding the key is accepted alongside token holders.</p>
+<p>Keep the algorithm list narrow, because each extra algorithm is another way a
+forged token might be accepted. Test key rotation, a JWKS outage, expired
+tokens, wrong audiences and clock skew before you depend on OIDC.</p>
 <h2 id="tenant-scope">Tenant scope<a class="headerlink" href="#tenant-scope" title="Permanent link">&para;</a></h2>
 <p>OIDC-authenticated requests can derive tenant scope from validated tenant or
 organization claims. Without OIDC, the compatibility header <code>X-Tenant-ID</code>
 selects the run and dataset directory.</p>
-<p><code>X-Tenant-ID</code> is client supplied. It is not an authorization boundary. Do not
-use header-based tenant scope as isolation between untrusted customers.</p>
-<p>For multi-tenant deployments:</p>
+<p><code>X-Tenant-ID</code> is supplied by the client and is not an authorization boundary.
+Do not use header-based tenant scope to isolate untrusted customers from each
+other, because any client can set the header to another tenant's ID.</p>
+<p>For multi-tenant deployments, do these things yourself:</p>
 <ul>
-<li>derive tenant identity from validated credentials;</li>
-<li>enforce authorization before reading or writing tenant data;</li>
-<li>isolate storage and encryption keys as required;</li>
-<li>test cross-tenant filenames and dataset IDs; and</li>
-<li>include tenant-aware audit review.</li>
+<li>Derive tenant identity from validated credentials.</li>
+<li>Enforce authorization before anyone reads or writes tenant data.</li>
+<li>Isolate storage and encryption keys as your policy requires.</li>
+<li>Test cross-tenant filenames and dataset IDs.</li>
+<li>Review audit records per tenant.</li>
 </ul>
 <h2 id="rate-limits-and-failed-login-lockout">Rate limits and failed-login lockout<a class="headerlink" href="#rate-limits-and-failed-login-lockout" title="Permanent link">&para;</a></h2>
-<p>The default global limit is <code>60/minute</code> per client IP:</p>
+<p>The application applies a global limit of <code>60/minute</code> per client IP by default,
+and this setting changes it:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>AGENTIC_RATE_LIMIT_DEFAULT=60/minute
 </span></code></pre></div>
-<p>The counter is in-process. Several replicas do not share one limit, and the
-address seen by the application may be a proxy unless forwarding is configured
-correctly. Enforce the authoritative limit at the ingress or API gateway.</p>
-<p>These test and exception flags remove the application limit:</p>
+<p>The counter is in-process, so several replicas do not share one limit, and the
+address the application sees may be a proxy's unless forwarding is configured
+correctly. Enforce the authoritative limit at the ingress or API gateway for
+those reasons.</p>
+<p>Two flags let the server run without the application limit, and both exist for
+tests and short-term exceptions:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>AGENTIC_RATE_LIMIT_DISABLED=1
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>AGENTIC_DISABLE_RATE_LIMITING=1
 </span></code></pre></div>
-<p>Do not set them in a normal production deployment. The first disables the
-middleware. The second explicitly accepts startup without the optional rate
-limit dependency.</p>
-<p>Failed API-key authentication is also tracked per IP:</p>
+<p>Do not set them in a normal production deployment. The first turns off the
+middleware, and the second lets the server start without the optional
+<code>slowapi</code> package, which it otherwise refuses to do.</p>
+<p>Failed authentication is also tracked per client IP address, for API keys and
+OIDC tokens alike, and repeated failures lock that address out:</p>
 <table>
 <thead>
 <tr>
@@ -3414,96 +3428,140 @@ limit dependency.</p>
 </tr>
 </tbody>
 </table>
-<p>The threshold-triggering request and later locked requests receive HTTP 429
-with <code>Retry-After</code>. A successful authentication clears that IP's failure
-history. This state is also in-process.</p>
+<p>The request that reaches the threshold and every request during the lockout
+get HTTP 429 with <code>Retry-After</code>, and a successful authentication clears that
+IP's failure history. Like the rate limit, this state is kept per process, so
+each replica counts failures on its own.</p>
 <h2 id="request-and-model-loop-sanitization">Request and model-loop sanitization<a class="headerlink" href="#request-and-model-loop-sanitization" title="Permanent link">&para;</a></h2>
-<p>JSON request bodies pass through sanitization middleware. It can classify
-content as clean, requiring approval, redacted, or blocked. Blocked input
-returns HTTP 422.</p>
-<p>The middleware fails closed when it is unavailable or raises unexpectedly.
-<code>AGENTIC_SANITIZER_FAIL_OPEN=1</code> bypasses that behavior and should be limited to
-isolated diagnosis.</p>
-<p>Model-client sanitization is enabled by default:</p>
+<p>JSON request bodies pass through sanitization middleware, which sorts each
+body into one of four classes:</p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>clean</td>
+<td>Passes through unchanged</td>
+</tr>
+<tr>
+<td>requiring approval</td>
+<td>Passes through unchanged, so this class adds no gate by itself</td>
+</tr>
+<tr>
+<td>redacted</td>
+<td>The body is replaced with the sanitized text</td>
+</tr>
+<tr>
+<td>blocked</td>
+<td>HTTP 422</td>
+</tr>
+</tbody>
+</table>
+<p>The middleware fails closed, so a sanitizer problem rejects requests instead of
+letting them through unchecked. The server refuses to start when the sanitizer
+cannot initialize, and at request time an uninitialized sanitizer returns 503
+and an unexpected sanitizer error returns 500. <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code>
+removes the fail-closed behavior, so a sanitizer that cannot start or raises an
+error lets requests through unchecked. Use it only for isolated diagnosis.</p>
+<p>Sanitization of the agent's model loop is a separate control, and it is enabled
+by default:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>AGENTIC_SANITIZE_AGENT_LOOP=1
 </span></code></pre></div>
-<p>This also checks content returned by tools or retrieval before it is sent back
-to supported model-client paths. Sanitization reduces risk; it cannot prove
-that an instruction is safe or true.</p>
+<p>On the native model-client path, this setting checks content returned by tools or retrieval before it goes back to the model, which is where an instruction hidden in a fetched page or file would reach it. It does not do that inside the default LangChain engine's agents, where it only masks secrets in each step's final response. An unrecognized value counts as
+on, so a typo in the setting cannot turn it off, and the check is skipped in
+no-LLM mode, where no model receives the content. Sanitization reduces risk, but it cannot prove that an instruction is safe or
+true.</p>
 <h2 id="file-git-and-shell-tools">File, Git, and shell tools<a class="headerlink" href="#file-git-and-shell-tools" title="Permanent link">&para;</a></h2>
-<p>File and Git tools refuse operations until a sandbox root is configured:</p>
+<p>File and Git tools refuse operations until a sandbox root is configured, and
+they keep every path inside that root once it is set:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>AGENTIC_FILE_BASE_DIR=C:\agentic-data
 </span></code></pre></div>
-<p>Use a dedicated directory that contains no application source, credentials, or
-system files. Apply operating-system permissions in addition to the
-application path check.</p>
-<p>Shell commands are disabled when the allowlist is empty:</p>
+<p>Use a dedicated directory that holds no application source, credentials or
+system files, and apply operating-system permissions as well as the
+application's path check.</p>
+<p>Shell commands are disabled while the allowlist is empty, which is the default:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>AGENTIC_SHELL_ALLOWED_COMMANDS=
 </span></code></pre></div>
 <p>If a workflow requires shell access, list executable basenames:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>AGENTIC_SHELL_ALLOWED_COMMANDS=python,git
 </span></code></pre></div>
 <p>An allowlist entry permits the executable, not a safe subset of its arguments.
-Interpreters and Git can still read, write, execute, or contact remote systems.
-Run the server with a restricted OS account and container or host controls.</p>
+Interpreters and Git can still read, write, run code or contact remote systems,
+so run the server with a restricted OS account and container or host controls.</p>
+<p>The <code>execute_python</code> tool is separate from the shell allowlist, so an empty
+allowlist does not disable it. It runs code in a child process with the
+server's own file and network access, and its denylist can be bypassed, so it
+is not a security boundary and its only real control is the approval gate.</p>
 <h2 id="http-tool-and-ssrf-controls">HTTP tool and SSRF controls<a class="headerlink" href="#http-tool-and-ssrf-controls" title="Permanent link">&para;</a></h2>
-<p>Private, loopback, link-local, reserved, and known cloud-metadata addresses are
+<p>Private, loopback, link-local, reserved and known cloud-metadata addresses are
 blocked by default:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>AGENTIC_BLOCK_PRIVATE_IPS=1
 </span></code></pre></div>
-<p>The HTTP tools validate DNS results and redirect targets. Metadata addresses
-remain blocked even when private-address blocking is disabled.</p>
+<p>The HTTP tools validate DNS results and redirect targets, so a public hostname
+that resolves or redirects to a blocked address is still refused. Metadata
+addresses remain blocked even when private-address blocking is disabled.</p>
 <p>Application checks cannot replace egress controls. Restrict outbound network
-destinations at the firewall, container network, service mesh, or cloud policy.
+destinations at the firewall, container network, service mesh or cloud policy.
 Set <code>AGENTIC_BLOCK_PRIVATE_IPS=0</code> only when a reviewed workflow must contact
 internal services and compensating controls are in place.</p>
 <h2 id="approval-gates">Approval gates<a class="headerlink" href="#approval-gates" title="Permanent link">&para;</a></h2>
-<p>A tool call requires approval when any of these is true:</p>
-<ul>
-<li>the tool declares <code>requires_approval=True</code>;</li>
-<li><code>AGENTIC_REQUIRE_TOOL_APPROVAL=1</code>; or</li>
-<li>the tool name appears in <code>AGENTIC_APPROVAL_REQUIRED_TOOLS</code>.</li>
-</ul>
-<p>High-impact built-ins such as command execution, file mutation, and
-state-changing HTTP operations require approval by default.</p>
-<p>If a gated tool has no registered provider, the call is denied. The default
-approval timeout is 1,800 seconds:</p>
+<p>A tool call needs approval when the tool declares <code>requires_approval=True</code>, when
+<code>AGENTIC_REQUIRE_TOOL_APPROVAL=1</code> is set, or when the tool name appears in
+<code>AGENTIC_APPROVAL_REQUIRED_TOOLS</code>. These rules apply to the native engine's
+tools. The default LangChain engine gates only <code>file_write</code> and <code>shell_run</code>, and
+neither setting adds a gate to its other tools, such as <code>file_read</code> or
+<code>http_get</code>.</p>
+<p>High-impact built-ins, such as command execution, file changes and
+state-changing HTTP calls, need approval by default.</p>
+<p>If a gated tool has no registered provider, the call is denied, so turning on
+a gate without a provider blocks that tool instead of letting it run. The
+default approval timeout is 1,800 seconds, and a value of <code>0</code> or less waits
+with no limit:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>AGENTIC_APPROVAL_TIMEOUT_SECONDS=1800
 </span></code></pre></div>
-<p>The current gate is programmatic. The dashboard does not provide a complete
-pause, approve, and resume workflow. Register an <code>ApprovalProvider</code> during
-application startup and test deny, timeout, provider failure, and duplicate
-request behavior.</p>
+<p>The gate is programmatic today, and the dashboard has no full pause, approve
+and resume flow. Register an <code>ApprovalProvider</code> at application startup, and
+test how it handles a denial, a timeout, a provider failure and a duplicate
+request.</p>
 <p>Do not use <code>AutoApproveProvider</code> as a substitute for reviewing whether a tool
 needs a gate.</p>
 <h2 id="cors-and-browser-access">CORS and browser access<a class="headerlink" href="#cors-and-browser-access" title="Permanent link">&para;</a></h2>
 <p>Set only the deployed browser origins:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>AGENTIC_CORS_ORIGINS=https://app.example.com
 </span></code></pre></div>
-<p>Multiple origins are comma-separated. The local defaults include development
-ports and should not be reused as a production policy.</p>
-<p>CORS controls which browser pages can read responses. It is not authentication,
-and it does not restrict non-browser clients.</p>
+<p>Separate several origins with commas. The defaults allow <code>localhost</code> and
+<code>127.0.0.1</code> on ports 5173, 8000 and 8010 for the development servers, so
+replace them with your real frontend origins in production.</p>
+<p>CORS controls which browser pages can read responses, so it is not
+authentication and it does not restrict clients outside a browser, such as a
+script or another server.</p>
 <h2 id="audit-tracing-and-metrics">Audit, tracing, and metrics<a class="headerlink" href="#audit-tracing-and-metrics" title="Permanent link">&para;</a></h2>
 <p>Audit logging is off by default:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>AUDIT_LOG_ENABLED=1
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>AUDIT_LOG_BACKEND=file
 </span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>AUDIT_LOG_FILE_PATH=C:\agentic-data\audit.jsonl
 </span></code></pre></div>
-<p>The supported backends are <code>file</code> and <code>redis</code>. File records are append-only
-from the application's perspective, but filesystem administrators can still
-change or delete them. Protect, ship, retain, and verify audit records outside
-the process.</p>
+<p>The supported backends are <code>file</code> and <code>redis</code>. Without a path, the file
+backend writes <code>.agentic_audit.jsonl</code> in the working directory. The application
+only appends to that file, but anyone with filesystem access can still change
+or delete it, so protect, ship, retain and verify audit records outside the
+process.</p>
 <p>Tracing and metrics are also opt-in:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>AGENTIC_TRACING=1
 </span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>AGENTIC_TRACE_SENSITIVE=0
 </span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>AGENTIC_METRICS=1
 </span></code></pre></div>
-<p><code>/metrics</code> is public so a scraper can reach it. Protect it at the network layer
-if metric names or labels are sensitive. Keep sensitive trace content disabled
-unless collection and retention have been approved.</p>
+<p><code>/metrics</code> is public so that a scraper can reach it without credentials, so
+protect it at the network layer if metric names or labels are sensitive. Keep
+sensitive trace content disabled with <code>AGENTIC_TRACE_SENSITIVE=0</code> unless
+collection and retention have been approved.</p>
 <h2 id="middleware-order">Middleware order<a class="headerlink" href="#middleware-order" title="Permanent link">&para;</a></h2>
-<p>Inbound HTTP requests pass through:</p>
+<p>Inbound HTTP requests pass through these layers in order, with CORS outermost so
+that preflight responses return before any other layer can reject the request:</p>
 <ol>
 <li>CORS</li>
 <li>global rate limiting</li>
@@ -3515,19 +3573,19 @@ unless collection and retention have been approved.</p>
 <p>Some public paths bypass authentication and application rate limiting as
 described above. Network controls still apply.</p>
 <h2 id="verification">Verification<a class="headerlink" href="#verification" title="Permanent link">&para;</a></h2>
-<p>Before release, verify the deployed instance rather than only the source
+<p>Before release, check the deployed instance, not only the source
 configuration:</p>
 <ul>
-<li>unauthenticated protected route returns 401;</li>
-<li>invalid tokens trigger lockout and <code>Retry-After</code>;</li>
-<li>liveness and readiness probes have the intended network exposure;</li>
-<li>unapproved file, shell, and HTTP mutations are denied;</li>
-<li>file traversal and private-address requests are rejected;</li>
-<li>a tenant cannot read another tenant's runs or datasets;</li>
-<li>audit events arrive in durable storage;</li>
-<li>traces omit disallowed content;</li>
-<li>ingress rate limits work across replicas; and</li>
-<li>provider, Redis, and approval-service failures produce the intended response.</li>
+<li>An unauthenticated request to a protected route returns 401.</li>
+<li>Invalid tokens trigger lockout and <code>Retry-After</code>.</li>
+<li>Liveness and readiness probes have the network exposure you intend.</li>
+<li>Unapproved file, shell and HTTP changes are denied.</li>
+<li>File traversal and private-address requests are rejected.</li>
+<li>A tenant cannot read another tenant's runs or datasets.</li>
+<li>Audit events arrive in durable storage.</li>
+<li>Traces leave out content you have not approved for collection.</li>
+<li>Ingress rate limits work across replicas.</li>
+<li>Provider, Redis and approval-service failures produce the response you expect.</li>
 </ul>
 <p>Use <a href="../troubleshooting/">Troubleshooting</a> for diagnostics and
 <a href="../../deployment-guide/">Deployment</a> for the runtime setup.</p>
@@ -3553,7 +3611,7 @@ configuration:</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="July 29, 2026 06:46:36 UTC">July 29, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

@@ -3192,21 +3192,25 @@
 
 
 <h1 id="provider-checks-and-model-ranking">Provider checks and model ranking<a class="headerlink" href="#provider-checks-and-model-ranking" title="Permanent link">&para;</a></h1>
-<p>Two scripts enrich a model-discovery report:</p>
+<p>Two scripts add detail to a model-discovery report, so you can see which
+providers answered and which ones the repository would try first:</p>
 <ul>
-<li><code>check_provider_limits.py</code> makes small provider or local-server requests.</li>
+<li><code>check_provider_limits.py</code> makes small requests to each configured provider
+  or local server.</li>
 <li><code>rank_models.py</code> applies a fixed repository preference order to the probe and
   check results.</li>
 </ul>
-<p>Despite the first script's name, most checks do not return an authoritative
-generation quota. Use provider consoles and response headers for real quota and
-billing decisions.</p>
+<p>Despite the first script's name, most checks do not return a real generation
+quota, because they only list models, read rate-limit headers or confirm that
+a key is set. Use provider consoles and response headers for quota and billing decisions.</p>
 <h2 id="install-the-extra-dependency">Install the extra dependency<a class="headerlink" href="#install-the-extra-dependency" title="Permanent link">&para;</a></h2>
-<p>The checker imports <code>requests</code>, which is not declared by the root package:</p>
+<p>The checker imports <code>requests</code>, which the root package does not declare, and
+exits with code <code>1</code> when it is missing:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">pip</span> <span class="n">install</span> <span class="n">requests</span>
 </span></code></pre></div>
-<p><code>python-dotenv</code> is optional. When present, the checker loads a local <code>.env</code>;
-otherwise the calling process must already contain provider settings.</p>
+<p><code>python-dotenv</code> is optional. When it is installed, the checker loads a local
+<code>.env</code> file, and without it the calling process must already hold the provider
+settings in its environment.</p>
 <h2 id="run-the-pipeline">Run the pipeline<a class="headerlink" href="#run-the-pipeline" title="Permanent link">&para;</a></h2>
 <h3 id="1-discover-models">1. Discover models<a class="headerlink" href="#1-discover-models" title="Permanent link">&para;</a></h3>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">llm</span><span class="p">.</span><span class="n">model_probe</span> <span class="p">`</span>
@@ -3218,8 +3222,8 @@ otherwise the calling process must already contain provider settings.</p>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>  <span class="p">-</span><span class="n">-probe</span><span class="o">-file</span> <span class="p">.\</span><span class="n">runs</span><span class="p">\</span><span class="n">probe-output</span><span class="p">.</span><span class="n">json</span> <span class="p">`</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>  <span class="p">-</span><span class="n">-out</span> <span class="p">.\</span><span class="n">runs</span><span class="p">\</span><span class="n">provider-checks</span><span class="p">.</span><span class="n">json</span>
 </span></code></pre></div>
-<p>Always pass <code>--probe-file</code>. The script's default <code>filename.json</code> is a
-development placeholder.</p>
+<p>Always pass <code>--probe-file</code>, because the script's default, <code>filename.json</code>, is a
+development placeholder rather than the file that discovery writes.</p>
 <p>The checker currently handles:</p>
 <table>
 <thead>
@@ -3259,18 +3263,20 @@ development placeholder.</p>
 </tr>
 </tbody>
 </table>
-<p>The GitHub request reports GitHub REST API limits. It does not establish the
-remaining GitHub Models inference quota.</p>
-<p>Each configured check records an HTTP result or an error. Unconfigured
-providers are omitted from <code>checked</code>.</p>
+<p>The GitHub request reports GitHub REST API limits only, and because GitHub
+Models was retired upstream on 2026-07-30, this check says nothing about model
+access.</p>
+<p>Each configured check records an HTTP result or an error, and providers with
+no configuration are left out of <code>checked</code> rather than reported as failures.</p>
 <h3 id="3-produce-the-fixed-ranking">3. Produce the fixed ranking<a class="headerlink" href="#3-produce-the-fixed-ranking" title="Permanent link">&para;</a></h3>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">python</span> <span class="p">.\</span><span class="n">tools</span><span class="p">\</span><span class="n">llm</span><span class="p">\</span><span class="n">rank_models</span><span class="p">.</span><span class="n">py</span> <span class="p">`</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>  <span class="p">-</span><span class="n">-probe</span><span class="o">-file</span> <span class="p">.\</span><span class="n">runs</span><span class="p">\</span><span class="n">probe-output</span><span class="p">.</span><span class="n">json</span> <span class="p">`</span>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>  <span class="p">-</span><span class="n">-limits</span><span class="o">-file</span> <span class="p">.\</span><span class="n">runs</span><span class="p">\</span><span class="n">provider-checks</span><span class="p">.</span><span class="n">json</span> <span class="p">`</span>
 </span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>  <span class="p">-</span><span class="n">-out</span> <span class="p">.\</span><span class="n">runs</span><span class="p">\</span><span class="n">model-ranking</span><span class="p">.</span><span class="n">json</span>
 </span></code></pre></div>
-<p>Always pass all three paths. The checked-in defaults include development
-artifact names and should not be used for a repeatable run.</p>
+<p>Always pass all three paths, because the defaults are development file names.
+A limits file that cannot be loaded only logs a warning, so the ranking still
+runs, but without any check evidence behind it.</p>
 <h2 id="what-the-ranking-means">What the ranking means<a class="headerlink" href="#what-the-ranking-means" title="Permanent link">&para;</a></h2>
 <p>The script assigns fixed provider scores:</p>
 <table>
@@ -3319,13 +3325,17 @@ artifact names and should not be used for a repeatable run.</p>
 </tr>
 </tbody>
 </table>
-<p>These numbers encode one preference: local availability first, then reachable
-local APIs, then authenticated cloud providers. They are not measured quality,
-latency, price, security, or reliability scores.</p>
-<p>The output also writes fixed recommendations such as
-<code>best_capability_paid: openai</code>. Do not present those recommendations as
-benchmark findings. Use <a href="../benchmarks/">benchmarks</a> when selection depends on
-task performance.</p>
+<p>These numbers encode one preference. Local availability comes first, then
+reachable local APIs, then authenticated cloud providers. They are not measured
+quality, latency, price, security or reliability scores.</p>
+<p>Discovery always reports a <code>github_models</code> group, so the ranking still lists
+GitHub Models at 70 with the reason "Good fallback for gh: models" even though
+the service is retired, and you should skip that entry.</p>
+<p>The output also writes fixed recommendations, such as
+<code>best_capability_paid: openai</code> and <code>fallback_catalog: github_models</code>. They are
+hard-coded, not benchmark findings, and the GitHub one points at the retired
+service. Use <a href="../benchmarks/">benchmarks</a> when your choice depends on task
+performance.</p>
 <h2 id="configuration-read-by-the-checker">Configuration read by the checker<a class="headerlink" href="#configuration-read-by-the-checker" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3365,34 +3375,34 @@ task performance.</p>
 </tr>
 </tbody>
 </table>
-<p>The script never writes the credential value deliberately. Provider responses
-and error messages may still contain environment-specific information, so
-review generated files before publishing them.</p>
+<p>The script does not write credential values on purpose. Provider responses
+and error messages can still hold details about your environment, so review
+the generated files before you publish them.</p>
 <h2 id="exit-behavior">Exit behavior<a class="headerlink" href="#exit-behavior" title="Permanent link">&para;</a></h2>
-<p>Both scripts return:</p>
-<ul>
-<li><code>0</code> when their file processing completes;</li>
-<li><code>2</code> when a required input JSON file cannot be loaded.</li>
-</ul>
-<p>An individual provider request failure is recorded in the output and does not
-make <code>check_provider_limits.py</code> fail. Inspect <code>checked.&lt;provider&gt;.error</code> and
-<code>ok</code> fields before using the result.</p>
+<p>Both scripts return <code>0</code> when they finish and <code>2</code> when the probe file cannot be
+loaded, and the checker also returns <code>1</code> when the <code>requests</code> dependency is
+missing.</p>
+<p>A failed provider request is recorded in the output and does not make
+<code>check_provider_limits.py</code> fail, so check the <code>checked.&lt;provider&gt;.error</code> and
+<code>ok</code> fields before you use the result.</p>
 <h2 id="recommended-use">Recommended use<a class="headerlink" href="#recommended-use" title="Permanent link">&para;</a></h2>
-<p>Use the pipeline to answer:</p>
+<p>Use the pipeline to answer these questions:</p>
 <ul>
 <li>Which providers were configured at this time?</li>
 <li>Which local catalog endpoints responded?</li>
 <li>Which model lists were returned?</li>
 <li>Which providers would the repository's fixed local-first heuristic prefer?</li>
 </ul>
-<p>Do not use it alone to answer:</p>
+<p>Do not use it alone to answer the following questions, because the pipeline does
+not measure them:</p>
 <ul>
 <li>Which model is best for this workload?</li>
 <li>How much quota remains for inference?</li>
 <li>Which provider is cheapest or safest?</li>
 <li>Whether a model will remain available during a release.</li>
 </ul>
-<p>Record the three JSON files and their timestamp with any decision.</p>
+<p>Record the three JSON files and their timestamp with any decision, because
+provider availability changes over time.</p>
 
 
 
@@ -3415,7 +3425,7 @@ make <code>check_provider_limits.py</code> fail. Inspect <code>checked.&lt;provi
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="July 29, 2026 06:46:36 UTC">July 29, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

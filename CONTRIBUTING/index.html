@@ -3292,8 +3292,9 @@
 
 
 <h1 id="contributing">Contributing<a class="headerlink" href="#contributing" title="Permanent link">&para;</a></h1>
-<p>Use this guide when preparing a change for review. To install and use the
-platform, start with <a href="../getting-started/">Getting started</a>.</p>
+<p>Use this guide when you prepare a change for review.
+If you only want to install and use
+the platform, start with <a href="../getting-started/">Getting started</a>.</p>
 <h2 id="repository-boundaries">Repository boundaries<a class="headerlink" href="#repository-boundaries" title="Permanent link">&para;</a></h2>
 <p>This monorepo contains three Python packages and one frontend:</p>
 <table>
@@ -3328,10 +3329,10 @@ platform, start with <a href="../getting-started/">Getting started</a>.</p>
 </table>
 <p>The runtime and evaluation packages depend on the root <code>agentic-tools</code> package
 through the workspace configuration. Do not introduce another cross-package
-import or an editable sibling-repository dependency without reviewing
-<a href="../ARCHITECTURE/">Architecture</a> and the relevant ADRs. The existing
-<code>agentic_v2/models/llm.py</code> import from <code>agentic_v2_eval</code> is a known legacy
-exception; do not add more.</p>
+import or an editable sibling-repository dependency without first reviewing
+<a href="../ARCHITECTURE/">Architecture</a> and the relevant architecture decision
+records (ADRs). The <code>agentic_v2/models/llm.py</code> import from <code>agentic_v2_eval</code> is a
+known legacy exception, so do not add more like it.</p>
 <p>Package-specific notes are in
 <a href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/CONTRIBUTING.md"><code>agentic-workflows-v2/CONTRIBUTING.md</code></a>.</p>
 <h2 id="set-up-the-workspace">Set up the workspace<a class="headerlink" href="#set-up-the-workspace" title="Permanent link">&para;</a></h2>
@@ -3343,16 +3344,17 @@ exception; do not add more.</p>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">pip</span> <span class="n">install</span> <span class="n">pre-commit</span>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">pre-commit</span> <span class="n">install</span> <span class="p">-</span><span class="n">-install-hooks</span>
 </span></code></pre></div>
-<p><code>just setup</code> installs into <code>.venv</code> but does not activate it. The
+<p>The <code>just setup</code> command installs into <code>.venv</code> but does not activate it, and the
 <code>pre-commit install --install-hooks</code> step also installs the commit-message hook.
-The <code>justfile</code> uses PowerShell. For Linux, macOS, or a system without <code>just</code>, follow the
+Because the <code>justfile</code> uses PowerShell, on Linux, macOS, or a system without
+<code>just</code> you should follow the
 <a href="../getting-started/installation/#manual-setup">manual installation</a>.</p>
 <p>Do not place provider credentials in committed files. Copy <code>.env.example</code> to
 the ignored <code>.env</code> file only when a live-provider test needs it.</p>
 <h3 id="fast-smoke-check">Fast smoke check<a class="headerlink" href="#fast-smoke-check" title="Permanent link">&para;</a></h3>
-<p>A quick check that needs no provider key. Activate the environment first,
-because <code>agentic validate</code> needs the <code>langchain</code> extra. Run it from the
-repository root.</p>
+<p>This quick check needs no provider key. Activate the environment first, because
+<code>agentic validate</code> needs the <code>langchain</code> extra, and then run these commands from
+the repository root.</p>
 <p>Bash:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">AGENTIC_NO_LLM</span><span class="o">=</span><span class="m">1</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>agentic<span class="w"> </span>validate<span class="w"> </span>test_deterministic
@@ -3381,15 +3383,16 @@ behavior still need live or provider-specific tests. See
 </span></code></pre></div>
 <p>Use the prefix <code>feature/</code>, <code>fix/</code>, <code>chore/</code>, or <code>docs/</code>.</p>
 <ul>
-<li>Keep package boundaries intact.</li>
-<li>Add or update tests with behavior changes.</li>
+<li>Keep the package boundaries intact.</li>
+<li>Add or update tests when you change behavior.</li>
 <li>Update user documentation when a command, endpoint, environment variable,
   schema, workflow, or UI behavior changes (see
   <a href="#write-documentation">Write documentation</a>).</li>
-<li>Do not edit <code>CHANGELOG.md</code> in a feature PR: every open PR editing its top
-  conflicted with every other. Write a clear squash-merge title instead; release
-  notes are generated from those titles (<code>.github/release.yml</code>) and the
-  changelog is updated once, when a release is cut.</li>
+<li>Do not edit <code>CHANGELOG.md</code> in a feature PR, because every open PR that edited
+  its top conflicted with every other one. Write a clear squash-merge title
+  instead. Release notes are generated from those titles
+  (<code>.github/release.yml</code>), and the changelog is updated once, when a release is
+  cut.</li>
 <li>Add an ADR for a material architecture or security-boundary decision.</li>
 <li>Do not reformat unrelated files, and preserve generated files unless the
   source contract changed.</li>
@@ -3408,9 +3411,9 @@ commit:</p>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>docs(engine): correct CLI persistence limits
 </span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>test(engine): cover timeout cancellation
 </span></code></pre></div>
-<p>Temporary <code>wip</code> commits are fine on a feature branch but must be squashed before
-merge. The repository removes AI-assistant co-author trailers; human and
-service-bot co-authors are preserved.</p>
+<p>Temporary <code>wip</code> commits are fine on a feature branch, but you must squash them
+before merge. The repository also removes AI-assistant co-author trailers, while
+human and service-bot co-authors are preserved.</p>
 <h2 id="run-checks">Run checks<a class="headerlink" href="#run-checks" title="Permanent link">&para;</a></h2>
 <p>Run the broad checks before requesting review:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>just<span class="w"> </span><span class="nb">test</span>
@@ -3420,10 +3423,10 @@ service-bot co-authors are preserved.</p>
 </span></code></pre></div>
 <p>Use <code>just ui-check</code> instead of the last command when you changed the frontend
 or the wire contracts: it also runs the UI tests with their coverage floors.
-<code>just test</code> runs the runtime, evaluation, cross-package, and UI unit tests; some
-live-provider and slow checks are intentionally separate. <code>just docs</code> runs the
-three documentation checks below.</p>
-<p>Narrower commands for use while you work:</p>
+The <code>just test</code> command runs the runtime, evaluation, cross-package, and UI unit
+tests, but some live-provider and slow checks are intentionally separate. The
+<code>just docs</code> command runs the three documentation checks below.</p>
+<p>While you work, you can use these narrower commands:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>agentic-workflows-v2/tests<span class="w"> </span>-q
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>agentic-v2-eval/tests<span class="w"> </span>-q
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/e2e<span class="w"> </span>-q
@@ -3434,13 +3437,13 @@ three documentation checks below.</p>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>python<span class="w"> </span>scripts/check-doc-drift.py
 </span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>python<span class="w"> </span>scripts/generate_doc_stats.py<span class="w"> </span>--check
 </span></code></pre></div>
-<p><code>python scripts/validate-workflows.py</code> validates the workflow YAML files. If
-MkDocs and its plugins are installed, also run <code>mkdocs build --strict</code>. Do not
-add a command to documentation until it has been run from the directory the
+<p>To validate the workflow YAML files, run <code>python scripts/validate-workflows.py</code>,
+and if MkDocs and its plugins are installed, also run <code>mkdocs build --strict</code>. Do
+not add a command to documentation until it has been run from the directory the
 page specifies.</p>
 <h3 id="match-the-checks-to-what-you-changed">Match the checks to what you changed<a class="headerlink" href="#match-the-checks-to-what-you-changed" title="Permanent link">&para;</a></h3>
-<p>The checks above are the pre-PR gate. While you work, run the ones that match
-the surface you touched.</p>
+<p>The checks above are the gate before you open a pull request. While you work, run
+only the ones that match the code you changed.</p>
 <p>Runtime Python (<code>agentic-workflows-v2/agentic_v2/</code> and its tests). Run these
 from <code>agentic-workflows-v2/</code>:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nb">cd</span><span class="w"> </span>agentic-workflows-v2
@@ -3493,10 +3496,10 @@ and does not reuse running services, so stop <code>just dev</code> first.</p>
 </span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>npm<span class="w"> </span>run<span class="w"> </span>test:e2e
 </span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>npm<span class="w"> </span>run<span class="w"> </span>test:e2e:5x
 </span></code></pre></div>
-<p>The single spec is the fast subset. <code>npm run test:e2e</code> runs the whole suite
-once, which is what the <code>e2e-streaming</code> pull request check runs.
-<code>test:e2e:5x</code> runs the whole suite five times and is the flake gate the
-nightly workflow uses, not a pull request check.</p>
+<p>Running the single spec gives you the fast subset. The <code>npm run test:e2e</code> command
+runs the whole suite once, which is what the <code>e2e-streaming</code> pull request check
+does. The <code>test:e2e:5x</code> script runs the whole suite five times, and the nightly
+workflow uses it as the flake gate rather than a pull request check.</p>
 <p>Evaluation (<code>agentic-v2-eval/</code>, <code>datasets/</code>, <code>scripts/eval_gate.py</code>, or
 <code>agentic_v2/scoring/</code>):</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nv">AGENTIC_NO_LLM</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python<span class="w"> </span>scripts/eval_gate.py<span class="w"> </span><span class="se">\</span>
@@ -3509,17 +3512,17 @@ nightly workflow uses, not a pull request check.</p>
 </span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a>python<span class="w"> </span>-m<span class="w"> </span>ruff<span class="w"> </span>format<span class="w"> </span>--check<span class="w"> </span>src/
 </span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a>python<span class="w"> </span>-m<span class="w"> </span>mypy<span class="w"> </span>src/agentic_v2_eval<span class="w"> </span>--config-file<span class="w"> </span>pyproject.toml
 </span></code></pre></div>
-<p>The first command is a scorer regression gate: it scores committed results and
-never calls a model, so it says nothing about model output quality. The live
-gate (<code>--live</code>) runs nightly with <code>--require-live</code>, so a skip (no provider key)
-fails. Provider secrets reach only scheduled and manual runs, so a
+<p>The first command is a scorer regression gate, which scores committed results and
+never calls a model, so it says nothing about model output quality. The live gate
+(<code>--live</code>) runs nightly with <code>--require-live</code>, so a skip caused by a missing
+provider key fails the run. Provider secrets reach only scheduled and manual runs, so a
 <code>run-live-eval</code>-labelled pull request gets no keys and exits as skipped, which
 is not evidence of a live pass. To run the live gate against a branch that
 changes live provider routing or judge prompts, start <code>eval-package-ci.yml</code>
 with "Run workflow" on that branch. A case fails if any step fell back to
 placeholder output (no model answered).</p>
-<p>Optional extras. These test modules skip themselves when the extra is missing,
-so a green run proves nothing until the extra is installed. Install all three
+<p>Optional extras. The test modules for each optional extra skip themselves when
+the extra is missing, so a green run proves nothing until you install it. Install all three
 together, as the <code>EK step-delegation (approval-gate) tests</code> job does, and
 confirm each import first. Run the pytest commands from
 <code>agentic-workflows-v2/</code>:</p>
@@ -3566,7 +3569,7 @@ constraints file:</p>
 </span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">  </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-v<span class="w"> </span>-E<span class="w"> </span>-e<span class="w"> </span><span class="s2">"-c[[:space:]]+ci-constraints\.txt"</span><span class="p">;</span><span class="w"> </span><span class="o">}</span>
 </span></code></pre></div>
 <h2 id="what-ci-checks">What CI checks<a class="headerlink" href="#what-ci-checks" title="Permanent link">&para;</a></h2>
-<p>The workflow files under <code>.github/workflows/</code> are the source of truth. Do not
+<p>The workflow files under <code>.github/workflows/</code> are the source of truth, so do not
 infer a green full matrix from one local test command. The blocking checks
 include:</p>
 <table>
@@ -3648,8 +3651,8 @@ from the installed <code>mcp</code> package. CI does not hit that error. Add
 <code>--ignore=agentic-workflows-v2/tests/integrations/mcp</code>, then collect that
 directory on its own.</p>
 <h2 id="change-generated-contracts">Change generated contracts<a class="headerlink" href="#change-generated-contracts" title="Permanent link">&para;</a></h2>
-<p>When a Pydantic event or server model changes, regenerate the committed
-schemas and TypeScript types:</p>
+<p>When a Pydantic event or server model changes, you need to regenerate the
+committed schemas and TypeScript types so the frontend contract stays in step:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="nb">cd</span><span class="w"> </span>agentic-workflows-v2
 </span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>python<span class="w"> </span>-m<span class="w"> </span>scripts.generate_ts_types
 </span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="nb">cd</span><span class="w"> </span>ui
@@ -3660,9 +3663,10 @@ files, which <code>git diff</code> alone does not show. Do not edit generated Ty
 or JSON schema files by hand.</p>
 <h2 id="write-documentation">Write documentation<a class="headerlink" href="#write-documentation" title="Permanent link">&para;</a></h2>
 <p>Use the shortest page that answers the reader's task. Prefer an exact command
-over a description, a table for field or endpoint mappings, a small verified
-example over a hypothetical large one, a direct limitation over promotional
-wording, and a link to one canonical explanation over copied sections.</p>
+over a description, and use a table for field or endpoint mappings. A small
+verified example is better than a large hypothetical one, and a direct limitation
+is better than promotional wording. Link to one canonical explanation instead of
+copying sections.</p>
 <p>Update these documents with the matching change:</p>
 <table>
 <thead>
@@ -3724,9 +3728,9 @@ file.</p>
   security boundary; or</li>
 <li>establishes a pattern future contributors will need to follow.</li>
 </ul>
-<p>Use <a href="../adr/ADR-INDEX/">ADR-INDEX.md</a> to choose the next number and review
-the status of related decisions. Do not reuse a documented numbering gap. An ADR
-is not required for a local refactor that preserves public behavior.</p>
+<p>Use <a href="../adr/ADR-INDEX/">ADR-INDEX.md</a> to choose the next number and to
+review the status of related decisions, and do not reuse a documented numbering
+gap. You do not need an ADR for a local refactor that preserves public behavior.</p>
 <h2 id="pull-request">Pull request<a class="headerlink" href="#pull-request" title="Permanent link">&para;</a></h2>
 <p>A pull request should include:</p>
 <ul>
@@ -3743,7 +3747,7 @@ is not required for a local refactor that preserves public behavior.</p>
 <p>The pull request template in <code>.github/PULL_REQUEST_TEMPLATE.md</code> carries the
 checklist and the per-surface checks.</p>
 <h2 id="security-reports">Security reports<a class="headerlink" href="#security-reports" title="Permanent link">&para;</a></h2>
-<p>Do not open a public issue for a vulnerability. Follow
+<p>Do not open a public issue for a vulnerability. Instead, follow
 <a href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/SECURITY.md"><code>agentic-workflows-v2/SECURITY.md</code></a>.</p>
 <p>Runtime secrets must be resolved through the repository's secret-provider
 abstraction. Do not add new direct <code>os.environ</code> reads for credentials without
@@ -3777,7 +3781,7 @@ reviewing the existing provider path.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

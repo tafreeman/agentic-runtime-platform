@@ -3113,8 +3113,8 @@
 
 <h1 id="five-minute-local-demo">Five-minute local demo<a class="headerlink" href="#five-minute-local-demo" title="Permanent link">&para;</a></h1>
 <p>This demo proves that the runtime, API, WebSocket stream, and dashboard work
-together. It does not require a provider credential.</p>
-<p>Complete <a href="../getting-started/installation/">Installation</a> first.</p>
+together on your machine, and it does not require a provider credential.</p>
+<p>Before you start, complete <a href="../getting-started/installation/">Installation</a>.</p>
 <h2 id="1-run-the-deterministic-workflow">1. Run the deterministic workflow<a class="headerlink" href="#1-run-the-deterministic-workflow" title="Permanent link">&para;</a></h2>
 <p>From the repository root in PowerShell:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">$env:AGENTIC_NO_LLM</span> <span class="p">=</span> <span class="s2">"1"</span>
@@ -3125,13 +3125,14 @@ together. It does not require a provider credential.</p>
 <p>The command should end with:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Status: SUCCESS
 </span></code></pre></div>
-<p>This checks the CLI, workflow loader, input validation, and dependency order.
-It does not test provider access.</p>
+<p>That result tells you the CLI, workflow loader, input validation, and dependency
+order are working, but it does not test provider access.</p>
 <h2 id="2-start-the-development-services">2. Start the development services<a class="headerlink" href="#2-start-the-development-services" title="Permanent link">&para;</a></h2>
-<p>Keep <code>AGENTIC_NO_LLM=1</code> in the same environment, then run:</p>
+<p>Keep <code>AGENTIC_NO_LLM=1</code> set in the same environment, and then start the backend
+and dashboard with:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>just dev
 </span></code></pre></div>
-<p>Check the services:</p>
+<p>Once they are running, check that each of these addresses responds:</p>
 <table>
 <thead>
 <tr>
@@ -3177,7 +3178,7 @@ services in separate terminals:</p>
 that the HTTP request, execution event stream, and saved result reached the
 dashboard.</p>
 <h2 id="4-optional-provider-backed-run">4. Optional provider-backed run<a class="headerlink" href="#4-optional-provider-backed-run" title="Permanent link">&para;</a></h2>
-<p>To demonstrate model routing:</p>
+<p>If you also want to demonstrate model routing with a real provider:</p>
 <ol>
 <li>stop the development services with <code>just dev-stop</code>;</li>
 <li>run <code>Remove-Item Env:AGENTIC_NO_LLM</code> in PowerShell;</li>
@@ -3191,9 +3192,9 @@ dashboard.</p>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>  <span class="p">-</span><span class="n">-input</span> <span class="n">agentic-workflows-v2</span><span class="p">\</span><span class="n">tests</span><span class="p">\</span><span class="n">fixtures</span><span class="p">\</span><span class="n">code_review_input</span><span class="p">.</span><span class="n">json</span> <span class="p">`</span>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>  <span class="p">-</span><span class="n">-verbose</span>
 </span></code></pre></div>
-<p>Provider response time, availability, and cost depend on the selected account
-and model. A provider-backed failure does not invalidate the deterministic
-runtime test; inspect the provider probe and the failed step separately.</p>
+<p>Provider response time, availability, and cost depend on the account and model
+you select. A provider-backed failure does not invalidate the deterministic
+runtime test, so inspect the provider probe and the failed step separately.</p>
 <h2 id="what-each-step-verifies">What each step verifies<a class="headerlink" href="#what-each-step-verifies" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3258,7 +3259,7 @@ provider variable.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

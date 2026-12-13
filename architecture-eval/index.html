@@ -1646,11 +1646,11 @@
 <svg viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M17 18c.56 0 1 .44 1 1s-.44 1-1 1-1-.44-1-1 .44-1 1-1m0-3c-2.73 0-5.06 1.66-6 4 .94 2.34 3.27 4 6 4s5.06-1.66 6-4c-.94-2.34-3.27-4-6-4m0 6.5a2.5 2.5 0 0 1-2.5-2.5 2.5 2.5 0 0 1 2.5-2.5 2.5 2.5 0 0 1 2.5 2.5 2.5 2.5 0 0 1-2.5 2.5M9.27 20H6V4h7v5h5v4.07c.7.08 1.36.25 2 .49V8l-6-6H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h4.5a8.2 8.2 0 0 1-1.23-2"></path></svg>
 </a>
 <h1 id="architecture-agentic-v2-eval">Architecture: agentic-v2-eval<a class="headerlink" href="#architecture-agentic-v2-eval" title="Permanent link">¶</a></h1>
-<p><code>agentic-v2-eval</code> is the offline evaluation package in the monorepo. It turns
-structured metrics and model outputs into weighted scores and JSON, Markdown,
-or HTML reports. It requires Python 3.11 or later; build, lint, type-check, and
-coverage settings are in <code>agentic-v2-eval/pyproject.toml</code>.</p>
-<p>It has four scoring paths:</p>
+<p><code>agentic-v2-eval</code> is the offline evaluation package in the monorepo, and it turns
+structured metrics and model outputs into weighted scores and into JSON,
+Markdown, or HTML reports. It requires Python 3.11 or later, and its build, lint,
+type-checking, and coverage configuration is in <code>agentic-v2-eval/pyproject.toml</code>.</p>
+<p>The package has four scoring paths:</p>
 <ol>
 <li><strong>Rubric scoring</strong>: YAML criteria with weights, applied by <code>Scorer</code>.</li>
 <li><strong>LLM-as-judge</strong>: choice-anchored prompts; the judge returns a normalized
@@ -1660,19 +1660,21 @@ coverage settings are in <code>agentic-v2-eval/pyproject.toml</code>.</p>
 <li><strong>Static metrics</strong>: AST-based code quality, complexity, lint heuristics, and
    classification accuracy, with no LLM call.</li>
 </ol>
-<p>Every evaluator depends only on <code>LLMClientProtocol</code>, a structural (duck-typed)
-protocol. The test suite injects fakes that satisfy it and makes no live API
-calls.</p>
+<p>Every evaluator depends only on <code>LLMClientProtocol</code>, which is a structural
+(duck-typed) protocol, so any object with the matching method can serve as the
+client. The test suite injects fake implementations that satisfy the protocol and
+therefore makes no live API calls.</p>
 <p>The package is a <code>uv</code> workspace member and declares <code>agentic-tools</code> as a
-dependency. The concrete LLM adapter and the dataset bridge import it only when
-used. The package never imports the runtime. The runtime imports the protocol
-and uses the external EvalKit bridge and runtime-owned rubric resources for
-optional step scoring (ADR-042, Slice C). It reports missing criterion
-evidence as unavailable instead of as a numeric quality score.</p>
-<p>For task-focused guides, see <a href="../evaluation/runners/">Runners</a>,
+dependency, which the concrete LLM adapter and the dataset bridge import only
+when they are used. The dependency direction is one-way, because the package
+never imports the runtime. The runtime imports the protocol and uses the external
+EvalKit bridge and runtime-owned rubric resources for optional step scoring
+(ADR-042, Slice C). When evidence for a criterion is missing, it reports the
+criterion as unavailable instead of assigning a numeric quality score.</p>
+<p>If you want task-focused instructions, see <a href="../evaluation/runners/">Runners</a>,
 <a href="../evaluation/judge/">Judges</a>, <a href="../evaluation/rubrics/">Rubrics</a>,
-<a href="../evaluation/datasets/">Datasets</a>, and <a href="../evaluation/gating/">Gating</a>. For
-implementation details, see the <a href="../deep-dive-agentic-v2-eval/">deep dive</a>.</p>
+<a href="../evaluation/datasets/">Datasets</a>, and <a href="../evaluation/gating/">Gating</a>. The
+<a href="../deep-dive-agentic-v2-eval/">deep dive</a> covers implementation details.</p>
 <hr/>
 <h2 id="pipeline">Pipeline<a class="headerlink" href="#pipeline" title="Permanent link">¶</a></h2>
 <pre class="mermaid"><code>graph LR
@@ -1706,8 +1708,8 @@ implementation details, see the <a href="../deep-dive-agentic-v2-eval/">deep div
 <h3 id="design-decisions">Design decisions<a class="headerlink" href="#design-decisions" title="Permanent link">¶</a></h3>
 <ul>
 <li><strong>Structural protocol at the LLM boundary.</strong> <code>LLMClientProtocol</code> is a
-  <code>@runtime_checkable</code> <code>typing.Protocol</code>. Any object with a matching
-  <code>generate_text</code> method can be injected, so tests need no provider.</li>
+  <code>@runtime_checkable</code> <code>typing.Protocol</code>. You can inject any object that has a
+  matching <code>generate_text</code> method, so tests do not need a model provider.</li>
 <li><strong>Rubrics load at construction.</strong> A <code>Scorer</code> reads its rubric YAML when you
   build it, and accepts a path or a dict. The evaluator prompt files
   (<code>quality.yaml</code>, <code>prompt_standard.yaml</code>, <code>prompt_pattern.yaml</code>) load once,
@@ -1820,7 +1822,8 @@ the duck-typed protocol in <code>interfaces.py</code>, which is why <code>regist
 </tr>
 </tbody>
 </table>
-<p>Usage examples are in <a href="../evaluation/judge/">Judges</a>.</p>
+<p>For configuration and usage examples of these evaluators, see
+<a href="../evaluation/judge/">Judges</a>.</p>
 <p><strong><code>QualityEvaluator</code> dimensions</strong> (definitions load from <code>rubrics/quality.yaml</code>):
 <code>COHERENCE</code>, <code>FLUENCY</code>, <code>RELEVANCE</code>, <code>GROUNDEDNESS</code>, <code>SIMILARITY</code>. All use the
 1-5 to 0.0-1.0 choice scale; the caller picks which to run.</p>
@@ -1828,7 +1831,8 @@ the duck-typed protocol in <code>interfaces.py</code>, which is why <code>regist
 specificity, and completeness, each 0-10.</p>
 <h3 id="patternevaluator-dimensions"><code>PatternEvaluator</code> dimensions<a class="headerlink" href="#patternevaluator-dimensions" title="Permanent link">¶</a></h3>
 <p>The judge prompt in <code>rubrics/prompt_pattern.yaml</code> scores seven universal
-dimensions (0-5 each) plus three pattern-specific ones.</p>
+dimensions, each on a 0-5 scale, together with three additional dimensions that
+are specific to the pattern being evaluated.</p>
 <table>
 <thead>
 <tr>
@@ -1903,13 +1907,15 @@ dimensions (0-5 each) plus three pattern-specific ones.</p>
 </table>
 <hr/>
 <h2 id="scoring-runners-and-reporters">Scoring, runners, and reporters<a class="headerlink" href="#scoring-runners-and-reporters" title="Permanent link">¶</a></h2>
-<p><strong><code>Scorer</code></strong> clamps each input value to its criterion's <code>[min_value, max_value]</code>,
-normalizes it to <code>[0, 1]</code>, and returns a weighted mean. Criteria missing from the
-input are listed in <code>ScoringResult.missing_criteria</code> and do not fail the call.
-See the <a href="../deep-dive-agentic-v2-eval/#scorer">deep dive</a> for the exact formulas.</p>
-<p><strong>Runners</strong> are generic over test-case type <code>T</code> and result type <code>R</code> and take
-any <code>Callable[[T], R]</code>. Usage and error behavior are in
-<a href="../evaluation/runners/">Runners</a>.</p>
+<p><strong><code>Scorer</code></strong> clamps each input value to its criterion's <code>[min_value, max_value]</code>
+range, normalizes it to <code>[0, 1]</code>, and returns a weighted mean. A criterion that
+is missing from the input does not make the call fail, but it is listed in
+<code>ScoringResult.missing_criteria</code>. The
+<a href="../deep-dive-agentic-v2-eval/#scorer">deep dive</a> gives the exact formulas.</p>
+<p><strong>Runners</strong> execute an evaluation function across a collection of test cases.
+They are generic over the test-case type <code>T</code> and the result type <code>R</code>, and they
+accept any <code>Callable[[T], R]</code>. <a href="../evaluation/runners/">Runners</a> describes their
+usage and error-handling behavior.</p>
 <table>
 <thead>
 <tr>
@@ -1936,10 +1942,11 @@ any <code>Callable[[T], R]</code>. Usage and error behavior are in
 </tr>
 </tbody>
 </table>
-<p><strong>Reporters</strong> share <code>calculate_summary()</code> (mean, min, and max of numeric fields
-plus a count). <code>JsonReporter</code>, <code>MarkdownReporter</code>, and <code>HtmlReporter</code> each have
-a class API and a <code>generate_*_report(results, path)</code> function. The HTML output
-is self-contained with embedded CSS and colors scores by configurable
+<p><strong>Reporters</strong> share the <code>calculate_summary()</code> function, which computes the mean,
+minimum, and maximum of numeric fields together with a count. <code>JsonReporter</code>,
+<code>MarkdownReporter</code>, and <code>HtmlReporter</code> each provide a class-based API and a
+<code>generate_*_report(results, path)</code> function. The HTML output is self-contained
+with embedded CSS, and it colors the scores according to configurable
 <code>score_thresholds</code>.</p>
 <p><strong>Metrics</strong> need no LLM:</p>
 <table>
@@ -1967,10 +1974,10 @@ is self-contained with embedded CSS and colors scores by configurable
 <hr/>
 <h2 id="sandbox">Sandbox<a class="headerlink" href="#sandbox" title="Permanent link">¶</a></h2>
 <p><code>LocalSubprocessSandbox</code> runs commands in a subprocess with a configurable
-timeout (default 30 seconds). With <code>safe_mode=True</code> (the default) it blocks 20
-destructive or network-capable commands (for example <code>rm</code>, <code>curl</code>, <code>kill</code>) and
-rejects any working directory or file path that resolves outside the sandbox
-root.</p>
+timeout, which defaults to 30 seconds. With <code>safe_mode=True</code> (the default), it
+blocks 20 destructive or network-capable commands, for example <code>rm</code>, <code>curl</code>, and
+<code>kill</code>. It also rejects any working directory or file path that resolves outside
+the sandbox root.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p><code>safe_mode</code> scans command text. It is not syscall interception and not
@@ -1979,27 +1986,29 @@ Docker image.</p>
 </div>
 <hr/>
 <h2 id="dataset-bridge">Dataset bridge<a class="headerlink" href="#dataset-bridge" title="Permanent link">¶</a></h2>
-<p><code>datasets.py</code> is a lazy facade over <code>tools.agents.benchmarks</code>; the benchmark
-modules import on first access, not at package import. It needs <code>agentic-tools</code>
-to be importable. The benchmark list and loader usage are in
-<a href="../evaluation/datasets/">Datasets</a>.</p>
+<p><code>datasets.py</code> is a lazy facade over <code>tools.agents.benchmarks</code>, which means that
+the benchmark modules are imported on first access rather than when the package
+is imported. <code>datasets.py</code> needs <code>agentic-tools</code> to be importable.
+<a href="../evaluation/datasets/">Datasets</a> lists the available benchmarks and explains
+how to use the loader.</p>
 <h2 id="cli">CLI<a class="headerlink" href="#cli" title="Permanent link">¶</a></h2>
-<p>The entry point is <code>python -m agentic_v2_eval</code> or the <code>agentic-v2-eval</code> console
-script, with two subcommands:</p>
+<p>Run the command-line interface with <code>python -m agentic_v2_eval</code> or the
+<code>agentic-v2-eval</code> console script. It has two subcommands:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a href="#__codelineno-0-1" id="__codelineno-0-1" name="__codelineno-0-1"></a>python<span class="w"> </span>-m<span class="w"> </span>agentic_v2_eval<span class="w"> </span>evaluate<span class="w"> </span>results.json<span class="w"> </span>--rubric<span class="w"> </span>rubrics/code.yaml<span class="w"> </span>--output<span class="w"> </span>scored.json
 </span><span id="__span-0-2"><a href="#__codelineno-0-2" id="__codelineno-0-2" name="__codelineno-0-2"></a>python<span class="w"> </span>-m<span class="w"> </span>agentic_v2_eval<span class="w"> </span>report<span class="w"> </span>results.json<span class="w"> </span>--format<span class="w"> </span>html<span class="w"> </span>--output<span class="w"> </span>report.html<span class="w">   </span><span class="c1"># markdown is the default</span>
 </span></code></pre></div>
-<p><code>evaluate</code> reads a JSON list of result dicts, or an object with a <code>"results"</code>
-list, scores each dict against the rubric, and prints the average weighted
-score. It never calls an LLM. To score with a judge, build an evaluator in
-Python.</p>
+<p>The <code>evaluate</code> subcommand reads either a JSON list of result dictionaries or an
+object with a <code>"results"</code> list. It scores each dictionary against the rubric and
+prints the average weighted score, and it never calls an LLM. To score with a
+language-model judge, build an evaluator in Python.</p>
 <h2 id="server-side-integration">Server-side integration<a class="headerlink" href="#server-side-integration" title="Permanent link">¶</a></h2>
-<p><code>agentic-workflows-v2</code> runs its own evaluation pipeline, separate from this
-package. The integration point is <code>GET /api/runs/{filename}/evaluation</code>. See
+<p>The <code>agentic-workflows-v2</code> runtime runs its own evaluation pipeline, which is
+separate from this package, and the integration point is
+<code>GET /api/runs/{filename}/evaluation</code>. See
 <a href="../evaluation/gating/">Runtime evaluation gates</a> for the pipeline, scoring
 profiles, and hard gates.</p>
 <h2 id="public-api">Public API<a class="headerlink" href="#public-api" title="Permanent link">¶</a></h2>
-<p>The top-level <code>__init__.py</code> exports:</p>
+<p>The top-level <code>__init__.py</code> module exports the following public symbols:</p>
 <table>
 <thead>
 <tr>
@@ -2059,14 +2068,14 @@ profiles, and hard gates.</p>
 </span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>mypy<span class="w"> </span>--strict<span class="w"> </span>src/agentic_v2_eval/
 </span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>ruff<span class="w"> </span>check<span class="w"> </span>src/agentic_v2_eval/
 </span></code></pre></div>
-<p>The test suite uses <code>asyncio_mode = "auto"</code> and a coverage floor enforced by
-<code>fail_under</code> in <code>pyproject.toml</code>.</p>
+<p>The test suite is configured with <code>asyncio_mode = "auto"</code>, and the <code>fail_under</code>
+setting in <code>pyproject.toml</code> enforces a minimum coverage requirement.</p>
 <aside class="md-source-file">
 <span class="md-source-file__fact">
 <span class="md-icon" title="Last update">
 <svg viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
 </span>
-<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
 </span>
 <span class="md-source-file__fact">
 <span class="md-icon" title="Created">

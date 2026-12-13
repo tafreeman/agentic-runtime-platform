@@ -3148,22 +3148,26 @@
 
 
 <h1 id="model-probing">Model probing<a class="headerlink" href="#model-probing" title="Permanent link">&para;</a></h1>
-<p>Model probing checks whether a configured model appears usable before a longer
-evaluation or benchmark. A successful probe is a point-in-time connectivity
-check, not a guarantee that a later request will succeed.</p>
+<p>Model probing sends a small request to each model you name, so you find a
+missing key, a stopped server or a retired model before a long evaluation or
+benchmark fails halfway. A successful probe is a point-in-time check, and a
+later request to the same model can still fail.</p>
 <h2 id="check-explicit-models">Check explicit models<a class="headerlink" href="#check-explicit-models" title="Permanent link">&para;</a></h2>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">llm</span><span class="p">.</span><span class="n">model_probe</span> <span class="p">`</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>  <span class="n">gh</span><span class="p">:</span><span class="n">openai</span><span class="p">/</span><span class="n">gpt</span><span class="p">-</span><span class="n">4o-mini</span> <span class="p">`</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>  <span class="n">ollama</span><span class="p">:</span><span class="n">llama3</span> <span class="p">`</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>  <span class="k">local:</span><span class="n">phi4</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>  <span class="n">ollama</span><span class="p">:</span><span class="n">llama3</span> <span class="p">`</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>  <span class="k">local:</span><span class="n">phi4</span>
 </span></code></pre></div>
-<p>Write the report to JSON:</p>
+<p>Add <code>--output</code> to write the same report to a JSON file that you can keep with
+your results:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">llm</span><span class="p">.</span><span class="n">model_probe</span> <span class="p">`</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>  <span class="n">gh</span><span class="p">:</span><span class="n">openai</span><span class="p">/</span><span class="n">gpt</span><span class="p">-</span><span class="n">4o-mini</span> <span class="p">`</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>  <span class="n">ollama</span><span class="p">:</span><span class="n">llama3</span> <span class="p">`</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>  <span class="n">ollama</span><span class="p">:</span><span class="n">llama3</span> <span class="p">`</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>  <span class="k">local:</span><span class="n">phi4</span> <span class="p">`</span>
 </span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>  <span class="p">-</span><span class="n">-output</span> <span class="p">.\</span><span class="n">runs</span><span class="p">\</span><span class="n">probe-results</span><span class="p">.</span><span class="n">json</span>
 </span></code></pre></div>
-<p>Useful options:</p>
+<p>The command exits <code>0</code> when every selected model is usable and <code>1</code> when any
+model fails or no model was selected, so a CI step can gate on the exit code
+directly.</p>
+<p>These options change which models the command probes and how it uses its cache:</p>
 <table>
 <thead>
 <tr>
@@ -3174,10 +3178,10 @@ check, not a guarantee that a later request will succeed.</p>
 <tbody>
 <tr>
 <td><code>--force</code></td>
-<td>Ignore cached results</td>
+<td>Accepted, but the CLI does not apply it yet, so cached results are still used</td>
 </tr>
 <tr>
-<td><code>--verbose</code></td>
+<td><code>-v</code>, <code>--verbose</code></td>
 <td>Show probe diagnostics</td>
 </tr>
 <tr>
@@ -3190,28 +3194,29 @@ check, not a guarantee that a later request will succeed.</p>
 </tr>
 <tr>
 <td><code>--all-github</code></td>
-<td>Probe the command's built-in GitHub model list</td>
+<td>Probe a fixed list of GitHub Models IDs, which now fail because the service is retired</td>
 </tr>
 <tr>
 <td><code>--all-local</code></td>
-<td>Probe known local ONNX model keys</td>
+<td>Probe five known local ONNX model keys</td>
 </tr>
 <tr>
 <td><code>--all-azure</code></td>
-<td>Probe configured Azure models</td>
+<td>Probe the <code>azure-foundry:default</code> and <code>azure-openai:default</code> settings</td>
 </tr>
 <tr>
 <td><code>--all-ollama</code></td>
-<td>Probe configured Ollama models</td>
+<td>Probe the models that discovery finds in Ollama</td>
 </tr>
 <tr>
 <td><code>--all-aitk</code></td>
-<td>Probe AI Toolkit models</td>
+<td>Probe the AI Toolkit models that discovery finds</td>
 </tr>
 </tbody>
 </table>
-<p>Provider probes can make network calls, consume quota, or start local model
-processes. Review the selected options before running them in CI.</p>
+<p>To get fresh results from the CLI, run <code>--clear-cache</code> first. Provider probes
+can make network calls, use quota or start local model processes, so review
+the selected options before you run them in CI.</p>
 <h2 id="use-the-python-api">Use the Python API<a class="headerlink" href="#use-the-python-api" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.llm.model_probe</span><span class="w"> </span><span class="kn">import</span> <span class="n">ModelProbe</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
@@ -3224,29 +3229,29 @@ processes. Review the selected options before running them in CI.</p>
 </span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">error_message</span><span class="p">)</span>
 </span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">cached</span><span class="p">)</span>
 </span></code></pre></div>
-<p><code>ProbeResult</code> contains:</p>
+<p><code>ProbeResult</code> contains these fields, which let you tell a missing credential
+from a temporary outage that a retry may fix:</p>
 <ul>
-<li><code>model</code> and <code>provider</code>;</li>
-<li><code>usable</code>;</li>
-<li>normalized error code and message;</li>
-<li>whether retry may help;</li>
-<li>probe timestamp and duration; and</li>
-<li>whether the result came from cache.</li>
+<li><code>model</code> and <code>provider</code></li>
+<li><code>usable</code></li>
+<li>normalized error code and message</li>
+<li>whether retry may help</li>
+<li>probe timestamp and duration</li>
+<li>whether the result came from cache</li>
 </ul>
-<p>Filter a candidate list:</p>
+<p>To keep only the models that pass, filter a candidate list:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">runnable</span> <span class="o">=</span> <span class="n">probe</span><span class="o">.</span><span class="n">filter_runnable</span><span class="p">(</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="p">[</span>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>        <span class="s2">"ollama:llama3"</span><span class="p">,</span>
 </span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>        <span class="s2">"local:phi4"</span><span class="p">,</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>        <span class="s2">"gh:openai/gpt-4o-mini"</span><span class="p">,</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="p">]</span>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">)</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="p">]</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="p">)</span>
 </span></code></pre></div>
 <h2 id="probe-cache">Probe cache<a class="headerlink" href="#probe-cache" title="Permanent link">&para;</a></h2>
-<p>The persistent cache is:</p>
+<p>The probe keeps results between runs in this persistent cache file:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>~/.cache/prompts-eval/model-probes/probe_cache.json
 </span></code></pre></div>
-<p>Current time-to-live values are:</p>
+<p>How long a cached result lasts depends on what the probe found:</p>
 <table>
 <thead>
 <tr>
@@ -3269,33 +3274,38 @@ processes. Review the selected options before running them in CI.</p>
 </tr>
 </tbody>
 </table>
-<p>The process also keeps a session cache. Use <code>force_probe=True</code> or <code>--force</code>
-when current availability matters.</p>
-<p>Do not use a cached success as current health evidence.</p>
+<p>The process also keeps a session cache. When current availability matters,
+pass <code>force_probe=True</code> to <code>check_model()</code> or <code>filter_runnable()</code>, or clear the
+cache before you run the CLI, because a cached success is not evidence of
+current health.</p>
 <h2 id="discover-configured-providers">Discover configured providers<a class="headerlink" href="#discover-configured-providers" title="Permanent link">&para;</a></h2>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">llm</span><span class="p">.</span><span class="n">model_probe</span> <span class="p">`</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>  <span class="p">-</span><span class="n">-discover</span> <span class="p">`</span>
 </span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>  <span class="p">-</span><span class="n">-output</span> <span class="p">.\</span><span class="n">runs</span><span class="p">\</span><span class="n">model-discovery</span><span class="p">.</span><span class="n">json</span>
 </span></code></pre></div>
-<p>Discovery checks these provider groups:</p>
+<p>Discovery checks these provider groups, in this order:</p>
 <ol>
-<li>local ONNX;</li>
-<li>GitHub Models;</li>
-<li>local Ollama;</li>
-<li>Ollama Cloud;</li>
-<li>Azure Foundry;</li>
-<li>Azure OpenAI;</li>
-<li>OpenAI;</li>
-<li>Gemini;</li>
-<li>Anthropic;</li>
-<li>Windows AI;</li>
-<li>AI Toolkit;</li>
-<li>LM Studio and other local OpenAI-compatible servers; and</li>
-<li>NVIDIA NIM.</li>
+<li>local ONNX</li>
+<li>GitHub Models, retired upstream on 2026-07-30</li>
+<li>local Ollama</li>
+<li>Ollama Cloud</li>
+<li>Azure Foundry</li>
+<li>Azure OpenAI</li>
+<li>OpenAI</li>
+<li>Gemini</li>
+<li>Anthropic</li>
+<li>Windows AI</li>
+<li>AI Toolkit</li>
+<li>LM Studio</li>
+<li>other local OpenAI-compatible servers</li>
+<li>NVIDIA NIM</li>
+<li>OpenRouter</li>
 </ol>
-<p>Each group reports its own configured, available, and error fields. Not every
-provider can list models, so "configured" and "model list returned" are
-different outcomes.</p>
+<p>Each group reports its own configured, available and error fields. Not every
+provider can list its models, so "configured" and "model list returned" are
+different outcomes. A file written with <code>--output</code> passes through
+<code>redact_inventory()</code> first, which replaces values under sensitive keys with
+<code>[REDACTED]</code>.</p>
 <h3 id="local-endpoint-defaults">Local endpoint defaults<a class="headerlink" href="#local-endpoint-defaults" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -3315,15 +3325,22 @@ different outcomes.</p>
 </tr>
 </tbody>
 </table>
-<p>Many LM Studio installations use port <code>1234</code>. Set <code>LMSTUDIO_HOST</code> explicitly
-when the default does not match the local server.</p>
-<p>Discovery also checks common local OpenAI-compatible ports. Do not run active
-discovery on an untrusted network.</p>
+<p>Many LM Studio installations use port <code>1234</code>, so set <code>LMSTUDIO_HOST</code> (or
+<code>LM_STUDIO_HOST</code>) when the default does not match your server. Discovery also
+tries ports <code>12340</code>, <code>1234</code>, <code>5000</code>, <code>5001</code>, <code>8080</code> and <code>8081</code> for other
+OpenAI-compatible servers, so do not run active discovery on an untrusted
+network.</p>
 <h2 id="inventory">Inventory<a class="headerlink" href="#inventory" title="Permanent link">&para;</a></h2>
-<p><code>tools.llm.model_inventory</code> creates a passive or active capability inventory:</p>
+<p><code>tools.llm.model_inventory</code> builds a capability inventory from environment
+variables and local files, and loads the repository <code>.env</code> for any variable the
+process does not already have. Add <code>--active</code> to let it make a few network
+calls, such as model listings, which can use quota:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">llm</span><span class="p">.</span><span class="n">model_inventory</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">tools</span><span class="p">.</span><span class="n">llm</span><span class="p">.</span><span class="n">model_inventory</span> <span class="p">-</span><span class="n">-active</span>
 </span></code></pre></div>
-<p>Use <code>model_probe --discover</code> for live, repository-wide discovery.</p>
+<p>Use <code>model_probe --discover</code> for live discovery across every provider group,
+because the inventory mostly reads configuration rather than calling each
+provider.</p>
 <h2 id="interpret-results">Interpret results<a class="headerlink" href="#interpret-results" title="Permanent link">&para;</a></h2>
 <ul>
 <li><code>usable=true</code> means the probe's small check passed.</li>
@@ -3334,8 +3351,9 @@ discovery on an untrusted network.</p>
   execution provider is compatible.</li>
 <li>Provider catalogs can change without a repository change.</li>
 </ul>
-<p>Save the JSON report, exact command, environment name, and timestamp with any
-model-selection decision.</p>
+<p>Save the JSON report, the exact command, the environment name and the timestamp
+with any model-selection decision, so that someone can repeat the same check
+later and compare.</p>
 
 
 
@@ -3358,7 +3376,7 @@ model-selection decision.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 17, 2026 13:25:59 UTC">October 17, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

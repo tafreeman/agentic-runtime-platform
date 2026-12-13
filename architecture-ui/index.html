@@ -3206,12 +3206,13 @@
 <p><strong>Scope:</strong> <code>agentic-workflows-v2/ui/</code><br />
 <strong>Decision:</strong> <a href="../adr/ADR-054-evidence-ledger-ui-and-model-packs/">ADR-054</a></p>
 </blockquote>
-<p>The dashboard is the evidence and control surface for workflow execution. Its
-visual system is light-first: cool-grey paper, white surfaces, ink text,
+<p>The dashboard is the evidence and control surface for workflow execution, so you
+use it to start runs and to inspect what each one recorded. Its visual system is
+light-first and uses cool-grey paper, white surfaces, ink text,
 hairline structure, orange emphasis, blue focus and selection, and semantic
 green and red states. Monospace is reserved for CLI text, logs, identifiers, and
-machine output. Colors, type, and components are specified in the
-<a href="../ui/evidence-ledger-design-system/">design-system specification</a>.</p>
+machine output. The <a href="../ui/evidence-ledger-design-system/">design-system specification</a>
+defines the colors, type, and components.</p>
 <h2 id="stack-and-boundaries">Stack and boundaries<a class="headerlink" href="#stack-and-boundaries" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3275,19 +3276,19 @@ machine output. Colors, type, and components are specified in the
 </tbody>
 </table>
 <p>React Flow, the raw workflow-schema controls, and the virtualized log views stay
-specialized because a generic card or table would lose spatial interaction,
+specialized, because a generic card or table would lose spatial interaction,
 native browser behavior, or performance.</p>
 <h2 id="bootstrap-and-shell">Bootstrap and shell<a class="headerlink" href="#bootstrap-and-shell" title="Permanent link">&para;</a></h2>
-<p><code>main.tsx</code> creates one query client and renders `StrictMode &gt; QueryClientProvider</p>
-<blockquote>
-<p>BrowserRouter &gt; AppErrorBoundary &gt; App<code>.</code>App<code>holds the skip link, the
-sidebar (a five-item bottom navigation below the</code>md<code>breakpoint), the</code>ConsoleHeader<code>, the lazy route boundary, the CLI status strip, and the toaster.
-Every routed page has a Suspense fallback and the main landmark is focusable.
-The light theme is the default; a near-black dark theme is an operator
-preference selected with</code>data-theme`.</p>
-</blockquote>
+<p>The application starts in <code>main.tsx</code>, which creates one query client and renders
+<code>StrictMode &gt; QueryClientProvider &gt; BrowserRouter &gt; AppErrorBoundary &gt; App</code>.
+The <code>App</code> component holds the skip link, the
+sidebar (a five-item bottom navigation below the <code>md</code> breakpoint), the
+<code>ConsoleHeader</code>, the lazy route boundary, the CLI status strip, and the toaster.
+Every routed page has a Suspense fallback, and the main landmark is focusable.
+The light theme is the default, and a near-black dark theme is an operator
+preference that you select with <code>data-theme</code>.</p>
 <h2 id="routing">Routing<a class="headerlink" href="#routing" title="Permanent link">&para;</a></h2>
-<p>All page modules load with <code>React.lazy</code> in <code>App.tsx</code>.</p>
+<p><code>App.tsx</code> loads every page module with <code>React.lazy</code>.</p>
 <table>
 <thead>
 <tr>
@@ -3335,16 +3336,17 @@ preference selected with</code>data-theme`.</p>
 </tbody>
 </table>
 <p><code>src/pages/PrototypeLabPage.tsx</code> and <code>src/styles/prototype-lab.css</code> are tracked
-as a design lab. <code>App.tsx</code> does not route them and no production module imports
-them.</p>
+as a design lab. <code>App.tsx</code> does not route either of them,
+and no production module imports them.</p>
 <h2 id="design-tokens">Design tokens<a class="headerlink" href="#design-tokens" title="Permanent link">&para;</a></h2>
-<p><code>src/styles/tokens.css</code> is the canonical semantic layer. The <code>el-*</code> tokens carry
-the Evidence Ledger values. The <code>b-*</code> names are temporary aliases that resolve
-to them; they get removed once the last consumer moves to <code>el-*</code> or an owned
-primitive, and they must not receive new visual semantics. Status is never
-encoded by color alone. Values are in <a href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md">DESIGN.md</a>
-and the <a href="../ui/evidence-ledger-design-system/">design-system specification</a>; the
-route-by-route history is in the <a href="../ui/evidence-ledger-migration/">migration record</a>.</p>
+<p><code>src/styles/tokens.css</code> is the canonical semantic layer, and the <code>el-*</code> tokens
+carry the Evidence Ledger values. The <code>b-*</code> names are temporary aliases that
+resolve to them. They get removed once the last consumer moves to <code>el-*</code> or an
+owned primitive, and they must not receive new visual semantics. Status is never
+encoded by color alone. The values are in <a href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md">DESIGN.md</a>
+and the <a href="../ui/evidence-ledger-design-system/">design-system specification</a>, and
+the <a href="../ui/evidence-ledger-migration/">migration record</a> has the route-by-route
+history.</p>
 <h2 id="data-and-mutation-model">Data and mutation model<a class="headerlink" href="#data-and-mutation-model" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Queries and invalidation use TanStack Query keys scoped to the resource.</li>
@@ -3361,27 +3363,27 @@ route-by-route history is in the <a href="../ui/evidence-ledger-migration/">migr
 <p>The Model Router covers provider creation and editing, safe enable and disable,
 classified probes, tier chains with dry-run routing, immutable model packs,
 model discovery, hardware fit, and the chat playground.</p>
-<p>A model pack is an exact <code>{id, version}</code> reference. After higher-authority direct
-or environment pins, the API resolves a pack in this order: run selection,
-workflow binding, global activation, then existing settings and defaults. The
-resolution lives in a <code>ContextVar</code>, so concurrent runs cannot change each
-other's routing. A completed run record keeps the source, the immutable pack
-snapshot, the requested override, and the model and provider resolved for every
-step.</p>
+<p>A model pack is a saved routing configuration, referenced by an exact
+<code>{id, version}</code> pair. Direct and environment pins take priority. After those, the
+API resolves routing in this order: the run selection, the workflow binding, the
+global activation, then the existing settings and defaults. The resolution lives
+in a <code>ContextVar</code>, so concurrent runs cannot change each other's routing. A
+completed run record keeps the source, the immutable pack snapshot, the
+requested override, and the model and provider resolved for every step.</p>
 <h2 id="multimodal-playground">Multimodal playground<a class="headerlink" href="#multimodal-playground" title="Permanent link">&para;</a></h2>
 <p><code>POST /api/chat</code> takes either string content or ordered text and image parts.
 The UI allows up to four local image previews of at most five MiB each. Output
 arrives as a typed <code>media</code> SSE event and renders only validated raster data or
 HTTPS URLs. Streaming is abortable, model content renders as text, and error
-bodies never expose provider credentials. The wire format and the limits the
-server enforces are in
-<a href="../ui/api-integration/#chat-and-multimodal-wire-format">UI API integration</a>.</p>
+bodies never expose provider credentials.
+<a href="../ui/api-integration/#chat-and-multimodal-wire-format">UI API integration</a>
+describes the wire format and the limits that the server enforces.</p>
 <h2 id="type-and-contract-discipline">Type and contract discipline<a class="headerlink" href="#type-and-contract-discipline" title="Permanent link">&para;</a></h2>
-<p>Pydantic owns the wire contracts. <code>scripts/generate_schemas.py</code> writes the
-checked-in JSON snapshots, and the UI generator writes the TypeScript contract
-files. Chat message parts and <code>ChatMediaEvent</code> are part of the ADR-014 drift
+<p>Pydantic models own the wire contracts between the server and the dashboard.
+<code>scripts/generate_schemas.py</code> writes the checked-in JSON schema snapshots, and
+the UI generator writes the corresponding TypeScript contract files. Chat message parts and <code>ChatMediaEvent</code> are part of the ADR-014 drift
 gate. Hand-written API view types may narrow a generated schema, and the drift
-tests still check the wire shape. See
+tests still check the wire shape. For the regeneration steps, see
 <a href="../data-models-runtime/#regenerate-typescript-contracts">Data models</a>.</p>
 <h2 id="accessibility-and-performance">Accessibility and performance<a class="headerlink" href="#accessibility-and-performance" title="Permanent link">&para;</a></h2>
 <ul>
@@ -3402,8 +3404,8 @@ tests still check the wire shape. See
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">npm</span> <span class="p">-</span><span class="n">-prefix</span> <span class="n">agentic-workflows-v2</span><span class="p">/</span><span class="n">ui</span> <span class="n">run</span> <span class="n">test</span><span class="p">:</span><span class="n">e2e</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">.</span><span class="n">venv</span><span class="p">\</span><span class="n">Scripts</span><span class="p">\</span><span class="n">python</span><span class="p">.</span><span class="n">exe</span> <span class="n">-m</span> <span class="n">pytest</span> <span class="n">agentic-workflows-v2</span><span class="p">/</span><span class="n">tests</span> <span class="n">-q</span>
 </span></code></pre></div>
-<p>Visual acceptance viewports are 1440x900, 1280x720, 1024x768, and 390x844. For
-the component inventory, see <a href="../component-inventory-ui/">UI components</a>.</p>
+<p>Visual acceptance uses four viewports: 1440x900, 1280x720, 1024x768, and 390x844.
+The <a href="../component-inventory-ui/">UI components</a> page has the component inventory.</p>
 
 
 
@@ -3426,7 +3428,7 @@ the component inventory, see <a href="../component-inventory-ui/">UI components<
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

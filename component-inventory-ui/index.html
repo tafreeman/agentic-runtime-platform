@@ -3138,9 +3138,9 @@
 <h1 id="ui-component-inventory-evidence-ledger">UI component inventory — Evidence Ledger<a class="headerlink" href="#ui-component-inventory-evidence-ledger" title="Permanent link">&para;</a></h1>
 <p><strong>Source:</strong> <code>agentic-workflows-v2/ui/src/</code><br />
 <strong>System:</strong> <a href="../ui/evidence-ledger-design-system/">Evidence Ledger</a></p>
-<p>The production component boundaries of the dashboard. A component is
-specialized when a generic abstraction would cost semantic fidelity,
-accessibility, or performance. For the stack and routes, see
+<p>These are the production component boundaries of the dashboard. A component gets
+its own specialized version when a generic one would lose semantic fidelity,
+accessibility, or performance. For the stack and the routes, see
 <a href="../architecture-ui/">UI architecture</a>.</p>
 <h2 id="application-and-layout">Application and layout<a class="headerlink" href="#application-and-layout" title="Permanent link">&para;</a></h2>
 <table>
@@ -3179,7 +3179,7 @@ accessibility, or performance. For the stack and routes, see
 </table>
 <p><code>BTopBar</code>, CLI text, and identifiers stay monospace because they show machine
 paths or commands. They use the canonical colors and spacing through the <code>b-*</code>
-compatibility aliases and define no separate theme.</p>
+compatibility aliases, and they define no separate theme.</p>
 <h2 id="routed-pages">Routed pages<a class="headerlink" href="#routed-pages" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3236,8 +3236,8 @@ compatibility aliases and define no separate theme.</p>
 </tbody>
 </table>
 <p><code>SettingsPage</code> is a direct-component wrapper kept for tests and embedding.
-Production <code>/settings</code> redirects to the Providers tab. <code>PrototypeLabPage</code> is
-not imported by production code.</p>
+Production <code>/settings</code> redirects to the Providers tab.
+<code>PrototypeLabPage</code> is not imported by production code.</p>
 <h2 id="model-router">Model Router<a class="headerlink" href="#model-router" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3308,9 +3308,9 @@ not imported by production code.</p>
 </tr>
 </tbody>
 </table>
-<p><code>RunConfigForm</code> uses native file and select controls where native form
-semantics matter. They share the tokens and visible focus rules of the owned
-inputs.</p>
+<p><code>RunConfigForm</code> uses native file and select controls where native form semantics
+matter, and those controls share the tokens and the visible focus rules of the
+owned inputs.</p>
 <h2 id="dag-live-evaluation-and-data">DAG, live, evaluation, and data<a class="headerlink" href="#dag-live-evaluation-and-data" title="Permanent link">&para;</a></h2>
 <ul>
 <li>DAG components use React Flow for pan, zoom, nodes, edges, mini maps, and live
@@ -3333,8 +3333,9 @@ primitive instead of another helper.</p>
 <code>TierLanes</code>, <code>ViewSwitch</code>, and <code>Waterfall</code>. They have unit tests
 (<code>__tests__/ElPrimitives.test.tsx</code>, <code>ElDataTable.test.tsx</code>), but no routed page
 or production component imports them. Only the helper <code>components/el/status</code>
-is used elsewhere (by <code>runSentence.ts</code>). Treat them as available, not shipped.
-<code>ApprovalGate</code> is presentational and has no backend pause or resume contract
+is used elsewhere, by <code>runSentence.ts</code>, so treat the rest as available rather
+than shipped. <code>ApprovalGate</code> is presentational and has no backend pause or resume
+contract
 (see
 <a href="../KNOWN_LIMITATIONS/#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet">Known limitations section 4.3</a>).</p>
 <h2 id="primitives-icons-and-styling">Primitives, icons, and styling<a class="headerlink" href="#primitives-icons-and-styling" title="Permanent link">&para;</a></h2>
@@ -3353,8 +3354,8 @@ is used elsewhere (by <code>runSentence.ts</code>). Treat them as available, not
   utilities. Route and component CSS is for graph and layout mechanics only. New
   code should use <code>el-*</code> or shadcn semantic classes, not <code>b-*</code>.</li>
 </ul>
-<p>Component tests live in <code>ui/src/__tests__/</code>, and cross-route browser flows live
-in <code>ui/e2e/</code>.</p>
+<p>Component tests live in <code>ui/src/__tests__/</code>, and the browser tests that cover
+flows across several routes live in <code>ui/e2e/</code>.</p>
 
 
 
@@ -3377,7 +3378,7 @@ in <code>ui/e2e/</code>.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

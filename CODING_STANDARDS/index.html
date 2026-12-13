@@ -3180,8 +3180,8 @@
 
 
 <h1 id="coding-standards">Coding standards<a class="headerlink" href="#coding-standards" title="Permanent link">&para;</a></h1>
-<p>The configuration files and CI workflows are the enforcement source. This page
-summarizes how to write code that fits the repository.</p>
+<p>This page summarizes how to write code that fits the repository. The
+configuration files and CI workflows are what enforce it.</p>
 <h2 id="python">Python<a class="headerlink" href="#python" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Use Python 3.11 or newer.</li>
@@ -3224,17 +3224,17 @@ summarizes how to write code that fits the repository.</p>
 Black, pytest, coverage, and mypy settings. Do not copy rule lists into a new
 configuration file.</p>
 <h2 id="type-boundaries">Type boundaries<a class="headerlink" href="#type-boundaries" title="Permanent link">&para;</a></h2>
-<p>Strict mypy settings apply to the evaluation package and selected runtime
-areas, including the engine and contracts. Other runtime modules still contain
+<p>Strict mypy settings apply to the evaluation package and selected runtime areas,
+including the engine and contracts, while other runtime modules still contain
 typed-debt exceptions.</p>
-<p>Do not weaken a type check globally to fix one error. Prefer:</p>
+<p>Do not weaken a type check globally to fix one error. Instead, prefer:</p>
 <ol>
 <li>a more precise annotation;</li>
 <li>a narrow runtime validation;</li>
 <li>a local, explained ignore when an external library is incorrectly typed.</li>
 </ol>
-<p>Public wire models require special care. A breaking change to a saved result,
-HTTP request, HTTP response, or event must be treated as an API change.</p>
+<p>Public wire models require special care. You must treat a breaking change
+to a saved result, HTTP request, HTTP response, or event as an API change.</p>
 <h2 id="design">Design<a class="headerlink" href="#design" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Keep changes inside the owning package.</li>
@@ -3354,7 +3354,7 @@ checklist and ADR criteria.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

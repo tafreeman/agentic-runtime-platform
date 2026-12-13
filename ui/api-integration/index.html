@@ -3138,15 +3138,15 @@
 <h1 id="ui-api-integration">UI API integration<a class="headerlink" href="#ui-api-integration" title="Permanent link">&para;</a></h1>
 <p><strong>Client:</strong> <code>agentic-workflows-v2/ui/src/api/client.ts</code><br />
 <strong>Types:</strong> <code>ui/src/api/types.ts</code> plus <code>*.generated.ts</code></p>
-<p>The browser calls only <code>/api</code> paths on the same origin. <code>requestJson</code> owns
-status handling, JSON decoding, and safe errors. TanStack Query owns cache and
-invalidation; components do not maintain a second copy of server state.</p>
+<p>The browser calls only <code>/api</code> paths on the same origin. <code>requestJson</code> owns status
+handling, JSON decoding, and safe errors, and TanStack Query owns the cache and
+its invalidation, so components do not maintain a second copy of server state.</p>
 <h2 id="cache-policy">Cache policy<a class="headerlink" href="#cache-policy" title="Permanent link">&para;</a></h2>
 <p>The application query client uses a ten-second stale window, one retry, and no
 refetch on window focus. Feature hooks can override polling only where live
-state requires it. Mutations invalidate the narrow resource keys they change.
-SSE chat uses fetch directly so it can keep one <code>AbortController</code>; live workflow
-execution uses the WebSocket hook and bounded reducer.</p>
+state requires it, and mutations invalidate the narrow resource keys that they
+change. SSE chat uses fetch directly so it can keep one <code>AbortController</code>, while
+live workflow execution uses the WebSocket hook and a bounded reducer.</p>
 <h2 id="core-resources">Core resources<a class="headerlink" href="#core-resources" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3210,21 +3210,22 @@ execution uses the WebSocket hook and bounded reducer.</p>
 </tbody>
 </table>
 <h2 id="providers">Providers<a class="headerlink" href="#providers" title="Permanent link">&para;</a></h2>
-<p><code>GET /api/settings/providers</code> returns provider records, supported provider
-types, and providers configured by deployment environment. <code>PUT</code> replaces the
-validated collection. Provider records hold an optional environment-variable
-name, never a credential value.</p>
-<p><code>POST /api/settings/providers/{provider_id}/probe</code> probes only the saved,
-enabled provider. Explicit base URLs are restricted to HTTP(S) and reject
-embedded credentials. Ollama uses its tags endpoint; compatible providers use
-their model-list endpoint with the saved env-name credential if required.
-Redirects are disabled, timeouts are bounded, and the response exposes only a
-classified status, message, latency, model count, and timestamp.</p>
+<p><code>GET /api/settings/providers</code> returns provider records, the supported provider
+types, and the providers configured by the deployment environment. <code>PUT</code>
+replaces the validated collection. A provider record holds an optional
+environment-variable name, never a credential value.</p>
+<p><code>POST /api/settings/providers/{provider_id}/probe</code> probes only the saved, enabled
+provider. Explicit base URLs are restricted to HTTP(S) and reject embedded
+credentials. Ollama uses its tags endpoint, and compatible providers use their
+model-list endpoint with the credential read from the environment variable named
+on the saved provider record, if one is required. Redirects are disabled,
+timeouts are bounded, and the response exposes only a classified status, a
+message, the latency, a model count, and a timestamp.</p>
 <h2 id="model-packs">Model packs<a class="headerlink" href="#model-packs" title="Permanent link">&para;</a></h2>
-<p>Model packs are instance-scoped settings records. Each update appends a
-version, and all references are exact <code>{id, version}</code> values. The routes are
-listed in <a href="../../api-contracts-runtime/#models-chat-and-settings">Runtime API contracts</a>.
-Specifics the list does not show:</p>
+<p>Model packs are instance-scoped settings records. Each update appends a version,
+and all references are exact <code>{id, version}</code> values. The
+<a href="../../api-contracts-runtime/#models-chat-and-settings">Runtime API contracts</a>
+page lists the routes. These specifics do not appear in that list:</p>
 <ul>
 <li><code>POST</code> creates version 1 from the effective, default, or an explicit policy;
   <code>PUT</code> appends an immutable version; <code>duplicate</code> creates a new stable id at v1.</li>
@@ -3233,13 +3234,14 @@ Specifics the list does not show:</p>
 <li><code>archive</code> runs only after the dependency guard, and <code>import</code> always creates a
   new pack.</li>
 </ul>
-<p>The workflow run request accepts <code>model_pack?: ModelPackRef</code>. The server
-resolves the requested/workflow/global pack, enters an execution-context-local
-routing scope, and records source, snapshot, direct override, and resolved
-step models/providers in <code>run.extra.routing</code>. The UI reads that recorded data;
-it never recomputes historical provenance from current settings.</p>
+<p>The workflow run request accepts <code>model_pack?: ModelPackRef</code>. The server resolves
+the requested, workflow, or global pack, enters an execution-context-local
+routing scope, and records the source, the snapshot, the direct override, and the
+resolved step models and providers in <code>run.extra.routing</code>. The UI reads that
+recorded data, and it never recomputes historical provenance from current
+settings.</p>
 <h2 id="chat-and-multimodal-wire-format">Chat and multimodal wire format<a class="headerlink" href="#chat-and-multimodal-wire-format" title="Permanent link">&para;</a></h2>
-<p><code>ChatMessage.content</code> is backward-compatible:</p>
+<p><code>ChatMessage.content</code> is backward-compatible, so a plain string is still valid:</p>
 <div class="language-ts highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kr">type</span><span class="w"> </span><span class="nx">ChatContentPart</span><span class="w"> </span><span class="o">=</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="o">|</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="kr">type</span><span class="o">:</span><span class="w"> </span><span class="s2">"text"</span><span class="p">;</span><span class="w"> </span><span class="nx">text</span><span class="o">:</span><span class="w"> </span><span class="kt">string</span><span class="w"> </span><span class="p">}</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="o">|</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="kr">type</span><span class="o">:</span><span class="w"> </span><span class="s2">"image"</span><span class="p">;</span><span class="w"> </span><span class="nx">mime_type</span><span class="o">:</span><span class="w"> </span><span class="kt">RasterMime</span><span class="p">;</span><span class="w"> </span><span class="nx">data_url</span><span class="o">:</span><span class="w"> </span><span class="kt">string</span><span class="p">;</span><span class="w"> </span><span class="nx">alt?</span><span class="o">:</span><span class="w"> </span><span class="kt">string</span><span class="w"> </span><span class="p">};</span>
@@ -3250,8 +3252,9 @@ it never recomputes historical provenance from current settings.</p>
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">};</span>
 </span></code></pre></div>
 <p>The request validator accepts 1–12 ordered parts, PNG/JPEG/WebP/GIF data URLs,
-and at most five decoded MiB per image. Remote image input and SVG are rejected.
-The route converts parts to the installed LangChain provider block format.</p>
+and at most five decoded MiB per image. Remote image input and SVG are
+rejected. The route then converts the parts to the block format of the installed
+LangChain provider.</p>
 <p>SSE frames are discriminated JSON objects:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>route  { type, requested_tier, model }
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>token  { type, delta }
@@ -3259,24 +3262,24 @@ The route converts parts to the installed LangChain provider block format.</p>
 </span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>done   { type, model }
 </span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>error  { type, category, message }
 </span></code></pre></div>
-<p>The request is an overload: <code>{model, messages, temperature?}</code> targets one
-provider/model exactly, while <code>{tier, messages, temperature?}</code> delegates model
-selection to the configured tier router. Supplying both selectors or neither
-returns <code>422</code>. Tier requests emit <code>route</code> before output so clients can record
-the actual provider/model selected.</p>
-<p><code>media</code> accepts only an explicit safe raster MIME and a validated raster data
-URL or HTTPS URL. Unsafe provider blocks are ignored. The UI parses complete
-SSE frames, appends text/media to the active assistant message, announces
-status changes, and aborts fetch when Stop is selected or the component
-unmounts.</p>
+<p>The request is an overload. <code>{model, messages, temperature?}</code> targets one
+provider and model exactly, while <code>{tier, messages, temperature?}</code> delegates the
+model selection to the configured tier router. Supplying both selectors or
+neither returns <code>422</code>. Tier requests emit <code>route</code> before any output, so clients
+can record the provider and model that were actually selected.</p>
+<p>The <code>media</code> event accepts only an explicit safe raster MIME type and a validated
+raster data URL or HTTPS URL, and unsafe provider blocks are ignored. The UI
+parses complete SSE frames, appends text and media to the active assistant
+message, and announces status changes. It aborts the fetch when you select Stop
+or when the component unmounts.</p>
 <h2 id="generated-contracts-and-drift">Generated contracts and drift<a class="headerlink" href="#generated-contracts-and-drift" title="Permanent link">&para;</a></h2>
-<p>Python Pydantic models own the wire format. To regenerate the schemas and
-TypeScript after a contract change, follow
-<a href="../../data-models-runtime/#regenerate-typescript-contracts">Regenerate TypeScript contracts</a>.</p>
-<p>The snapshots cover workflow and step events, DAG, editor, input, and run
-shapes, the two chat request constructors, and every chat stream event
-(including <code>ChatRouteEvent</code> and <code>ChatMediaEvent</code>). Generated files are
-committed so drift shows up in review.</p>
+<p>Python Pydantic models own the wire format. After a contract change, follow
+<a href="../../data-models-runtime/#regenerate-typescript-contracts">Regenerate TypeScript contracts</a>
+to regenerate the schemas and the TypeScript.</p>
+<p>The snapshots cover workflow and step events, the DAG, editor, input, and run
+shapes, the two chat request constructors, and every chat stream event,
+including <code>ChatRouteEvent</code> and <code>ChatMediaEvent</code>. The generated files are
+committed, so drift shows up in review.</p>
 <h2 id="error-security-and-privacy-rules">Error, security, and privacy rules<a class="headerlink" href="#error-security-and-privacy-rules" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Render API/model/dataset/YAML/JSON content as escaped text; never use unsafe
@@ -3311,7 +3314,7 @@ committed so drift shows up in review.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

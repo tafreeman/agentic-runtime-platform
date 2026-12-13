@@ -3150,10 +3150,13 @@
 
 
 <h1 id="integration-recipes">Integration recipes<a class="headerlink" href="#integration-recipes" title="Permanent link">&para;</a></h1>
-<p>Each recipe uses the public Python surface and runs without a provider
-credential unless it says otherwise. Run them from an environment installed
-with <a href="../installation/"><code>just setup</code> or the manual steps</a>, which include the
-<code>langchain</code> extra, and set <code>AGENTIC_NO_LLM=1</code> so nothing can reach a provider.</p>
+<p>These recipes show how to call the runtime from your own Python code to switch
+execution engines, cap model cost, wire tool approval, use a Claude sign-in and
+score output. Each one uses the public Python surface and runs without a
+provider credential unless it says otherwise. Run them from an environment
+installed with <a href="../installation/"><code>just setup</code> or the manual steps</a>, which
+include the <code>langchain</code> extra, and set <code>AGENTIC_NO_LLM=1</code> so nothing can reach
+a provider.</p>
 <p>If you install pieces by hand, install the root tools package first and pass
 the constraints file to every install:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>.<span class="w"> </span>-c<span class="w"> </span>ci-constraints.txt
@@ -3162,8 +3165,8 @@ the constraints file to every install:</p>
 <p>Without the <code>langchain</code> extra the LangChain adapter is not registered and
 <code>list_adapters()</code> returns only <code>['native']</code>.</p>
 <h2 id="1-run-a-workflow-on-either-execution-engine">1. Run a workflow on either execution engine<a class="headerlink" href="#1-run-a-workflow-on-either-execution-engine" title="Permanent link">&para;</a></h2>
-<p>Both engines are reached through the <code>AdapterRegistry</code>. A <strong>named YAML
-workflow</strong> loads and runs the same way on each of them:</p>
+<p>Both engines are reached through the <code>AdapterRegistry</code>, and a named YAML
+workflow loads and runs the same way on each of them:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">agentic_v2.adapters</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_registry</span>
@@ -3187,7 +3190,7 @@ workflow</strong> loads and runs the same way on each of them:</p>
 The command-line equivalent is
 <code>agentic compare test_deterministic --input in.json --adapters native,langchain</code>;
 see the <a href="../../cli-reference/">CLI reference</a>.</p>
-<p>A <strong>runtime-built <code>DAG</code></strong> is different: only the native engine accepts it.
+<p>A runtime-built <code>DAG</code> is different, because only the native engine accepts it.
 <code>LangChainEngine</code> takes a workflow name, a path, or a LangChain
 <code>WorkflowConfig</code> and raises <code>TypeError</code> for a <code>DAG</code>, and <code>NativeEngine</code> raises
 <code>TypeError</code> for a bare workflow name. Step functions are <code>async</code>, and what a
@@ -3289,13 +3292,16 @@ DigitalOcean model ids are served only by the LangChain engine; the native
 backend fails loudly for them. See <a href="../../configuration/">Configuration</a> and
 <a href="../../adr/ADR-059-model-cost-lane-ceiling/">ADR-059</a>.</p>
 <h2 id="3-wire-tool-approval">3. Wire tool approval<a class="headerlink" href="#3-wire-tool-approval" title="Permanent link">&para;</a></h2>
-<p>Every tool call that needs approval goes through
-<code>evaluate_tool_approval()</code>. A call needs approval when the tool sets
-<code>requires_approval</code> (the high-impact built-ins such as <code>file_write</code>), when
+<p>The native engine and agents send every tool call through
+<code>evaluate_tool_approval()</code>, which allows calls that need no approval and asks
+the registered provider about the rest. The default LangChain engine gates only
+<code>file_write</code> and <code>shell_run</code>, so the two settings below do not add a gate to its
+other tools. A call needs approval when the tool sets <code>requires_approval</code> (the
+high-impact built-ins such as <code>file_write</code>), when
 <code>AGENTIC_REQUIRE_TOOL_APPROVAL</code> is on (every tool), or when its name is listed
 in <code>AGENTIC_APPROVAL_REQUIRED_TOOLS</code>. Read-only tools such as <code>file_read</code> are
 not gated by default.</p>
-<p>With no provider registered, a gated call is <strong>denied</strong> (fail-closed).
+<p>With no provider registered, a gated call is denied (fail-closed).
 <code>AutoDenyProvider</code> is a separate, explicit kill switch and is never installed
 for you:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
@@ -3439,9 +3445,9 @@ scores the same input and returns <code>0.915</code>:</p>
 </span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>    <span class="p">)</span>
 </span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="p">)</span>
 </span></code></pre></div>
-<p>The <code>0.80</code> figure is not a general pass mark. It is the <code>--threshold</code> the
-golden-dataset gate in CI uses, and you can run that gate locally from the
-repository root:</p>
+<p>The golden-dataset gate in CI scores committed cases with
+<code>--threshold 0.80</code>. That threshold belongs to the gate, not to every rubric,
+and you can run the same gate locally from the repository root:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nv">AGENTIC_NO_LLM</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python<span class="w"> </span>scripts/eval_gate.py<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span>--cases<span class="w"> </span>datasets/default/golden_cases.json<span class="w"> </span>--threshold<span class="w"> </span><span class="m">0</span>.80
 </span></code></pre></div>
@@ -3469,7 +3475,7 @@ see <a href="../../evaluation/gating/">Gating</a>.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 18, 2026 16:53:41 UTC">October 18, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

@@ -3314,9 +3314,9 @@
 
 
 <h1 id="deployment-guide">Deployment guide<a class="headerlink" href="#deployment-guide" title="Permanent link">&para;</a></h1>
-<p>This guide covers building and running the platform in containers, the settings
-a production deployment needs, ports, a pre-deployment checklist, security
-scanning, and the release workflows.</p>
+<p>Use this guide to build and run the platform in containers and to configure it
+for a production deployment. It also lists the network ports, a pre-deployment
+checklist, the security scanning tools, and the release workflows.</p>
 <h2 id="docker-builds">Docker builds<a class="headerlink" href="#docker-builds" title="Permanent link">&para;</a></h2>
 <h3 id="backend-image">Backend image<a class="headerlink" href="#backend-image" title="Permanent link">&para;</a></h3>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>docker<span class="w"> </span>build<span class="w"> </span>--target<span class="w"> </span>production<span class="w"> </span>-t<span class="w"> </span>prompts-backend:latest<span class="w"> </span>-f<span class="w"> </span>Dockerfile<span class="w"> </span>.
@@ -3328,12 +3328,14 @@ scanning, and the release workflows.</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>docker<span class="w"> </span>build<span class="w"> </span>--target<span class="w"> </span>frontend<span class="w"> </span>-t<span class="w"> </span>prompts-ui:latest<span class="w"> </span>-f<span class="w"> </span>Dockerfile.ui<span class="w"> </span>.
 </span></code></pre></div>
 <p>The <code>frontend</code> target runs <code>npm ci &amp;&amp; npm run build</code> and serves the resulting
-SPA from a non-root nginx container on port 8080. Production ingress must route
-same-origin <code>/api</code> and <code>/ws</code> traffic to the backend.</p>
+single-page application (SPA) from a non-root nginx container on port 8080. Your
+production ingress must route same-origin <code>/api</code> and <code>/ws</code> traffic to the
+backend.</p>
 <h3 id="full-stack-with-docker-compose">Full stack with Docker Compose<a class="headerlink" href="#full-stack-with-docker-compose" title="Permanent link">&para;</a></h3>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>up
 </span></code></pre></div>
-<p><code>docker-compose.yml</code> is a development stack. It starts four services:</p>
+<p>The <code>docker-compose.yml</code> file defines a development stack, not a production one,
+and it starts these four services:</p>
 <ul>
 <li><code>backend</code>: FastAPI server on port 8010 (uvicorn with <code>--reload</code>)</li>
 <li><code>frontend</code>: Vite dev server on port 5173, proxying API calls to <code>backend</code></li>
@@ -3341,10 +3343,10 @@ same-origin <code>/api</code> and <code>/ws</code> traffic to the backend.</p>
 <li><code>jaeger</code>: Jaeger all-in-one for trace viewing (UI on 16686)</li>
 </ul>
 <h2 id="production-settings">Production settings<a class="headerlink" href="#production-settings" title="Permanent link">&para;</a></h2>
-<p>Set these in your deployment environment (Kubernetes secrets, a cloud secrets
-manager, or a <code>.env</code> file for Docker Compose). The
-<a href="../configuration/">configuration reference</a> documents every variable; the ones
-a production deployment must decide are:</p>
+<p>Set these variables in your deployment environment, for example through
+Kubernetes secrets, a cloud secrets manager, or a <code>.env</code> file for Docker Compose.
+The <a href="../configuration/">configuration reference</a> documents every variable, and
+the ones you must decide for a production deployment are:</p>
 <table>
 <thead>
 <tr>
@@ -3391,9 +3393,9 @@ a production deployment must decide are:</p>
 </tr>
 </tbody>
 </table>
-<p>Azure OpenAI supports indexed failover pairs (<code>AZURE_OPENAI_API_KEY_0</code>,
-<code>AZURE_OPENAI_ENDPOINT_0</code>, and so on). Windows AI (Phi Silica) variables are
-covered in <a href="../tools/windows-ai/">Windows AI</a>. See
+<p>Azure OpenAI also supports indexed failover pairs of keys and endpoints
+(<code>AZURE_OPENAI_API_KEY_0</code>, <code>AZURE_OPENAI_ENDPOINT_0</code>, and so on). The variables
+for Windows AI (Phi Silica) are covered in <a href="../tools/windows-ai/">Windows AI</a>. See
 <a href="../operations/security-hardening/">Security hardening</a> for how each control
 behaves.</p>
 <h2 id="ports">Ports<a class="headerlink" href="#ports" title="Permanent link">&para;</a></h2>
@@ -3480,9 +3482,10 @@ behaves.</p>
 </ul>
 <h2 id="security-scanning">Security scanning<a class="headerlink" href="#security-scanning" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>SAST (bandit).</strong> <code>bandit</code> scans Python source for common anti-patterns. It
-  is not wired into a CI job, so run it manually during security audits. <code>-ll</code>
-  reports MEDIUM severity and above; still review LOW findings in an audit.</li>
+<li><strong>SAST (bandit).</strong> <code>bandit</code> scans Python source for common anti-patterns. No
+  CI job runs it, so run it manually during security audits. The <code>-ll</code> flag
+  reports findings of MEDIUM severity and above, but still review LOW findings in
+  an audit.</li>
 </ul>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>bandit<span class="w"> </span>-r<span class="w"> </span>agentic-workflows-v2/agentic_v2/<span class="w"> </span>agentic-v2-eval/src/agentic_v2_eval/<span class="w"> </span>tools/<span class="w"> </span>-ll<span class="w"> </span>-q
 </span></code></pre></div>
@@ -3587,7 +3590,7 @@ describes what it checks. The other workflows in <code>.github/workflows/</code>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

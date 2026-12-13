@@ -3426,15 +3426,15 @@
 
 
 <h1 id="runtime-pattern-catalog">Runtime pattern catalog<a class="headerlink" href="#runtime-pattern-catalog" title="Permanent link">&para;</a></h1>
-<p>This page points to concrete implementations in <code>agentic-workflows-v2</code>. It is
-an implementation map, not a list of AI design ideas.</p>
-<p>Patterns in the library are not automatically active in every workflow. Check
-the selected adapter and workflow definition before assuming that a pattern is
-part of an execution path.</p>
+<p>This page points to concrete implementations in <code>agentic-workflows-v2</code>. It is an
+implementation map, not a list of AI design ideas.</p>
+<p>A pattern that exists in the library is not automatically active in every
+workflow. Check the selected adapter and the workflow definition before you
+assume that a pattern is part of an execution path.</p>
 <h2 id="workflow-execution">Workflow execution<a class="headerlink" href="#workflow-execution" title="Permanent link">&para;</a></h2>
 <h3 id="dependency-driven-execution">Dependency-driven execution<a class="headerlink" href="#dependency-driven-execution" title="Permanent link">&para;</a></h3>
-<p>Use a directed acyclic graph (DAG) when steps have explicit dependencies and
-independent steps may run at the same time.</p>
+<p>Use a directed acyclic graph (DAG) when your steps have explicit dependencies
+and independent steps can run at the same time.</p>
 <ul>
 <li>Graph model: <code>agentic_v2/engine/dag.py</code></li>
 <li>Scheduler: <code>agentic_v2/engine/dag_executor.py</code></li>
@@ -3450,7 +3450,7 @@ successful.</p>
 <li>Unified dispatch: <code>agentic_v2/engine/executor.py</code></li>
 </ul>
 <p>Pipelines support sequential steps, explicit parallel groups, and conditional
-branches. They do not infer dependencies between arbitrary steps.</p>
+branches, but they do not infer dependencies between arbitrary steps.</p>
 <h3 id="conditional-steps">Conditional steps<a class="headerlink" href="#conditional-steps" title="Permanent link">&para;</a></h3>
 <p>Workflow <code>when</code> expressions decide whether a step runs.</p>
 <ul>
@@ -3458,11 +3458,11 @@ branches. They do not infer dependencies between arbitrary steps.</p>
 <li>LangGraph evaluator: <code>agentic_v2/langchain/expressions.py</code></li>
 <li>Authoring rules: <a href="../WORKFLOW_AUTHORING/">Workflow authoring</a></li>
 </ul>
-<p>Expressions are evaluated by the runtime's restricted expression parser. They
-are not Python <code>eval</code> expressions.</p>
+<p>The runtime evaluates these expressions with its own restricted expression
+parser, so they are not Python <code>eval</code> expressions.</p>
 <h3 id="bounded-review-loops">Bounded review loops<a class="headerlink" href="#bounded-review-loops" title="Permanent link">&para;</a></h3>
-<p><code>loop_until</code> repeats a step until its condition passes. <code>loop_max</code> sets a hard
-limit.</p>
+<p><code>loop_until</code> repeats a step until its condition passes, and <code>loop_max</code> sets a
+hard limit on the number of repetitions.</p>
 <ul>
 <li>YAML parsing: <code>agentic_v2/workflows/loader.py</code></li>
 <li>Native execution: <code>agentic_v2/engine/step.py</code></li>
@@ -3470,8 +3470,8 @@ limit.</p>
 <li>Shipped example:
   <code>agentic_v2/workflows/definitions/iterative_review.yaml</code></li>
 </ul>
-<p>Always set a useful completion condition and a small upper bound. Repetition
-alone does not guarantee a better result.</p>
+<p>Always set a useful completion condition and a small upper bound, because
+repetition alone does not guarantee a better result.</p>
 <h2 id="agents-and-tools">Agents and tools<a class="headerlink" href="#agents-and-tools" title="Permanent link">&para;</a></h2>
 <h3 id="typed-agent-lifecycle">Typed agent lifecycle<a class="headerlink" href="#typed-agent-lifecycle" title="Permanent link">&para;</a></h3>
 <p><code>BaseAgent[TInput, TOutput]</code> defines initialization, execution, cancellation,
@@ -3491,8 +3491,8 @@ their results to conversation memory.</p>
 <li>Agent integration: <code>agentic_v2/agents/base.py</code></li>
 <li>Registry and tool metadata: <code>agentic_v2/tools/</code></li>
 </ul>
-<p>Registration makes a tool available; it does not make every call safe. Tool
-implementations still need input validation, timeouts, and clear failure
+<p>Registration makes a tool available, but it does not make every call safe. Each
+tool implementation still needs input validation, timeouts, and clear failure
 results.</p>
 <h3 id="capability-based-assignment">Capability-based assignment<a class="headerlink" href="#capability-based-assignment" title="Permanent link">&para;</a></h3>
 <p>Agents declare capabilities such as code generation, review, testing, and
@@ -3502,7 +3502,8 @@ subtask.</p>
 <li>Capability types and scoring: <code>agentic_v2/agents/capabilities.py</code></li>
 <li>Assignment and fallback handling: <code>agentic_v2/agents/orchestrator.py</code></li>
 </ul>
-<p>The score is a routing input, not proof that an agent can complete the task.</p>
+<p>That score is only an input to routing, so it is not proof that the chosen agent
+can complete the task.</p>
 <h3 id="task-decomposition-and-delegation">Task decomposition and delegation<a class="headerlink" href="#task-decomposition-and-delegation" title="Permanent link">&para;</a></h3>
 <p><code>OrchestratorAgent</code> can request a structured subtask plan, validate it, select
 agents, and run dependency-ready work with bounded parallelism.</p>
@@ -3514,16 +3515,16 @@ agents, and run dependency-ready work with bounded parallelism.</p>
 <li>Input factories: <code>agentic_v2/agents/orchestrator_factories.py</code></li>
 </ul>
 <p>The <code>agentic orchestrate</code> CLI command currently reports that dynamic
-orchestration is not exposed through the default LangGraph workflow path. Use
-the Python API when testing this implementation.</p>
+orchestration is not exposed through the default LangGraph workflow path, so use
+the Python API when you test this implementation.</p>
 <h3 id="conversation-memory">Conversation memory<a class="headerlink" href="#conversation-memory" title="Permanent link">&para;</a></h3>
 <p><code>ConversationMemory</code> stores messages within configurable message and token
 limits and can summarize older content.</p>
 <ul>
 <li>Implementation: <code>agentic_v2/agents/memory.py</code></li>
 </ul>
-<p>This is per-agent conversation state. It is separate from persisted workflow
-checkpoints.</p>
+<p>This memory is conversation state for a single agent, and it is separate from
+the persisted workflow checkpoints.</p>
 <h2 id="models-and-reliability">Models and reliability<a class="headerlink" href="#models-and-reliability" title="Permanent link">&para;</a></h2>
 <h3 id="model-routing-and-circuit-state">Model routing and circuit state<a class="headerlink" href="#model-routing-and-circuit-state" title="Permanent link">&para;</a></h3>
 <p><code>SmartModelRouter</code> combines model availability and recorded statistics when it
@@ -3533,8 +3534,8 @@ models can be skipped temporarily.</p>
 <li>Routing: <code>agentic_v2/models/smart_router.py</code></li>
 <li>Statistics and circuit state: <code>agentic_v2/models/model_stats.py</code></li>
 </ul>
-<p>Routing decisions depend on the statistics available to that process or
-configured store. They are not a provider service-level guarantee.</p>
+<p>Routing decisions depend on the statistics available to that process or to the
+configured store, so they are not a service-level guarantee from the provider.</p>
 <h3 id="consensus">Consensus<a class="headerlink" href="#consensus" title="Permanent link">&para;</a></h3>
 <p>The engine provides majority voting and repeated-sample consistency helpers.</p>
 <ul>
@@ -3542,8 +3543,8 @@ configured store. They are not a provider service-level guarantee.</p>
 <li>Shipped workflow:
   <code>agentic_v2/workflows/definitions/consensus_review.yaml</code></li>
 </ul>
-<p>Agreement can reduce isolated variation, but several models can agree on the
-same error. Keep evidence-based checks outside the vote.</p>
+<p>Agreement can reduce isolated variation, but several models can still agree on
+the same error. Keep your evidence-based checks outside the vote.</p>
 <h2 id="evaluation-and-review">Evaluation and review<a class="headerlink" href="#evaluation-and-review" title="Permanent link">&para;</a></h2>
 <h3 id="agent-self-review">Agent self-review<a class="headerlink" href="#agent-self-review" title="Permanent link">&para;</a></h3>
 <p><code>CoderAgent.reflect()</code> implements an optional review pass through the
@@ -3552,8 +3553,8 @@ same error. Keep evidence-based checks outside the vote.</p>
 <li>Contract: <code>agentic_v2/agents/capabilities.py</code></li>
 <li>Coder implementation: <code>agentic_v2/agents/coder.py</code></li>
 </ul>
-<p>Self-review is generated by a model and may repeat the original mistake. Treat
-it as another signal, not independent verification.</p>
+<p>Because a model generates the self-review, it may repeat the original mistake.
+Treat it as one more signal rather than independent verification.</p>
 <h3 id="workflow-and-output-evaluation">Workflow and output evaluation<a class="headerlink" href="#workflow-and-output-evaluation" title="Permanent link">&para;</a></h3>
 <p>The runtime and <code>agentic-v2-eval</code> package provide different evaluation paths.</p>
 <ul>
@@ -3561,8 +3562,8 @@ it as another signal, not independent verification.</p>
 <li>Evaluation package: <code>agentic-v2-eval/src/agentic_v2_eval/</code></li>
 <li>User guide: <a href="../architecture-eval/">Evaluation framework</a></li>
 </ul>
-<p>Choose one path explicitly and record its rubric, model, run count, and input
-set with the result.</p>
+<p>Choose one of these paths explicitly, and record its rubric, model, run count,
+and input set together with the result.</p>
 <h2 id="patterns-that-are-not-implemented">Patterns that are not implemented<a class="headerlink" href="#patterns-that-are-not-implemented" title="Permanent link">&para;</a></h2>
 <p>The <code>deep_research.yaml</code> workflow and the antagonist personas are no longer in
 the repository. Tree search, chain-of-verification, adversarial review,
@@ -3592,7 +3593,7 @@ before reusing one in a new workflow.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     

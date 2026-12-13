@@ -3248,10 +3248,10 @@
 
 
 <h1 id="roadmap">Roadmap<a class="headerlink" href="#roadmap" title="Permanent link">&para;</a></h1>
-<p>This is the in-repo backlog. Day-to-day tracking lives in issues; this file
-captures the load-bearing multi-week arcs. To propose an initiative, add a stub
-under <strong>Proposed</strong> and open a PR for review. A roadmap entry without a PR is
-aspiration.</p>
+<p>This is the backlog kept in the repository. Day-to-day tracking lives in issues,
+and this file records the load-bearing multi-week arcs. To propose an
+initiative, add a stub under <strong>Proposed</strong> and open a pull request for review. A
+roadmap entry without a pull request is only an aspiration.</p>
 <blockquote>
 <p><strong>Last verified against the repository:</strong> 2026-10-18</p>
 </blockquote>
@@ -3266,18 +3266,18 @@ module has landed. CI installs the extra in the <code>EK step-delegation
 (approval-gate) tests</code> job, so the bridge is exercised rather than skipped.
 Slices A-C are done: <code>step_scoring.py</code> scores through the bridge against
 runtime-owned rubrics, and <code>scripts/eval_gate.py</code> no longer needs the legacy
-package. Removing the in-tree <code>agentic_v2_eval</code> package (slices D and E) remains
-a future slice.</p>
+package. Removing the in-tree <code>agentic_v2_eval</code> package (slices D and E)
+is still future work.</p>
 <h2 id="proposed">Proposed<a class="headerlink" href="#proposed" title="Permanent link">&para;</a></h2>
 <h3 id="epic-9-multi-run-comparison-candidate">Epic 9: Multi-run comparison (candidate)<a class="headerlink" href="#epic-9-multi-run-comparison-candidate" title="Permanent link">&para;</a></h3>
-<p>Today the UI shows one run at a time. A frequent evaluation task is comparing
-two or three runs side by side (same workflow, different prompts or adapters) to
-spot regressions. Some primitives exist (<code>agentic compare</code>), but the full
-comparison UX has not been built.</p>
+<p>Today the UI shows one run at a time, although a frequent evaluation task is to
+compare two or three runs side by side (same workflow, different prompts or
+adapters) to spot regressions. Some building blocks exist, such as
+<code>agentic compare</code>, but the full comparison experience has not been built.</p>
 <p><strong>Status:</strong> Partially proposed in <a href="../adr/ADR-012-ui-evaluation-hub/">ADR-012</a>.
 Consolidate into an epic if prioritized.</p>
 <h2 id="out-of-scope">Out of scope<a class="headerlink" href="#out-of-scope" title="Permanent link">&para;</a></h2>
-<p>Flagged here so nobody quietly adds them to a sprint:</p>
+<p>These items are listed here so that nobody quietly adds them to a sprint:</p>
 <ul>
 <li><strong>Presentation / deck system.</strong> Extracted to a separate repository on
   2026-04-22; see <a href="../MIGRATIONS/">Migrations</a>. Not returning to this repo.</li>
@@ -3355,8 +3355,8 @@ Consolidate into an epic if prioritized.</p>
   (<a href="../adr/ADR-061-json-safe-secret-masks/">ADR-061</a>,
   <a href="../adr/ADR-062-langgraph-join-once-semantics/">ADR-062</a>).</li>
 </ul>
-<p>There is no Epic 4. The number was allocated during planning but never used; do
-not reclaim it.</p>
+<p>There is no Epic 4, because the number was allocated during planning but never
+used. Do not reclaim it.</p>
 <h2 id="how-to-propose-new-work">How to propose new work<a class="headerlink" href="#how-to-propose-new-work" title="Permanent link">&para;</a></h2>
 <ol>
 <li>Open a PR that adds a subsection under <strong>Proposed</strong>. Include a problem
@@ -3370,8 +3370,8 @@ not reclaim it.</p>
 <li>When the epic ships, add a row under <strong>Shipped</strong> and link the final
    changelog entry.</li>
 </ol>
-<p>An accepted roadmap entry is a promise to a reviewer, not to a user. Shipping
-dates slip and scope narrows; update the entry when reality changes.</p>
+<p>An accepted roadmap entry is a promise to a reviewer, not to a user. Because
+shipping dates slip and scope narrows, update the entry when reality changes.</p>
 
 
 
@@ -3394,7 +3394,7 @@ dates slip and scope narrows; update the entry when reality changes.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 11, 2026 03:38:38 UTC">December 11, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
   </span>
 
     
