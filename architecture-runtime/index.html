@@ -4078,14 +4078,13 @@ validated:</p>
 <li><strong>Human-approval gate</strong> (<code>approval.py</code>). It intercepts tool calls that need
   operator consent: a tool sets <code>requires_approval = True</code>,
   <code>Settings.agentic_require_tool_approval</code> is on, or the tool name is in
-  <code>Settings.agentic_approval_required_tools</code>. It fails closed: when approval
-  is required and no provider is registered, the call is denied. Built-in
-  providers are <code>AutoApproveProvider</code>, <code>AutoDenyProvider</code>,
-  <code>PolicyApprovalProvider</code>, and <code>CallbackApprovalProvider</code>; register one with
-  <code>set_approval_provider()</code>. Both dispatch points (the engine tool loop and
-  <code>BaseAgent</code>) call <code>evaluate_tool_approval()</code>, which returns a typed
-  <code>ApprovalOutcome</code>. Timeouts follow
-  <a href="../adr/ADR-041-approval-gate-timeout/">ADR-041</a>.</li>
+  <code>Settings.agentic_approval_required_tools</code>. It fails closed: when approval is
+  required and no provider is registered, the call is denied. Built-in providers
+  are <code>AutoApproveProvider</code>, <code>AutoDenyProvider</code>, <code>PolicyApprovalProvider</code>, and
+  <code>CallbackApprovalProvider</code>; register one with <code>set_approval_provider()</code>. The
+  engine tool loop, <code>BaseAgent</code> and every LangChain-native tool call
+  <code>evaluate_tool_approval()</code>, which returns a typed <code>ApprovalOutcome</code>. Timeouts
+  follow <a href="../adr/ADR-041-approval-gate-timeout/">ADR-041</a>.</li>
 <li><strong>Escalation sink</strong> (<code>escalation.py</code>). It handles the handoff emitted when
   every agent in an orchestrator's fallback chain has failed a subtask.
   <code>HandoffSummary.from_exhausted_chain()</code> builds a summary with
@@ -4219,7 +4218,7 @@ It is meant for CI smoke tests and keyless local development. See
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 23:19:38 UTC">December 13, 2026</span>
   </span>
 
     
