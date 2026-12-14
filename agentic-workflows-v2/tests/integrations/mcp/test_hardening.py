@@ -135,6 +135,26 @@ class TestWebSocketSsrfGuard:
         assert kwargs["host"] == "93.184.216.34"
         assert kwargs["port"] == 443
 
+    async def test_ip_literal_host_is_still_passed_explicitly(self) -> None:
+        # websockets refuses cross-origin redirects only when host/port are
+        # overridden; without them a public server could 302 to a metadata
+        # address that the guard never saw.
+        connect, _ = await _start("ws://10.0.0.5:9000/mcp", block_private=False)
+        assert connect.await_args.kwargs["host"] == "10.0.0.5"
+        assert connect.await_args.kwargs["port"] == 9000
+
+    async def test_host_name_the_guard_could_not_resolve_is_refused(self) -> None:
+        connect = AsyncMock()
+        transport = WebSocketTransport("wss://unresolvable.example/mcp")
+        with (
+            patch.object(ws_mod, "validate_url_pinned", return_value=(None, None)),
+            patch.object(ws_mod.websockets, "connect", connect),
+            patch.object(ws_mod, "get_settings", _settings(False)),
+            pytest.raises(ConnectionError),
+        ):
+            await transport.start()
+        connect.assert_not_called()
+
     async def test_explicit_open_timeout(self) -> None:
         connect, _ = await _start("ws://10.0.0.5/mcp", block_private=False)
         assert connect.await_args.kwargs["open_timeout"] == ws_mod.OPEN_TIMEOUT_SEC
@@ -239,18 +259,41 @@ class TestManagerMemoAndLeaks:
 
 
 class TestStdioEnvironment:
-    async def test_configured_env_is_merged_over_os_environ(self) -> None:
-        transport = StdioTransport("cmd", env={"MCP_TEST_VAR": "x"})
+    @staticmethod
+    async def _spawn_env(transport: StdioTransport) -> dict[str, str]:
         spawn = AsyncMock(side_effect=OSError("stop"))
         with (
-            patch.dict(os.environ, {"PATH": "/usr/bin", "MCP_TEST_VAR": "old"}),
             patch("asyncio.create_subprocess_exec", spawn),
             pytest.raises(ConnectionError),
         ):
             await transport.start()
-        env = spawn.await_args.kwargs["env"]
-        assert env["PATH"] == "/usr/bin"
-        assert env["MCP_TEST_VAR"] == "x"
+        env: dict[str, str] = spawn.await_args.kwargs["env"]
+        return env
+
+    async def test_configured_env_is_merged_over_the_base_environment(
+        self,
+    ) -> None:
+        transport = StdioTransport("cmd", env={"PATH": "/opt/mcp/bin", "X_MODE": "1"})
+        with patch.dict(os.environ, {"PATH": "/usr/bin"}):
+            env = await self._spawn_env(transport)
+        assert env["PATH"] == "/opt/mcp/bin"
+        assert env["X_MODE"] == "1"
+
+    @pytest.mark.parametrize("configured", [None, {"X_MODE": "1"}])
+    async def test_server_secrets_never_reach_the_child(
+        self, configured: dict[str, str] | None
+    ) -> None:
+        transport = StdioTransport("cmd", env=configured)
+        secrets = {
+            "OPENAI_API_KEY": "sk-parent-only-123",  # pragma: allowlist secret
+            "AGENTIC_API_KEY": "parent-only-456",  # pragma: allowlist secret
+            "PATH": "/usr/bin",
+        }
+        with patch.dict(os.environ, secrets):
+            env = await self._spawn_env(transport)
+        assert "OPENAI_API_KEY" not in env
+        assert "AGENTIC_API_KEY" not in env
+        assert env["PATH"] == "/usr/bin"  # the child can still find its tools
 
     def test_manager_does_not_replace_env_with_empty_dict(self) -> None:
         transport = McpConnectionManager._build_transport(
@@ -291,6 +334,26 @@ def _schema_adapter() -> tuple[McpToolAdapter, MagicMock]:
 
 
 class TestToolArgumentValidation:
+    async def test_unresolvable_schema_ref_never_raises(self) -> None:
+        client = MagicMock()
+        client.call_tool = AsyncMock(
+            return_value={"content": [{"type": "text", "text": "ok"}]}
+        )
+        tool = ToolDescriptor(
+            name="t",
+            description="d",
+            input_schema={
+                "type": "object",
+                "properties": {"q": {"$ref": "#/definitions/missing"}},
+            },
+        )
+        adapter = McpToolAdapter("srv", tool, client)
+        # A broken server schema is the server's problem: skip validation
+        # like any other malformed schema, never raise into the agent.
+        envelope = await adapter.execute_envelope({"q": "x"})
+        assert not envelope.is_error
+        client.call_tool.assert_awaited_once()
+
     async def test_missing_required_argument_rejected_before_call(self) -> None:
         adapter, client = _schema_adapter()
         envelope = await adapter.execute_envelope({})

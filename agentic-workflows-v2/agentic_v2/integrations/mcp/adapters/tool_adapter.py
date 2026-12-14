@@ -197,9 +197,15 @@ class McpToolAdapter:
         except jsonschema.SchemaError as e:
             logger.warning(f"{self.name}: ignoring malformed input_schema: {e.message}")
             return None
-        error = jsonschema.exceptions.best_match(
-            validator_cls(schema).iter_errors(arguments)
-        )
+        try:
+            error = jsonschema.exceptions.best_match(
+                validator_cls(schema).iter_errors(arguments)
+            )
+        except Exception as e:
+            # A schema can pass check_schema and still fail while validating,
+            # e.g. an unresolvable $ref. Treat it like a malformed schema.
+            logger.warning(f"{self.name}: ignoring unusable input_schema: {e}")
+            return None
         if error is None:
             return None
         location = "/".join(str(p) for p in error.absolute_path) or "<root>"

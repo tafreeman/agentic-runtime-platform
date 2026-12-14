@@ -5,6 +5,7 @@ Uses the `websockets` library for async WebSocket client implementation.
 """
 
 import asyncio
+import ipaddress
 import json
 import logging
 from urllib.parse import urlparse
@@ -46,11 +47,13 @@ def _guard_target(url: str) -> tuple[str | None, int]:
     as the HTTP tool path.
 
     Returns:
-        ``(pinned_ip, port)``. ``pinned_ip`` is the validated address to dial
-        when the host is a DNS name, else ``None``.
+        ``(dial_host, port)``: the address to connect to. For a DNS name it is
+        the IP the guard validated; for an IP-literal host, the literal.
+        Always returned, so the caller can always override host and port.
 
     Raises:
-        ValueError: When the guard blocks the URL.
+        ValueError: When the guard blocks the URL, or could not resolve a
+            host name (dialling it unpinned would re-resolve it).
     """
     parsed = urlparse(url)
     http_url = parsed._replace(scheme="https" if parsed.scheme == "wss" else "http")
@@ -59,6 +62,13 @@ def _guard_target(url: str) -> tuple[str | None, int]:
     )
     if err:
         raise ValueError(err)
+    host = parsed.hostname or ""
+    if pinned_ip is None:
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            raise ValueError(f"Could not resolve WebSocket host {host!r}") from None
+        pinned_ip = host
     return pinned_ip, parsed.port or _DEFAULT_PORTS[parsed.scheme]
 
 
@@ -105,20 +115,21 @@ class WebSocketTransport(McpTransport):
 
         try:
             # getaddrinfo blocks; keep it off the event loop.
-            pinned_ip, port = await asyncio.to_thread(_guard_target, self.url)
+            dial_host, port = await asyncio.to_thread(_guard_target, self.url)
             # Dial the address the guard validated (closes the DNS-rebinding
             # window). The URI is left untouched so the Host header and TLS
-            # SNI/certificate check still use the real hostname.
-            pin_kwargs: dict[str, object] = (
-                {"host": pinned_ip, "port": port} if pinned_ip else {}
-            )
+            # SNI/certificate check still use the real hostname. host/port are
+            # passed even for an IP literal: websockets then refuses a
+            # cross-origin redirect, which would otherwise reach a host the
+            # guard never checked.
             self._ws = await websockets.connect(
                 self.url,
                 additional_headers=self.headers,
                 open_timeout=OPEN_TIMEOUT_SEC,
                 ping_interval=PING_INTERVAL_SEC,
                 ping_timeout=PING_TIMEOUT_SEC,
-                **pin_kwargs,
+                host=dial_host,
+                port=port,
             )
         except Exception as e:
             raise ConnectionError(f"WebSocket connection failed: {e}") from e
