@@ -652,11 +652,20 @@ class ExecutionContext:
         Returns the changed file paths, sorted for deterministic output.
         Returns an empty list when the checkpoint recorded no
         fingerprints.
+
+        Raises ``ValueError`` for a checkpoint that is not a JSON object,
+        matching :meth:`restore_checkpoint`; returning ``[]`` there would
+        report a corrupt checkpoint as "nothing changed".
         """
         if not checkpoint_path.exists():
             raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
 
         data = json.loads(checkpoint_path.read_text())
+        if not isinstance(data, dict):
+            raise ValueError(
+                "Invalid checkpoint: expected a JSON object, got "
+                f"{type(data).__name__}"
+            )
         recorded: dict[str, str] = data.get("file_fingerprints", {}) or {}
         current = _fingerprint_files(list(recorded.keys()))
 

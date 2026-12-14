@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from agentic_v2.contracts import StepStatus
+from agentic_v2.contracts import StepResult, StepStatus
 from agentic_v2.engine import (  # Context; Steps; Pipeline; Executor
     DAG,
     EventType,
@@ -1142,3 +1142,30 @@ class TestRetryConfig:
         assert config.should_retry(RuntimeError("test"))
         assert not config.should_retry(KeyError("test"))
         assert not config.should_retry(TypeError("test"))  # Not in retry_on
+
+
+class TestFailFastUnwinds:
+    """fail_fast must wait for cancelled siblings to finish unwinding."""
+
+    @pytest.mark.asyncio
+    async def test_cancelled_sibling_finished_before_return(self):
+        from agentic_v2.engine.pipeline import PipelineExecutor
+
+        unwound = []
+
+        async def slow() -> StepResult:
+            try:
+                await asyncio.sleep(10)
+            except asyncio.CancelledError:
+                await asyncio.sleep(0.05)  # slow cleanup
+                unwound.append("slow")
+                raise
+
+        async def failing() -> StepResult:
+            await asyncio.sleep(0.01)
+            return StepResult(step_name="f", status=StepStatus.FAILED)
+
+        results = await PipelineExecutor._gather_fail_fast([slow(), failing()])
+
+        assert [r.step_name for r in results] == ["f"]
+        assert unwound == ["slow"]

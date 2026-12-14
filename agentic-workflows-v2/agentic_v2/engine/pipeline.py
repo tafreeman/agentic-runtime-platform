@@ -383,12 +383,24 @@ class PipelineExecutor:
                 results.append(result)
 
                 if result.is_failed:
-                    # Cancel remaining tasks
-                    for p in pending:
-                        p.cancel()
+                    await PipelineExecutor._cancel_and_wait(pending)
                     return results
 
         return results
+
+    @staticmethod
+    async def _cancel_and_wait(pending: set[asyncio.Task[Any]]) -> None:
+        """Cancel *pending* tasks and wait until each has finished unwinding.
+
+        Without the wait a slow-to-unwind step keeps running after its group
+        is reported failed and can race the next pipeline element on the
+        shared context. ``return_exceptions=True`` absorbs the children's own
+        ``CancelledError``; if the *caller* is cancelled while waiting, that
+        cancellation still propagates out of ``gather``.
+        """
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
 
     async def _execute_branch(
         self, branch: ConditionalBranch, ctx: ExecutionContext
