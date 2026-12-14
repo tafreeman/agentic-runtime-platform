@@ -25,7 +25,11 @@ export function useNodeConfigUpdate({ runId }: UseNodeConfigUpdateOptions) {
   useEffect(() => {
     if (!runId) return;
 
+    // Set on cleanup so a late (async) onclose cannot re-arm the reconnect.
+    let disposed = false;
+
     const connectWs = () => {
+      if (disposed) return;
       try {
         // Use relative URL so Vite proxy can forward it through /ws
         // When in dev: ws://localhost:5174/ws/execution/{runId}
@@ -50,6 +54,7 @@ export function useNodeConfigUpdate({ runId }: UseNodeConfigUpdateOptions) {
         };
 
         wsRef.current.onclose = () => {
+          if (disposed) return;
           console.log("WebSocket closed, will attempt reconnect in 3s");
           // Attempt reconnect after 3 seconds. Pass connectWs directly (it
           // ignores setTimeout's timer arg) to avoid a 5th nested-function level.
@@ -63,11 +68,16 @@ export function useNodeConfigUpdate({ runId }: UseNodeConfigUpdateOptions) {
     connectWs();
 
     return () => {
-      if (wsRef.current) {
-        wsRef.current.close();
-      }
+      disposed = true;
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
+      }
+      if (wsRef.current) {
+        wsRef.current.onclose = null;
+        wsRef.current.onerror = null;
+        wsRef.current.close();
+        wsRef.current = null;
       }
     };
   }, [runId]);
@@ -87,7 +97,8 @@ export function useNodeConfigUpdate({ runId }: UseNodeConfigUpdateOptions) {
 
       try {
         wsRef.current.send(JSON.stringify(message));
-        console.log(`Sent config update for ${stepName}:`, config);
+        // Log the step name only: config can contain a system_prompt.
+        console.log(`Sent config update for ${stepName}`);
       } catch (error) {
         console.error("Failed to send config update:", error);
       }
