@@ -143,6 +143,16 @@ class TestWebSocketSsrfGuard:
         assert connect.await_args.kwargs["host"] == "10.0.0.5"
         assert connect.await_args.kwargs["port"] == 9000
 
+    async def test_environment_proxy_is_disabled(self) -> None:
+        # websockets 15+ dials through HTTP(S)_PROXY / ALL_PROXY by default, and
+        # the proxy resolves the host itself, so the pinned address would be
+        # ignored. proxy=None keeps the dial on the address the guard checked.
+        with patch(GUARD_SOCKET, return_value=_addrinfo("93.184.216.34")):
+            connect, _ = await _start("wss://example.com/mcp")
+        kwargs = connect.await_args.kwargs
+        assert "proxy" in kwargs
+        assert kwargs["proxy"] is None
+
     async def test_host_name_the_guard_could_not_resolve_is_refused(self) -> None:
         connect = AsyncMock()
         transport = WebSocketTransport("wss://unresolvable.example/mcp")
