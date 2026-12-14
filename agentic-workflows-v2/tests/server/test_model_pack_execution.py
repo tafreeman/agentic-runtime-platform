@@ -93,29 +93,6 @@ class _UseCacheCapturingRunner:
         return {}, {}
 
 
-class _StreamFailsCapturingRunner:
-    """Runner double whose stream breaks so the run() fallback fires."""
-
-    def __init__(self) -> None:
-        self.run_kwargs: dict[str, Any] | None = None
-
-    async def astream(self, _workflow_name: str, **_kwargs: Any) -> Any:
-        raise RuntimeError("stream broken")
-        yield {}  # pragma: no cover - makes this an async generator
-
-    async def run(self, _workflow_name: str, **kwargs: Any) -> Any:
-        self.run_kwargs = kwargs
-        return SimpleNamespace(
-            steps={},
-            token_counts={},
-            models_used={},
-            errors=[],
-            overall_status=StepStatus.SUCCESS,
-            elapsed_seconds=0.0,
-            final_output={},
-        )
-
-
 class _StubTenantLogger:
     def log(self, *_args: Any, **_kwargs: Any) -> None:
         return None
@@ -143,7 +120,7 @@ def _patch_stream_dependencies(
 
 
 # ---------------------------------------------------------------------------
-# _stream_and_run — use_cache forwarding to astream and the run fallback
+# _stream_and_run — use_cache forwarding to astream
 # ---------------------------------------------------------------------------
 
 
@@ -175,24 +152,6 @@ async def test_stream_and_run_defaults_to_cached_compiles(
 
     assert runner.astream_kwargs is not None
     assert runner.astream_kwargs["use_cache"] is True
-
-
-async def test_stream_and_run_fallback_forwards_use_cache_to_run(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    runner = _StreamFailsCapturingRunner()
-    _patch_stream_dependencies(monkeypatch, runner)
-
-    result = await execution._stream_and_run(
-        "wf",
-        "run-pack-3",
-        {"prompt": "hi"},
-        use_cache=False,
-    )
-
-    assert result.overall_status == StepStatus.SUCCESS
-    assert runner.run_kwargs is not None
-    assert runner.run_kwargs["use_cache"] is False
 
 
 # ---------------------------------------------------------------------------

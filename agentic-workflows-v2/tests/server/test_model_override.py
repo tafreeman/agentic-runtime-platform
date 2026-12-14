@@ -354,7 +354,7 @@ async def test_run_whitespace_override_on_native_adapter_not_rejected(
 
 
 # ---------------------------------------------------------------------------
-# execution._stream_and_run — forwarding to astream and the run fallback
+# execution._stream_and_run — forwarding to astream
 # ---------------------------------------------------------------------------
 
 
@@ -373,29 +373,6 @@ class _CapturingRunner:
 
     def extract_metadata(self, *_args: Any, **_kwargs: Any) -> tuple[dict, dict]:
         return {}, {}
-
-
-class _StreamFailsRunner:
-    """Runner double whose stream breaks so the run() fallback fires."""
-
-    def __init__(self) -> None:
-        self.run_kwargs: dict[str, Any] | None = None
-
-    async def astream(self, _workflow_name: str, **_kwargs: Any) -> Any:
-        raise RuntimeError("stream broken")
-        yield {}  # pragma: no cover - makes this an async generator
-
-    async def run(self, _workflow_name: str, **kwargs: Any) -> Any:
-        self.run_kwargs = kwargs
-        return SimpleNamespace(
-            steps={},
-            token_counts={},
-            models_used={},
-            errors=[],
-            overall_status=StepStatus.SUCCESS,
-            elapsed_seconds=0.0,
-            final_output={},
-        )
 
 
 def _patch_stream_dependencies(monkeypatch: pytest.MonkeyPatch, runner: Any) -> None:
@@ -430,25 +407,6 @@ async def test_stream_and_run_forwards_model_override_to_astream(
     assert runner.astream_kwargs["model_override"] == OVERRIDE_ID
     assert runner.astream_kwargs["thread_id"] == "run-override-1"
     assert runner.astream_kwargs["prompt"] == "hi"
-
-
-async def test_stream_and_run_fallback_forwards_model_override_to_run(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    runner = _StreamFailsRunner()
-    _patch_stream_dependencies(monkeypatch, runner)
-
-    result = await execution._stream_and_run(
-        "wf",
-        "run-override-2",
-        {"prompt": "hi"},
-        model_override=OVERRIDE_ID,
-    )
-
-    assert result.overall_status == StepStatus.SUCCESS
-    assert runner.run_kwargs is not None
-    assert runner.run_kwargs["model_override"] == OVERRIDE_ID
-    assert runner.run_kwargs["thread_id"] == "run-override-2"
 
 
 # ---------------------------------------------------------------------------

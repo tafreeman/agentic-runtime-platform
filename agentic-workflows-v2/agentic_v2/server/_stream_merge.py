@@ -6,7 +6,10 @@ into a mutable aggregate state dict produced by :func:`_stream_and_run`.
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+import re
+from typing import Any, Iterable, Mapping
+
+_FAILED_TASK_NOTE = re.compile(r"During task with name '([^']+)'")
 
 
 def _merge_stream_state(
@@ -69,3 +72,43 @@ def _merge_step_updates(
             aggregated_steps[step_name] = merged
         else:
             aggregated_steps[step_name] = dict(step_data)
+
+
+def _unfinished_steps_update(
+    planned: Iterable[str],
+    recorded: Mapping[str, Any],
+    error: Exception,
+) -> dict[str, Any]:
+    """Build a node update for the planned steps a broken stream left unfinished.
+
+    Args:
+        planned: Step names from the workflow definition, in plan order.
+        recorded: Step data already received from the stream.
+        error: Exception that ended the stream.  LangGraph names the node
+            that raised in an exception note.
+
+    Returns:
+        A node update marking the step that raised ``failed`` and every other
+        step without a result ``skipped``.
+    """
+    raised = {
+        name
+        for note in getattr(error, "__notes__", [])
+        for name in _FAILED_TASK_NOTE.findall(note)
+    }
+    steps: dict[str, Any] = {}
+    for name in planned:
+        if name in raised:
+            steps[name] = {
+                "status": "failed",
+                "error": str(error) or type(error).__name__,
+                "error_type": type(error).__name__,
+            }
+        elif name not in recorded:
+            steps[name] = {
+                "status": "skipped",
+                "metadata": {
+                    "skip_reason": "run failed before this step reported a result"
+                },
+            }
+    return {"unfinished": {"steps": steps}}
