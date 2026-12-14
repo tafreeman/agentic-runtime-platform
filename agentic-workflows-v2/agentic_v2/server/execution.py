@@ -92,6 +92,7 @@ from ._stream_merge import (  # noqa: F401
     _merge_step_updates,
     _merge_stream_payload,
     _merge_stream_state,
+    _unfinished_steps_update,
 )
 from .evaluation import score_workflow_result
 from .result_normalization import as_dict, normalize_workflow_result
@@ -367,8 +368,11 @@ async def _stream_and_run(
 
     When *adapter_name* is ``"langchain"`` (the default), iterates over the
     LangGraph async stream, broadcasting ``step_start`` and ``step_end``
-    events via WebSocket.  Falls back to a non-streaming ``invoke`` if the
-    stream raises an exception.
+    events via WebSocket.  If the stream raises, the run is returned as
+    failed with the steps completed so far; it is never executed a second
+    time, because completed steps and their tool calls would repeat.  The
+    step that raised is recorded ``failed`` and any other planned step
+    without a result ``skipped``.
 
     Args:
         workflow_name: Name of the workflow to execute.
@@ -439,30 +443,50 @@ async def _stream_and_run(
                 scoring_listener=scoring_listener,
                 step_observers=step_observers,
             )
-
-        result = _build_stream_result(
-            aggregated_state,
-            workflow_name=workflow_name,
-            run_id=run_id,
-            started_perf=started_perf,
-        )
-        if scoring_listener is not None:
-            result.metadata["step_scores"] = scoring_listener.get_summary()
-        return result
     except Exception as stream_err:
-        logger.warning("Streaming failed (%s); falling back to invoke", stream_err)
-        fallback = await _get_lc_runner().run(
-            workflow_name,
-            thread_id=run_id,
-            model_override=model_override,
-            use_cache=use_cache,
-            **workflow_inputs,
+        logger.warning(
+            "Workflow stream failed for run_id=%s: %s",
+            run_id,
+            stream_err,
+            exc_info=True,
         )
-        return normalize_workflow_result(
-            fallback,
-            workflow_name=workflow_name,
-            run_id=run_id,
+        # An exception with no message must still mark the run as failed.
+        aggregated_state["errors"].append(str(stream_err) or type(stream_err).__name__)
+        # Record the whole plan, not only the steps that reported a result.
+        cfg = load_workflow_config(workflow_name)
+        unfinished = _unfinished_steps_update(
+            [step.name for step in cfg.steps], aggregated_state["steps"], stream_err
         )
+        _merge_stream_state(aggregated_state, unfinished)
+        try:
+            await _broadcast_node_steps(
+                unfinished,
+                aggregated_state=aggregated_state,
+                run_id=run_id,
+                tenant_id=tenant_id,
+                now=datetime.now(UTC).isoformat(),
+                step_start_times=step_start_times,
+                last_status_by_step=last_status_by_step,
+                scoring_listener=scoring_listener,
+                step_observers=step_observers,
+            )
+        except Exception:
+            # The broadcast may be what failed; the run record still matters.
+            logger.warning(
+                "Could not report unfinished steps for run_id=%s",
+                run_id,
+                exc_info=True,
+            )
+
+    result = _build_stream_result(
+        aggregated_state,
+        workflow_name=workflow_name,
+        run_id=run_id,
+        started_perf=started_perf,
+    )
+    if scoring_listener is not None:
+        result.metadata["step_scores"] = scoring_listener.get_summary()
+    return result
 
 
 def _build_stream_result(

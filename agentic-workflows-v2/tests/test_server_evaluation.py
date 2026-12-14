@@ -61,6 +61,20 @@ def _build_result(status: StepStatus = StepStatus.SUCCESS) -> WorkflowResult:
     return result
 
 
+class _StreamingRunner:
+    """LangChain runner double that streams one successful step."""
+
+    async def astream(self, *_args, **_kwargs):
+        step = {"status": "success", "outputs": {"review": "Looks fine"}}
+        yield {"node": {"steps": {"analyze": step}}}
+
+    def resolve_outputs(self, *_args):
+        return {"review": "Looks fine", "summary": "No critical issues."}
+
+    def extract_metadata(self, *_args):
+        return {}, {}
+
+
 def _build_workflow_definition() -> WorkflowConfig:
     return WorkflowConfig(
         name="code_review",
@@ -845,9 +859,6 @@ async def test_sse_payload_includes_hard_gates(monkeypatch):
 
         return WorkflowConfig(name=name, inputs={}, outputs={}, steps=[])
 
-    async def _fake_run(*_args, **_kwargs):
-        return _build_result(StepStatus.SUCCESS)
-
     async def _fake_broadcast(_run_id: str, event: dict):
         events.append(event)
 
@@ -861,9 +872,7 @@ async def test_sse_payload_includes_hard_gates(monkeypatch):
     monkeypatch.setattr(
         result_normalization, "adapt_sample_to_workflow_inputs", lambda *_a, **_k: {}
     )
-    monkeypatch.setattr(
-        execution_mod, "_get_lc_runner", lambda: type("R", (), {"run": _fake_run})()
-    )
+    monkeypatch.setattr(execution_mod, "_get_lc_runner", _StreamingRunner)
     monkeypatch.setattr(execution_mod.websocket.manager, "broadcast", _fake_broadcast)
     monkeypatch.setattr(
         execution_mod.run_logger, "log", lambda *_a, **_k: Path("dummy.json")
@@ -902,9 +911,6 @@ async def test_sse_payload_includes_hard_gates(monkeypatch):
 async def test_run_log_evaluation_has_gate_fields(monkeypatch):
     captured: dict = {}
 
-    async def _fake_run(*_args, **_kwargs):
-        return _build_result(StepStatus.SUCCESS)
-
     async def _fake_broadcast(_run_id: str, _event: dict):
         return None
 
@@ -927,9 +933,7 @@ async def test_run_log_evaluation_has_gate_fields(monkeypatch):
     monkeypatch.setattr(
         result_normalization, "adapt_sample_to_workflow_inputs", lambda *_a, **_k: {}
     )
-    monkeypatch.setattr(
-        execution_mod, "_get_lc_runner", lambda: type("R", (), {"run": _fake_run})()
-    )
+    monkeypatch.setattr(execution_mod, "_get_lc_runner", _StreamingRunner)
     monkeypatch.setattr(execution_mod.websocket.manager, "broadcast", _fake_broadcast)
 
     # execution.py calls run_logger.for_tenant(tenant_id).log(...) — patch
@@ -975,9 +979,6 @@ async def test_run_log_persists_when_judge_required_unmet(monkeypatch):
     captured: dict = {}
     events: list[dict] = []
 
-    async def _fake_run(*_args, **_kwargs):
-        return _build_result(StepStatus.SUCCESS)
-
     async def _fake_broadcast(_run_id: str, event: dict):
         events.append(event)
 
@@ -996,9 +997,7 @@ async def test_run_log_persists_when_judge_required_unmet(monkeypatch):
     monkeypatch.setattr(
         result_normalization, "adapt_sample_to_workflow_inputs", lambda *_a, **_k: {}
     )
-    monkeypatch.setattr(
-        execution_mod, "_get_lc_runner", lambda: type("R", (), {"run": _fake_run})()
-    )
+    monkeypatch.setattr(execution_mod, "_get_lc_runner", _StreamingRunner)
     monkeypatch.setattr(execution_mod.websocket.manager, "broadcast", _fake_broadcast)
     # Force the judge-required policy on; the key-free judge then escalates.
     monkeypatch.setattr(
@@ -1047,9 +1046,6 @@ async def test_run_log_persists_when_judge_required_unmet(monkeypatch):
 async def test_sse_payload_schema_validation(monkeypatch):
     events: list[dict] = []
 
-    async def _fake_run(*_args, **_kwargs):
-        return _build_result(StepStatus.SUCCESS)
-
     async def _fake_broadcast(_run_id: str, event: dict):
         events.append(event)
 
@@ -1068,9 +1064,7 @@ async def test_sse_payload_schema_validation(monkeypatch):
     monkeypatch.setattr(
         result_normalization, "adapt_sample_to_workflow_inputs", lambda *_a, **_k: {}
     )
-    monkeypatch.setattr(
-        execution_mod, "_get_lc_runner", lambda: type("R", (), {"run": _fake_run})()
-    )
+    monkeypatch.setattr(execution_mod, "_get_lc_runner", _StreamingRunner)
     monkeypatch.setattr(execution_mod.websocket.manager, "broadcast", _fake_broadcast)
     monkeypatch.setattr(
         execution_mod.run_logger, "log", lambda *_a, **_k: Path("dummy.json")
