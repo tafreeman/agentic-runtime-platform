@@ -1,3 +1,5 @@
+import { assertShape, validateSchema } from "./responseShape";
+import { stepResultSchema } from "./step_result.schema.generated";
 import type {
   AgentInfo,
   ChatRequest,
@@ -302,9 +304,48 @@ export function listRuns(workflow?: string, limit = 50): Promise<RunSummary[]> {
   return fetchJSON(`${BASE}/runs?${params}`);
 }
 
-/** Get full run detail. */
-export function getRunDetail(filename: string): Promise<RunDetail> {
-  return fetchJSON(`${BASE}/runs/${encodeURIComponent(filename)}`);
+const RUN_DETAIL_ENDPOINT = "GET /api/runs/{filename}";
+
+/**
+ * StepResultRecord, with only the fields every stored step has ever carried
+ * marked required. The server returns older on-disk steps raw when they fail
+ * read-time validation (see `_revalidate_steps` in server/routes/runs.py),
+ * and those can lack `input`/`output`; fields that are present must still
+ * have the schema's types.
+ */
+const RUN_DETAIL_STEP_SCHEMA = {
+  ...stepResultSchema,
+  required: ["step_name", "status"],
+};
+
+/**
+ * Get full run detail.
+ *
+ * The body is checked before the views see it: it must be an object whose
+ * `steps` is an array of records matching the committed StepResultRecord
+ * schema (see RUN_DETAIL_STEP_SCHEMA for the legacy allowance). A mismatch
+ * throws {@link ApiResponseShapeError} naming each path.
+ */
+export async function getRunDetail(filename: string): Promise<RunDetail> {
+  const body = await fetchJSON<unknown>(
+    `${BASE}/runs/${encodeURIComponent(filename)}`
+  );
+  assertShape(
+    RUN_DETAIL_ENDPOINT,
+    validateSchema(body, {
+      type: "object",
+      required: ["steps"],
+      properties: { steps: { type: "array" } },
+    })
+  );
+  const steps = (body as { steps: unknown[] }).steps;
+  assertShape(
+    RUN_DETAIL_ENDPOINT,
+    steps.flatMap((step, index) =>
+      validateSchema(step, RUN_DETAIL_STEP_SCHEMA, `steps[${index}]`)
+    )
+  );
+  return body as RunDetail;
 }
 
 /** Get aggregate run stats. */

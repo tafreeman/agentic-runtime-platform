@@ -192,6 +192,64 @@ writeFileSync(stepResultOutPath, STEP_RESULT_HEADER + stepResultTs, 'utf8');
 console.log(`Wrote ${stepResultOutPath}`);
 
 // ---------------------------------------------------------------------------
+// step_result.schema.generated.ts
+//
+// The same schema as a runtime value, for the response shape check in
+// src/api/responseShape.ts. Only validation keywords are kept: `title`,
+// `description` and `default` change nothing about what a value may be.
+// The UI image builds from ui/ alone, so the schema is embedded rather than
+// imported from tests/schemas/.
+// ---------------------------------------------------------------------------
+
+const NON_VALIDATION_KEYS = new Set(['title', 'description', 'default']);
+
+function validationSchema(value) {
+  if (Array.isArray(value)) return value.map(validationSchema);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !NON_VALIDATION_KEYS.has(key))
+      .map(([key, inner]) => [
+        key,
+        // `properties` maps field names to schemas: keep every name.
+        key === 'properties'
+          ? Object.fromEntries(
+              Object.entries(inner).map(([name, prop]) => [name, validationSchema(prop)]),
+            )
+          : validationSchema(inner),
+      ]),
+  );
+}
+
+const STEP_RESULT_SCHEMA_HEADER = `/**
+ * AUTO-GENERATED — DO NOT EDIT BY HAND
+ *
+ * Regenerate with: npm run generate:types (from agentic-workflows-v2/ui/)
+ *
+ * Source JSON Schema: agentic-workflows-v2/tests/schemas/step_result.schema.json
+ * Origin Pydantic model: agentic_v2.contracts.messages.StepResultRecord
+ *
+ * Validation keywords only (no title, description or default). A unit test
+ * compares it with the committed schema.
+ */
+`;
+
+const stepResultValidation = validationSchema(
+  JSON.parse(readFileSync(schemaPath('step_result.schema.json'), 'utf8')),
+);
+const stepResultSchemaOutPath = outPath('step_result.schema.generated.ts');
+writeFileSync(
+  stepResultSchemaOutPath,
+  `${STEP_RESULT_SCHEMA_HEADER}export const stepResultSchema = ${JSON.stringify(
+    stepResultValidation,
+    null,
+    2,
+  )} as const;\n`,
+  'utf8',
+);
+console.log(`Wrote ${stepResultSchemaOutPath}`);
+
+// ---------------------------------------------------------------------------
 // dag_response.generated.ts
 // ---------------------------------------------------------------------------
 
