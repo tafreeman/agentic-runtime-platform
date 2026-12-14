@@ -15,7 +15,9 @@ def parse_judge_json(text: str) -> dict[str, Any] | None:
     """Extract and parse a JSON object from judge output.
 
     Handles markdown code fences, then falls back to the span between the
-    first ``{`` and the last ``}``. Returns ``None`` when nothing parses.
+    first ``{`` and the last ``}``. Returns ``None`` when no JSON object
+    parses: a list or a bare value is not a judge verdict, and callers
+    read the result as a mapping.
     """
     if len(text) > _MAX_PARSE_LEN:
         text = text[:_MAX_PARSE_LEN]
@@ -23,16 +25,20 @@ def parse_judge_json(text: str) -> dict[str, Any] | None:
     if match:
         text = match.group(1)
 
-    try:
-        parsed: dict[str, Any] = json.loads(text)
+    parsed = _loads_object(text)
+    if parsed is not None:
         return parsed
-    except json.JSONDecodeError:
-        start = text.find("{")
-        end = text.rfind("}")
-        if start != -1 and end != -1:
-            try:
-                fallback: dict[str, Any] = json.loads(text[start : end + 1])
-                return fallback
-            except json.JSONDecodeError:
-                pass
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end != -1:
+        return _loads_object(text[start : end + 1])
     return None
+
+
+def _loads_object(text: str) -> dict[str, Any] | None:
+    """Return ``text`` parsed as a JSON object, or ``None``."""
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    return value if isinstance(value, dict) else None

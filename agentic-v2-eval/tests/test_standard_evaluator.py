@@ -100,6 +100,18 @@ def test_empty_score_when_no_runs_parse() -> None:
     assert score.runs == 2
 
 
+@pytest.mark.parametrize("reply", ["[1, 2]", "5", '"fine"', '{"scores": [7, 8]}'])
+def test_score_prompt_skips_a_judge_reply_that_is_not_a_score_object(
+    reply: str,
+) -> None:
+    client = SequencedLLMClient([reply, standard_payload(8, 8, 8, 8, 8)])
+    evaluator = StandardEvaluator(client)
+
+    score = evaluator.score_prompt("prompt.md", "content", runs=2)
+
+    assert score.overall_score == 8.0
+
+
 def test_score_prompt_aggregates_medians_and_deduplicates_improvements() -> None:
     client = SequencedLLMClient(
         [

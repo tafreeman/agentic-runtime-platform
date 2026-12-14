@@ -224,11 +224,20 @@ class PatternEvaluator:
             return self._create_empty_score(prompt_name, pattern, model, runs)
 
         # Robust aggregation: median across all successful runs
+        # A run whose score block is not a mapping contributes nothing to it.
         universal = self._aggregate_scores(
-            [r.get("universal_scores", {}) for r in all_results]
+            [
+                r["universal_scores"]
+                for r in all_results
+                if isinstance(r.get("universal_scores"), dict)
+            ]
         )
         pattern_s = self._aggregate_scores(
-            [r.get("pattern_scores", {}) for r in all_results]
+            [
+                r["pattern_scores"]
+                for r in all_results
+                if isinstance(r.get("pattern_scores"), dict)
+            ]
         )
 
         # Universal: sum of 0-5 dimensions (PIF, POI, PC, CA, SRC, IR → max 30)

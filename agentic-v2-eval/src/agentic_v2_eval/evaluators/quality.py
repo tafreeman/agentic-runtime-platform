@@ -6,6 +6,7 @@ Relevance, Groundedness, and Similarity -- each defined in
 judge.  Registered as ``"quality"`` in the :class:`EvaluatorRegistry`.
 """
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,7 +14,9 @@ from agentic_v2_eval.interfaces import LLMClientProtocol
 from agentic_v2_eval.rubrics import load_rubric
 
 from .base import EvaluatorRegistry
-from .llm import STANDARD_CHOICES, Choice
+from .llm import STANDARD_CHOICES, Choice, match_choice
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -61,7 +64,12 @@ class QualityEvaluator:
         output: str,
         model_override: str | None = None,
     ) -> float:
-        """Evaluate an output against a definition."""
+        """Evaluate an output against a definition.
+
+        Raises:
+            Exception: Whatever the judge client raised; the failure is not
+                turned into a score.
+        """
 
         # Prepare variables
         variables = dict(inputs)
@@ -80,34 +88,21 @@ class QualityEvaluator:
 
         model = model_override or definition.model_id
 
+        # A failed judge call propagates: returning 0.0 would make an
+        # outage indistinguishable from the lowest real score.
         try:
             response = self.llm_client.generate_text(
                 model_name=model, prompt=full_prompt, temperature=0.0
             )
-
-            return self._extract_score(response, definition.choices)
-        except Exception as e:
-            print(f"Evaluation failed: {e}")
-            return 0.0
+        except Exception:
+            logger.exception("Quality judge call failed for %s", definition.name)
+            raise
+        return self._extract_score(response, definition.choices)
 
     def _extract_score(self, response: str, choices: list[Choice]) -> float:
-        """Extract score using choice matching."""
-        response_lower = response.strip().lower()
-        lines = response_lower.split("\n")
-        last_line = lines[-1].strip() if lines else ""
-
-        # Exact match on last line
-        for choice in choices:
-            if last_line == choice.label.lower():
-                return choice.score
-
-        # Containment in last few lines
-        search_text = "\n".join(lines[-3:]) if len(lines) >= 3 else response_lower
-        for choice in choices:
-            if choice.label.lower() in search_text:
-                return choice.score
-
-        return 0.0
+        """Extract score using choice matching; 0.0 when no verdict is found."""
+        choice = match_choice(response, choices)
+        return choice.score if choice else 0.0
 
 
 # =============================================================================
@@ -135,9 +130,9 @@ def _load_definitions() -> dict[str, LLMEvaluatorDefinition]:
                 model_id=data.get("model_id", "gh:gpt-4o"),
             )
 
-    except Exception as e:
-        print(f"Failed to load quality definitions: {e}")
-        # Fallback to empty or raise depending on strictness
+    except Exception:
+        # Import-time load: keep the module importable without the rubric.
+        logger.exception("Failed to load quality definitions")
 
     return definitions
 

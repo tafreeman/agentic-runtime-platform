@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from agentic_v2_eval.evaluators.llm import Choice, LLMEvaluator
+import pytest
+from agentic_v2_eval.adapters.llm_client import LLMClientAdapter
+from agentic_v2_eval.evaluators.llm import STANDARD_CHOICES, Choice, LLMEvaluator
 
 
 class FakeLLMClient:
@@ -68,6 +70,64 @@ def test_choice_matching_searches_last_few_lines() -> None:
     )
 
     assert result == ("ok", 0.5)
+
+
+def make_numeric_evaluator(client: Any) -> LLMEvaluator:
+    return LLMEvaluator(
+        model_id="judge-model",
+        system_prompt="",
+        prompt_template="{{completion}}",
+        choices=list(STANDARD_CHOICES),
+        llm_client=client,
+    )
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ("It has 2 small typos.\nScore: 4", ("4", 0.75)),
+        ("Rationale in 3 parts.\nFinal score: 4/5", ("4", 0.75)),
+        ("Overall I rate it 2 out of 5", ("2", 0.25)),
+        ("Version 10 of the answer.\nNo verdict.", None),
+        ("Between 3 and 4.", None),
+    ],
+)
+def test_choice_matching_reads_whole_labels_not_digits_inside_text(
+    response: str, expected: tuple[str, float] | None
+) -> None:
+    evaluator = make_numeric_evaluator(FakeLLMClient("unused"))
+
+    assert evaluator.get_score_from_response(response) == expected
+
+
+def test_choice_matching_prefers_the_longer_label_that_contains_another() -> None:
+    evaluator = LLMEvaluator(
+        model_id="judge-model",
+        system_prompt="",
+        prompt_template="{{completion}}",
+        choices=[Choice("agree", 0.75), Choice("strongly agree", 1.0)],
+        llm_client=FakeLLMClient("unused"),  # type: ignore[arg-type]
+    )
+
+    result = evaluator.get_score_from_response("Verdict: I strongly agree.")
+
+    assert result == ("strongly agree", 1.0)
+
+
+def test_evaluate_records_no_seed_when_the_client_cannot_send_one() -> None:
+    client = FakeLLMClient("excellent")
+    client.supports_seed = False  # type: ignore[attr-defined]
+    evaluator = make_evaluator(client)
+
+    result = evaluator.evaluate("completion", input="question")
+
+    assert result["judge_seed"] is None
+
+
+def test_tools_llm_adapter_declares_it_cannot_send_a_seed() -> None:
+    # tools.llm.LLMClient.generate_text has no seed parameter, so a seed
+    # recorded for an adapter-backed judge would never have reached it.
+    assert LLMClientAdapter.supports_seed is False
 
 
 def test_evaluate_returns_error_when_no_client_configured() -> None:

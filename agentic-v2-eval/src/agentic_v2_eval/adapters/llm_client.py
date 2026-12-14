@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, ClassVar
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +40,10 @@ class LLMClientAdapter:
         ...     llm_client=client,
         ... )
     """
+
+    # tools.llm.LLMClient.generate_text takes no seed, so a seed passed
+    # here is dropped; evaluators read this to avoid recording it.
+    supports_seed: ClassVar[bool] = False
 
     default_model: str | None = None
     default_temperature: float = 0.0
