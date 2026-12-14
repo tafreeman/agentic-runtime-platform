@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import RunDetailPage from "../pages/RunDetailPage";
+import { ApiResponseShapeError } from "../api/responseShape";
 
 const mockUseRunDetail = vi.fn();
 const mockUseRunEvaluationDetail = vi.fn();
@@ -374,6 +375,29 @@ describe("RunDetailPage", () => {
     expect(alert).toHaveTextContent(/check the name or link/i);
     expect(alert).not.toHaveTextContent("API 404");
     expect(alert).not.toHaveTextContent("[!]");
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a run detail shape mismatch with the offending path and a retry", () => {
+    const refetch = vi.fn();
+    mockUseRunDetail.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new ApiResponseShapeError("GET /api/runs/{filename}", [
+        "steps[1].status: expected string, got number",
+      ]),
+      refetch,
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderAtRoute("drifted.json");
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/couldn't load this run/i);
+    expect(alert).toHaveTextContent("steps[1].status: expected string, got number");
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refetch).toHaveBeenCalledTimes(1);

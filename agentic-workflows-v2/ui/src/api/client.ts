@@ -1,3 +1,5 @@
+import { assertShape, validateSchema } from "./responseShape";
+import { stepResultSchema } from "./step_result.schema.generated";
 import type {
   AgentInfo,
   ChatRequest,
@@ -302,9 +304,35 @@ export function listRuns(workflow?: string, limit = 50): Promise<RunSummary[]> {
   return fetchJSON(`${BASE}/runs?${params}`);
 }
 
-/** Get full run detail. */
-export function getRunDetail(filename: string): Promise<RunDetail> {
-  return fetchJSON(`${BASE}/runs/${encodeURIComponent(filename)}`);
+const RUN_DETAIL_ENDPOINT = "GET /api/runs/{filename}";
+
+/**
+ * Get full run detail.
+ *
+ * The body is checked before the views see it: it must be an object whose
+ * `steps` is an array of records matching the committed StepResultRecord
+ * schema. A mismatch throws {@link ApiResponseShapeError} naming each path.
+ */
+export async function getRunDetail(filename: string): Promise<RunDetail> {
+  const body = await fetchJSON<unknown>(
+    `${BASE}/runs/${encodeURIComponent(filename)}`
+  );
+  assertShape(
+    RUN_DETAIL_ENDPOINT,
+    validateSchema(body, {
+      type: "object",
+      required: ["steps"],
+      properties: { steps: { type: "array" } },
+    })
+  );
+  const steps = (body as { steps: unknown[] }).steps;
+  assertShape(
+    RUN_DETAIL_ENDPOINT,
+    steps.flatMap((step, index) =>
+      validateSchema(step, stepResultSchema, `steps[${index}]`)
+    )
+  );
+  return body as RunDetail;
 }
 
 /** Get aggregate run stats. */
