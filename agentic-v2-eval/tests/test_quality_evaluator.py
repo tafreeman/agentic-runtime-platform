@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from agentic_v2_eval.evaluators.quality import (
     COHERENCE,
     STANDARD_CHOICES,
@@ -159,10 +161,10 @@ class TestQualityEvaluator:
         score = evaluator._extract_score("excellent", choices)
         assert score == 1.0
 
-    def test_evaluate_handles_error(self):
-        """Test that errors return 0.0 score."""
+    def test_evaluate_raises_when_the_judge_call_fails(self):
+        """A judge outage is not a score of 0.0: the error reaches the caller."""
         mock_client = MagicMock()
-        mock_client.generate_text.side_effect = Exception("API Error")
+        mock_client.generate_text.side_effect = RuntimeError("API Error")
 
         evaluator = QualityEvaluator(llm_client=mock_client)
 
@@ -173,13 +175,22 @@ class TestQualityEvaluator:
             choices=STANDARD_CHOICES,
         )
 
-        score = evaluator.evaluate(
-            definition=definition,
-            inputs={},
-            output="test",
+        with pytest.raises(RuntimeError, match="API Error"):
+            evaluator.evaluate(
+                definition=definition,
+                inputs={},
+                output="test",
+            )
+
+    def test_extract_score_ignores_numbers_in_the_reasoning(self):
+        """A count in the rationale is not read as the verdict."""
+        evaluator = QualityEvaluator(llm_client=MagicMock())
+
+        score = evaluator._extract_score(
+            "It has 2 small typos.\nScore: 4", STANDARD_CHOICES
         )
 
-        assert score == 0.0
+        assert score == 0.75
 
     def test_template_substitution(self):
         """Test that template variables are substituted."""

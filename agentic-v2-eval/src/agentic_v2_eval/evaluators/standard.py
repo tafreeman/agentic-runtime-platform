@@ -155,7 +155,11 @@ class StandardEvaluator:
             "specificity",
             "completeness",
         ]:
-            values = [s["scores"].get(dim, 0) for s in all_scores if "scores" in s]
+            values = [
+                s["scores"].get(dim, 0)
+                for s in all_scores
+                if isinstance(s.get("scores"), dict)
+            ]
             final_scores[dim] = statistics.median(values) if values else 0
 
         # Uniform weights for now (or load from rubric in future)

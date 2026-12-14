@@ -8,6 +8,8 @@ Registered as ``"llm"`` in the :class:`EvaluatorRegistry`.
 from __future__ import annotations
 
 import logging
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,6 +21,7 @@ __all__ = [
     "STANDARD_CHOICES",
     "LLMClientProtocol",
     "LLMEvaluator",
+    "match_choice",
 ]
 
 logger = logging.getLogger(__name__)
@@ -45,6 +48,52 @@ STANDARD_CHOICES = [
     Choice("5", 1.0),
 ]
 
+# Lines at the end of a judge reply searched for a verdict label.
+_VERDICT_TAIL_LINES = 3
+# The scale part of a rating ("4/5", "4 out of 5"), which names no choice.
+_RATING_SCALE_RE = re.compile(r"\s*(?:/|\bout\s+of\b)\s*\d+")
+
+
+def match_choice(response: str, choices: Sequence[Choice]) -> Choice | None:
+    """Return the choice a judge reply names as its verdict, or ``None``.
+
+    An exact label on the last line wins. Otherwise the last line, then
+    the last few lines, are searched for labels as whole words, so the
+    ``2`` in "2 typos" or the ``1`` in "10" is not read as a rating, and
+    the scale in "4/5" is ignored. A label inside a longer matched label
+    ("agree" in "strongly agree") does not count. When a search finds two
+    different labels, the reply is ambiguous and the next search runs;
+    ``None`` means no unambiguous verdict.
+    """
+    lines = response.strip().lower().split("\n")
+    last_line = lines[-1].strip()
+    for choice in choices:
+        if last_line == choice.label.lower():
+            return choice
+    for text in (last_line, "\n".join(lines[-_VERDICT_TAIL_LINES:])):
+        found = _labels_in(_RATING_SCALE_RE.sub("", text), choices)
+        if len(found) == 1:
+            return found[0]
+    return None
+
+
+def _labels_in(text: str, choices: Sequence[Choice]) -> list[Choice]:
+    """Return the choices whose label appears in ``text`` as whole words."""
+    found = [
+        choice
+        for choice in choices
+        if re.search(rf"(?<!\w){re.escape(choice.label.lower())}(?!\w)", text)
+    ]
+    labels = [choice.label.lower() for choice in found]
+    return [
+        choice
+        for choice in found
+        if not any(
+            choice.label.lower() != other and choice.label.lower() in other
+            for other in labels
+        )
+    ]
+
 
 @EvaluatorRegistry.register("llm")
 @dataclass
@@ -58,7 +107,9 @@ class LLMEvaluator(Evaluator):
 
     The judge model id and seed are recorded in every result dict under
     ``judge_model_id`` and ``judge_seed`` so that consecutive eval runs
-    can be compared for judge drift and results are reproducible.
+    can be compared for judge drift. ``judge_seed`` is ``None`` when the
+    client sets ``supports_seed = False``, as the ``tools.llm`` adapter
+    does, because the seed never reaches the provider.
 
     Attributes:
         model_id: LLM model identifier for the judge.
@@ -66,9 +117,9 @@ class LLMEvaluator(Evaluator):
         prompt_template: User prompt with ``{{variable}}`` placeholders.
         choices: Ordered list of :class:`Choice` labels and scores.
         llm_client: Client satisfying :class:`LLMClientProtocol`.
-        seed: Fixed RNG seed passed to the provider for deterministic
-            sampling.  Defaults to ``0``.  Providers that do not support
-            a seed parameter silently ignore the kwarg.
+        seed: Fixed RNG seed passed to the client for deterministic
+            sampling.  Defaults to ``0``.  Clients that cannot forward it
+            should set ``supports_seed = False`` so it is not recorded.
     """
 
     model_id: str
@@ -80,24 +131,8 @@ class LLMEvaluator(Evaluator):
 
     def get_score_from_response(self, response: str) -> tuple[str, float] | None:
         """Extract score from LLM response using choice matching."""
-        response_lower = response.strip().lower()
-
-        # Try to find the score in the last line (most reliable)
-        lines = response_lower.strip().split("\n")
-        last_line = lines[-1].strip() if lines else ""
-
-        # Check for exact matches first
-        for choice in self.choices:
-            if last_line == choice.label.lower():
-                return (choice.label, choice.score)
-
-        # Then check for containment in last few lines
-        search_text = "\n".join(lines[-3:]) if len(lines) >= 3 else response_lower
-        for choice in self.choices:
-            if choice.label.lower() in search_text:
-                return (choice.label, choice.score)
-
-        return None
+        choice = match_choice(response, self.choices)
+        return (choice.label, choice.score) if choice else None
 
     def evaluate(self, output: str, **kwargs: Any) -> dict[str, Any]:
         """Evaluate output using the LLM judge.
@@ -129,10 +164,13 @@ class LLMEvaluator(Evaluator):
         full_prompt += f"{prompt}"
 
         # Judge fingerprint included in every result for reproducibility
-        # and judge-drift comparison across runs.
+        # and judge-drift comparison across runs. A client that declares
+        # it cannot send a seed gets ``None``: recording a seed the
+        # provider never saw would claim reproducibility that is not there.
+        sends_seed = getattr(self.llm_client, "supports_seed", True)
         judge_fingerprint: dict[str, Any] = {
             "judge_model_id": self.model_id,
-            "judge_seed": self.seed,
+            "judge_seed": self.seed if sends_seed else None,
         }
 
         try:

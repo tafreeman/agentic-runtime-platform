@@ -177,6 +177,32 @@ class TestPatternEvaluator:
         assert result.pattern == "react"
         assert result.hard_gates_passed is True
 
+    @pytest.mark.parametrize(
+        "reply", ["[1, 2]", "5", '{"universal_scores": [5], "pattern_scores": 4}']
+    )
+    def test_score_pattern_skips_a_judge_reply_that_is_not_a_score_object(self, reply):
+        """One malformed judge reply must not crash the aggregation."""
+        valid = (
+            '{"universal_scores": {"PIF": 5, "POI": 5, "PC": 5, "CA": 5,'
+            ' "SRC": 5, "PR": 0.9, "IR": 5},'
+            ' "pattern_scores": {"R1": 5, "R2": 5, "R3": 5}, "failures": []}'
+        )
+        mock_client = MagicMock()
+        mock_client.generate_text.side_effect = [reply, valid]
+
+        evaluator = PatternEvaluator(llm_client=mock_client)
+
+        result = evaluator.score_pattern(
+            prompt_name="react-prompt.md",
+            prompt_content="Think step by step...",
+            model_output="Thought: ...",
+            pattern="react",
+            runs=2,
+        )
+
+        assert result.universal_scores["PIF"] == 5
+        assert result.hard_gates_passed is True
+
     def test_score_pattern_with_failed_hard_gates(self):
         """Test scoring with hard gate failures."""
         mock_client = MagicMock()
