@@ -31,6 +31,19 @@ from ..base import BaseTool, ToolResult
 
 # Upper bound on waiting for a killed child to be reaped.
 _REAP_TIMEOUT_S = 5.0
+# Per-stream cap on captured output (1 MiB). Applied inside the child (to the
+# captured stdout/stderr text) and by the parent when draining the child's pipes.
+MAX_OUTPUT_BYTES = 1024 * 1024
+# The child's single JSON line holds four fields (stdout, stderr, result,
+# error). json.dumps escapes a non-ASCII character to as many as 12 bytes, so
+# each field is clipped to MAX_OUTPUT_BYTES characters AND to this multiple of
+# it once escaped. (ensure_ascii stays on: the child's stdout may be cp1252.)
+_ESCAPED_FIELD_FACTOR = 3
+# The parent's pipe cap for that line: four bounded fields, plus headroom for
+# the keys and truncation notices.
+_ENVELOPE_CAP_FACTOR = 4 * _ESCAPED_FIELD_FACTOR + 4
+_DRAIN_CHUNK_BYTES = 64 * 1024
+_TRUNCATION_NOTICE = "\n...[output truncated]"
 
 
 class CodeExecutionTool(BaseTool):
@@ -281,6 +294,39 @@ class CodeExecutionTool(BaseTool):
             # original outcome.
             return
 
+    @staticmethod
+    async def _drain_capped(
+        stream: asyncio.StreamReader | None, cap: int
+    ) -> tuple[bytes, bool]:
+        """Read *stream* to EOF, keeping at most *cap* bytes.
+
+        Keeps draining after the cap so the child never blocks on a full pipe.
+        Returns ``(kept_bytes, was_truncated)``.
+        """
+        if stream is None:
+            return b"", False
+        kept = bytearray()
+        truncated = False
+        while chunk := await stream.read(_DRAIN_CHUNK_BYTES):
+            room = cap - len(kept)
+            if room > 0:
+                kept.extend(chunk[:room])
+            if len(chunk) > room:
+                truncated = True
+        return bytes(kept), truncated
+
+    @classmethod
+    async def _collect_output(
+        cls, proc: asyncio.subprocess.Process
+    ) -> tuple[tuple[bytes, bool], tuple[bytes, bool]]:
+        """Collect capped stdout/stderr and wait for the child to exit."""
+        stdout, stderr = await asyncio.gather(
+            cls._drain_capped(proc.stdout, MAX_OUTPUT_BYTES * _ENVELOPE_CAP_FACTOR),
+            cls._drain_capped(proc.stderr, MAX_OUTPUT_BYTES),
+        )
+        await proc.wait()
+        return stdout, stderr
+
     async def execute(
         self, code: str, timeout: float = 30.0, **kwargs: Any
     ) -> ToolResult:
@@ -340,11 +386,30 @@ class CodeExecutionTool(BaseTool):
             finally:
                 sys.stdout, sys.stderr = _old_stdout, _old_stderr
 
+            _cap = {MAX_OUTPUT_BYTES}
+            _escaped_cap = _cap * {_ESCAPED_FIELD_FACTOR}
+            _notice = {_TRUNCATION_NOTICE!r}
+            _truncated = False
+
+            def _clip(text):
+                global _truncated
+                if text is None:
+                    return None
+                clipped = text[:_cap]
+                # Non-ASCII text grows when escaped; shrink until it fits.
+                while clipped and len(json.dumps(clipped)) > _escaped_cap:
+                    clipped = clipped[: len(clipped) * 3 // 4]
+                if len(clipped) < len(text):
+                    _truncated = True
+                    return clipped + _notice
+                return text
+
             output = {{
-                "stdout": _stdout.getvalue(),
-                "stderr": _stderr.getvalue(),
-                "result": repr(_result) if _result is not None else None,
-                "error": _error,
+                "stdout": _clip(_stdout.getvalue()),
+                "stderr": _clip(_stderr.getvalue()),
+                "result": _clip(repr(_result)) if _result is not None else None,
+                "error": _clip(_error),
+                "truncated": _truncated,
             }}
             print(json.dumps(output))
         """)
@@ -372,8 +437,8 @@ class CodeExecutionTool(BaseTool):
                     env=self._subprocess_env(),
                     **spawn_kwargs,
                 )
-                stdout_bytes, stderr_bytes = await asyncio.wait_for(
-                    proc.communicate(), timeout=timeout
+                (stdout_bytes, stdout_cut), (stderr_bytes, _) = await asyncio.wait_for(
+                    self._collect_output(proc), timeout=timeout
                 )
             except BaseException:
                 # Timeout, cancellation or any other failure after spawn:
@@ -391,10 +456,14 @@ class CodeExecutionTool(BaseTool):
             try:
                 output = json.loads(stdout_str)
             except (json.JSONDecodeError, ValueError):
-                # Subprocess crashed or produced non-JSON
+                # Subprocess crashed, produced non-JSON, or its output was cut
+                # off by the capture cap.
+                detail = stderr_bytes.decode("utf-8", errors="replace")
+                if stdout_cut:
+                    detail = f"output exceeded the capture limit and was truncated; {detail}"
                 return ToolResult(
                     success=False,
-                    error=f"Subprocess error: {stderr_bytes.decode('utf-8', errors='replace')}",
+                    error=f"Subprocess error: {detail}",
                     tool_name=self.name,
                 )
 
@@ -404,6 +473,7 @@ class CodeExecutionTool(BaseTool):
                     data={
                         "stdout": output["stdout"],
                         "stderr": output["stderr"],
+                        "truncated": bool(output.get("truncated")),
                     },
                     error=output["error"],
                     tool_name=self.name,
@@ -415,6 +485,7 @@ class CodeExecutionTool(BaseTool):
                     "stdout": output["stdout"],
                     "stderr": output["stderr"],
                     "result": output.get("result"),
+                    "truncated": bool(output.get("truncated")),
                 },
                 tool_name=self.name,
             )

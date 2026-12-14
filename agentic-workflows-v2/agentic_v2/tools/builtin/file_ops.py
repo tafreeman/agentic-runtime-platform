@@ -13,6 +13,11 @@ from ...settings import get_settings
 from ...utils.path_safety import ensure_within_base
 from ..base import BaseTool, ToolResult
 
+# Largest file ``file_read`` will load into memory (10 MiB).
+MAX_READ_BYTES = 10 * 1024 * 1024
+# Largest encoded payload ``file_write`` will accept (10 MiB).
+MAX_WRITE_BYTES = 10 * 1024 * 1024
+
 
 def _validate_path(path: str) -> Path:
     """Resolve and validate that *path* is within the configured base directory.
@@ -92,8 +97,8 @@ class FileCopyTool(BaseTool):
         """Execute file copy."""
         try:
             try:
-                _validate_path(source)
-                _validate_path(destination)
+                src_path = _validate_path(source)
+                dst_path = _validate_path(destination)
             except ValueError as e:
                 return ToolResult(success=False, error=str(e))
             blocked = check_test_file_write_blocked(
@@ -101,9 +106,6 @@ class FileCopyTool(BaseTool):
             )
             if blocked:
                 return ToolResult(success=False, error=blocked)
-
-            src_path = Path(source)
-            dst_path = Path(destination)
 
             if not src_path.exists():
                 return ToolResult(
@@ -182,8 +184,8 @@ class FileMoveTool(BaseTool):
         """Execute file move."""
         try:
             try:
-                _validate_path(source)
-                _validate_path(destination)
+                src_path = _validate_path(source)
+                dst_path = _validate_path(destination)
             except ValueError as e:
                 return ToolResult(success=False, error=str(e))
             base_dir = get_settings().agentic_file_base_dir
@@ -192,9 +194,6 @@ class FileMoveTool(BaseTool):
             ) or check_test_file_write_blocked(destination, base_dir=base_dir)
             if blocked:
                 return ToolResult(success=False, error=blocked)
-
-            src_path = Path(source)
-            dst_path = Path(destination)
 
             if not src_path.exists():
                 return ToolResult(
@@ -264,7 +263,7 @@ class FileDeleteTool(BaseTool):
         """Execute file deletion."""
         try:
             try:
-                _validate_path(path)
+                file_path = _validate_path(path)
             except ValueError as e:
                 return ToolResult(success=False, error=str(e))
             blocked = check_test_file_write_blocked(
@@ -272,8 +271,6 @@ class FileDeleteTool(BaseTool):
             )
             if blocked:
                 return ToolResult(success=False, error=blocked)
-
-            file_path = Path(path)
 
             if not file_path.exists():
                 if missing_ok:
@@ -334,11 +331,10 @@ class DirectoryCreateTool(BaseTool):
         """Execute directory creation."""
         try:
             try:
-                _validate_path(path)
+                dir_path = _validate_path(path)
             except ValueError as e:
                 return ToolResult(success=False, error=str(e))
 
-            dir_path = Path(path)
             dir_path.mkdir(parents=True, exist_ok=exist_ok)
 
             return ToolResult(success=True, data={"path": path, "created": True})
@@ -387,14 +383,22 @@ class FileReadTool(BaseTool):
         """Execute file read."""
         try:
             try:
-                _validate_path(path)
+                file_path = _validate_path(path)
             except ValueError as e:
                 return ToolResult(success=False, error=str(e))
 
-            file_path = Path(path)
-
             if not file_path.exists():
                 return ToolResult(success=False, error=f"File does not exist: {path}")
+
+            size_bytes = file_path.stat().st_size
+            if size_bytes > MAX_READ_BYTES:
+                return ToolResult(
+                    success=False,
+                    error=(
+                        f"File size {size_bytes} bytes exceeds the "
+                        f"{MAX_READ_BYTES}-byte read limit: {path}"
+                    ),
+                )
 
             async with aiofiles.open(file_path, encoding=encoding) as f:
                 content = await f.read()
@@ -403,7 +407,7 @@ class FileReadTool(BaseTool):
                 success=True,
                 data={"path": path, "content": content},
                 metadata={
-                    "size_bytes": file_path.stat().st_size,
+                    "size_bytes": size_bytes,
                     "lines": content.count("\n") + 1,
                 },
             )
@@ -468,7 +472,7 @@ class FileWriteTool(BaseTool):
         """Execute file write."""
         try:
             try:
-                _validate_path(path)
+                file_path = _validate_path(path)
             except ValueError as e:
                 return ToolResult(success=False, error=str(e))
             blocked = check_test_file_write_blocked(
@@ -477,7 +481,15 @@ class FileWriteTool(BaseTool):
             if blocked:
                 return ToolResult(success=False, error=blocked)
 
-            file_path = Path(path)
+            payload = content.encode(encoding)
+            if len(payload) > MAX_WRITE_BYTES:
+                return ToolResult(
+                    success=False,
+                    error=(
+                        f"Content size {len(payload)} bytes exceeds the "
+                        f"{MAX_WRITE_BYTES}-byte write limit"
+                    ),
+                )
 
             if file_path.exists() and not overwrite:
                 return ToolResult(success=False, error=f"File already exists: {path}")
@@ -485,12 +497,12 @@ class FileWriteTool(BaseTool):
             # Create parent directories if needed
             file_path.parent.mkdir(parents=True, exist_ok=True)
 
-            async with aiofiles.open(file_path, "w", encoding=encoding) as f:
-                await f.write(content)
+            async with aiofiles.open(file_path, "wb") as f:
+                await f.write(payload)
 
             return ToolResult(
                 success=True,
-                data={"path": path, "bytes_written": len(content.encode(encoding))},
+                data={"path": path, "bytes_written": len(payload)},
             )
         except Exception as e:
             return ToolResult(success=False, error=f"Failed to write file: {e!s}")

@@ -17,6 +17,7 @@ Usage::
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 
 
@@ -56,11 +57,18 @@ TRANSIENT_ERRORS: set[ErrorCode] = {
 }
 
 
+def _has_status(msg: str, status: str) -> bool:
+    """Return True if *status* appears as a whole token (not inside a number)."""
+    # A trailing "." ends a sentence ("status 429."); only ".<digit>" makes
+    # the code part of a larger number.
+    return re.search(rf"(?<![\w.]){status}(?!\w|\.\d)", msg) is not None
+
+
 def _classify_permission(msg: str) -> tuple[ErrorCode, bool] | None:
     """Detect permission/entitlement errors (403, 401, access denied)."""
-    if "403" in msg or "forbidden" in msg:
+    if _has_status(msg, "403") or "forbidden" in msg:
         return ErrorCode.PERMISSION_DENIED, False
-    if "401" in msg or "unauthorized" in msg:
+    if _has_status(msg, "401") or "unauthorized" in msg:
         return ErrorCode.PERMISSION_DENIED, False
     if "access denied" in msg or "access is denied" in msg:
         return ErrorCode.PERMISSION_DENIED, False
@@ -86,7 +94,7 @@ def _classify_model_availability(msg: str) -> tuple[ErrorCode, bool] | None:
 
 def _classify_rate_limit(msg: str) -> tuple[ErrorCode, bool] | None:
     """Detect rate-limiting errors (429)."""
-    if "429" in msg or "rate limit" in msg or "too many requests" in msg:
+    if _has_status(msg, "429") or "rate limit" in msg or "too many requests" in msg:
         return ErrorCode.RATE_LIMITED, True
     if "quota" in msg and ("exceeded" in msg or "limit" in msg):
         return ErrorCode.RATE_LIMITED, True
@@ -133,10 +141,19 @@ def _classify_file_not_found(msg: str) -> tuple[ErrorCode, bool] | None:
     return None
 
 
-def _classify_invalid_input(msg: str) -> tuple[ErrorCode, bool] | None:
-    """Detect invalid-input errors."""
+def _classify_explicit_invalid_input(msg: str) -> tuple[ErrorCode, bool] | None:
+    """Detect explicit "invalid input/parameter/argument" messages.
+
+    Runs first: such a message is a permanent caller error even if it also
+    mentions a number that looks like a status code or a JSON/YAML payload.
+    """
     if "invalid" in msg and ("input" in msg or "parameter" in msg or "argument" in msg):
         return ErrorCode.INVALID_INPUT, False
+    return None
+
+
+def _classify_invalid_input(msg: str) -> tuple[ErrorCode, bool] | None:
+    """Detect generic validation-failure errors."""
     if "validation" in msg and ("failed" in msg or "error" in msg):
         return ErrorCode.INVALID_INPUT, False
     return None
@@ -144,6 +161,7 @@ def _classify_invalid_input(msg: str) -> tuple[ErrorCode, bool] | None:
 
 # Ordered classification rules; first match wins.
 _CLASSIFIERS = (
+    _classify_explicit_invalid_input,
     _classify_permission,
     _classify_model_availability,
     _classify_rate_limit,
