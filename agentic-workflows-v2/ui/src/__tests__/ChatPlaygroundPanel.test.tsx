@@ -788,6 +788,48 @@ describe("ChatPlaygroundPanel", () => {
     ).toBeInTheDocument();
   });
 
+  async function streamMediaUrl(url: string) {
+    mockSendChat.mockImplementation(
+      async (_request: ChatRequest, onEvent: ChatEventHandler) => {
+        onEvent({ type: "token", delta: "Here it is" });
+        onEvent({
+          type: "media",
+          mime_type: "image/png",
+          url,
+          alt: "Streamed image",
+        });
+        onEvent({ type: "done", model: "anthropic:claude-haiku-4-5" });
+      },
+    );
+    renderPanel(makeChatProbe());
+    await pickerWithDefault("anthropic:claude-haiku-4-5");
+    fireEvent.change(screen.getByTestId("chat-input"), {
+      target: { value: "Show me" },
+    });
+    fireEvent.click(screen.getByTestId("chat-send"));
+    // The token lands in the same stream as the media frame, so once it is
+    // on screen every frame has been handled.
+    await screen.findByText("Here it is");
+  }
+
+  it.each([
+    ["a javascript: URL", "javascript:alert(document.domain)"],
+    ["a data:text/html URL", "data:text/html,<script>alert(1)</script>"],
+    ["a relative URL", "/api/files/secret.png"],
+  ])("does not render a streamed image with %s", async (_label, url) => {
+    await streamMediaUrl(url);
+    expect(screen.queryByAltText("Streamed image")).not.toBeInTheDocument();
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("renders a streamed image with an https URL", async () => {
+    await streamMediaUrl("https://images.example.com/chart.png");
+    expect(screen.getByAltText("Streamed image")).toHaveAttribute(
+      "src",
+      "https://images.example.com/chart.png",
+    );
+  });
+
   it("surfaces a page-level probe failure inside the playground", () => {
     renderPanel(undefined, false, {
       probeError: new Error("API 500: probe exploded"),
