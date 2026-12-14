@@ -121,7 +121,9 @@ class WebSocketTransport(McpTransport):
             # SNI/certificate check still use the real hostname. host/port are
             # passed even for an IP literal: websockets then refuses a
             # cross-origin redirect, which would otherwise reach a host the
-            # guard never checked.
+            # guard never checked. proxy=None stops websockets (15+) from
+            # dialling through HTTP(S)_PROXY / ALL_PROXY: a proxy resolves the
+            # host itself, so it would bypass the pinned address.
             self._ws = await websockets.connect(
                 self.url,
                 additional_headers=self.headers,
@@ -130,6 +132,7 @@ class WebSocketTransport(McpTransport):
                 ping_timeout=PING_TIMEOUT_SEC,
                 host=dial_host,
                 port=port,
+                proxy=None,
             )
         except Exception as e:
             raise ConnectionError(f"WebSocket connection failed: {e}") from e

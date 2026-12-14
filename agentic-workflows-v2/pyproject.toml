@@ -114,7 +114,7 @@ devex = [
     "psutil>=6.0",
 ]
 mcp = [
-    "websockets>=12.0,<18",
+    "websockets>=15.0,<18",
 ]
 redis = [
     "redis[hiredis]>=5.0,<9",
