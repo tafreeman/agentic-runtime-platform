@@ -18,6 +18,7 @@ import {
   type ModelVerification,
 } from "../../lib/modelVerification";
 import { apiErrorText } from "../common/apiErrorText";
+import { isSafeMediaUrl } from "../../lib/mediaUrl";
 
 // Chat playground — direct POST /api/chat probe for any model in the catalog.
 // Unavailable/local models stay selectable on purpose: sending a message is
@@ -214,6 +215,8 @@ function ChatMessageRow({
   message, streaming,
 }: Readonly<{ message: PlaygroundMessage; streaming: boolean }>) {
   const isUser = message.role === "user";
+  // Stream media URLs are model output: render only allow-listed schemes.
+  const media = message.media.filter((asset) => isSafeMediaUrl(asset.url));
   return (
     <div
       data-testid="chat-message"
@@ -233,9 +236,9 @@ function ChatMessageRow({
           {message.content}
         </div>
       )}
-      {message.media.length > 0 && (
+      {media.length > 0 && (
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {message.media.map((asset) => (
+          {media.map((asset) => (
             <figure key={asset.id} className="overflow-hidden rounded-md border border-el-divider-soft bg-el-canvas">
               {/* Content image, never decorative: the attachment's file name
                   or the provider's alt text, with a fallback when the stream
@@ -359,6 +362,9 @@ export default function ChatPlaygroundPanel({
     } else if (event.type === "token") {
       setMessages((prev) => withDelta(prev, event.delta));
     } else if (event.type === "media") {
+      // Drop an unsafe URL here too, so it is never echoed back to the
+      // model in a later turn's history.
+      if (!isSafeMediaUrl(event.url)) return;
       setMessages((prev) =>
         withMedia(prev, {
           id: `${modelId}-${event.url.slice(-32)}`,
