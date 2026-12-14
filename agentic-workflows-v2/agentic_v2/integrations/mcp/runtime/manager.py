@@ -8,6 +8,7 @@ auth failure suppression, and capability-driven discovery.
 import asyncio
 import hashlib
 import logging
+import re
 import time
 from collections.abc import Callable
 
@@ -30,6 +31,11 @@ logger = logging.getLogger(__name__)
 # Auth failure suppression: cache 401s for 15 minutes
 AUTH_FAILURE_CACHE_DURATION = 15 * 60  # 15 minutes in seconds
 
+# Whole-token match so ids/ports/codes like "14012" or "-32401" are not auth errors.
+_AUTH_ERROR_RE = re.compile(
+    r"(?<![\w-])401(?![\w-])|\bunauthori[sz]ed\b", re.IGNORECASE
+)
+
 
 def _compute_server_signature(config: McpServerConfig) -> str:
     """Compute a stable 16-char hex signature for a server config.
@@ -45,9 +51,15 @@ def _compute_server_signature(config: McpServerConfig) -> str:
     """
     if config.transport_type == "stdio" and config.stdio is not None:
         args_str = ":".join(config.stdio.args or [])
-        key = f"stdio:{config.stdio.command}:{args_str}"
+        env_str = ";".join(
+            f"{k}={v}" for k, v in sorted((config.stdio.env or {}).items())
+        )
+        key = f"stdio:{config.stdio.command}:{args_str}:{env_str}"
     elif config.transport_type == "websocket" and config.websocket is not None:
-        key = f"ws:{config.websocket.url}"
+        hdr_str = ";".join(
+            f"{k}={v}" for k, v in sorted((config.websocket.headers or {}).items())
+        )
+        key = f"ws:{config.websocket.url}:{hdr_str}"
     else:
         key = config.model_dump_json()
     return hashlib.sha256(key.encode()).hexdigest()[:16]
@@ -62,8 +74,10 @@ class ConnectionMetadata:
         config: McpServerConfig,
         client: McpProtocolClient,
         backoff: ExponentialBackoff,
+        signature: str = "",
     ) -> None:
         self.name = name
+        self.signature = signature
         self.config = config
         self.client = client
         self.backoff = backoff
@@ -144,8 +158,13 @@ class McpConnectionManager:
             signature = self._compute_server_signature(config)
 
             # Check for existing connection by name
-            if not force_new and name in self._connections:
-                metadata = self._connections[name]
+            existing = self._connections.get(name)
+            if (
+                not force_new
+                and existing is not None
+                and existing.signature == signature
+            ):
+                metadata = existing
 
                 # Check auth suppression
                 if metadata.is_auth_suppressed():
@@ -181,6 +200,9 @@ class McpConnectionManager:
         Raises:
             ConnectionError: If connection fails
         """
+        # Never orphan the previous client (subprocess / socket) for this name.
+        await self._close_existing(name)
+
         # Create transport based on transport_type field
         transport = self._build_transport(config)
 
@@ -194,6 +216,7 @@ class McpConnectionManager:
             config=config,
             client=client,
             backoff=backoff,
+            signature=signature,
         )
         self._connections[name] = metadata
 
@@ -245,6 +268,18 @@ class McpConnectionManager:
             f"Failed to connect to {name} after {backoff.attempt_count} attempts: {last_error}"
         )
 
+    async def _close_existing(self, name: str) -> None:
+        """Close and forget any current connection registered under *name*."""
+        old = self._connections.pop(name, None)
+        if old is None:
+            return
+        logger.info(f"Closing previous connection before replacing: {name}")
+        try:
+            await old.client.close()
+        except Exception as e:
+            logger.warning(f"Error closing previous connection {name}: {e}")
+        old.state = McpConnectionState.DISCONNECTED
+
     @staticmethod
     def _raise_if_auth_failure(
         metadata: ConnectionMetadata,
@@ -257,7 +292,7 @@ class McpConnectionManager:
         Raises:
             RuntimeError: If the error indicates an authentication failure.
         """
-        if "401" in str(error) or "Unauthorized" in str(error):
+        if _AUTH_ERROR_RE.search(str(error)):
             metadata.record_auth_failure()
             raise RuntimeError(f"Auth failure for {metadata.name}: {error}") from error
 
@@ -294,7 +329,7 @@ class McpConnectionManager:
             return StdioTransport(
                 command=config.stdio.command,
                 args=config.stdio.args or [],
-                env=config.stdio.env or {},
+                env=config.stdio.env or None,
             )
         if (
             config.transport_type == TransportType.WEBSOCKET

@@ -169,26 +169,24 @@ class McpProtocolClient:
         future: asyncio.Future = asyncio.Future()
         self._pending_requests[request_id] = future
 
+        timeout_value = timeout or DEFAULT_REQUEST_TIMEOUT
         try:
             # Send request
             await self.transport.send(request)
 
             # Wait for response with timeout
-            timeout_value = timeout or DEFAULT_REQUEST_TIMEOUT
             async with asyncio.timeout(timeout_value):
                 result = await future
             return result
 
         except TimeoutError:
-            # Clean up pending request
-            self._pending_requests.pop(request_id, None)
             logger.warning(f"Request {method} timed out after {timeout_value}s")
             raise
 
-        except Exception:
-            # Clean up on any error
+        finally:
+            # Runs on success, error, timeout AND outer cancellation
+            # (CancelledError is a BaseException and skips ``except Exception``).
             self._pending_requests.pop(request_id, None)
-            raise
 
     async def call_tool(
         self,

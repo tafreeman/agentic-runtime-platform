@@ -5,8 +5,10 @@ Uses the `websockets` library for async WebSocket client implementation.
 """
 
 import asyncio
+import ipaddress
 import json
 import logging
+from urllib.parse import urlparse
 
 # Note: websockets library needs to be added to dependencies
 try:
@@ -22,8 +24,52 @@ from agentic_v2.integrations.mcp.transports.base import McpTransport
 from agentic_v2.integrations.mcp.types import (
     JsonRpcMessage,
 )
+from agentic_v2.security.url_guard import validate_url_pinned
+from agentic_v2.settings import get_settings
 
 logger = logging.getLogger(__name__)
+
+# Bound the TCP + TLS + HTTP-upgrade handshake so an unresponsive server
+# cannot hang ``start()`` indefinitely.
+OPEN_TIMEOUT_SEC = 10.0
+PING_INTERVAL_SEC = 20.0
+PING_TIMEOUT_SEC = 10.0
+
+_DEFAULT_PORTS = {"ws": 80, "wss": 443}
+
+
+def _guard_target(url: str) -> tuple[str | None, int]:
+    """Run the shared SSRF guard on a ws/wss URL.
+
+    The guard only understands http(s), so the scheme is mapped (ws->http,
+    wss->https) for validation. Policy (metadata always blocked; private and
+    loopback blocked unless ``AGENTIC_BLOCK_PRIVATE_IPS`` is off) is the same
+    as the HTTP tool path.
+
+    Returns:
+        ``(dial_host, port)``: the address to connect to. For a DNS name it is
+        the IP the guard validated; for an IP-literal host, the literal.
+        Always returned, so the caller can always override host and port.
+
+    Raises:
+        ValueError: When the guard blocks the URL, or could not resolve a
+            host name (dialling it unpinned would re-resolve it).
+    """
+    parsed = urlparse(url)
+    http_url = parsed._replace(scheme="https" if parsed.scheme == "wss" else "http")
+    err, pinned_ip = validate_url_pinned(
+        http_url.geturl(), block_private=get_settings().agentic_block_private_ips
+    )
+    if err:
+        raise ValueError(err)
+    host = parsed.hostname or ""
+    if pinned_ip is None:
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            raise ValueError(f"Could not resolve WebSocket host {host!r}") from None
+        pinned_ip = host
+    return pinned_ip, parsed.port or _DEFAULT_PORTS[parsed.scheme]
 
 
 class WebSocketTransport(McpTransport):
@@ -68,11 +114,22 @@ class WebSocketTransport(McpTransport):
         logger.debug(f"Connecting to WebSocket: {self.url}")
 
         try:
+            # getaddrinfo blocks; keep it off the event loop.
+            dial_host, port = await asyncio.to_thread(_guard_target, self.url)
+            # Dial the address the guard validated (closes the DNS-rebinding
+            # window). The URI is left untouched so the Host header and TLS
+            # SNI/certificate check still use the real hostname. host/port are
+            # passed even for an IP literal: websockets then refuses a
+            # cross-origin redirect, which would otherwise reach a host the
+            # guard never checked.
             self._ws = await websockets.connect(
                 self.url,
                 additional_headers=self.headers,
-                ping_interval=20,  # Send ping every 20s to keep alive
-                ping_timeout=10,  # Wait 10s for pong before considering dead
+                open_timeout=OPEN_TIMEOUT_SEC,
+                ping_interval=PING_INTERVAL_SEC,
+                ping_timeout=PING_TIMEOUT_SEC,
+                host=dial_host,
+                port=port,
             )
         except Exception as e:
             raise ConnectionError(f"WebSocket connection failed: {e}") from e

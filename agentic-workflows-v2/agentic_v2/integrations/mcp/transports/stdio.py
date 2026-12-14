@@ -7,6 +7,7 @@ Implements graceful shutdown with SIGINT → SIGTERM → SIGKILL escalation.
 import asyncio
 import json
 import logging
+import os
 import signal
 
 from agentic_v2.integrations.mcp.transports.base import McpTransport
@@ -20,6 +21,40 @@ logger = logging.getLogger(__name__)
 SIGINT_TIMEOUT_SEC = 5.0
 SIGTERM_TIMEOUT_SEC = 5.0
 SIGKILL_TIMEOUT_SEC = 5.0
+
+# The only parent variables an MCP server inherits: enough to find and run
+# its executable, never the runtime's provider keys or AGENTIC_* secrets.
+# Mirrors the MCP Python SDK's default stdio environment. Anything else a
+# server needs belongs in its configured ``env``.
+_INHERITED_ENV_VARS = (
+    (
+        "APPDATA",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "LOCALAPPDATA",
+        "PATH",
+        "PATHEXT",
+        "PROCESSOR_ARCHITECTURE",
+        "SYSTEMDRIVE",
+        "SYSTEMROOT",
+        "TEMP",
+        "USERNAME",
+        "USERPROFILE",
+    )
+    if os.name == "nt"
+    else ("HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER")
+)
+
+
+def _subprocess_env(configured: dict[str, str] | None) -> dict[str, str]:
+    """Build the child environment: inherited basics, then the configured env."""
+    base = {
+        name: value
+        for name in _INHERITED_ENV_VARS
+        # Skip exported shell functions, which the SDK also drops.
+        if (value := os.environ.get(name)) is not None and not value.startswith("()")
+    }
+    return {**base, **(configured or {})}
 
 
 class StdioTransport(McpTransport):
@@ -40,7 +75,9 @@ class StdioTransport(McpTransport):
         Args:
             command: Executable command (e.g., "npx", "python", "/path/to/binary")
             args: Command arguments
-            env: Extra environment variables merged into the subprocess env
+            env: Environment variables for the server, merged over a minimal
+                inherited set (PATH and the OS basics). The rest of the
+                parent environment, including API keys, is not passed on.
         """
         super().__init__()
         self.command = command
@@ -70,7 +107,7 @@ class StdioTransport(McpTransport):
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
-                env=self.env,
+                env=_subprocess_env(self.env),
             )
         except Exception as e:
             raise ConnectionError(f"Failed to spawn subprocess: {e}") from e
