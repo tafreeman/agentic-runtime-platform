@@ -11,16 +11,20 @@ Check this page before you upgrade, because it lists the breaking changes since 
 Two settings name an environment variable whose value the server then uses. Both are now restricted, because each could be pointed at a server secret through the API:
 
 - An `env:VAR` model override (in a workflow's `model_override`, including `env:VAR|fallback` and `env:VAR|`) is read only when the variable's name contains the word `MODEL` or `MODELS` and nothing that marks a credential or connection string (`KEY`, `TOKEN`, `SECRET`, `PASS`, `AUTH`, `DSN`, `URL` and similar). A name like `REVIEW_MODEL` qualifies; `OPENAI_API_KEY` or `MODEL_API_KEY` does not.
-- A provider saved through the settings API may never read an `AGENTIC_*` variable, and a provider with a custom `base_url` must read its key from a variable named `ARP_PROVIDER_<NAME>`. The probe endpoint also dials the address the SSRF guard validated, and refuses a host name the guard could not resolve.
+- A provider saved through the settings API may never read an `AGENTIC_*` variable. A provider with a custom `base_url` may send its key only where the server already sends it:
+  - any key to a localhost or loopback endpoint (`localhost`, `127.0.0.1`, `::1`);
+  - a vendor key to the host the server's environment sets for that vendor, following the pairing in `.env.example`. For example, `MISTRAL_API_KEY` may go to the host in `MISTRAL_BASE_URL`, `MISTRAL_ENDPOINT` or `MISTRAL_HOST`, and an `https` endpoint may not be used over `http`;
+  - for any other endpoint, a variable named `ARP_PROVIDER_<NAME>`.
+- The probe endpoint also dials the address the SSRF guard validated, and refuses a host name the guard could not resolve.
 
 ### What breaks
 
 - A workflow whose `model_override` names any other variable fails with `Model override cannot read environment variable '...'`, even when it has a fallback.
-- Saving a custom-endpoint provider whose `api_key_env` is not `ARP_PROVIDER_<NAME>` returns 422. A provider already saved that way is refused when it is probed or used.
+- Saving a remote custom-endpoint provider whose key fits none of those rules returns 422. For example, `OPENAI_API_KEY` sent to a host other than the one in `OPENAI_BASE_URL` is refused. A provider already saved that way is refused when it is probed or used.
 
 ### Replacement
 
-Rename the variable: put a model id in a variable named for a model (for example `REVIEW_MODEL`), and put a custom endpoint's key in `ARP_PROVIDER_<NAME>` (for example `ARP_PROVIDER_LAB_KEY`), then update the workflow or provider setting to match.
+Put a model id in a variable named for a model (for example `REVIEW_MODEL`) and update the workflow to match. For a remote custom endpoint, either set the vendor's endpoint variable to that host (for example `MISTRAL_BASE_URL`), or move the key to `ARP_PROVIDER_<NAME>` (for example `ARP_PROVIDER_LAB_KEY`) and update the provider setting.
 
 ---
 

@@ -160,6 +160,141 @@ class TestProviderSettings:
         response = client.put("/api/settings/providers", json={"providers": providers})
         assert response.status_code == 200
 
+    @pytest.mark.parametrize(
+        "base_url",
+        [
+            "http://localhost:11434",
+            "http://LOCALHOST:11434",
+            "http://127.0.0.1:11434",
+            "http://127.0.0.2:8080/v1",
+            "http://[::1]:11434",
+        ],
+    )
+    def test_put_accepts_any_key_name_for_a_loopback_endpoint(self, client, base_url):
+        # A key sent to this machine's own loopback address never leaves it,
+        # so a local server (Ollama, LM Studio) keeps its usual variable name.
+        providers = [
+            {
+                "id": "ollama",
+                "type": "ollama",
+                "base_url": base_url,
+                "api_key_env": "OLLAMA_API_KEY",  # pragma: allowlist secret
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 200, response.json()
+
+    @pytest.mark.parametrize(
+        "base_url",
+        [
+            "http://10.0.0.5:11434",  # LAN, not this machine
+            "http://localhost.models.example.test:11434",
+            "http://localtest.me:11434",  # resolves to 127.0.0.1, but by DNS
+            "http://0.0.0.0:11434",
+        ],
+    )
+    def test_put_refuses_a_key_name_for_an_endpoint_off_this_machine(
+        self, client, base_url
+    ):
+        providers = [
+            {
+                "id": "ollama",
+                "type": "ollama",
+                "base_url": base_url,
+                "api_key_env": "OLLAMA_API_KEY",  # pragma: allowlist secret
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 422
+        assert "ARP_PROVIDER_" in response.json()["detail"]
+
+    @pytest.mark.parametrize(
+        ("endpoint_env", "endpoint", "api_key_env", "base_url"),
+        [
+            (
+                "MISTRAL_BASE_URL",
+                "https://api.mistral.ai/v1",
+                "MISTRAL_API_KEY",  # pragma: allowlist secret
+                "https://api.mistral.ai/v1",
+            ),
+            (
+                "AZURE_OPENAI_ENDPOINT",
+                "https://lab.openai.azure.com/",
+                "AZURE_OPENAI_API_KEY",  # pragma: allowlist secret
+                "https://lab.openai.azure.com/openai/v1",
+            ),
+            (
+                "NVIDIA_NIM_HOST",
+                "nim.models.example.test:8000",  # no scheme, as in .env.example
+                "NVIDIA_NIM_API_KEY",  # pragma: allowlist secret
+                "http://nim.models.example.test:8000/v1",
+            ),
+        ],
+    )
+    def test_put_accepts_a_vendor_key_at_the_endpoint_the_operator_set(
+        self, client, monkeypatch, endpoint_env, endpoint, api_key_env, base_url
+    ):
+        # .env pairs each vendor key with its endpoint (MISTRAL_API_KEY with
+        # MISTRAL_BASE_URL...). Sending the key to that host sends it nowhere
+        # the operator does not already send it.
+        monkeypatch.setenv(endpoint_env, endpoint)
+        providers = [
+            {
+                "id": "vendor",
+                "type": "custom",
+                "base_url": base_url,
+                "api_key_env": api_key_env,
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 200, response.json()
+
+    @pytest.mark.parametrize(
+        ("api_key_env", "base_url"),
+        [
+            # another host than the one the operator set
+            ("MISTRAL_API_KEY", "https://models.example.test/v1"),
+            # the right host, but downgraded from https
+            ("MISTRAL_API_KEY", "http://api.mistral.ai/v1"),
+            # a different vendor's key at Mistral's endpoint
+            ("OPENAI_API_KEY", "https://api.mistral.ai/v1"),
+            # no endpoint configured for this vendor at all
+            ("GEMINI_API_KEY", "https://generativelanguage.googleapis.com"),
+            # not a key name, so never paired with an endpoint
+            ("MISTRAL_BASE_URL", "https://api.mistral.ai/v1"),
+        ],
+    )
+    def test_put_refuses_a_vendor_key_anywhere_else(
+        self, client, monkeypatch, api_key_env, base_url
+    ):
+        monkeypatch.setenv("MISTRAL_BASE_URL", "https://api.mistral.ai/v1")
+        for name in ("OPENAI", "GEMINI"):
+            for suffix in ("_BASE_URL", "_ENDPOINT", "_HOST"):
+                monkeypatch.delenv(name + suffix, raising=False)
+        providers = [
+            {
+                "id": "vendor",
+                "type": "custom",
+                "base_url": base_url,
+                "api_key_env": api_key_env,
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 422
+        assert "ARP_PROVIDER_" in response.json()["detail"]
+
+    def test_put_refuses_the_servers_own_secrets_at_localhost_too(self, client):
+        providers = [
+            {
+                "id": "ollama",
+                "type": "ollama",
+                "base_url": "http://localhost:11434",
+                "api_key_env": "AGENTIC_API_KEY",  # pragma: allowlist secret
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 422
+
     def test_put_refuses_the_servers_own_secrets_even_without_an_endpoint(self, client):
         providers = [
             {
