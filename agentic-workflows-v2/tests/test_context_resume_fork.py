@@ -270,3 +270,16 @@ class TestCheckpointIdentityHardening:
         assert resumed.workflow_id == "saved-wf"
         assert resumed.run_id == "saved-run"
         assert resumed.completed_steps == ["analyze"]
+
+
+class TestChangedFileDetectionRejectsMalformed:
+    """detect_changed_files shares restore_checkpoint's object-only contract."""
+
+    @pytest.mark.parametrize("payload", ["[]", '"text"', "42", "null"])
+    def test_non_object_json_raises_value_error(
+        self, tmp_path: Path, payload: str
+    ) -> None:
+        path = tmp_path / "bad.json"
+        path.write_text(payload)
+        with pytest.raises(ValueError, match="expected a JSON object"):
+            ExecutionContext.detect_changed_files(path)

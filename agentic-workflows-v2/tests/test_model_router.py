@@ -847,3 +847,31 @@ class TestLLMClientWrapper:
         assert stats["cache_entries"] == 1
         assert stats["budget"]["max"] == 1000
         assert "router_stats" in stats
+
+
+class TestMaxCostFailsClosed:
+    """An unpriced model must not slip past an explicit max_cost."""
+
+    def _router(self) -> SmartModelRouter:
+        router = SmartModelRouter()
+        router.model_costs = {"cheap:model": 0.1}
+        router.register_chain(
+            ModelTier.TIER_2, FallbackChain(("unpriced:model", "cheap:model"), "t")
+        )
+        return router
+
+    def test_unpriced_model_skipped_when_max_cost_set(self) -> None:
+        model = self._router().get_model_for_tier(
+            ModelTier.TIER_2, max_cost=1.0, allow_cross_tier=False
+        )
+        assert model == "cheap:model"
+
+    def test_unpriced_model_allowed_without_max_cost(self) -> None:
+        model = self._router().get_model_for_tier(ModelTier.TIER_2)
+        assert model == "unpriced:model"
+
+    def test_only_unpriced_models_yield_no_candidates(self) -> None:
+        router = SmartModelRouter()
+        router.model_costs = {}
+        router.register_chain(ModelTier.TIER_2, FallbackChain(("unpriced:a",), "t"))
+        assert router._find_candidates_in_tier(ModelTier.TIER_2, 1.0) == []

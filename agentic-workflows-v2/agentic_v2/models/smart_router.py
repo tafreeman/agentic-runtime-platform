@@ -462,7 +462,13 @@ class SmartModelRouter(ModelRouter):
             if stats.is_in_cooldown:
                 continue
             if max_cost is not None:
-                cost = self.model_costs.get(model, 0.0)
+                cost = self.model_costs.get(model)
+                if cost is None:
+                    # Fail closed: an unpriced model is not known to be cheap.
+                    logger.debug(
+                        "Skipping %s: no known cost and max_cost=%s", model, max_cost
+                    )
+                    continue
                 if cost > max_cost:
                     continue
             candidates.append((model, stats))
