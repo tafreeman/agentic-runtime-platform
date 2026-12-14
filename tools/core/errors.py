@@ -59,7 +59,9 @@ TRANSIENT_ERRORS: set[ErrorCode] = {
 
 def _has_status(msg: str, status: str) -> bool:
     """Return True if *status* appears as a whole token (not inside a number)."""
-    return re.search(rf"(?<![\w.]){status}(?![\w.])", msg) is not None
+    # A trailing "." ends a sentence ("status 429."); only ".<digit>" makes
+    # the code part of a larger number.
+    return re.search(rf"(?<![\w.]){status}(?!\w|\.\d)", msg) is not None
 
 
 def _classify_permission(msg: str) -> tuple[ErrorCode, bool] | None:

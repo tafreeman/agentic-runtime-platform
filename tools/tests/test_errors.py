@@ -207,6 +207,9 @@ class TestClassifyErrorPrecision:
             ("HTTP 403", ErrorCode.PERMISSION_DENIED),
             ("status=401", ErrorCode.PERMISSION_DENIED),
             ("Error 429: slow down", ErrorCode.RATE_LIMITED),
+            ("Request failed with status 429.", ErrorCode.RATE_LIMITED),
+            ("server said 403.", ErrorCode.PERMISSION_DENIED),
+            ("got 401.", ErrorCode.PERMISSION_DENIED),
         ],
     )
     def test_status_codes_match_as_whole_tokens(

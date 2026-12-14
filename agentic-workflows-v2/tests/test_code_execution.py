@@ -322,6 +322,19 @@ class TestOutputCap:
         assert len(result.data["stdout"]) < 2000
         assert "truncated" in result.data["stdout"]
 
+    async def test_non_ascii_output_is_truncated_not_lost(self) -> None:
+        # JSON escapes each emoji to 12 bytes; the envelope must still fit
+        # the parent's pipe cap, so the call stays a truncated success.
+        from agentic_v2.tools.builtin import code_execution
+
+        tool = CodeExecutionTool(denylist=True)
+        code = "print('\\U0001F600' * 10000)\nresult = '\\U0001F600' * 10000\n"
+        with patch.object(code_execution, "MAX_OUTPUT_BYTES", 8000):
+            result = await tool.execute(code, timeout=30.0)
+        assert result.success is True, result.error
+        assert result.data["truncated"] is True
+        assert result.data["stdout"].endswith(code_execution._TRUNCATION_NOTICE)
+
     async def test_small_output_not_flagged(self) -> None:
         tool = CodeExecutionTool(denylist=True)
         result = await tool.execute("print('hi')", timeout=30.0)

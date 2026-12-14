@@ -34,10 +34,14 @@ _REAP_TIMEOUT_S = 5.0
 # Per-stream cap on captured output (1 MiB). Applied inside the child (to the
 # captured stdout/stderr text) and by the parent when draining the child's pipes.
 MAX_OUTPUT_BYTES = 1024 * 1024
-# The child's single JSON line holds stdout, stderr and result, each escaped
-# (up to 12 bytes per character), so the parent's pipe cap is a multiple of the
-# per-stream cap rather than equal to it.
-_ENVELOPE_CAP_FACTOR = 16
+# The child's single JSON line holds four fields (stdout, stderr, result,
+# error). json.dumps escapes a non-ASCII character to as many as 12 bytes, so
+# each field is clipped to MAX_OUTPUT_BYTES characters AND to this multiple of
+# it once escaped. (ensure_ascii stays on: the child's stdout may be cp1252.)
+_ESCAPED_FIELD_FACTOR = 3
+# The parent's pipe cap for that line: four bounded fields, plus headroom for
+# the keys and truncation notices.
+_ENVELOPE_CAP_FACTOR = 4 * _ESCAPED_FIELD_FACTOR + 4
 _DRAIN_CHUNK_BYTES = 64 * 1024
 _TRUNCATION_NOTICE = "\n...[output truncated]"
 
@@ -383,14 +387,21 @@ class CodeExecutionTool(BaseTool):
                 sys.stdout, sys.stderr = _old_stdout, _old_stderr
 
             _cap = {MAX_OUTPUT_BYTES}
+            _escaped_cap = _cap * {_ESCAPED_FIELD_FACTOR}
             _notice = {_TRUNCATION_NOTICE!r}
             _truncated = False
 
             def _clip(text):
                 global _truncated
-                if text is not None and len(text) > _cap:
+                if text is None:
+                    return None
+                clipped = text[:_cap]
+                # Non-ASCII text grows when escaped; shrink until it fits.
+                while clipped and len(json.dumps(clipped)) > _escaped_cap:
+                    clipped = clipped[: len(clipped) * 3 // 4]
+                if len(clipped) < len(text):
                     _truncated = True
-                    return text[:_cap] + _notice
+                    return clipped + _notice
                 return text
 
             output = {{
