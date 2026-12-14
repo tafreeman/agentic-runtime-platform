@@ -230,24 +230,24 @@ def dedupe_keep_order(items: list[str]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-# Words that mark an environment variable as a credential, not a model id.
+# Fragments that mark a name word as a credential or a connection string when
+# they appear anywhere in it (APIKEY, PASSWORD, CONNECTION...).
+_CREDENTIAL_ENV_FRAGMENTS = (
+    "KEY",
+    "TOKEN",
+    "SECRET",
+    "PASSW",
+    "PWD",
+    "CRED",
+    "COOKIE",
+    "PRIVATE",
+    "DSN",
+    "URL",
+    "CONN",
+)
+# Short credential words matched whole, so AUTHOR or DESIGN stay usable.
 _CREDENTIAL_ENV_WORDS = frozenset(
-    {
-        "KEY",
-        "KEYS",
-        "TOKEN",
-        "TOKENS",
-        "SECRET",
-        "SECRETS",
-        "PASSWORD",
-        "PASSWD",
-        "PWD",
-        "CREDENTIAL",
-        "CREDENTIALS",
-        "AUTH",
-        "COOKIE",
-        "PRIVATE",
-    }
+    {"PASS", "AUTH", "CERT", "SAS", "SIG", "JWT", "SESSION", "URI"}
 )
 _MODEL_ENV_WORDS = frozenset({"MODEL", "MODELS"})
 
@@ -260,10 +260,15 @@ def is_model_override_env_name(env_key: str) -> bool:
     become the step's model id, be sent to the provider and be saved in the
     run record. Only variables named for a model qualify: an underscore-
     separated word ``MODEL`` (``REVIEW_MODEL``, ``TRIBUNAL_MODEL_BRIEF``) and
-    no credential word such as ``KEY`` or ``TOKEN``.
+    nothing that marks a credential or connection string (``KEY``,
+    ``APIKEY``, ``TOKEN``, ``PASSWORD``, ``DSN``, ``URL``, ``AUTH``...).
     """
     words = set(env_key.upper().split("_"))
-    return bool(words & _MODEL_ENV_WORDS) and not words & _CREDENTIAL_ENV_WORDS
+    if not words & _MODEL_ENV_WORDS or words & _CREDENTIAL_ENV_WORDS:
+        return False
+    return not any(
+        fragment in word for word in words for fragment in _CREDENTIAL_ENV_FRAGMENTS
+    )
 
 
 def resolve_model_override(model_override: str) -> str:

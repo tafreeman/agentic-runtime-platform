@@ -266,64 +266,41 @@ class UiSettings(BaseModel):
         return self
 
 
-# Credentials the server reads for its own purposes. The provider probe sends
-# ``api_key_env``'s value to the provider's ``base_url``, so a provider with a
-# custom endpoint may not borrow one of these: binding OPENAI_API_KEY to an
-# endpoint the caller chose would hand that key to whoever runs it. AGENTIC_*
-# variables (the server's own API key and configuration) are never bindable.
+# The provider probe sends ``api_key_env``'s value as a bearer token to the
+# provider's ``base_url``, and both come from the settings API. A deny-list of
+# known secrets cannot cover every variable a host carries (DATABASE_URL,
+# SLACK_BOT_TOKEN...), so a provider with a custom endpoint must read its key
+# from a variable reserved for that purpose. The operator opts a key in by
+# naming it ARP_PROVIDER_*; no other server secret can reach a caller's host.
+# The server's own AGENTIC_* variables are never bindable.
+CUSTOM_ENDPOINT_KEY_PREFIX = "ARP_PROVIDER_"
 _SERVER_SECRET_ENV_PREFIX = "AGENTIC_"
-_SERVER_CREDENTIAL_ENVS = frozenset(
-    {
-        # Provider keys the runtime and model registry read.
-        "ANTHROPIC_API_KEY",
-        "ANTHROPIC_AUTH_TOKEN",
-        "AZURE_FOUNDRY_API_KEY",
-        "AZURE_OPENAI_API_KEY",
-        "CLAUDE_API_KEY",
-        "DIGITALOCEAN_TOKEN",
-        "GEMINI_API_KEY",
-        "GH_TOKEN",
-        "GITHUB_TOKEN",
-        "GOOGLE_API_KEY",
-        "MISTRAL_API_KEY",
-        "NVIDIA_API_KEY",
-        "NVIDIA_NIM_API_KEY",
-        "OLLAMA_API_KEY",
-        "OPENAI_API_KEY",
-        "OPENROUTER_API_KEY",
-        # Common platform credentials a server host may carry.
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "AWS_SESSION_TOKEN",
-        "AZURE_CLIENT_SECRET",
-        "HF_TOKEN",
-        "HUGGING_FACE_HUB_TOKEN",
-    }
-)
-
-
-def is_server_credential_env(value: str) -> bool:
-    """Return True when ``value`` names a credential the server uses itself."""
-    name = value.upper()
-    return name.startswith(_SERVER_SECRET_ENV_PREFIX) or name in _SERVER_CREDENTIAL_ENVS
 
 
 def api_key_env_binding_error(provider: ProviderConfig) -> str | None:
     """Return why ``provider`` may not use its ``api_key_env``, or ``None``.
 
-    A server credential may only be used with the provider's built-in
-    endpoint (no ``base_url``), where the runtime's own probe applies; the
-    server's AGENTIC_* variables are refused outright.
+    With a custom ``base_url`` the variable must start with
+    :data:`CUSTOM_ENDPOINT_KEY_PREFIX` (case-sensitive). Without one, the
+    built-in endpoint applies and any name is allowed except the server's
+    own ``AGENTIC_*`` variables (compared case-insensitively, as Windows
+    resolves environment names).
     """
     env = provider.api_key_env
-    if env is None or not is_server_credential_env(env):
+    if env is None:
         return None
-    if env.upper().startswith(_SERVER_SECRET_ENV_PREFIX) or provider.base_url:
+    if env.upper().startswith(_SERVER_SECRET_ENV_PREFIX):
         return (
-            f"Provider {provider.id!r}: api_key_env {env!r} is a credential the "
-            "server uses for its own purposes, so it cannot be sent to a custom "
-            "endpoint. Leave base_url empty to use the provider's built-in "
-            "endpoint, or give this endpoint a key variable of its own."
+            f"Provider {provider.id!r}: api_key_env {env!r} names one of the "
+            f"server's own {_SERVER_SECRET_ENV_PREFIX}* variables, which a "
+            "provider can never use."
+        )
+    if provider.base_url and not env.startswith(CUSTOM_ENDPOINT_KEY_PREFIX):
+        return (
+            f"Provider {provider.id!r}: a provider with a custom base_url must "
+            f"read its key from a variable named {CUSTOM_ENDPOINT_KEY_PREFIX}"
+            f"<NAME> (for example {CUSTOM_ENDPOINT_KEY_PREFIX}LAB_KEY), so no "
+            f"other server secret can be sent to that endpoint; got {env!r}."
         )
     return None
 

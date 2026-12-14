@@ -13,12 +13,13 @@ State persists in the JSON store managed by :mod:`agentic_v2.ui_settings`.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
 import os
 import time
 from datetime import UTC, datetime
 from typing import Any, get_args
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query
@@ -136,6 +137,15 @@ async def put_provider_settings(
     )
 
 
+def _is_ip_literal_host(url: str) -> bool:
+    """Return True when ``url``'s host is an IP address, not a DNS name."""
+    try:
+        ipaddress.ip_address(urlparse(url).hostname or "")
+    except ValueError:
+        return False
+    return True
+
+
 def _provider_probe_endpoint(provider) -> str | None:
     """Return the safe discovery endpoint for a configured provider."""
     if not provider.base_url:
@@ -246,6 +256,19 @@ async def probe_provider(provider_id: str) -> ProviderProbeResponse:
             latency_ms=round((time.perf_counter() - started) * 1000, 2),
             error_category="connection",
             detail=guard_error,
+        )
+
+    # No pin for a host name means the guard's lookup failed. Letting the
+    # client resolve the name itself would reopen the rebinding window, so
+    # only an IP-literal host may go ahead unpinned.
+    if pinned_ip is None and not _is_ip_literal_host(endpoint):
+        return ProviderProbeResponse(
+            provider_id=provider.id,
+            status="error",
+            checked_at=checked_at,
+            latency_ms=round((time.perf_counter() - started) * 1000, 2),
+            error_category="connection",
+            detail="Could not resolve the provider host.",
         )
 
     request_url, host_header, extensions = pin_request_target(endpoint, pinned_ip)

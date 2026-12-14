@@ -105,6 +105,26 @@ class TestResolveModelOverride:
         assert result == "gh:openai/gpt-4o"
 
     @pytest.mark.parametrize(
+        "env_key",
+        [
+            "REVIEW_MODEL",
+            "TRIBUNAL_TEST_MODEL",
+            "TRIBUNAL_MODEL_ADVERSARY",
+            "TRIBUNAL_MODEL_BRIEF",
+            "TRIBUNAL_MODEL_CONCURRENCY",
+            "TRIBUNAL_MODEL_GOVERNANCE",
+            "TRIBUNAL_MODEL_PRAGMATIST",
+            "TRIBUNAL_MODEL_SYNTHESIS",
+            "TRIBUNAL_MODEL_VERIFICATION",
+        ],
+    )
+    def test_env_override_reads_the_model_variables_the_repo_uses(
+        self, monkeypatch: pytest.MonkeyPatch, env_key: str
+    ) -> None:
+        monkeypatch.setenv(env_key, "ollama:qwen3:8b")
+        assert _resolve_model_override(f"env:{env_key}") == "ollama:qwen3:8b"
+
+    @pytest.mark.parametrize(
         "override",
         [
             "env:OPENAI_API_KEY",
@@ -113,6 +133,15 @@ class TestResolveModelOverride:
             "env:MODEL_API_KEY|",
             "env:MODEL_TOKEN",
             "env:DATABASE_URL|",
+            "env:MODEL_APIKEY",
+            "env:MODEL_PASS|",
+            "env:MODEL_PASSWORD|",
+            "env:MODEL_DSN|",
+            "env:MODEL_CONNECTION_STRING|",
+            "env:MODEL_ENDPOINT_URL|",
+            "env:MODEL_SAS_URL|",
+            "env:MODEL_AUTH|",
+            "env:model_api_key|",
         ],
     )
     def test_env_override_refuses_a_variable_not_named_for_a_model(
