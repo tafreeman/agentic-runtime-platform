@@ -20,12 +20,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from ...core.tenant import TenantContext, get_tenant_context
-from ...models.secrets import get_secret
 from ...utils.path_safety import is_within_base
 
 # LangChain imports — optional at the package level.
 try:
     from ...langchain import load_workflow_config
+    from ...langchain.model_utils import resolve_model_override
 
     _LANGCHAIN_AVAILABLE = True
 except ImportError:
@@ -174,18 +174,17 @@ def _revalidate_steps(steps: list[Any], filename: str) -> list[Any]:
     return validated_steps
 
 
-def _resolve_model_override(model_override: str) -> str:
-    """Resolve a step model override, handling ``env:VAR|fallback`` syntax."""
-    val = model_override
-    if val.startswith("env:"):
-        parts = val.split("|", 1)
-        if len(parts) > 1:
-            env_key = parts[0][4:]
-            val = get_secret(env_key, default=parts[1])
-        else:
-            env_key = val[4:]
-            val = get_secret(env_key, default=val)
-    return val
+def _resolve_model_override(model_override: str) -> str | None:
+    """Resolve a step model override the way a run does, or ``None``.
+
+    Uses the runtime resolver so the backfill obeys the same ``env:`` rules:
+    a variable not named for a model is refused rather than copied into the
+    run record, and an unset one yields nothing instead of the reference.
+    """
+    try:
+        return resolve_model_override(model_override) or None
+    except ValueError:
+        return None
 
 
 def _infer_step_model(step: dict[str, Any], steps_cfg: dict[str, Any]) -> None:
@@ -204,8 +203,13 @@ def _infer_step_model(step: dict[str, Any], steps_cfg: dict[str, Any]) -> None:
 
     step_cfg = steps_cfg[s_name]
     # 1. Check specific model override
-    if step_cfg.model_override:
-        step["model_used"] = _resolve_model_override(step_cfg.model_override)
+    model = (
+        _resolve_model_override(step_cfg.model_override)
+        if step_cfg.model_override
+        else None
+    )
+    if model:
+        step["model_used"] = model
         # Mark as inferred (optional, maybe distinct UI style?)
         step["metadata"] = step.get("metadata", {})
         step["metadata"]["model_inferred"] = True

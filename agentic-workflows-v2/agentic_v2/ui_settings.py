@@ -16,6 +16,7 @@ CWD). Override with ``AGENTIC_UI_SETTINGS_PATH`` (used by tests).
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import os
@@ -264,6 +265,109 @@ class UiSettings(BaseModel):
                     f"Unknown model pack reference: {ref.id!r} version {ref.version}."
                 )
         return self
+
+
+# The provider probe sends ``api_key_env``'s value as a bearer token to the
+# provider's ``base_url``, and both come from the settings API. A deny-list of
+# known secrets cannot cover every variable a host carries (DATABASE_URL,
+# SLACK_BOT_TOKEN...), so a key may only go where the operator already sends
+# it, or to a variable the operator reserved for custom endpoints:
+#
+# - any key to a loopback endpoint (localhost, 127.0.0.0/8, ::1): it never
+#   leaves the machine;
+# - a vendor key such as MISTRAL_API_KEY to the host the operator set in the
+#   matching MISTRAL_BASE_URL / _ENDPOINT / _HOST variable, the pairing
+#   .env.example documents (an https endpoint may not be downgraded);
+# - an ARP_PROVIDER_* variable to any endpoint.
+#
+# The server's own AGENTIC_* variables are never bindable.
+CUSTOM_ENDPOINT_KEY_PREFIX = "ARP_PROVIDER_"
+_SERVER_SECRET_ENV_PREFIX = "AGENTIC_"
+# Longest first, so MISTRAL_API_KEY pairs with MISTRAL_*, not MISTRAL_API_*.
+_KEY_NAME_SUFFIXES = ("_API_TOKEN", "_API_KEY", "_TOKEN", "_KEY")
+_ENDPOINT_NAME_SUFFIXES = ("_BASE_URL", "_ENDPOINT", "_HOST")
+
+
+def _is_loopback_endpoint(base_url: str) -> bool:
+    """Return True for a literal loopback host (never decided by DNS)."""
+    host = (urlsplit(base_url).hostname or "").lower()
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _is_operator_endpoint_for(env: str, base_url: str) -> bool:
+    """Return True when ``base_url`` is the endpoint set for ``env``'s vendor.
+
+    ``MISTRAL_API_KEY`` pairs with ``MISTRAL_BASE_URL``, ``MISTRAL_ENDPOINT``
+    or ``MISTRAL_HOST`` in the server's own environment; an endpoint without
+    a scheme (``NVIDIA_NIM_HOST=host:8000``) is compared by host only.
+    """
+    name = env.upper()
+    vendor = next(
+        (
+            name[: -len(suffix)]
+            for suffix in _KEY_NAME_SUFFIXES
+            if name.endswith(suffix) and len(name) > len(suffix)
+        ),
+        None,
+    )
+    if vendor is None:
+        return False
+    target = urlsplit(base_url)
+    target_host = (target.hostname or "").lower()
+    for suffix in _ENDPOINT_NAME_SUFFIXES:
+        configured = os.environ.get(vendor + suffix, "").strip()
+        if not configured:
+            continue
+        has_scheme = "://" in configured
+        endpoint = urlsplit(configured if has_scheme else f"//{configured}")
+        if (endpoint.hostname or "").lower() != target_host:
+            continue
+        if has_scheme and endpoint.scheme == "https" and target.scheme != "https":
+            continue
+        return True
+    return False
+
+
+def api_key_env_binding_error(provider: ProviderConfig) -> str | None:
+    """Return why ``provider`` may not use its ``api_key_env``, or ``None``.
+
+    Without a custom ``base_url`` the built-in endpoint applies and any name
+    is allowed except the server's own ``AGENTIC_*`` variables (compared
+    case-insensitively, as Windows resolves environment names). With one,
+    the key must go to a loopback host, to the endpoint the operator set for
+    that vendor, or come from a :data:`CUSTOM_ENDPOINT_KEY_PREFIX` variable.
+    """
+    env = provider.api_key_env
+    if env is None:
+        return None
+    if env.upper().startswith(_SERVER_SECRET_ENV_PREFIX):
+        return (
+            f"Provider {provider.id!r}: api_key_env {env!r} names one of the "
+            f"server's own {_SERVER_SECRET_ENV_PREFIX}* variables, which a "
+            "provider can never use."
+        )
+    base_url = provider.base_url
+    if (
+        not base_url
+        or env.startswith(CUSTOM_ENDPOINT_KEY_PREFIX)
+        or _is_loopback_endpoint(base_url)
+        or _is_operator_endpoint_for(env, base_url)
+    ):
+        return None
+    return (
+        f"Provider {provider.id!r}: {env!r} can't be sent to {base_url!r}. "
+        "A key may go to a localhost endpoint, or to the endpoint set for its "
+        "vendor in the server environment (MISTRAL_API_KEY to the host in "
+        "MISTRAL_BASE_URL, MISTRAL_ENDPOINT or MISTRAL_HOST). For any other "
+        f"endpoint, read the key from a variable named "
+        f"{CUSTOM_ENDPOINT_KEY_PREFIX}<NAME> (for example "
+        f"{CUSTOM_ENDPOINT_KEY_PREFIX}LAB_KEY)."
+    )
 
 
 def is_valid_api_key_env(value: str) -> bool:

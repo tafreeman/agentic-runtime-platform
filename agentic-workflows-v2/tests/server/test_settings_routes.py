@@ -48,7 +48,7 @@ class TestProviderSettings:
                 "type": "foundry_local",
                 "label": "Foundry Local",
                 "base_url": "http://localhost:5273/v1",
-                "api_key_env": "FOUNDRY_LOCAL_API_KEY",
+                "api_key_env": "ARP_PROVIDER_FOUNDRY_KEY",
             },
         ]
         put = client.put("/api/settings/providers", json={"providers": providers})
@@ -117,6 +117,323 @@ class TestProviderSettings:
         assert saved[0]["api_key_env"] == "OLLAMA_API_KEY"  # pragma: allowlist secret
         assert saved[1]["api_key_env"] == "_MY_LAB_KEY"  # pragma: allowlist secret
 
+    @pytest.mark.parametrize(
+        "api_key_env",
+        [
+            "OPENAI_API_KEY",  # pragma: allowlist secret
+            "GITHUB_TOKEN",  # pragma: allowlist secret
+            "ANTHROPIC_API_KEY",  # pragma: allowlist secret
+            "DATABASE_URL",
+            "SLACK_BOT_TOKEN",  # pragma: allowlist secret
+            "LAB_API_KEY",  # pragma: allowlist secret
+            "arp_provider_lab_key",  # lower case is not the reserved prefix
+        ],
+    )
+    def test_put_refuses_a_server_credential_for_a_custom_endpoint(
+        self, client, api_key_env
+    ):
+        # The probe sends api_key_env's value to base_url, which the caller
+        # chooses. Only a variable reserved for endpoint keys may be bound,
+        # so no other server secret can be handed to an arbitrary host.
+        providers = [
+            {
+                "id": "borrowed",
+                "type": "custom",
+                "base_url": "https://models.example.test/v1",
+                "api_key_env": api_key_env,
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 422
+        assert "ARP_PROVIDER_" in response.json()["detail"]
+        assert client.get("/api/settings/providers").json()["providers"] == []
+
+    def test_put_accepts_a_reserved_key_variable_for_a_custom_endpoint(self, client):
+        providers = [
+            {
+                "id": "lab",
+                "type": "custom",
+                "base_url": "https://models.example.test/v1",
+                "api_key_env": "ARP_PROVIDER_LAB_KEY",  # pragma: allowlist secret
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 200
+
+    @pytest.mark.parametrize(
+        "base_url",
+        [
+            "http://localhost:11434",
+            "http://LOCALHOST:11434",
+            "http://127.0.0.1:11434",
+            "http://127.0.0.2:8080/v1",
+            "http://[::1]:11434",
+        ],
+    )
+    def test_put_accepts_any_key_name_for_a_loopback_endpoint(self, client, base_url):
+        # A key sent to this machine's own loopback address never leaves it,
+        # so a local server (Ollama, LM Studio) keeps its usual variable name.
+        providers = [
+            {
+                "id": "ollama",
+                "type": "ollama",
+                "base_url": base_url,
+                "api_key_env": "OLLAMA_API_KEY",  # pragma: allowlist secret
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 200, response.json()
+
+    @pytest.mark.parametrize(
+        "base_url",
+        [
+            "http://10.0.0.5:11434",  # LAN, not this machine
+            "http://localhost.models.example.test:11434",
+            "http://localtest.me:11434",  # resolves to 127.0.0.1, but by DNS
+            "http://0.0.0.0:11434",
+        ],
+    )
+    def test_put_refuses_a_key_name_for_an_endpoint_off_this_machine(
+        self, client, base_url
+    ):
+        providers = [
+            {
+                "id": "ollama",
+                "type": "ollama",
+                "base_url": base_url,
+                "api_key_env": "OLLAMA_API_KEY",  # pragma: allowlist secret
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 422
+        assert "ARP_PROVIDER_" in response.json()["detail"]
+
+    @pytest.mark.parametrize(
+        ("endpoint_env", "endpoint", "api_key_env", "base_url"),
+        [
+            (
+                "MISTRAL_BASE_URL",
+                "https://api.mistral.ai/v1",
+                "MISTRAL_API_KEY",  # pragma: allowlist secret
+                "https://api.mistral.ai/v1",
+            ),
+            (
+                "AZURE_OPENAI_ENDPOINT",
+                "https://lab.openai.azure.com/",
+                "AZURE_OPENAI_API_KEY",  # pragma: allowlist secret
+                "https://lab.openai.azure.com/openai/v1",
+            ),
+            (
+                "NVIDIA_NIM_HOST",
+                "nim.models.example.test:8000",  # no scheme, as in .env.example
+                "NVIDIA_NIM_API_KEY",  # pragma: allowlist secret
+                "http://nim.models.example.test:8000/v1",
+            ),
+        ],
+    )
+    def test_put_accepts_a_vendor_key_at_the_endpoint_the_operator_set(
+        self, client, monkeypatch, endpoint_env, endpoint, api_key_env, base_url
+    ):
+        # .env pairs each vendor key with its endpoint (MISTRAL_API_KEY with
+        # MISTRAL_BASE_URL...). Sending the key to that host sends it nowhere
+        # the operator does not already send it.
+        monkeypatch.setenv(endpoint_env, endpoint)
+        providers = [
+            {
+                "id": "vendor",
+                "type": "custom",
+                "base_url": base_url,
+                "api_key_env": api_key_env,
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 200, response.json()
+
+    @pytest.mark.parametrize(
+        ("api_key_env", "base_url"),
+        [
+            # another host than the one the operator set
+            ("MISTRAL_API_KEY", "https://models.example.test/v1"),
+            # the right host, but downgraded from https
+            ("MISTRAL_API_KEY", "http://api.mistral.ai/v1"),
+            # a different vendor's key at Mistral's endpoint
+            ("OPENAI_API_KEY", "https://api.mistral.ai/v1"),
+            # no endpoint configured for this vendor at all
+            ("GEMINI_API_KEY", "https://generativelanguage.googleapis.com"),
+            # not a key name, so never paired with an endpoint
+            ("MISTRAL_BASE_URL", "https://api.mistral.ai/v1"),
+        ],
+    )
+    def test_put_refuses_a_vendor_key_anywhere_else(
+        self, client, monkeypatch, api_key_env, base_url
+    ):
+        monkeypatch.setenv("MISTRAL_BASE_URL", "https://api.mistral.ai/v1")
+        for name in ("OPENAI", "GEMINI"):
+            for suffix in ("_BASE_URL", "_ENDPOINT", "_HOST"):
+                monkeypatch.delenv(name + suffix, raising=False)
+        providers = [
+            {
+                "id": "vendor",
+                "type": "custom",
+                "base_url": base_url,
+                "api_key_env": api_key_env,
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 422
+        assert "ARP_PROVIDER_" in response.json()["detail"]
+
+    def test_put_refuses_the_servers_own_secrets_at_localhost_too(self, client):
+        providers = [
+            {
+                "id": "ollama",
+                "type": "ollama",
+                "base_url": "http://localhost:11434",
+                "api_key_env": "AGENTIC_API_KEY",  # pragma: allowlist secret
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 422
+
+    def test_put_refuses_the_servers_own_secrets_even_without_an_endpoint(self, client):
+        providers = [
+            {
+                "id": "x",
+                "type": "openai",
+                "api_key_env": "AGENTIC_API_KEY",  # pragma: allowlist secret
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 422
+
+    def test_put_allows_a_provider_credential_with_the_built_in_endpoint(self, client):
+        providers = [
+            {
+                "id": "openai",
+                "type": "openai",
+                "api_key_env": "OPENAI_API_KEY",  # pragma: allowlist secret
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 200
+
+    def test_probe_refuses_a_host_name_the_guard_could_not_pin(
+        self, client, monkeypatch
+    ):
+        """A failed first lookup must not let the client resolve the name again."""
+        import agentic_v2.server.routes.settings_routes as settings_routes
+
+        client.put(
+            "/api/settings/providers",
+            json={
+                "providers": [
+                    {
+                        "id": "lab",
+                        "type": "custom",
+                        "base_url": "https://models.example.test/v1",
+                    }
+                ]
+            },
+        )
+        monkeypatch.setattr(
+            settings_routes,
+            "validate_url_pinned",
+            lambda url, *, block_private: (None, None),
+        )
+
+        def forbid_client(**kwargs):
+            raise AssertionError("the probe must not resolve the host a second time")
+
+        monkeypatch.setattr(settings_routes.httpx, "AsyncClient", forbid_client)
+
+        payload = client.post("/api/settings/providers/lab/probe").json()
+
+        assert payload["status"] == "error"
+        assert payload["error_category"] == "connection"
+
+    def test_probe_never_sends_a_server_credential_saved_by_an_older_version(
+        self, client, tmp_path, monkeypatch
+    ):
+        import agentic_v2.server.routes.settings_routes as settings_routes
+
+        (tmp_path / "ui_settings.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "providers": [
+                        {
+                            "id": "legacy",
+                            "type": "custom",
+                            "base_url": "https://models.example.test/v1",
+                            "api_key_env": "OPENAI_API_KEY",  # pragma: allowlist secret
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setenv(
+            "OPENAI_API_KEY", "sk-must-not-leave-123"
+        )  # pragma: allowlist secret
+
+        def forbid_client(**kwargs):
+            raise AssertionError("the probe must not send this credential anywhere")
+
+        monkeypatch.setattr(settings_routes.httpx, "AsyncClient", forbid_client)
+
+        response = client.post("/api/settings/providers/legacy/probe")
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["status"] == "error"
+        assert payload["error_category"] == "configuration"
+        assert "sk-must-not-leave-123" not in response.text
+
+    def test_probe_connects_to_the_address_the_guard_checked(self, client, monkeypatch):
+        """DNS rebinding: the request goes to the validated IP, not a new lookup."""
+        import agentic_v2.server.routes.settings_routes as settings_routes
+
+        client.put(
+            "/api/settings/providers",
+            json={
+                "providers": [
+                    {
+                        "id": "lab",
+                        "type": "custom",
+                        "base_url": "https://models.example.test/v1",
+                    }
+                ]
+            },
+        )
+        monkeypatch.setattr(
+            settings_routes,
+            "validate_url_pinned",
+            lambda url, *, block_private: (None, "203.0.113.7"),
+        )
+        seen: dict[str, object] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen["url"] = str(request.url)
+            seen["host"] = request.headers.get("host")
+            seen["sni"] = request.extensions.get("sni_hostname")
+            return httpx.Response(200, json={"data": []})
+
+        real_client = httpx.AsyncClient
+
+        def mock_client(**kwargs):
+            return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
+        monkeypatch.setattr(settings_routes.httpx, "AsyncClient", mock_client)
+
+        response = client.post("/api/settings/providers/lab/probe")
+
+        assert response.json()["status"] == "available"
+        assert seen == {
+            "url": "https://203.0.113.7/v1/models",
+            "host": "models.example.test",
+            "sni": "models.example.test",
+        }
+
     def test_put_rejects_unsafe_or_credentialed_base_urls(self, client):
         for base_url in (
             "ftp://models.example.test",
@@ -145,16 +462,25 @@ class TestProviderSettings:
                         "id": "lab",
                         "type": "custom",
                         "base_url": "https://models.example.test/v1",
-                        "api_key_env": "LAB_API_KEY",  # pragma: allowlist secret
+                        "api_key_env": "ARP_PROVIDER_LAB_KEY",  # pragma: allowlist secret
                     }
                 ]
             },
         )
-        monkeypatch.setenv("LAB_API_KEY", "test-credential")  # pragma: allowlist secret
+        monkeypatch.setenv(
+            "ARP_PROVIDER_LAB_KEY", "test-credential"
+        )  # pragma: allowlist secret
+        # The test host does not resolve; stand in for the guard's lookup.
+        monkeypatch.setattr(
+            settings_routes,
+            "validate_url_pinned",
+            lambda url, *, block_private: (None, "203.0.113.9"),
+        )
         seen: dict[str, object] = {}
 
         def handler(request: httpx.Request) -> httpx.Response:
             seen["url"] = str(request.url)
+            seen["host"] = request.headers.get("host")
             seen["authorization"] = request.headers.get("authorization")
             return httpx.Response(200, json={"data": [{"id": "model-a"}]})
 
@@ -173,7 +499,8 @@ class TestProviderSettings:
         assert response.json()["discovered_model_count"] == 1
         assert seen == {
             "follow_redirects": False,
-            "url": "https://models.example.test/v1/models",
+            "url": "https://203.0.113.9/v1/models",
+            "host": "models.example.test",
             "authorization": "Bearer test-credential",
         }
 
@@ -232,10 +559,10 @@ class TestProviderSettings:
                 ]
             },
         )
-        seen: list[str] = []
+        seen: list[tuple[str, str | None]] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
-            seen.append(str(request.url))
+            seen.append((str(request.url), request.headers.get("host")))
             return httpx.Response(200, json={"models": [{"name": "m"}]})
 
         real_client = httpx.AsyncClient
@@ -249,10 +576,14 @@ class TestProviderSettings:
             response = client.post(f"/api/settings/providers/{provider_id}/probe")
             assert response.status_code == 200
             assert response.json()["status"] == "available"
-        assert seen == [
-            "http://localhost:11434/api/tags",
-            "http://10.0.0.5:1234/v1/models",
-        ]
+        # localhost is dialled at the loopback address the guard resolved,
+        # with its name kept in the Host header; an IP literal is unchanged.
+        assert seen[0][0] in (
+            "http://127.0.0.1:11434/api/tags",
+            "http://[::1]:11434/api/tags",
+        )
+        assert seen[0][1] == "localhost:11434"
+        assert seen[1] == ("http://10.0.0.5:1234/v1/models", "10.0.0.5:1234")
 
     def test_get_nulls_raw_key_persisted_by_older_versions(self, client, tmp_path):
         # Legacy store written before write-side hardening: the raw key must

@@ -4,7 +4,31 @@ Check this page before you upgrade, because it lists the breaking changes since 
 
 ---
 
-## 1. Step inputs that read an unknown step are rejected at load time (2026-12-08)
+## 1. Environment references can no longer read server secrets (2026-12-14)
+
+### What changed
+
+Two settings name an environment variable whose value the server then uses. Both are now restricted, because each could be pointed at a server secret through the API:
+
+- An `env:VAR` model override (in a workflow's `model_override`, including `env:VAR|fallback` and `env:VAR|`) is read only when the variable's name contains the word `MODEL` or `MODELS` and nothing that marks a credential or connection string (`KEY`, `TOKEN`, `SECRET`, `PASS`, `AUTH`, `DSN`, `URL` and similar). A name like `REVIEW_MODEL` qualifies; `OPENAI_API_KEY` or `MODEL_API_KEY` does not.
+- A provider saved through the settings API may never read an `AGENTIC_*` variable. A provider with a custom `base_url` may send its key only where the server already sends it:
+  - any key to a localhost or loopback endpoint (`localhost`, `127.0.0.1`, `::1`);
+  - a vendor key to the host the server's environment sets for that vendor, following the pairing in `.env.example`. For example, `MISTRAL_API_KEY` may go to the host in `MISTRAL_BASE_URL`, `MISTRAL_ENDPOINT` or `MISTRAL_HOST`, and an `https` endpoint may not be used over `http`;
+  - for any other endpoint, a variable named `ARP_PROVIDER_<NAME>`.
+- The probe endpoint also dials the address the SSRF guard validated, and refuses a host name the guard could not resolve.
+
+### What breaks
+
+- A workflow whose `model_override` names any other variable fails with `Model override cannot read environment variable '...'`, even when it has a fallback.
+- Saving a remote custom-endpoint provider whose key fits none of those rules returns 422. For example, `OPENAI_API_KEY` sent to a host other than the one in `OPENAI_BASE_URL` is refused. A provider already saved that way is refused when it is probed or used.
+
+### Replacement
+
+Put a model id in a variable named for a model (for example `REVIEW_MODEL`) and update the workflow to match. For a remote custom endpoint, either set the vendor's endpoint variable to that host (for example `MISTRAL_BASE_URL`), or move the key to `ARP_PROVIDER_<NAME>` (for example `ARP_PROVIDER_LAB_KEY`) and update the provider setting.
+
+---
+
+## 2. Step inputs that read an unknown step are rejected at load time (2026-12-08)
 
 ### What changed
 
@@ -22,7 +46,7 @@ Correct the step name in the reference. To keep an optional value, wrap the refe
 
 ---
 
-## 2. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
+## 3. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
 
 ### What changed
 
@@ -39,7 +63,7 @@ Remove the keyword argument and the import, since the tier's local tail is alway
 
 ---
 
-## 3. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
+## 4. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
 
 ### What changed
 
@@ -55,7 +79,7 @@ Treat those fields as nullable in your consumer code and branch on `status` / `r
 
 ---
 
-## 4. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
+## 5. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
 
 ### What changed
 
@@ -72,7 +96,7 @@ Use groundkit for retrieval and call it from a tool or a workflow step. Remove `
 
 ---
 
-## 5. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
+## 6. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
 
 ### What changed
 
@@ -91,7 +115,7 @@ deployment. See
 
 ---
 
-## 6. `presentation/` system extracted to standalone repo (2026-04-22)
+## 7. `presentation/` system extracted to standalone repo (2026-04-22)
 
 ### What changed
 
@@ -130,7 +154,7 @@ Reversing the extraction would take significant rework, so do not try to re-impo
 
 ---
 
-## 7. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
+## 8. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
 
 ### What changed
 
@@ -169,7 +193,7 @@ If you need to narrow the type of `input_data` inside your implementation, use `
 
 ---
 
-## 8. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
+## 9. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
 
 ### What changed
 
