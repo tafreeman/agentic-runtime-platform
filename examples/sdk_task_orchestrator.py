@@ -148,7 +148,12 @@ def _build_options(agents: dict[str, object]) -> object:
         # privilege at the coordinator level too.
         allowed_tools=list(COORDINATOR_ALLOWED_TOOLS),
         agents=agents,  # type: ignore[arg-type]
-        permission_mode="bypassPermissions",
+        # allowed_tools only pre-approves the listed tools; it does not hide
+        # the rest. "dontAsk" denies every other call that would need approval,
+        # so the read-only roster above is actually enforced. Under
+        # "bypassPermissions" the coordinator and every subagent could run
+        # Bash, Write or Edit unasked.
+        permission_mode="dontAsk",
         effort="high",
     )
 

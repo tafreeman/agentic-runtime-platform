@@ -64,6 +64,13 @@ def test_subagents_are_least_privilege(example: ModuleType) -> None:
     assert agents["synthesizer"].tools == []
 
 
+def test_unlisted_tools_are_denied_not_bypassed(example: ModuleType) -> None:
+    # allowed_tools only pre-approves; the mode decides every other call.
+    # bypassPermissions would approve Bash/Write/Edit despite the roster.
+    options = example._build_options(example._build_agents())
+    assert options.permission_mode == "dontAsk"
+
+
 def test_guard_no_ops_without_api_key(
     example: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
