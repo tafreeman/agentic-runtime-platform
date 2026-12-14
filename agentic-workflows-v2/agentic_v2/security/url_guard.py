@@ -342,6 +342,33 @@ def validate_url_pinned(
     return _validate_url_core(url, block_private=block_private)
 
 
+def pin_request_target(
+    url: str, pinned_ip: str | None
+) -> tuple[str, str | None, dict[str, str] | None]:
+    """Rewrite *url* to dial *pinned_ip* while keeping its real host name.
+
+    Use with the IP from :func:`validate_url_pinned`: the URL host becomes the
+    pinned address, the original host name travels in the ``Host`` header and,
+    for https, in httpx's ``sni_hostname`` extension, so the TLS handshake and
+    certificate check still use the real name.
+
+    Returns:
+        ``(request_url, host_header, extensions)``. The last two are ``None``
+        when *pinned_ip* is ``None`` (no pinning applies).
+    """
+    if pinned_ip is None:
+        return url, None, None
+    parsed = urlparse(url)
+    ip_netloc = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
+    if parsed.port:
+        ip_netloc += f":{parsed.port}"
+    request_url = parsed._replace(netloc=ip_netloc).geturl()
+    hostname = parsed.hostname or ""
+    host_header = f"{hostname}:{parsed.port}" if parsed.port else hostname
+    extensions = {"sni_hostname": hostname} if parsed.scheme == "https" else None
+    return request_url, host_header, extensions
+
+
 # ---------------------------------------------------------------------------
 # Public async API
 # ---------------------------------------------------------------------------

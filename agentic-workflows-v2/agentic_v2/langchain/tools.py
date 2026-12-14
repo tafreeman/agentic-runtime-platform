@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     import httpx
 
 from ..security.test_write_guard import check_test_file_write_blocked
-from ..security.url_guard import validate_url_pinned
+from ..security.url_guard import pin_request_target, validate_url_pinned
 from ..settings import get_settings
 from ..tools.builtin.shell_ops import _shell_policy_error, _split_command
 from ..tools.subprocess_utils import minimal_subprocess_env
@@ -231,24 +231,10 @@ def _pin_request_target(
     Raises:
         ValueError: When the guard blocks the URL.
     """
-    from urllib.parse import urlparse
-
     err, pinned_ip = validate_url_pinned(current_url, block_private=block_private)
     if err:
         raise ValueError(err)
-    if pinned_ip is None:
-        return current_url, None, None
-
-    parsed = urlparse(current_url)
-    ip_netloc = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
-    if parsed.port:
-        ip_netloc += f":{parsed.port}"
-    request_url = parsed._replace(netloc=ip_netloc).geturl()
-
-    hostname = parsed.hostname or ""
-    host_header = f"{hostname}:{parsed.port}" if parsed.port else hostname
-    extensions = {"sni_hostname": hostname} if parsed.scheme == "https" else None
-    return request_url, host_header, extensions
+    return pin_request_target(current_url, pinned_ip)
 
 
 # ---------------------------------------------------------------------------

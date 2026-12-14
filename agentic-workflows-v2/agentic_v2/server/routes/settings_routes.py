@@ -12,6 +12,7 @@ State persists in the JSON store managed by :mod:`agentic_v2.ui_settings`.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import time
@@ -23,13 +24,14 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import ValidationError
 
-from ...security.url_guard import validate_url_async
+from ...security.url_guard import pin_request_target, validate_url_pinned
 from ...ui_settings import (
     KNOWN_MODEL_CAPABILITIES,
     ModelPack,
     ModelPackRef,
     ProviderType,
     UiSettings,
+    api_key_env_binding_error,
     get_model_pack,
     is_valid_api_key_env,
     latest_model_pack,
@@ -110,6 +112,9 @@ async def put_provider_settings(
             provider.api_key_env
         ):
             raise HTTPException(status_code=422, detail=_API_KEY_ENV_DETAIL)
+        binding_error = api_key_env_binding_error(provider)
+        if binding_error is not None:
+            raise HTTPException(status_code=422, detail=binding_error)
     current = load_ui_settings()
     try:
         updated = UiSettings(
@@ -210,12 +215,29 @@ async def probe_provider(provider_id: str) -> ProviderProbeResponse:
                 detail=str(exc.detail),
             )
 
+    # A store written before the binding rule may still pair a server
+    # credential with a custom endpoint: refuse to probe rather than send it.
+    binding_error = api_key_env_binding_error(provider)
+    if binding_error is not None:
+        return ProviderProbeResponse(
+            provider_id=provider.id,
+            status="error",
+            checked_at=checked_at,
+            latency_ms=round((time.perf_counter() - started) * 1000, 2),
+            error_category="configuration",
+            detail=binding_error,
+        )
+
     # Shared SSRF guard (same policy module as the HTTP tools). Private/LAN
     # endpoints are a legitimate feature here (local Ollama, LM Studio), so
     # the private-IP block is opted out — but cloud metadata endpoints stay
     # always-blocked. Checked before the credential header is built so a
     # blocked URL never sees the bearer token and never leaves the process.
-    guard_error = await validate_url_async(endpoint, block_private=False)
+    # The request then dials the address the guard checked: a second DNS
+    # lookup by the client could be answered with a metadata address.
+    guard_error, pinned_ip = await asyncio.to_thread(
+        validate_url_pinned, endpoint, block_private=False
+    )
     if guard_error is not None:
         return ProviderProbeResponse(
             provider_id=provider.id,
@@ -226,14 +248,19 @@ async def probe_provider(provider_id: str) -> ProviderProbeResponse:
             detail=guard_error,
         )
 
+    request_url, host_header, extensions = pin_request_target(endpoint, pinned_ip)
     headers: dict[str, str] = {}
+    if host_header is not None:
+        headers["Host"] = host_header
     if provider.api_key_env:
         credential = os.environ.get(provider.api_key_env)
         if credential:
             headers["Authorization"] = f"Bearer {credential}"
     try:
         async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as client:
-            response = await client.get(endpoint, headers=headers)
+            response = await client.get(
+                request_url, headers=headers, extensions=extensions
+            )
             response.raise_for_status()
             payload = response.json()
         entries = payload.get("models", payload.get("data", []))

@@ -100,9 +100,30 @@ class TestResolveModelOverride:
 
     def test_env_var_with_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """env:MY_VAR|gh:openai/gpt-4o uses fallback when var is unset."""
-        monkeypatch.delenv("MISSING_VAR", raising=False)
-        result = _resolve_model_override("env:MISSING_VAR|gh:openai/gpt-4o")
+        monkeypatch.delenv("MISSING_MODEL_VAR", raising=False)
+        result = _resolve_model_override("env:MISSING_MODEL_VAR|gh:openai/gpt-4o")
         assert result == "gh:openai/gpt-4o"
+
+    @pytest.mark.parametrize(
+        "override",
+        [
+            "env:OPENAI_API_KEY",
+            "env:OPENAI_API_KEY|gh:openai/gpt-4o",
+            "env:AGENTIC_API_KEY|",
+            "env:MODEL_API_KEY|",
+            "env:MODEL_TOKEN",
+            "env:DATABASE_URL|",
+        ],
+    )
+    def test_env_override_refuses_a_variable_not_named_for_a_model(
+        self, monkeypatch: pytest.MonkeyPatch, override: str
+    ) -> None:
+        """Only a model-named variable may be read: a secret never becomes a model id."""
+        env_key = override[4:].split("|", 1)[0]
+        monkeypatch.setenv(env_key, "sk-not-a-model-1234")  # pragma: allowlist secret
+        with pytest.raises(ValueError, match="cannot read") as excinfo:
+            _resolve_model_override(override)
+        assert "sk-not-a-model-1234" not in str(excinfo.value)
 
     def test_env_empty_var_name_raises(self) -> None:
         """env: (empty) raises ValueError."""

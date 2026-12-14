@@ -230,6 +230,42 @@ def dedupe_keep_order(items: list[str]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
+# Words that mark an environment variable as a credential, not a model id.
+_CREDENTIAL_ENV_WORDS = frozenset(
+    {
+        "KEY",
+        "KEYS",
+        "TOKEN",
+        "TOKENS",
+        "SECRET",
+        "SECRETS",
+        "PASSWORD",
+        "PASSWD",
+        "PWD",
+        "CREDENTIAL",
+        "CREDENTIALS",
+        "AUTH",
+        "COOKIE",
+        "PRIVATE",
+    }
+)
+_MODEL_ENV_WORDS = frozenset({"MODEL", "MODELS"})
+
+
+def is_model_override_env_name(env_key: str) -> bool:
+    """Return True when an ``env:`` model override may read ``env_key``.
+
+    A workflow can be edited through the API, so an unrestricted ``env:``
+    reference would let its author name any server secret: the value would
+    become the step's model id, be sent to the provider and be saved in the
+    run record. Only variables named for a model qualify: an underscore-
+    separated word ``MODEL`` (``REVIEW_MODEL``, ``TRIBUNAL_MODEL_BRIEF``) and
+    no credential word such as ``KEY`` or ``TOKEN``.
+    """
+    words = set(env_key.upper().split("_"))
+    return bool(words & _MODEL_ENV_WORDS) and not words & _CREDENTIAL_ENV_WORDS
+
+
 def resolve_model_override(model_override: str) -> str:
     """Resolve a model override string.
 
@@ -255,8 +291,9 @@ def resolve_model_override(model_override: str) -> str:
     Raises
     ------
     ValueError
-        When the ``env:`` prefix is malformed or the env var is absent and no
-        fallback is provided.
+        When the ``env:`` prefix is malformed, the variable is not named for a
+        model (see :func:`is_model_override_env_name`), or the env var is
+        absent and no fallback is provided.
     """
     if not model_override.startswith("env:"):
         return model_override
@@ -274,6 +311,12 @@ def resolve_model_override(model_override: str) -> str:
 
     if not env_key:
         raise ValueError("Invalid model override: missing env var name.")
+    if not is_model_override_env_name(env_key):
+        raise ValueError(
+            f"Model override cannot read environment variable '{env_key}': only a "
+            "variable named for a model (a MODEL word, no KEY/TOKEN/SECRET-style "
+            "word), such as REVIEW_MODEL, can supply a model id."
+        )
 
     env_val = os.environ.get(env_key, "").strip()
     if env_val:

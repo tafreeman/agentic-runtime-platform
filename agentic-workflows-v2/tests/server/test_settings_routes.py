@@ -117,6 +117,146 @@ class TestProviderSettings:
         assert saved[0]["api_key_env"] == "OLLAMA_API_KEY"  # pragma: allowlist secret
         assert saved[1]["api_key_env"] == "_MY_LAB_KEY"  # pragma: allowlist secret
 
+    @pytest.mark.parametrize(
+        "api_key_env",
+        [
+            "OPENAI_API_KEY",  # pragma: allowlist secret
+            "GITHUB_TOKEN",  # pragma: allowlist secret
+            "ANTHROPIC_API_KEY",  # pragma: allowlist secret
+            "AGENTIC_API_KEY",  # pragma: allowlist secret
+        ],
+    )
+    def test_put_refuses_a_server_credential_for_a_custom_endpoint(
+        self, client, api_key_env
+    ):
+        # The probe sends api_key_env's value to base_url: binding a key the
+        # server uses elsewhere to an arbitrary endpoint would hand it over.
+        providers = [
+            {
+                "id": "borrowed",
+                "type": "custom",
+                "base_url": "https://models.example.test/v1",
+                "api_key_env": api_key_env,
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 422
+        assert "its own" in response.json()["detail"]
+        assert client.get("/api/settings/providers").json()["providers"] == []
+
+    def test_put_refuses_the_servers_own_secrets_even_without_an_endpoint(self, client):
+        providers = [
+            {
+                "id": "x",
+                "type": "openai",
+                "api_key_env": "AGENTIC_API_KEY",  # pragma: allowlist secret
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 422
+
+    def test_put_allows_a_provider_credential_with_the_built_in_endpoint(self, client):
+        providers = [
+            {
+                "id": "openai",
+                "type": "openai",
+                "api_key_env": "OPENAI_API_KEY",  # pragma: allowlist secret
+            }
+        ]
+        response = client.put("/api/settings/providers", json={"providers": providers})
+        assert response.status_code == 200
+
+    def test_server_credential_names_cover_every_provider_key(self):
+        from agentic_v2.langchain.model_utils import PROVIDER_ENV_KEYS
+        from agentic_v2.ui_settings import is_server_credential_env
+
+        for keys in PROVIDER_ENV_KEYS.values():
+            for key in keys:
+                assert is_server_credential_env(key), key
+
+    def test_probe_never_sends_a_server_credential_saved_by_an_older_version(
+        self, client, tmp_path, monkeypatch
+    ):
+        import agentic_v2.server.routes.settings_routes as settings_routes
+
+        (tmp_path / "ui_settings.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "providers": [
+                        {
+                            "id": "legacy",
+                            "type": "custom",
+                            "base_url": "https://models.example.test/v1",
+                            "api_key_env": "OPENAI_API_KEY",  # pragma: allowlist secret
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setenv(
+            "OPENAI_API_KEY", "sk-must-not-leave-123"
+        )  # pragma: allowlist secret
+
+        def forbid_client(**kwargs):
+            raise AssertionError("the probe must not send this credential anywhere")
+
+        monkeypatch.setattr(settings_routes.httpx, "AsyncClient", forbid_client)
+
+        response = client.post("/api/settings/providers/legacy/probe")
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["status"] == "error"
+        assert payload["error_category"] == "configuration"
+        assert "sk-must-not-leave-123" not in response.text
+
+    def test_probe_connects_to_the_address_the_guard_checked(self, client, monkeypatch):
+        """DNS rebinding: the request goes to the validated IP, not a new lookup."""
+        import agentic_v2.server.routes.settings_routes as settings_routes
+
+        client.put(
+            "/api/settings/providers",
+            json={
+                "providers": [
+                    {
+                        "id": "lab",
+                        "type": "custom",
+                        "base_url": "https://models.example.test/v1",
+                    }
+                ]
+            },
+        )
+        monkeypatch.setattr(
+            settings_routes,
+            "validate_url_pinned",
+            lambda url, *, block_private: (None, "203.0.113.7"),
+        )
+        seen: dict[str, object] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen["url"] = str(request.url)
+            seen["host"] = request.headers.get("host")
+            seen["sni"] = request.extensions.get("sni_hostname")
+            return httpx.Response(200, json={"data": []})
+
+        real_client = httpx.AsyncClient
+
+        def mock_client(**kwargs):
+            return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
+        monkeypatch.setattr(settings_routes.httpx, "AsyncClient", mock_client)
+
+        response = client.post("/api/settings/providers/lab/probe")
+
+        assert response.json()["status"] == "available"
+        assert seen == {
+            "url": "https://203.0.113.7/v1/models",
+            "host": "models.example.test",
+            "sni": "models.example.test",
+        }
+
     def test_put_rejects_unsafe_or_credentialed_base_urls(self, client):
         for base_url in (
             "ftp://models.example.test",
@@ -232,10 +372,10 @@ class TestProviderSettings:
                 ]
             },
         )
-        seen: list[str] = []
+        seen: list[tuple[str, str | None]] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
-            seen.append(str(request.url))
+            seen.append((str(request.url), request.headers.get("host")))
             return httpx.Response(200, json={"models": [{"name": "m"}]})
 
         real_client = httpx.AsyncClient
@@ -249,10 +389,14 @@ class TestProviderSettings:
             response = client.post(f"/api/settings/providers/{provider_id}/probe")
             assert response.status_code == 200
             assert response.json()["status"] == "available"
-        assert seen == [
-            "http://localhost:11434/api/tags",
-            "http://10.0.0.5:1234/v1/models",
-        ]
+        # localhost is dialled at the loopback address the guard resolved,
+        # with its name kept in the Host header; an IP literal is unchanged.
+        assert seen[0][0] in (
+            "http://127.0.0.1:11434/api/tags",
+            "http://[::1]:11434/api/tags",
+        )
+        assert seen[0][1] == "localhost:11434"
+        assert seen[1] == ("http://10.0.0.5:1234/v1/models", "10.0.0.5:1234")
 
     def test_get_nulls_raw_key_persisted_by_older_versions(self, client, tmp_path):
         # Legacy store written before write-side hardening: the raw key must
