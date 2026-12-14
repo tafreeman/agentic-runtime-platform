@@ -187,6 +187,18 @@ jobs:
         run: |
           set -euo pipefail
           python -m pytest tools/tests -q --timeout=120
+      - name: Run the root cross-package e2e tests
+        # tests/e2e at the repo root drives tools -> runtime -> eval with mocked
+        # LLMs, and checks scripts/build_load_report.py. Only `just test` ran it
+        # before this step; the runtime and eval jobs collect their own package
+        # trees. Its own pytest process from the repo root, so the root
+        # pyproject's pytest config and the root `scripts` package apply.
+        if: ${{ !cancelled() }}
+        env:
+          AGENTIC_NO_LLM: "1"
+        run: |
+          set -euo pipefail
+          python -m pytest tests/e2e -q --timeout=120
 
   frontend-build:
     # REQUIRED check: the context is the job id `frontend-build`. Do NOT add a
