@@ -1007,7 +1007,21 @@ class TestModelRegistry:
         local attempt crossed into a dead paid provider and the step reported
         "last model=gh:openai/gpt-4o-mini: Connection error" instead of the
         real failure (fullstack_generation run 44f1b8c8, 2026-10-11).
+
+        Every provider credential is cleared first so the result does not
+        depend on the developer's shell. ``OLLAMA_API_KEY`` and a non-loopback
+        ``OLLAMA_BASE_URL`` downgrade the ``ollama:`` tail from ``"local"`` to
+        ``"free"`` in ``cost_lane_for`` (ADR-051); neither is a
+        ``PROVIDER_ENV_KEYS`` entry, so both are cleared by name.
         """
+        from agentic_v2.langchain.model_utils import PROVIDER_ENV_KEYS
+        from agentic_v2.models import ollama_discovery
+
+        for keys in PROVIDER_ENV_KEYS.values():
+            for key in keys:
+                monkeypatch.delenv(key, raising=False)
+        monkeypatch.delenv(ollama_discovery.ENV_API_KEY, raising=False)
+        monkeypatch.delenv(ollama_discovery.ENV_BASE_URL, raising=False)
         monkeypatch.setenv("GITHUB_TOKEN", "fake-token")
         from agentic_v2.langchain.models import get_model_candidates_for_tier
         from agentic_v2.models import model_registry as mr
