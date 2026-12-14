@@ -73,6 +73,14 @@ describe("getRunDetail response shape check", () => {
     await expect(getRunDetail("run.json")).resolves.toBeDefined();
   });
 
+  it("tolerates a legacy step that predates the input/output wire names", async () => {
+    // GET /runs/{filename} returns such steps raw when StepResultRecord
+    // validation fails, rather than failing the whole response.
+    const { input: _i, output: _o, ...legacy } = step();
+    mockJson(run({ steps: [{ ...legacy, input_data: {}, output_data: {} }] }));
+    await expect(getRunDetail("run.json")).resolves.toBeDefined();
+  });
+
   it("rejects a body that is not an object", async () => {
     const error = await shapeError(["not", "a", "run"]);
     expect(error.endpoint).toBe("GET /api/runs/{filename}");
