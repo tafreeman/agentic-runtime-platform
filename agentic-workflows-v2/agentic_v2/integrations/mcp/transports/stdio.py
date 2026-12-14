@@ -7,6 +7,7 @@ Implements graceful shutdown with SIGINT → SIGTERM → SIGKILL escalation.
 import asyncio
 import json
 import logging
+import os
 import signal
 
 from agentic_v2.integrations.mcp.transports.base import McpTransport
@@ -70,7 +71,7 @@ class StdioTransport(McpTransport):
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
-                env=self.env,
+                env={**os.environ, **self.env} if self.env else None,
             )
         except Exception as e:
             raise ConnectionError(f"Failed to spawn subprocess: {e}") from e

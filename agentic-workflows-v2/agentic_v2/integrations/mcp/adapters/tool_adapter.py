@@ -17,6 +17,8 @@ import asyncio
 import logging
 from typing import Any
 
+import jsonschema
+
 from agentic_v2.integrations.mcp.discovery.tools import ToolDiscovery
 from agentic_v2.integrations.mcp.error_envelope import (
     ErrorCategory,
@@ -89,7 +91,9 @@ class McpToolAdapter:
         still surface the MCP-correct error text to the model.
 
         Args:
-            arguments: Tool input arguments (validated against input_schema)
+            arguments: Tool input arguments. Checked against the tool's
+                ``input_schema`` before the call; a violation returns a
+                validation failure and the remote tool is not invoked.
             timeout: Execution timeout (default: 120s)
 
         Returns:
@@ -113,13 +117,24 @@ class McpToolAdapter:
         distinct from an access/permission failure.
 
         Args:
-            arguments: Tool input arguments (validated against input_schema)
+            arguments: Tool input arguments. Checked against the tool's
+                ``input_schema`` before the call; a violation returns a
+                non-retryable validation envelope without invoking the tool.
             timeout: Execution timeout (default: 120s)
 
         Returns:
             A :class:`ToolResultEnvelope`. Never raises exceptions to the LLM.
         """
         timeout_value = timeout or self._default_timeout or TOOL_CALL_TIMEOUT
+
+        validation_error = self._validate_arguments(arguments)
+        if validation_error:
+            logger.warning(f"{self.name}: {validation_error}")
+            return ToolResultEnvelope.failure(
+                validation_error,
+                category=ErrorCategory.VALIDATION,
+                is_retryable=False,
+            )
 
         logger.info(
             f"Executing MCP tool {self.tool_descriptor.name} on {self.server_name}"
@@ -165,6 +180,30 @@ class McpToolAdapter:
             error_msg = f"Unexpected error: {e}"
             logger.error(f"{self.name}: {error_msg}", exc_info=True)
             return ToolResultEnvelope.failure(error_msg)
+
+    def _validate_arguments(self, arguments: dict[str, Any]) -> str | None:
+        """Validate *arguments* against the tool's JSON Schema.
+
+        Returns an error message, or ``None`` when valid. A server-supplied
+        schema that is itself malformed is logged and skipped rather than
+        blocking every call to the tool.
+        """
+        schema = self.input_schema
+        if not schema:
+            return None
+        try:
+            validator_cls = jsonschema.validators.validator_for(schema)
+            validator_cls.check_schema(schema)
+        except jsonschema.SchemaError as e:
+            logger.warning(f"{self.name}: ignoring malformed input_schema: {e.message}")
+            return None
+        error = jsonschema.exceptions.best_match(
+            validator_cls(schema).iter_errors(arguments)
+        )
+        if error is None:
+            return None
+        location = "/".join(str(p) for p in error.absolute_path) or "<root>"
+        return f"Invalid arguments for {self.tool_descriptor.name}: {error.message} (at {location})"
 
     def _envelope_from_response(self, response: dict[str, Any]) -> ToolResultEnvelope:
         """Build a result envelope from a successful JSON-RPC tool response.
