@@ -306,3 +306,51 @@ class TestSandboxEscapeCorpus:
             timeout=5.0,
         )
         assert not result.success
+
+
+class TestOutputCap:
+    """Captured child output is bounded and the child never deadlocks."""
+
+    async def test_large_output_is_truncated_and_flagged(self) -> None:
+        from agentic_v2.tools.builtin import code_execution
+
+        tool = CodeExecutionTool(denylist=True)
+        with patch.object(code_execution, "MAX_OUTPUT_BYTES", 1000):
+            result = await tool.execute("print('x' * 200000)", timeout=30.0)
+        assert result.success is True
+        assert result.data["truncated"] is True
+        assert len(result.data["stdout"]) < 2000
+        assert "truncated" in result.data["stdout"]
+
+    async def test_small_output_not_flagged(self) -> None:
+        tool = CodeExecutionTool(denylist=True)
+        result = await tool.execute("print('hi')", timeout=30.0)
+        assert result.success is True
+        assert result.data["truncated"] is False
+        assert result.data["stdout"] == "hi\n"
+
+    async def test_drain_capped_keeps_cap_and_consumes_everything(self) -> None:
+        import asyncio
+
+        reader = asyncio.StreamReader()
+        reader.feed_data(b"a" * 300_000)
+        reader.feed_eof()
+        kept, truncated = await CodeExecutionTool._drain_capped(reader, 1000)
+        assert len(kept) == 1000
+        assert truncated is True
+        assert reader.at_eof()
+
+    async def test_drain_capped_under_cap_not_truncated(self) -> None:
+        import asyncio
+
+        reader = asyncio.StreamReader()
+        reader.feed_data(b"abc")
+        reader.feed_eof()
+        kept, truncated = await CodeExecutionTool._drain_capped(reader, 1000)
+        assert (kept, truncated) == (b"abc", False)
+
+    async def test_timeout_still_kills_child(self) -> None:
+        tool = CodeExecutionTool(denylist=True)
+        result = await tool.execute("while True:\n    pass", timeout=1.0)
+        assert result.success is False
+        assert "timed out" in (result.error or "")

@@ -188,6 +188,51 @@ class TestClassifyError:
         assert code == ErrorCode.TIMEOUT
 
 
+class TestClassifyErrorPrecision:
+    @pytest.mark.parametrize(
+        "msg",
+        [
+            "Invalid input: failed after 403 bytes",
+            "Invalid argument: processed 4290 items, got 4010 errors",
+        ],
+    )
+    def test_status_digits_inside_numbers_do_not_match(self, msg: str):
+        code, retry = classify_error(msg)
+        assert code == ErrorCode.INVALID_INPUT
+        assert retry is False
+
+    @pytest.mark.parametrize(
+        ("msg", "expected"),
+        [
+            ("HTTP 403", ErrorCode.PERMISSION_DENIED),
+            ("status=401", ErrorCode.PERMISSION_DENIED),
+            ("Error 429: slow down", ErrorCode.RATE_LIMITED),
+        ],
+    )
+    def test_status_codes_match_as_whole_tokens(
+        self, msg: str, expected: ErrorCode
+    ):
+        code, _ = classify_error(msg)
+        assert code == expected
+
+    @pytest.mark.parametrize(
+        "msg",
+        [
+            "Invalid JSON input parameter",
+            "Invalid JSON argument supplied",
+        ],
+    )
+    def test_invalid_input_is_permanent_not_parse_error(self, msg: str):
+        code, retry = classify_error(msg)
+        assert code == ErrorCode.INVALID_INPUT
+        assert retry is False
+
+    def test_genuine_json_parse_error_still_retryable(self):
+        code, retry = classify_error("Failed to decode JSON from model output")
+        assert code == ErrorCode.PARSE_ERROR
+        assert retry is True
+
+
 class TestHelpers:
     def test_is_retryable_true_for_transient(self):
         for code in TRANSIENT_ERRORS:
