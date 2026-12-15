@@ -3245,8 +3245,8 @@ step 3 raises <code>ValueError</code> instead of returning a partial score:</p>
    pass <code>seed</code>, it is built from the candidate, the expected output and the
    prompt version, so the same input gets the same order.</li>
 <li>Request strict JSON.</li>
-<li>Reject missing, duplicate, unexpected or out-of-range criterion results, and
-   any result without evidence.</li>
+<li>Reject a reply that leaves out a criterion, gives a score outside 1 to 5, or
+   has a result without a name, a numeric score or an evidence string.</li>
 <li>Map scores from 1 to 5 onto <code>0.0</code> to <code>1.0</code>.</li>
 <li>Return the mean of those scores.</li>
 </ol>
@@ -3288,9 +3288,11 @@ the choices you define, each of which pairs a label with a score:</p>
 </span></code></pre></div>
 <p>The built-in choices map <code>1</code>, <code>2</code>, <code>3</code>, <code>4</code> and <code>5</code> to <code>0.0</code>, <code>0.25</code>, <code>0.5</code>,
 <code>0.75</code> and <code>1.0</code>. Matching first looks for a final line that is exactly a
-label, and failing that it takes the first label, in list order, that appears
-anywhere in the last three lines, so a reply such as "5 out of 10" matches <code>1</code>.
-Write prompts that ask for only the label on the final line for that reason.
+label. Failing that, it searches the last line and then the last three lines
+for labels as whole words, ignores a scale such as "/5" or "out of 10", and
+accepts a label only when exactly one appears. So a reply such as "5 out of 10"
+matches <code>5</code>, and a reply that names two labels matches none. Write prompts that
+ask for only the label on the final line, so the reply is never ambiguous.
 When no label matches, or the call fails, the score is <code>0.0</code>, the same score as
 a reply of <code>1</code>, so check the <code>label</code> and <code>details</code> fields to tell them apart.</p>
 <h3 id="qualityevaluator"><code>QualityEvaluator</code><a class="headerlink" href="#qualityevaluator" title="Permanent link">&para;</a></h3>
@@ -3303,10 +3305,10 @@ a reply of <code>1</code>, so check the <code>label</code> and <code>details</co
 <li><code>SIMILARITY</code></li>
 </ul>
 <p>Call <code>evaluate(definition, inputs, output, model_override=None)</code>, which returns
-one float between <code>0.0</code> and <code>1.0</code>. A provider or parse failure also returns
-<code>0.0</code>, so keep the logs if you need to tell a failed judge call from a low
-score. Always pass <code>model_override</code>, because the built-in definitions default to
-the retired <code>gh:gpt-4o</code> and you would get <code>0.0</code> for every output.</p>
+one float between <code>0.0</code> and <code>1.0</code>. A reply with no matching label returns
+<code>0.0</code>, but a failed provider call raises its exception, so catch it if you score
+many outputs. Always pass <code>model_override</code>, because the built-in definitions
+default to the retired <code>gh:gpt-4o</code>.</p>
 <h3 id="standardevaluator"><code>StandardEvaluator</code><a class="headerlink" href="#standardevaluator" title="Permanent link">&para;</a></h3>
 <p><code>StandardEvaluator.score_prompt()</code> rates a prompt's clarity, effectiveness,
 structure, specificity and completeness, and it returns a <code>StandardScore</code> on a
@@ -3366,7 +3368,7 @@ explains how runtime scores become pass or fail decisions.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 14:02:31 UTC">December 15, 2026</span>
   </span>
 
     
