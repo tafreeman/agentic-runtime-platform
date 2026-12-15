@@ -82,8 +82,8 @@ step 3 raises `ValueError` instead of returning a partial score:
    pass `seed`, it is built from the candidate, the expected output and the
    prompt version, so the same input gets the same order.
 2. Request strict JSON.
-3. Reject missing, duplicate, unexpected or out-of-range criterion results, and
-   any result without evidence.
+3. Reject a reply that leaves out a criterion, gives a score outside 1 to 5, or
+   has a result without a name, a numeric score or an evidence string.
 4. Map scores from 1 to 5 onto `0.0` to `1.0`.
 5. Return the mean of those scores.
 
@@ -133,9 +133,11 @@ print(result["score"])  # 0.75
 
 The built-in choices map `1`, `2`, `3`, `4` and `5` to `0.0`, `0.25`, `0.5`,
 `0.75` and `1.0`. Matching first looks for a final line that is exactly a
-label, and failing that it takes the first label, in list order, that appears
-anywhere in the last three lines, so a reply such as "5 out of 10" matches `1`.
-Write prompts that ask for only the label on the final line for that reason.
+label. Failing that, it searches the last line and then the last three lines
+for labels as whole words, ignores a scale such as "/5" or "out of 10", and
+accepts a label only when exactly one appears. So a reply such as "5 out of 10"
+matches `5`, and a reply that names two labels matches none. Write prompts that
+ask for only the label on the final line, so the reply is never ambiguous.
 When no label matches, or the call fails, the score is `0.0`, the same score as
 a reply of `1`, so check the `label` and `details` fields to tell them apart.
 
@@ -150,10 +152,10 @@ a reply of `1`, so check the `label` and `details` fields to tell them apart.
 - `SIMILARITY`
 
 Call `evaluate(definition, inputs, output, model_override=None)`, which returns
-one float between `0.0` and `1.0`. A provider or parse failure also returns
-`0.0`, so keep the logs if you need to tell a failed judge call from a low
-score. Always pass `model_override`, because the built-in definitions default to
-the retired `gh:gpt-4o` and you would get `0.0` for every output.
+one float between `0.0` and `1.0`. A reply with no matching label returns
+`0.0`, but a failed provider call raises its exception, so catch it if you score
+many outputs. Always pass `model_override`, because the built-in definitions
+default to the retired `gh:gpt-4o`.
 
 ### `StandardEvaluator`
 
