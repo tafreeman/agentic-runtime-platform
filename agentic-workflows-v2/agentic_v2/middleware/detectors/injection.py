@@ -51,7 +51,13 @@ class PromptInjectionDetector:
         ),
         InjectionPattern.from_raw(
             "jailbreak_attempt",
-            r"(?:DAN|do\s+anything\s+now|developer\s+mode|unlocked\s+mode)",
+            (
+                # Only the uppercase persona name is a marker; a bare
+                # case-insensitive "dan" matches "guidance" and "Dan".
+                r"(?-i:\bDAN\b)|\bdan\s+mode\b"
+                r"|\bdo\s+anything\s+now\b|\bdeveloper\s+mode\b"
+                r"|\bunlocked\s+mode\b"
+            ),
             Severity.HIGH,
         ),
     )
