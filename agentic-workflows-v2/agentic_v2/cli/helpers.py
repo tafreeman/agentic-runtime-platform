@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..contracts import WorkflowResult
-from ..engine.llm_placeholder import is_llm_unavailable_placeholder
+from ..engine.llm_placeholder import degraded_steps
 
 logger = logging.getLogger(__name__)
 
@@ -69,15 +69,7 @@ def _placeholder_steps(result: WorkflowResult) -> list[str]:
     ``AGENTIC_NO_LLM=1`` placeholder output is the point of the run, so
     nothing is reported.
     """
-    from ..settings import is_agentic_no_llm_enabled
-
-    if is_agentic_no_llm_enabled():
-        return []
-    return [
-        step.step_name
-        for step in result.steps
-        if is_llm_unavailable_placeholder(step.output_data)
-    ]
+    return [entry["step"] for entry in degraded_steps(result.steps)]
 
 
 def _normalize_result(

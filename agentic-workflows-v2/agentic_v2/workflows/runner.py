@@ -21,6 +21,7 @@ from ..contracts import WorkflowResult
 from ..engine.context import ExecutionContext
 from ..engine.dag_executor import DAGExecutor
 from ..engine.expressions import ExpressionEvaluator
+from ..engine.llm_placeholder import mark_degraded
 from ..engine.runtime import IsolatedTaskRuntime, create_runtime
 from ..engine.step import StepExecutor
 from ..integrations.base import TraceAdapter
@@ -354,6 +355,7 @@ class WorkflowRunner:
         result.workflow_name = definition.name
         result.metadata["execution_profile"] = runtime_profile
         result.metadata["runtime_artifacts"] = runtime_artifacts
+        mark_degraded(result)
         self._do_extract_artifacts(result)
         self._log_run(
             result, dataset_meta=dataset_meta, workflow_inputs=workflow_inputs
