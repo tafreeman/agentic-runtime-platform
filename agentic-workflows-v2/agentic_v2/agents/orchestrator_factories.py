@@ -14,6 +14,7 @@ contracts layer and the concrete agents (and so importing it never re-enters
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 
@@ -38,13 +39,16 @@ def _coder_input_factory(description: str) -> Any:
     )
 
 
-def _register_default_factories() -> None:
-    """Register default task input factories for built-in agent types."""
+def _register_default_factories(
+    register: Callable[[type, Callable[[str], Any]], None],
+) -> None:
+    """Register default task input factories for built-in agent types.
+
+    *register* is ``OrchestratorAgent.register_task_input_factory``; taking it
+    as an argument keeps this module from importing :mod:`.orchestrator`.
+    """
     from .coder import CoderAgent
-    from .orchestrator import OrchestratorAgent
     from .reviewer import ReviewerAgent
 
-    OrchestratorAgent.register_task_input_factory(
-        ReviewerAgent, _reviewer_input_factory
-    )
-    OrchestratorAgent.register_task_input_factory(CoderAgent, _coder_input_factory)
+    register(ReviewerAgent, _reviewer_input_factory)
+    register(CoderAgent, _coder_input_factory)
