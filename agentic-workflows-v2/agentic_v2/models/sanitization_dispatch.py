@@ -27,6 +27,15 @@ if TYPE_CHECKING:
 from .router import ModelTier
 
 
+class PromptBlockedError(ValueError):
+    """The inbound sanitizer classified a prompt as unsafe and blocked it.
+
+    A ``ValueError`` subclass, so existing ``except ValueError`` handlers keep
+    working; callers that must tell a security-policy block from a provider
+    failure (the engine's degraded-run reporting) match on this type.
+    """
+
+
 async def sanitize_prompt(
     prompt: str,
     *,
@@ -56,7 +65,7 @@ async def sanitize_prompt(
         prompt, {"source": source, "tier": tier.name}
     )
     if not san_result.is_safe:
-        raise ValueError(
+        raise PromptBlockedError(
             f"Prompt blocked by sanitization: {san_result.classification.value}"
         )
     if san_result.sanitized_text is not None:

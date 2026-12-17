@@ -49,6 +49,7 @@ from typing import Any, Awaitable, Callable, Mapping
 
 from ..contracts import StepStatus, WorkflowResult
 from ..core.tenant import DEFAULT_TENANT_ID
+from ..engine.llm_placeholder import mark_degraded
 from ..install_hints import LANGCHAIN_MISSING_MESSAGE
 from ..langchain.config import load_workflow_config
 from ..langchain.dependencies import (
@@ -596,7 +597,11 @@ async def _run_and_evaluate(
                 use_cache=model_pack is None,
             )
 
-        status = result.overall_status.value
+        # Steps whose LLM call failed or was blocked return placeholder output
+        # the engine records as SUCCESS; surface them so no consumer of this
+        # run mistakes it for a clean success.
+        degraded = mark_degraded(result)
+        status = "degraded" if degraded else result.overall_status.value
         workflow_errors = [
             step.error
             for step in result.steps
@@ -605,6 +610,11 @@ async def _run_and_evaluate(
         metadata_errors = result.metadata.get("errors")
         if isinstance(metadata_errors, list):
             workflow_errors.extend(str(err) for err in metadata_errors if err)
+        workflow_errors.extend(
+            f"Step '{d['step']}' produced placeholder output "
+            f"({d['reason']}): {d['detail']}"
+            for d in degraded
+        )
 
         await websocket.manager.broadcast(
             run_id,
@@ -619,6 +629,7 @@ async def _run_and_evaluate(
                     else 0.0
                 ),
                 "errors": workflow_errors,
+                **({"degraded_steps": degraded} if degraded else {}),
                 # Tells SSE consumers whether evaluation events follow, so
                 # they keep the stream open past workflow_end.
                 "evaluation_enabled": bool(evaluation and evaluation.enabled),
@@ -724,6 +735,8 @@ async def _run_and_evaluate(
                 ],
             },
         }
+        if degraded:
+            log_extra["degraded_steps"] = degraded
         if evaluation_error is not None:
             log_extra["evaluation_error"] = evaluation_error
         run_logger.for_tenant(tenant_id).log(
