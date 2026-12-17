@@ -183,7 +183,7 @@ async def run_orchestration(task: str) -> int:
     except ImportError:
         logger.error(
             "claude-agent-sdk is not installed. Install with: "
-            "pip install -e '.[claude]'"
+            "pip install -e './agentic-workflows-v2[claude]' -c ci-constraints.txt"
         )
         return 3
 

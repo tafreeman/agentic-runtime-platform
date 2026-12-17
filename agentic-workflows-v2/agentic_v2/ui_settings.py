@@ -282,7 +282,7 @@ class UiSettings(BaseModel):
 #
 # The server's own AGENTIC_* variables are never bindable.
 CUSTOM_ENDPOINT_KEY_PREFIX = "ARP_PROVIDER_"
-_SERVER_SECRET_ENV_PREFIX = "AGENTIC_"
+_SERVER_SECRET_ENV_PREFIX = "AGENTIC_"  # pragma: allowlist secret (env name prefix)
 # Longest first, so MISTRAL_API_KEY pairs with MISTRAL_*, not MISTRAL_API_*.
 _KEY_NAME_SUFFIXES = ("_API_TOKEN", "_API_KEY", "_TOKEN", "_KEY")
 _ENDPOINT_NAME_SUFFIXES = ("_BASE_URL", "_ENDPOINT", "_HOST")

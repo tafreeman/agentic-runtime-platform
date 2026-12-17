@@ -460,7 +460,9 @@ class CodeExecutionTool(BaseTool):
                 # off by the capture cap.
                 detail = stderr_bytes.decode("utf-8", errors="replace")
                 if stdout_cut:
-                    detail = f"output exceeded the capture limit and was truncated; {detail}"
+                    detail = (
+                        f"output exceeded the capture limit and was truncated; {detail}"
+                    )
                 return ToolResult(
                     success=False,
                     error=f"Subprocess error: {detail}",

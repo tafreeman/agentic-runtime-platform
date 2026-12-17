@@ -83,9 +83,8 @@ the [workflow reference](docs/workflows/index.md).
 - Node.js 22.22.2 or newer and npm, for the dashboard and its tests (CI uses
   Node 22)
 - Git
-- Optional: [`just`](https://github.com/casey/just) and PowerShell. The
-  `justfile` runs every recipe in `powershell.exe`, so the `just` shortcuts
-  are for Windows. On Linux or macOS, use the manual commands below.
+- Optional: [`just`](https://github.com/casey/just) (Linux, macOS, and Windows;
+  PowerShell is only used on Windows for `just dev*` helper scripts).
 
 No model credentials are needed for the quick start.
 
@@ -220,7 +219,8 @@ Then open:
 - API health check: `http://127.0.0.1:8010/api/health`
 - API docs (OpenAPI): `http://127.0.0.1:8010/docs`
 
-The bare address `http://127.0.0.1:8010/` returns "404 Not Found" until you
+The bare address `http://127.0.0.1:8010/` serves a lightweight status page
+linking to `/docs`, `/api/health`, and `http://127.0.0.1:5173` until you
 build the dashboard with `npm --prefix agentic-workflows-v2/ui run build`.
 After that build, the server shows the dashboard at that address too.
 
@@ -397,7 +397,6 @@ to hit:
   network-level egress rules.
 - **CI does not call real providers.** A green build does not prove every
   provider accepts current requests.
-- **`just` recipes need PowerShell.**
 
 ## Project status
 

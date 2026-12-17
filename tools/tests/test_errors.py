@@ -212,9 +212,7 @@ class TestClassifyErrorPrecision:
             ("got 401.", ErrorCode.PERMISSION_DENIED),
         ],
     )
-    def test_status_codes_match_as_whole_tokens(
-        self, msg: str, expected: ErrorCode
-    ):
+    def test_status_codes_match_as_whole_tokens(self, msg: str, expected: ErrorCode):
         code, _ = classify_error(msg)
         assert code == expected
 

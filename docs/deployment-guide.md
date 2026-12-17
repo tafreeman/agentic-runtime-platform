@@ -9,7 +9,7 @@ checklist, the security scanning tools, and the release workflows.
 ### Backend image
 
 ```bash
-docker build --target production -t prompts-backend:latest -f Dockerfile .
+docker build --target production -t arp-backend:latest -f Dockerfile .
 ```
 
 The `production` target installs the repo-root `agentic-tools` package plus
@@ -19,7 +19,7 @@ The `production` target installs the repo-root `agentic-tools` package plus
 ### Frontend image
 
 ```bash
-docker build --target frontend -t prompts-ui:latest -f Dockerfile.ui .
+docker build --target frontend -t arp-ui:latest -f Dockerfile.ui .
 ```
 
 The `frontend` target runs `npm ci && npm run build` and serves the resulting

@@ -48,7 +48,7 @@ class TestProviderSettings:
                 "type": "foundry_local",
                 "label": "Foundry Local",
                 "base_url": "http://localhost:5273/v1",
-                "api_key_env": "ARP_PROVIDER_FOUNDRY_KEY",
+                "api_key_env": "ARP_PROVIDER_FOUNDRY_KEY",  # pragma: allowlist secret (env name)
             },
         ]
         put = client.put("/api/settings/providers", json={"providers": providers})

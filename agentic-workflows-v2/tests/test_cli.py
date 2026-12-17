@@ -27,6 +27,7 @@ class TestCLIHelp:
         result = runner.invoke(app, ["--help"])
         assert result.exit_code == 0
         assert "Agentic Workflows V2" in result.stdout
+        assert "orchestrate" not in result.stdout
 
     def test_run_help(self):
         """Run command shows help."""
