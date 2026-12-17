@@ -32,7 +32,11 @@ class PolicyConfig(BaseModel):
     high_action: Classification = Classification.BLOCKED
     medium_action: Classification = Classification.REDACTED
     low_action: Classification = Classification.CLEAN
-    high_entropy_action: Classification = Classification.REQUIRES_APPROVAL
+    # A lone high-entropy match is a LOW-severity heuristic that fires on
+    # identifiers and paths. REQUIRES_APPROVAL is unsafe and the prompt path has
+    # no approval step, so it was a hard block. Set it back to
+    # REQUIRES_APPROVAL for a stricter deployment.
+    high_entropy_action: Classification = Classification.REDACTED
 
     model_config = {"frozen": True}
 

@@ -82,6 +82,9 @@ all remain `CLEAN` under this change.
 - Inbound handling is unchanged — the inbound policy already maps high-entropy
   to `REQUIRES_APPROVAL` (`middleware/policy.py`); this ADR only aligns the
   outbound path's masking.
+  *Update:* the inbound default is now `REDACTED` (`PolicyConfig.high_entropy_action`),
+  because `REQUIRES_APPROVAL` is unsafe and the prompt path has no approval step, so a
+  lone entropy hit was a hard block. Set it back for a stricter deployment.
 
 ## Alternatives considered
 

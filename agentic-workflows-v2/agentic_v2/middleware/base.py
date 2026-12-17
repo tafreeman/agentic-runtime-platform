@@ -19,6 +19,11 @@ from .policy import ClassificationPolicy
 logger = logging.getLogger(__name__)
 
 
+def _pattern_names(findings: Sequence[Finding]) -> str:
+    """Sorted, de-duplicated pattern names; never the matched text."""
+    return ", ".join(sorted({f.matched_pattern or f.category.value for f in findings}))
+
+
 class SanitizationDetectorError(RuntimeError):
     """Raised when a sanitizer detector fails during scanning."""
 
@@ -88,7 +93,11 @@ class MiddlewareChain:
             # Early exit check: if current findings already warrant blocking
             interim_classification = self._policy.classify(tuple(all_findings))
             if interim_classification == Classification.BLOCKED:
-                logger.warning("Content blocked by %s", detector.name)
+                logger.warning(
+                    "Content blocked by %s (patterns: %s)",
+                    detector.name,
+                    _pattern_names(all_findings),
+                )
                 return SanitizationResult(
                     classification=Classification.BLOCKED,
                     findings=tuple(all_findings),
@@ -99,6 +108,12 @@ class MiddlewareChain:
 
         # Step 3: Final classification
         final_classification = self._policy.classify(tuple(all_findings))
+
+        if final_classification == Classification.REQUIRES_APPROVAL:
+            logger.warning(
+                "Content requires approval (patterns: %s)",
+                _pattern_names(all_findings),
+            )
 
         # Step 4: Apply redactions if needed
         sanitized_text = current_text
