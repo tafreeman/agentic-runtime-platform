@@ -188,6 +188,19 @@ class SecretDetector:
         ]
         return self._apply_masks(text, spans), findings
 
+    def mask_high_entropy(self, text: str) -> str:
+        """Mask only the high-entropy spans, as ``scan_and_mask`` does.
+
+        Used on the inbound path, where a REDACTED classification must not
+        pass an opaque token through. Named-pattern spans are left alone.
+        """
+        spans = [
+            (start, end, finding.category.value)
+            for start, end, finding in self._detect(text)
+            if finding.category == FindingCategory.HIGH_ENTROPY_STRING
+        ]
+        return self._apply_masks(text, spans)
+
     def _detect(self, text: str) -> list[tuple[int, int, Finding]]:
         """Locate secret and high-entropy spans in detection order.
 

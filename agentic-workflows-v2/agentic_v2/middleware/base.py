@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 from ..contracts.sanitization import (
     Classification,
     Finding,
+    FindingCategory,
     SanitizationResult,
 )
 from .policy import ClassificationPolicy
@@ -119,6 +120,16 @@ class MiddlewareChain:
         sanitized_text = current_text
         if final_classification == Classification.BLOCKED:
             sanitized_text = None
+        elif final_classification == Classification.REDACTED and any(
+            f.category == FindingCategory.HIGH_ENTROPY_STRING for f in all_findings
+        ):
+            # REDACTED must not pass an opaque token to the model. Mask the
+            # high-entropy spans (same format as the response path, ADR-046);
+            # other REDACTED-class findings keep their existing behaviour.
+            for detector in self._detectors:
+                mask = getattr(detector, "mask_high_entropy", None)
+                if mask is not None:
+                    sanitized_text = mask(sanitized_text)
 
         return SanitizationResult(
             classification=final_classification,

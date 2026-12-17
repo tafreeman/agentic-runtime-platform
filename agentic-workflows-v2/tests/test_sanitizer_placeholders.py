@@ -20,6 +20,8 @@ from agentic_v2.contracts.sanitization import Classification
 from agentic_v2.middleware.detectors.secrets import SecretDetector
 from agentic_v2.middleware.policy import PolicyConfig
 from agentic_v2.middleware.sanitization import SanitizationMiddleware
+from agentic_v2.models.router import ModelTier
+from agentic_v2.models.sanitization_dispatch import sanitize_prompt
 
 _REAL_PASSWORD = "Xk9" + "mQ2vL8pR"
 _REAL_KEY = "sk_" + "live_" + "ABCDEFGHIJKLMNOPabcdefghijklmno"
@@ -167,6 +169,60 @@ async def test_entropy_does_not_soften_a_real_secret_beside_it() -> None:
     )
 
     assert result.classification == Classification.BLOCKED
+
+
+_OPAQUE = "AKIAstyle_wJalrXUtnFEMI_K7MDENG_bPxRfiCYzEXAMPLEKEYq9"
+_OPAQUE_2 = "Qz8vLm2Xk9fR7bT3nYwAeUi5HpDc4JsGo1"
+
+
+async def test_inbound_redaction_masks_the_high_entropy_span() -> None:
+    result = await SanitizationMiddleware.default().process(f"use secret {_OPAQUE}")
+
+    assert result.classification == Classification.REDACTED
+    assert [f.matched_pattern for f in result.findings] == ["high_entropy"]
+    assert result.sanitized_text is not None
+    assert _OPAQUE not in result.sanitized_text
+    assert "[REDACTED:high_entropy_string]" in result.sanitized_text
+
+
+async def test_inbound_redaction_preserves_surrounding_text() -> None:
+    result = await SanitizationMiddleware.default().process(f"before {_OPAQUE} after")
+
+    assert result.sanitized_text == "before [REDACTED:high_entropy_string] after"
+
+
+async def test_inbound_redaction_masks_every_entropy_token() -> None:
+    result = await SanitizationMiddleware.default().process(
+        f"a={_OPAQUE} b={_OPAQUE_2}"
+    )
+
+    assert result.sanitized_text is not None
+    assert _OPAQUE not in result.sanitized_text
+    assert _OPAQUE_2 not in result.sanitized_text
+    assert result.sanitized_text.count("[REDACTED:high_entropy_string]") == 2
+
+
+async def test_strict_policy_leaves_text_alone_for_approval() -> None:
+    strict = SanitizationMiddleware.with_policy(
+        PolicyConfig(high_entropy_action=Classification.REQUIRES_APPROVAL)
+    )
+
+    result = await strict.process(f"use secret {_OPAQUE}")
+
+    assert result.classification == Classification.REQUIRES_APPROVAL
+    assert not result.is_safe
+
+
+async def test_sanitize_prompt_returns_prompt_without_the_token() -> None:
+    prompt = await sanitize_prompt(
+        f"use secret {_OPAQUE}",
+        source="test",
+        tier=next(iter(ModelTier)),
+        sanitization=SanitizationMiddleware.default(),
+    )
+
+    assert _OPAQUE not in prompt
+    assert prompt.startswith("use secret ")
 
 
 # --- whole-snippet behaviour through the default middleware -----------------
