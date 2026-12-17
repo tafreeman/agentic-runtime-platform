@@ -12,6 +12,68 @@ from agentic_v2.contracts.sanitization import (
 )
 from agentic_v2.middleware.detectors.base import SecretPattern, build_preview
 
+# Words that mark a value as a stand-in rather than a credential. A value is a
+# placeholder only when every word in it is listed here ("your_password_here"),
+# so "password123" and "passwordXk9mQ2" are still treated as secrets. "pass" is
+# deliberately absent: "user:pass@host" is in the positive corpus.
+PLACEHOLDER_WORDS: frozenset[str] = frozenset(
+    {
+        "password",
+        "passwd",
+        "pwd",
+        "postgres",
+        "postgresql",
+        "mysql",
+        "user",
+        "username",
+        "changeme",
+        "change",
+        "me",
+        "secret",
+        "example",
+        "your",
+        "here",
+        "replace",
+        "placeholder",
+        "redacted",
+        "dummy",
+        "sample",
+        "please",
+        "api",
+        "key",
+        "apikey",
+        "token",
+        "insert",
+    }
+)
+
+# Patterns whose ``value`` group is skipped when it is a placeholder.
+_PLACEHOLDER_AWARE: frozenset[str] = frozenset({"connection_string", "generic_api_key"})
+
+_TEMPLATE_VALUE_RE = re.compile(
+    r"^(?:\$\{[^}]+\}|\$[A-Z][A-Z0-9_]*|<[^<>\s]+>|\{\{[^}]*\}\}|%\([^)]+\)s)$"
+)
+_MASK_VALUE_RE = re.compile(r"^[xX*#._-]{3,}$")
+# Code that reads a credential at run time instead of containing one.
+_CODE_REFERENCE_RE = re.compile(
+    r"^(?:os\.environ|os\.getenv|getenv\(|process\.env\b|import\.meta\.env\b"
+    r"|settings\.|config\.|self\.(?:settings|config)\.)"
+)
+_VALUE_EDGE_CHARS = "\"'`,;)"
+
+
+def is_placeholder_value(value: str) -> bool:
+    """True when *value* is a template, mask, code reference or placeholder text."""
+    cleaned = value.strip(_VALUE_EDGE_CHARS)
+    if not cleaned:
+        return True
+    if _TEMPLATE_VALUE_RE.match(cleaned) or _MASK_VALUE_RE.match(cleaned):
+        return True
+    if _CODE_REFERENCE_RE.match(cleaned):
+        return True
+    words = [w for w in re.split(r"[^a-z0-9]+", cleaned.lower()) if w]
+    return bool(words) and all(w in PLACEHOLDER_WORDS for w in words)
+
 
 class SecretDetector:
     """Detects secrets and API keys via regex patterns and entropy analysis."""
@@ -19,7 +81,9 @@ class SecretDetector:
     name: str = "secret_detector"
     # 1.1.0: masks end at a JSON string terminator; connection URLs need
     # userinfo and accept more schemes (ADR-061).
-    version: str = "1.1.0"
+    # 1.2.0: placeholder and code-reference values are skipped for
+    # connection_string and generic_api_key; bearer_token needs a real token.
+    version: str = "1.2.0"
 
     ENTROPY_THRESHOLD: float = 4.5
     MIN_ENTROPY_LENGTH: int = 20
@@ -46,13 +110,17 @@ class SecretDetector:
         ),
         SecretPattern.from_raw(
             "bearer_token",
-            r"(?i)bearer\s+[A-Za-z0-9\-._~+/]+=*",
+            # Not preceded by a word character, so HTTPBearer and
+            # OAuth2PasswordBearer are identifiers rather than a scheme, and
+            # the token must be at least 16 characters, so prose such as
+            # "bearer authentication" does not match.
+            r"(?i)(?<![A-Za-z0-9_])bearer\s+[A-Za-z0-9\-._~+/]{16,}=*",
             Severity.HIGH,
             FindingCategory.BEARER_TOKEN,
         ),
         SecretPattern.from_raw(
             "generic_api_key",
-            r"(?i)(?:api[_-]?key|apikey)\s*[=:]\s*\S{16,}",
+            r"(?i)(?:api[_-]?key|apikey)\s*[=:]\s*(?P<value>\S{16,})",
             Severity.HIGH,
             FindingCategory.API_KEY,
         ),
@@ -77,7 +145,7 @@ class SecretDetector:
             # port colon and an "@" later in the path or query do not count.
             # The user may be empty, as in redis://:password@host.
             r"(?i)(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|mariadb|rediss?)"
-            r"(?:\+\w+)?://[^\s/?#@:]*:[^\s/?#@]+@\S+",
+            r"(?:\+\w+)?://[^\s/?#@:]*:(?P<value>[^\s/?#@]+)@\S+",
             Severity.HIGH,
             FindingCategory.PASSWORD,
         ),
@@ -120,6 +188,19 @@ class SecretDetector:
         ]
         return self._apply_masks(text, spans), findings
 
+    def mask_high_entropy(self, text: str) -> str:
+        """Mask only the high-entropy spans, as ``scan_and_mask`` does.
+
+        Used on the inbound path, where a REDACTED classification must not
+        pass an opaque token through. Named-pattern spans are left alone.
+        """
+        spans = [
+            (start, end, finding.category.value)
+            for start, end, finding in self._detect(text)
+            if finding.category == FindingCategory.HIGH_ENTROPY_STRING
+        ]
+        return self._apply_masks(text, spans)
+
     def _detect(self, text: str) -> list[tuple[int, int, Finding]]:
         """Locate secret and high-entropy spans in detection order.
 
@@ -134,6 +215,10 @@ class SecretDetector:
         # Phase 1: Pattern matching
         for secret_pattern in self.PATTERNS:
             for match in secret_pattern.pattern.finditer(text):
+                if secret_pattern.name in _PLACEHOLDER_AWARE and is_placeholder_value(
+                    match.group("value")
+                ):
+                    continue
                 start = match.start()
                 end = self._span_end(secret_pattern.pattern, text, start, match.end())
                 matched_ranges.append((start, end))

@@ -12,11 +12,17 @@ if TYPE_CHECKING:
 from ..contracts.sanitization import (
     Classification,
     Finding,
+    FindingCategory,
     SanitizationResult,
 )
 from .policy import ClassificationPolicy
 
 logger = logging.getLogger(__name__)
+
+
+def _pattern_names(findings: Sequence[Finding]) -> str:
+    """Sorted, de-duplicated pattern names; never the matched text."""
+    return ", ".join(sorted({f.matched_pattern or f.category.value for f in findings}))
 
 
 class SanitizationDetectorError(RuntimeError):
@@ -88,7 +94,11 @@ class MiddlewareChain:
             # Early exit check: if current findings already warrant blocking
             interim_classification = self._policy.classify(tuple(all_findings))
             if interim_classification == Classification.BLOCKED:
-                logger.warning("Content blocked by %s", detector.name)
+                logger.warning(
+                    "Content blocked by %s (patterns: %s)",
+                    detector.name,
+                    _pattern_names(all_findings),
+                )
                 return SanitizationResult(
                     classification=Classification.BLOCKED,
                     findings=tuple(all_findings),
@@ -100,10 +110,26 @@ class MiddlewareChain:
         # Step 3: Final classification
         final_classification = self._policy.classify(tuple(all_findings))
 
+        if final_classification == Classification.REQUIRES_APPROVAL:
+            logger.warning(
+                "Content requires approval (patterns: %s)",
+                _pattern_names(all_findings),
+            )
+
         # Step 4: Apply redactions if needed
         sanitized_text = current_text
         if final_classification == Classification.BLOCKED:
             sanitized_text = None
+        elif final_classification == Classification.REDACTED and any(
+            f.category == FindingCategory.HIGH_ENTROPY_STRING for f in all_findings
+        ):
+            # REDACTED must not pass an opaque token to the model. Mask the
+            # high-entropy spans (same format as the response path, ADR-046);
+            # other REDACTED-class findings keep their existing behaviour.
+            for detector in self._detectors:
+                mask = getattr(detector, "mask_high_entropy", None)
+                if mask is not None:
+                    sanitized_text = mask(sanitized_text)
 
         return SanitizationResult(
             classification=final_classification,
