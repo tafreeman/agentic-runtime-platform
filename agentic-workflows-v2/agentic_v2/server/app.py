@@ -14,7 +14,7 @@ import logging
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from ..logging_config import configure_logging
 from ..settings import get_settings
@@ -183,6 +183,26 @@ def create_app() -> FastAPI:
     # Serve built frontend in production (after API routes so they take priority)
     if UI_DIST_DIR.exists():
         _mount_spa(app)
+    else:
+
+        @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+        async def api_root() -> HTMLResponse:
+            """Serve a lightweight status page when the built dashboard is absent."""
+            return HTMLResponse("""<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic Runtime Platform API</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:640px;margin:3rem auto;padding:0 1rem;line-height:1.5">
+<h1>Agentic Runtime Platform API</h1>
+<p>The API server is running, but the dashboard build (<code>ui/dist</code>) was not found.</p>
+<ul>
+  <li><a href="/docs">OpenAPI documentation (/docs)</a></li>
+  <li><a href="/api/health">Health check (/api/health)</a></li>
+  <li><a href="http://127.0.0.1:5173">Vite dev dashboard (http://127.0.0.1:5173)</a></li>
+</ul>
+<p>To serve the dashboard from this origin, run <code>npm --prefix agentic-workflows-v2/ui run build</code>.</p>
+</body>
+</html>""")
 
     return app
 

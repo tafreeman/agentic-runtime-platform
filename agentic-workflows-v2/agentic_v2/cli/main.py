@@ -375,7 +375,7 @@ def compare(
         raise typer.Exit(1) from e
 
 
-@app.command()
+@app.command(hidden=True)
 def orchestrate(
     task: str = typer.Argument(
         ...,

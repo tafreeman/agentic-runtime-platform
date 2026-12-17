@@ -43,12 +43,7 @@ extra_css:
   - stylesheets/landing.css
 
 # Files excluded from the built site (gitignore-style patterns relative to docs/).
-# OWASP_LLM_THREAT_MODEL.md uses docs/-prefixed internal links that are
-# structurally incorrect for an mkdocs build and cause strict-mode failures.
-# The file is intentionally excluded from nav; suppress it entirely so its
-# broken link patterns do not abort the build.
 exclude_docs: |
-  OWASP_LLM_THREAT_MODEL.md
   archive/
   analysis/
   reports/
@@ -161,6 +156,7 @@ nav:
       - Overview: operations/index.md
       - Deployment guide: deployment-guide.md
       - Security hardening: operations/security-hardening.md
+      - OWASP LLM threat review: OWASP_LLM_THREAT_MODEL.md
       - Supply-chain security: SUPPLY_CHAIN.md
       - Load evidence: load-report.md
       - Troubleshooting: operations/troubleshooting.md

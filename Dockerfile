@@ -61,12 +61,9 @@ CMD ["uvicorn", "agentic_v2.server.app:create_app", "--factory", "--host", "0.0.
 
 FROM python-base AS devcontainer
 
-RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get update \
     && apt-get install -y --no-install-recommends nodejs \
-    # npm@11 is the last major supporting Node 20 (npm@12 requires >=22);
-    # pin it so an npm release cannot break the devcontainer build again.
-    && npm install -g npm@11 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY . /workspace

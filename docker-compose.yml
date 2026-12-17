@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
       target: backend-dev
-    container_name: prompts-backend
+    container_name: arp-backend
     working_dir: /workspace/agentic-workflows-v2
     command:
       - python
@@ -37,7 +37,7 @@ services:
       context: .
       dockerfile: Dockerfile.ui
       target: frontend-dev
-    container_name: prompts-frontend
+    container_name: arp-frontend
     working_dir: /workspace/agentic-workflows-v2/ui
     command:
       - npm
@@ -63,7 +63,7 @@ services:
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.102.1
-    container_name: prompts-otel-collector
+    container_name: arp-otel-collector
     command:
       - --config=/etc/otelcol-contrib/config.yaml
     volumes:
@@ -77,7 +77,7 @@ services:
 
   jaeger:
     image: jaegertracing/all-in-one:1.58
-    container_name: prompts-jaeger
+    container_name: arp-jaeger
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
     ports:

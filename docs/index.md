@@ -22,11 +22,28 @@ provider credentials, although real model calls need them.
 
 ## Quick start
 
+With [`uv`](https://docs.astral.sh/uv/) (recommended, cross-platform):
+
+```bash
+git clone https://github.com/tafreeman/agentic-runtime-platform.git
+cd agentic-runtime-platform
+uv sync --all-packages --all-extras
+npm --prefix agentic-workflows-v2/ui install
+```
+
+For this setup, prefix the `agentic` commands below with `uv run` to use the
+workspace virtual environment.
+
+Or with [`just`](https://github.com/casey/just) (Linux, macOS, and Windows):
+
 ```bash
 git clone https://github.com/tafreeman/agentic-runtime-platform.git
 cd agentic-runtime-platform
 just setup
 ```
+
+After `just setup`, activate `.venv`: use `source .venv/bin/activate` on
+Linux or macOS, or `.\.venv\Scripts\Activate.ps1` in PowerShell.
 
 Create a JSON input file and run the deterministic workflow:
 

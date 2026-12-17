@@ -15,19 +15,20 @@ dependencies:
 just setup
 ```
 
-The repository `justfile` currently requires PowerShell. For a Python-only
-setup or another operating system:
+For a Python-only setup without `just`:
 
 ```text
-python -m pip install -e ".[dev]"
-python -m pip install -e "./agentic-workflows-v2[dev,server,langchain]"
-python -m pip install -e "./agentic-v2-eval[dev]"
+python -m pip install -e . -c ci-constraints.txt
+python -m pip install -e "./agentic-workflows-v2[dev,server,langchain]" -c ci-constraints.txt
+python -m pip install -e "./agentic-v2-eval[dev]" -c ci-constraints.txt
 ```
 
 Install the runtime's `claude` extra before using the Claude Agent SDK example
 or a live Claude tool-choice run.
 
 ## Example index
+
+Note: numbering intentionally skips `02_` (retired example).
 
 | File | What it shows | Provider call |
 |---|---|---|

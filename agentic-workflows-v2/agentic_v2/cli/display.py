@@ -168,9 +168,11 @@ def _list_workflows() -> None:
         from ..langchain import list_workflows as lc_list_workflows
         from ..langchain import load_workflow_config
     except ImportError:
+        from ..install_hints import LANGCHAIN_INSTALL_HINT
+
         console.print(
             "[red]LangChain extras not installed.[/red]\n"
-            "Install with: pip install -e '.\\[langchain]'"
+            f"Install with: {escape(LANGCHAIN_INSTALL_HINT)}"
         )
         raise typer.Exit(code=1) from None
 
