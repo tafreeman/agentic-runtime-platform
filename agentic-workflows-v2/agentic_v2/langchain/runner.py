@@ -36,7 +36,6 @@ from .config import (
     _parse_file,
     list_workflows,
     load_workflow_config,
-    validate_workflow_inputs,
 )
 from .expressions import resolve_expression
 from .graph import compile_workflow
@@ -1160,7 +1159,14 @@ class WorkflowRunner:
         config: WorkflowConfig,
         supplied: dict[str, Any],
     ) -> dict[str, Any]:
-        """Validate and apply defaults for workflow inputs."""
+        """Validate and apply defaults for workflow inputs.
+
+        Uses the validator the native engine uses, so both engines accept and
+        reject the same inputs. Imported here, not at module scope, because
+        ``langchain`` sits below ``workflows`` in the layer order.
+        """
+        from ..workflows.workflow_io import validate_workflow_inputs
+
         return validate_workflow_inputs(config, supplied)
 
     @staticmethod

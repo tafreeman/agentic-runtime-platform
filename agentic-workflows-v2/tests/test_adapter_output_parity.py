@@ -193,3 +193,101 @@ async def test_server_native_entrypoint_returns_declared_outputs(
             "parity-server-invalid-run",
             {},
         )
+
+
+# ---------------------------------------------------------------------------
+# Input validation parity
+#
+# Both engines must accept and reject the same inputs for every shipped
+# definition. Each engine parses the YAML with its own loader (the native
+# ``WorkflowLoader`` and LangGraph's ``load_workflow_config``) and then runs its
+# own validation entry point, so a difference in either parsing or validation
+# shows up here.
+# ---------------------------------------------------------------------------
+
+_NOT_AN_OPTION = "__not_an_enum_option__"
+
+
+def _validation_outcome(validate: Any, supplied: dict[str, Any]) -> tuple[Any, ...]:
+    try:
+        return ("accepted", validate(supplied))
+    except WorkflowValidationError as exc:
+        return ("rejected", exc.errors)
+
+
+def _validation_cases(workflow_name: str) -> dict[str, dict[str, Any]]:
+    """Supplied-input cases built from the definition's declared inputs."""
+    inputs = WorkflowLoader().load(workflow_name).inputs
+    required_filled = {
+        name: (spec.enum[0] if spec.enum else "value")
+        for name, spec in inputs.items()
+        if spec.required
+    }
+    cases: dict[str, dict[str, Any]] = {
+        "no inputs": {},
+        "defaults only": {
+            name: spec.default
+            for name, spec in inputs.items()
+            if spec.default is not None
+        },
+        "required filled": dict(required_filled),
+    }
+    for name in required_filled:
+        cases[f"None for required {name!r}"] = {**required_filled, name: None}
+    for name, spec in inputs.items():
+        if spec.enum:
+            cases[f"enum mismatch for {name!r}"] = {
+                **required_filled,
+                name: _NOT_AN_OPTION,
+            }
+    return cases
+
+
+@pytest.mark.parametrize("workflow_name", sorted(_PARITY_CASES))
+def test_shipped_workflow_input_validation_parity(workflow_name: str) -> None:
+    from agentic_v2.langchain.config import load_workflow_config
+    from agentic_v2.langchain.runner import WorkflowRunner as LangChainRunner
+    from agentic_v2.workflows.workflow_io import validate_workflow_inputs
+
+    native_definition = WorkflowLoader().load(workflow_name)
+    langchain_config = load_workflow_config(workflow_name)
+    langchain_runner = LangChainRunner()
+
+    for case_name, supplied in _validation_cases(workflow_name).items():
+        native = _validation_outcome(
+            lambda s: validate_workflow_inputs(native_definition, dict(s)), supplied
+        )
+        langchain = _validation_outcome(
+            lambda s: langchain_runner._validate_inputs(langchain_config, dict(s)),
+            supplied,
+        )
+        assert native == langchain, f"{workflow_name}: {case_name}"
+
+
+def test_input_validation_parity_cases_cover_each_rule() -> None:
+    """The shipped definitions exercise every rule the parity test compares."""
+    names = set()
+    for workflow_name in _PARITY_CASES:
+        names.update(
+            case.split(" for ")[0] for case in _validation_cases(workflow_name)
+        )
+    assert {"no inputs", "defaults only", "None", "enum mismatch"} <= names
+
+
+def test_none_for_required_input_is_rejected_by_both_engines() -> None:
+    """A required input supplied as None is missing on both engines."""
+    from agentic_v2.langchain.config import load_workflow_config
+    from agentic_v2.langchain.runner import WorkflowRunner as LangChainRunner
+    from agentic_v2.workflows.workflow_io import validate_workflow_inputs
+
+    expected = ["Required input 'input_text' must not be empty"]
+    with pytest.raises(WorkflowValidationError) as native:
+        validate_workflow_inputs(
+            WorkflowLoader().load("test_deterministic"), {"input_text": None}
+        )
+    with pytest.raises(WorkflowValidationError) as langchain:
+        LangChainRunner()._validate_inputs(
+            load_workflow_config("test_deterministic"), {"input_text": None}
+        )
+    assert native.value.errors == expected
+    assert langchain.value.errors == expected

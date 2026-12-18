@@ -3,7 +3,7 @@
 A run submitted with missing or empty required inputs must be rejected with
 a 422 at the endpoint instead of being accepted and erroring asynchronously
 in the background task (which left the UI navigating to a live view that
-immediately shows ``Input validation failed``).
+immediately showed an input validation error).
 
 Deterministic and key-free: the accepted-path test uses the real
 ``test_workflow`` definition (its only input is optional with a default),
@@ -28,11 +28,14 @@ from agentic_v2.langchain.config import (
     InputConfig,
     WorkflowConfig,
     load_workflow_config,
-    validate_workflow_inputs,
 )
 from agentic_v2.server.app import create_app
 from agentic_v2.server.models import WorkflowEvaluationRequest, WorkflowRunRequest
 from agentic_v2.server.routes import workflows
+from agentic_v2.workflows.workflow_io import (
+    WorkflowValidationError,
+    validate_workflow_inputs,
+)
 
 
 @pytest.fixture()
@@ -55,7 +58,9 @@ def _config(**inputs: InputConfig) -> WorkflowConfig:
 class TestValidateWorkflowInputs:
     def test_missing_required_input_raises(self) -> None:
         cfg = _config(spec=InputConfig(name="spec", required=True))
-        with pytest.raises(ValueError, match="Missing required input: 'spec'"):
+        with pytest.raises(
+            WorkflowValidationError, match="Missing required input 'spec'"
+        ):
             validate_workflow_inputs(cfg, {})
 
     def test_empty_required_string_raises(self) -> None:
@@ -92,7 +97,13 @@ class TestValidateWorkflowInputs:
             validate_workflow_inputs(cfg, {"spec": ""})
         message = str(excinfo.value)
         assert "'spec' must not be empty" in message
-        assert "Missing required input: 'code'" in message
+        assert "Missing required input 'code'" in message
+
+    def test_langchain_config_reexports_the_shared_validator(self) -> None:
+        """The old LangChain import path resolves to the one shared validator."""
+        from agentic_v2.langchain import config as lc_config
+
+        assert lc_config.validate_workflow_inputs is validate_workflow_inputs
 
 
 # ---------------------------------------------------------------------------
@@ -108,7 +119,7 @@ class TestRunEndpointInputValidation:
         )
         assert response.status_code == 422
         detail = response.json()["detail"]
-        assert "Input validation failed for 'fullstack_generation'" in detail
+        assert "Validation failed for workflow 'fullstack_generation'" in detail
         assert "feature_spec" in detail
 
     def test_empty_required_input_returns_422(self, client: TestClient) -> None:

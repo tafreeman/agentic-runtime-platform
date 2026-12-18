@@ -29,6 +29,22 @@ from ..utils.path_safety import ensure_within_base
 
 logger = logging.getLogger(__name__)
 
+
+def __getattr__(name: str) -> Any:
+    """Lazily re-export ``validate_workflow_inputs`` for existing importers.
+
+    Both engines share the validator in
+    :mod:`agentic_v2.workflows.workflow_io`. It is resolved on first access, not
+    imported here, because ``langchain`` sits below ``workflows`` and importing
+    this light config module must not load the workflows package.
+    """
+    if name == "validate_workflow_inputs":
+        from ..workflows.workflow_io import validate_workflow_inputs
+
+        return validate_workflow_inputs
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 # ---------------------------------------------------------------------------
 # Config dataclasses
 # ---------------------------------------------------------------------------
@@ -355,46 +371,6 @@ def validate_workflow_document(
 
     config = _parse(document, default_name)
     return config
-
-
-def validate_workflow_inputs(
-    config: WorkflowConfig,
-    supplied: dict[str, Any],
-) -> dict[str, Any]:
-    """Validate supplied workflow inputs and apply declared defaults.
-
-    Returns a new dict of validated inputs; raises ``ValueError`` listing every
-    violation (missing/empty required inputs, enum mismatches) so callers can
-    reject a run before it starts.
-    """
-    result: dict[str, Any] = {}
-    errors: list[str] = []
-
-    for name, input_cfg in config.inputs.items():
-        if name in supplied:
-            value = supplied[name]
-            # Treat None or a blank string as missing for required inputs
-            if input_cfg.required and (
-                value is None or (isinstance(value, str) and not value.strip())
-            ):
-                errors.append(f"Required input '{name}' must not be empty")
-                continue
-            if input_cfg.enum and value not in input_cfg.enum:
-                errors.append(
-                    f"Input '{name}' must be one of {input_cfg.enum}, got '{value}'"
-                )
-            result[name] = value
-        elif input_cfg.default is not None:
-            result[name] = input_cfg.default
-        elif input_cfg.required:
-            errors.append(f"Missing required input: '{name}'")
-
-    if errors:
-        raise ValueError(
-            f"Input validation failed for '{config.name}': " + "; ".join(errors)
-        )
-
-    return result
 
 
 def save_workflow_document(
