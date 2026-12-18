@@ -26,23 +26,15 @@ from ..step_references import (
     find_unknown_step_references,
 )
 from ..utils.path_safety import ensure_within_base
+from ..workflow_contract import (
+    WorkflowInput,
+    WorkflowOutput,
+    parse_workflow_inputs,
+    parse_workflow_outputs,
+)
+from ..workflow_contract import validate_workflow_inputs as validate_workflow_inputs
 
 logger = logging.getLogger(__name__)
-
-
-def __getattr__(name: str) -> Any:
-    """Lazily re-export ``validate_workflow_inputs`` for existing importers.
-
-    Both engines share the validator in
-    :mod:`agentic_v2.workflows.workflow_io`. It is resolved on first access, not
-    imported here, because ``langchain`` sits below ``workflows`` and importing
-    this light config module must not load the workflows package.
-    """
-    if name == "validate_workflow_inputs":
-        from ..workflows.workflow_io import validate_workflow_inputs
-
-        return validate_workflow_inputs
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -92,25 +84,10 @@ class StepConfig:
     model_params: ModelParamsConfig | None = None
 
 
-@dataclass
-class InputConfig:
-    """Workflow input parameter."""
-
-    name: str
-    type: str = "string"
-    description: str = ""
-    default: Any = None
-    required: bool = True
-    enum: list[str] | None = None
-
-
-@dataclass
-class OutputConfig:
-    """Workflow output."""
-
-    name: str
-    from_expr: Any = ""
-    optional: bool = False
+# Inputs and outputs are one contract for both engines (ADR-064): these are the
+# shared classes under the names LangGraph code has always used.
+InputConfig = WorkflowInput
+OutputConfig = WorkflowOutput
 
 
 @dataclass
@@ -462,20 +439,7 @@ def _parse_loop_max(
 
 def _parse_inputs(data: dict[str, Any]) -> dict[str, InputConfig]:
     """Parse the workflow ``inputs`` mapping into ``InputConfig`` objects."""
-    inputs: dict[str, InputConfig] = {}
-    for k, v in data.get("inputs", {}).items():
-        if isinstance(v, dict):
-            inputs[k] = InputConfig(
-                name=k,
-                type=v.get("type", "string"),
-                description=v.get("description", ""),
-                default=v.get("default"),
-                required=v.get("required", True),
-                enum=v.get("enum"),
-            )
-        else:
-            inputs[k] = InputConfig(name=k, default=v, required=False)
-    return inputs
+    return parse_workflow_inputs(data.get("inputs", {}))
 
 
 def _coerce_optional_float(value: Any, *, field_name: str) -> float | None:
@@ -591,17 +555,7 @@ def _parse_steps(
 
 def _parse_outputs(data: dict[str, Any]) -> dict[str, OutputConfig]:
     """Parse the workflow ``outputs`` mapping into ``OutputConfig`` objects."""
-    outputs: dict[str, OutputConfig] = {}
-    for k, v in data.get("outputs", {}).items():
-        if isinstance(v, dict):
-            outputs[k] = OutputConfig(
-                name=k,
-                from_expr=v.get("from", ""),
-                optional=v.get("optional", False),
-            )
-        else:
-            outputs[k] = OutputConfig(name=k, from_expr=v)
-    return outputs
+    return parse_workflow_outputs(data.get("outputs", {}))
 
 
 def _parse_criterion(c: dict[str, Any]) -> CriterionConfig:

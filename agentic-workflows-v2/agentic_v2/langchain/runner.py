@@ -31,6 +31,7 @@ from ..integrations.base import TraceAdapter
 from ..integrations.tracing import NullTraceAdapter
 from ..settings import get_settings
 from ..utils.path_safety import ensure_within_base
+from ..workflow_contract import validate_workflow_inputs
 from .config import (
     WorkflowConfig,
     _parse_file,
@@ -1162,11 +1163,8 @@ class WorkflowRunner:
         """Validate and apply defaults for workflow inputs.
 
         Uses the validator the native engine uses, so both engines accept and
-        reject the same inputs. Imported here, not at module scope, because
-        ``langchain`` sits below ``workflows`` in the layer order.
+        reject the same inputs.
         """
-        from ..workflows.workflow_io import validate_workflow_inputs
-
         return validate_workflow_inputs(config, supplied)
 
     @staticmethod

@@ -37,27 +37,9 @@ from ..step_references import (
     find_undeclared_output_references,
     find_unknown_step_references,
 )
-
-
-@dataclass
-class WorkflowInput:
-    """Input parameter definition for a workflow."""
-
-    name: str
-    type: str = "string"
-    description: str = ""
-    default: Any = None
-    required: bool = True
-    enum: list[str] | None = None
-
-
-@dataclass
-class WorkflowOutput:
-    """Output definition for a workflow."""
-
-    name: str
-    from_expr: Any
-    optional: bool = False
+from ..workflow_contract import WorkflowInput as WorkflowInput
+from ..workflow_contract import WorkflowOutput as WorkflowOutput
+from ..workflow_contract import parse_workflow_inputs, parse_workflow_outputs
 
 
 @dataclass
@@ -237,43 +219,12 @@ class WorkflowLoader:
     @staticmethod
     def _parse_inputs(raw_inputs: dict[str, Any]) -> dict[str, WorkflowInput]:
         """Parse the ``inputs`` block into WorkflowInput objects."""
-        inputs: dict[str, WorkflowInput] = {}
-        for input_name, input_def in raw_inputs.items():
-            if isinstance(input_def, dict):
-                inputs[input_name] = WorkflowInput(
-                    name=input_name,
-                    type=input_def.get("type", "string"),
-                    description=input_def.get("description", ""),
-                    default=input_def.get("default"),
-                    required=input_def.get("required", True),
-                    enum=input_def.get("enum"),
-                )
-            else:
-                # Simple value is the default
-                inputs[input_name] = WorkflowInput(
-                    name=input_name,
-                    default=input_def,
-                    required=False,
-                )
-        return inputs
+        return parse_workflow_inputs(raw_inputs)
 
     @staticmethod
     def _parse_outputs(raw_outputs: dict[str, Any]) -> dict[str, WorkflowOutput]:
         """Parse the ``outputs`` block into WorkflowOutput objects."""
-        outputs: dict[str, WorkflowOutput] = {}
-        for output_name, output_def in raw_outputs.items():
-            if isinstance(output_def, dict):
-                outputs[output_name] = WorkflowOutput(
-                    name=output_name,
-                    from_expr=output_def.get("from", ""),
-                    optional=output_def.get("optional", False),
-                )
-            else:
-                outputs[output_name] = WorkflowOutput(
-                    name=output_name,
-                    from_expr=output_def,
-                )
-        return outputs
+        return parse_workflow_outputs(raw_outputs)
 
     @staticmethod
     def _parse_capabilities(raw_capabilities: Any) -> WorkflowCapabilities:
