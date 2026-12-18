@@ -114,6 +114,7 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("langchain", "step_references"),
         ("langchain", "tools"),
         ("langchain", "utils"),
+        ("langchain", "workflow_contract"),
         ("middleware", "contracts"),
         ("models", "integrations"),  # two-way: see above
         ("scoring", "contracts"),
@@ -150,6 +151,7 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("workflows", "evaluation"),
         ("workflows", "integrations"),
         ("workflows", "step_references"),
+        ("workflows", "workflow_contract"),
     }
 )
 
