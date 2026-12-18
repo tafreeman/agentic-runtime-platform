@@ -1,17 +1,5 @@
 # Changelog
 
-## Unreleased - One input validator for both engines
-
-- The native and LangGraph engines now validate workflow inputs with the same
-  function, `agentic_v2.workflows.workflow_io.validate_workflow_inputs`. Before,
-  the native engine accepted `None` for a required input and the run failed
-  later inside a step; it is now rejected at submit, as LangGraph already did.
-- LangGraph runs and `POST /api/run` now raise `WorkflowValidationError` (still a
-  `ValueError`) with the native wording: `Validation failed for workflow 'x':
-  Missing required input 'y'` replaces `Input validation failed for 'x':
-  Missing required input: 'y'` in the 422 detail.
-  `agentic_v2.langchain.config.validate_workflow_inputs` still imports.
-
 ## Unreleased - LangChain engine: every tool gated, web results checked
 
 - `AGENTIC_REQUIRE_TOOL_APPROVAL` and `AGENTIC_APPROVAL_REQUIRED_TOOLS` now apply
