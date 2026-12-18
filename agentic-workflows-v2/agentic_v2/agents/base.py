@@ -42,6 +42,17 @@ from typing import Any, AsyncIterator, Generic, TypeVar
 
 from ..contracts import TaskInput, TaskOutput
 from ..engine import ExecutionContext, StepDefinition
+from ..engine.tool_execution import (
+    normalize_tool_call,
+    tool_result_to_payload,
+    truncate_tool_result,
+)
+from ..engine.tool_recording import (
+    extract_gate_decision,
+    get_active_recording,
+    record_tool_call,
+    utc_now_iso,
+)
 from ..integrations.otel import get_tracer as _get_tracer
 from ..models import (
     LLMClientWrapper,
@@ -404,16 +415,6 @@ class BaseAgent(ABC, Generic[TInput, TOutput]):
         Anthropic shapes), parameter validation, and the compact-JSON tool
         result contract (with size truncation).
         """
-        # Imported inside the method: ``agentic_v2.engine`` imports from
-        # ``agentic_v2.agents`` (base re-exports via ``agent_to_step``), so a
-        # module-level import here would create a circular import.
-        from ..engine.tool_execution import normalize_tool_call
-        from ..engine.tool_recording import (
-            extract_gate_decision,
-            get_active_recording,
-            record_tool_call,
-            utc_now_iso,
-        )
 
         for call in tool_calls[: self.config.max_tool_calls_per_turn]:
             if not isinstance(call, dict):
@@ -482,12 +483,6 @@ class BaseAgent(ABC, Generic[TInput, TOutput]):
         human-approval gate is enforced structurally inside ``BaseTool.execute``
         (ADR-047), so this path no longer pre-gates.
         """
-        # Imported here for the same circular-import constraint as the caller.
-        from ..engine.tool_execution import (
-            tool_result_to_payload,
-            truncate_tool_result,
-        )
-        from ..engine.tool_recording import extract_gate_decision
 
         if tool is None:
             unknown_payload: dict[str, Any] = {

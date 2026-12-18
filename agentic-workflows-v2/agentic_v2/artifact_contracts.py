@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
 
+from .engine.llm_output_parsing import FILE_BLOCK_RE
+
 CODE_ARTIFACT = "code_artifact"
 _SUPPORTED_KINDS = frozenset({CODE_ARTIFACT})
 _PLACEHOLDER_KEYS = frozenset(
@@ -274,10 +276,6 @@ def _parse_complete_file_payload(text: str) -> dict[str, str] | None:
     ``agentic_v2.engine.llm_output_parsing`` so contract validation can never
     disagree with downstream extraction (single-parser rule).
     """
-    # Imported lazily: a module-level import would cycle through
-    # agentic_v2.engine.__init__ -> engine.step -> artifact_contracts.
-    from agentic_v2.engine.llm_output_parsing import FILE_BLOCK_RE
-
     matches = list(FILE_BLOCK_RE.finditer(text))
     if not matches:
         return None
