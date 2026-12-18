@@ -1,5 +1,4 @@
 import { useId, useMemo, useState } from "react";
-import type { ReactNode } from "react";
 import { Play, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -8,17 +7,29 @@ import { useWorkflowDAG } from "../../hooks/useWorkflows";
 import { useCli } from "../../hooks/useCli";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { getWorkflowEditor, runWorkflow } from "../../api/client";
-import type { StepStatus } from "../../api/types";
-import WorkflowDAG from "../dag/WorkflowDAG";
 import RunDetailSteps from "./RunDetail";
 import DurationDisplay from "../common/DurationDisplay";
 import CopyId from "../common/CopyId";
 import StatusBadge from "../common/StatusBadge";
-import TierMark from "../common/TierMark";
-import BAsciiBar from "../common/BAsciiBar";
 import EvaluationRubricAccordion from "../evaluations/EvaluationRubricAccordion";
 import InlineError from "../states/InlineError";
 import NoData from "../states/NoData";
+import {
+  buildStepStates,
+  evalPctOf,
+  evalToneFor,
+  recordedEdgeCounts,
+  replayStateOf,
+  successPercentOf,
+} from "./detail/runDetailModel";
+import {
+  DagPane,
+  DetailCard,
+  EVAL_TONE,
+  EvaluationSummaryCard,
+  RoutingProvenanceCard,
+  YamlTabBody,
+} from "./detail/RunDetailSections";
 import { Button } from "../ui/button";
 import {
   AlertDialog,
@@ -31,46 +42,6 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "../ui/alert-dialog";
-
-type EvalTone = "pass" | "review" | "fail";
-
-/**
- * Evaluation scorecard colors by tone. `bar` is BAsciiBar's semantic color
- * prop (el-success / el-warning / el-danger).
- */
-const EVAL_TONE: Record<
-  EvalTone,
-  { text: string; bar: "success" | "warning" | "danger" }
-> = {
-  pass: { text: "text-el-success", bar: "success" },
-  review: { text: "text-el-warning", bar: "warning" },
-  fail: { text: "text-el-danger", bar: "danger" },
-};
-
-/**
- * Hairline detail section: a sentence-case sans title over its content. One
- * box per section (no card nested in a card).
- */
-function DetailCard({
-  title,
-  children,
-}: Readonly<{ title: string; children: ReactNode }>) {
-  return (
-    <section className="overflow-hidden rounded-lg border border-el-divider bg-el-surface">
-      <h2 className="m-0 border-b border-el-divider px-3 py-2 font-sans text-xs font-semibold text-el-ink">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-/** Choose the evaluation tone from a normalized 0..1 score. */
-function evalToneFor(evalPct: number | null): EvalTone {
-  if (evalPct !== null && evalPct > 0.75) return "pass";
-  if (evalPct !== null && evalPct > 0.5) return "review";
-  return "fail";
-}
 
 export interface RunDetailPanelProps {
   /** The run's storage filename (used to fetch detail + evaluation data). */
@@ -138,40 +109,12 @@ export default function RunDetailPanel({
   const runSteps = run?.steps ?? [];
 
   // Build step states from completed run data
-  const stepStates = useMemo(
-    () =>
-      new Map(
-        runSteps.map((s) => [
-          s.step_name,
-          {
-            // status on the wire is `string`; cast to the known enum union.
-            status: s.status as StepStatus,
-            // duration_ms can be null for incomplete steps; coerce to undefined.
-            durationMs: s.duration_ms ?? undefined,
-            modelUsed: s.model_used ?? undefined,
-            tokensUsed: s.tokens_used ?? undefined,
-            modelInferred: s.metadata?.model_inferred === true,
-          },
-        ])
-      ),
-    [runSteps]
+  const stepStates = useMemo(() => buildStepStates(runSteps), [runSteps]);
+
+  const edgeCounts = useMemo(
+    () => recordedEdgeCounts(dag, runSteps),
+    [dag, runSteps]
   );
-
-  const edgeCounts = useMemo(() => {
-    if (!dag) return new Map<string, number>();
-
-    const counts = new Map<string, number>();
-    for (const edge of dag.edges) {
-      const source = runSteps.find((s) => s.step_name === edge.source);
-      const target = runSteps.find((s) => s.step_name === edge.target);
-      if (!source || !target) continue;
-      if (source.status !== "success") continue;
-      if (target.status === "pending") continue;
-
-      counts.set(`${edge.source}->${edge.target}`, 1);
-    }
-    return counts;
-  }, [dag, runSteps]);
 
   const kickbackEdges = useMemo(() => {
     if (!dag) return new Set<string>();
@@ -214,56 +157,16 @@ export default function RunDetailPanel({
     );
   }
 
-  // A success rate over zero recorded steps (or a missing/NaN rate) has no
-  // underlying data — show "—", not a fabricated "0%".
-  const hasSuccessRate =
-    typeof run.success_rate === "number" &&
-    Number.isFinite(run.success_rate) &&
-    (run.step_count ?? 0) > 0;
-  const successPercent = hasSuccessRate
-    ? run.success_rate <= 1
-      ? run.success_rate * 100
-      : run.success_rate
-    : null;
-
-  // Replay is only offered when it can actually succeed: older run logs
-  // captured no `inputs`, and replaying those against a workflow with
-  // required inputs fails server-side validation after the fact (the run
-  // dies on the live page with "Missing required input"). The DAG response
-  // already carries the declared input schema, so block the doomed case up
-  // front. When the DAG hasn't loaded (or failed), stay enabled — the
-  // server still validates and the live view surfaces any failure.
-  const capturedInputs = (run.inputs ?? {}) as Record<string, unknown>;
-  const missingRequiredInputs = (dag?.inputs ?? [])
-    .filter(
-      (input) =>
-        input.required &&
-        input.default == null &&
-        !(input.name in capturedInputs)
-    )
-    .map((input) => input.name);
-  const replayBlocked = missingRequiredInputs.length > 0;
-  const replayBlockedReason = replayBlocked
-    ? `run log has no captured value for required input${
-        missingRequiredInputs.length > 1 ? "s" : ""
-      }: ${missingRequiredInputs.join(", ")}`
-    : undefined;
-  const replayTitle =
-    replayBlockedReason ?? "Start a new run with this run's captured inputs";
-  // Visible reason whenever replay is unavailable (API down beats a missing
-  // input: it is the thing to fix first). Wired via aria-describedby.
-  const replayDisabledReason = apiDown
-    ? apiDownReason
-    : replayBlockedReason
-      ? `Replay unavailable: ${replayBlockedReason}.`
-      : undefined;
+  const successPercent = successPercentOf(run);
+  const {
+    blocked: replayBlocked,
+    title: replayTitle,
+    disabledReason: replayDisabledReason,
+  } = replayStateOf(run, dag, apiDown, apiDownReason);
 
   const evalData = run.extra?.evaluation;
   const routing = run.extra?.routing;
-  const evalPct =
-    evalData?.weighted_score === undefined
-      ? null
-      : Math.max(0, Math.min(1, evalData.weighted_score / 100));
+  const evalPct = evalPctOf(evalData?.weighted_score);
 
   const evalTone = EVAL_TONE[evalToneFor(evalPct)];
 
@@ -417,31 +320,7 @@ export default function RunDetailPanel({
       </div>
 
       {activeTab === "yaml" ? (
-        <div className="flex-1 overflow-y-auto p-3">
-          <DetailCard title={`${run.workflow_name}.yaml`}>
-            {yamlQuery.isLoading ? (
-              <div className="p-4 text-xs text-el-muted">
-                Loading workflow YAML…
-              </div>
-            ) : yamlQuery.isError ? (
-              <div className="p-4">
-                <InlineError
-                  message="Couldn't load the workflow YAML."
-                  error={yamlQuery.error}
-                  onRetry={() => void yamlQuery.refetch()}
-                />
-              </div>
-            ) : yamlQuery.data?.source ? (
-              <pre className="overflow-x-auto whitespace-pre p-4 font-mono text-micro leading-relaxed text-el-secondary">
-                {yamlQuery.data.source}
-              </pre>
-            ) : (
-              <div className="p-4 text-xs text-el-muted">
-                Workflow YAML unavailable
-              </div>
-            )}
-          </DetailCard>
-        </div>
+        <YamlTabBody workflowName={run.workflow_name} yamlQuery={yamlQuery} />
       ) : (
       /* Spans tab — DAG, evaluation, and step detail. "aside" keeps a single
          scrollable column that fits the ~520px inspector; "page" spreads the
@@ -459,111 +338,27 @@ export default function RunDetailPanel({
         }
       >
         <DetailCard title="Workflow DAG">
-          <div className={layout === "page" ? "h-[520px]" : "h-[320px]"}>
-            {dag ? (
-              <WorkflowDAG
-                dagNodes={dag.nodes}
-                dagEdges={dag.edges}
-                stepStates={stepStates}
-                edgeCounts={edgeCounts}
-                kickbackEdges={kickbackEdges}
-                onNodeClick={setSelectedStep}
-              />
-            ) : dagLoading ? (
-              <div className="flex h-full items-center justify-center text-xs text-el-muted">
-                Loading graph…
-              </div>
-            ) : dagError ? (
-              <div className="flex h-full items-center justify-center p-4">
-                <InlineError
-                  className="w-full"
-                  message="Couldn't load the workflow DAG."
-                  error={dagErrorValue}
-                />
-              </div>
-            ) : (
-              <div className="flex h-full items-center justify-center text-xs text-el-muted">
-                Graph unavailable
-              </div>
-            )}
-          </div>
+          <DagPane
+            layout={layout}
+            dag={dag}
+            dagLoading={dagLoading}
+            dagError={dagError}
+            dagErrorValue={dagErrorValue}
+            stepStates={stepStates}
+            edgeCounts={edgeCounts}
+            kickbackEdges={kickbackEdges}
+            onNodeClick={setSelectedStep}
+          />
         </DetailCard>
 
         <div className={layout === "page" ? "space-y-3" : "contents"}>
-        {routing && (
-          <DetailCard title="Routing provenance">
-            <div className="space-y-4 p-4 text-xs">
-              <dl className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
-                <div>
-                  <dt className="text-el-muted">Policy source</dt>
-                  <dd className="mt-0.5 font-semibold text-el-ink">{routing.source}</dd>
-                </div>
-                <div>
-                  <dt className="text-el-muted">Selected pack</dt>
-                  <dd className="mt-0.5 font-mono text-el-secondary">
-                    {routing.pack
-                      ? `${routing.pack.id}@${routing.pack.version}`
-                      : "built-in routing"}
-                  </dd>
-                </div>
-                {routing.requested_model_override && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-el-muted">Direct override</dt>
-                    <dd className="mt-0.5 font-mono text-el-secondary">{routing.requested_model_override}</dd>
-                  </div>
-                )}
-              </dl>
-              {routing.resolved_steps.length > 0 && (
-                <div className="relative overflow-x-auto border-t border-el-divider-soft pt-3">
-                  <table className="w-full text-left">
-                    <thead className="text-micro font-semibold uppercase tracking-[0.8px] text-el-muted">
-                      <tr><th className="pb-2 pr-4">Step</th><th className="pb-2 pr-4">Tier</th><th className="pb-2 pr-4">Provider</th><th className="pb-2">Resolved model</th></tr>
-                    </thead>
-                    <tbody className="font-mono text-micro text-el-secondary">
-                      {routing.resolved_steps.map((step, index) => (
-                        <tr key={`${step.step}-${index}`} className="border-t border-el-divider-soft">
-                          <td className="py-2 pr-4">{step.step}</td>
-                          <td className="py-2 pr-4">
-                            {step.tier == null ? "—" : <TierMark tier={step.tier} />}
-                          </td>
-                          <td className="py-2 pr-4">{step.provider ?? "—"}</td>
-                          <td className="py-2">{step.model ?? "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </DetailCard>
-        )}
+        {routing && <RoutingProvenanceCard routing={routing} />}
         {evalData && evalPct !== null && (
-          <section className="rounded-lg border border-el-divider bg-el-surface p-[18px]">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="m-0 font-sans text-xs font-semibold text-el-ink">Evaluation</h2>
-              <StatusBadge status={evalData.passed ? "passed" : "failed"} />
-            </div>
-            <div className="mt-3 flex items-end gap-3.5">
-              <div className="flex flex-col items-center">
-                <div
-                  className={`font-display text-[42px] font-semibold leading-[0.9] ${evalTone.text}`}
-                >
-                  {evalData.grade}
-                </div>
-                <div className="mt-1 text-micro text-el-muted">Grade</div>
-              </div>
-              <div className="pb-1 text-micro text-el-secondary">
-                Weighted score{" "}
-                <span className="font-semibold tabular-nums text-el-ink">
-                  {evalData.weighted_score.toFixed(1)}
-                </span>{" "}
-                / 100
-              </div>
-            </div>
-            <div className="mt-3">
-              <BAsciiBar value={evalPct} color={evalTone.bar} />
-            </div>
-          </section>
+          <EvaluationSummaryCard
+            evalData={evalData}
+            evalPct={evalPct}
+            evalTone={evalTone}
+          />
         )}
 
         {evalData && (
