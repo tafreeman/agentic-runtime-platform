@@ -2328,12 +2328,22 @@
 <li>Stalled: #384 (38 dependency bumps, 26 failing checks) (§9).</li>
 </ol>
 <h3 id="how-this-inventory-was-produced">How this inventory was produced<a class="headerlink" href="#how-this-inventory-was-produced" title="Permanent link">¶</a></h3>
-<p>All counts come from scripts committed alongside this document. Re-run them against a fresh <code>origin/main</code> worktree:</p>
+<p>All counts come from scripts committed alongside this document. Re-run them against a fresh <code>origin/main</code> worktree. The environment-variable syntax and the virtualenv's interpreter path differ by shell, so use the block for yours.</p>
+<p>Linux or macOS (bash, zsh):</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a href="#__codelineno-0-1" id="__codelineno-0-1" name="__codelineno-0-1"></a>git<span class="w"> </span>worktree<span class="w"> </span>add<span class="w"> </span>--detach<span class="w"> </span>../arp-main-inventory<span class="w"> </span>origin/main
-</span><span id="__span-0-2"><a href="#__codelineno-0-2" id="__codelineno-0-2" name="__codelineno-0-2"></a><span class="nv">ARP_INVENTORY_REPO</span><span class="o">=</span>../arp-main-inventory<span class="w"> </span>.venv/Scripts/python.exe<span class="w"> </span>scripts/inventory/run_all.py
-</span><span id="__span-0-3"><a href="#__codelineno-0-3" id="__codelineno-0-3" name="__codelineno-0-3"></a>.venv/Scripts/python.exe<span class="w"> </span>scripts/inventory/assemble.py
+</span><span id="__span-0-2"><a href="#__codelineno-0-2" id="__codelineno-0-2" name="__codelineno-0-2"></a><span class="nv">ARP_INVENTORY_REPO</span><span class="o">=</span>../arp-main-inventory<span class="w"> </span>.venv/bin/python<span class="w"> </span>scripts/inventory/run_all.py
+</span><span id="__span-0-3"><a href="#__codelineno-0-3" id="__codelineno-0-3" name="__codelineno-0-3"></a>.venv/bin/python<span class="w"> </span>scripts/inventory/assemble.py
 </span><span id="__span-0-4"><a href="#__codelineno-0-4" id="__codelineno-0-4" name="__codelineno-0-4"></a>uv<span class="w"> </span>run<span class="w"> </span>--no-project<span class="w"> </span>--with<span class="w"> </span>markdown<span class="w"> </span>python<span class="w"> </span>scripts/inventory/render_html.py
 </span></code></pre></div>
+<p>Windows PowerShell:</p>
+<div class="language-powershell highlight"><pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a><span class="n">git</span> <span class="n">worktree</span> <span class="n">add</span> <span class="p">-</span><span class="n">-detach</span> <span class="p">../</span><span class="n">arp-main-inventory</span> <span class="n">origin</span><span class="p">/</span><span class="n">main</span>
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a><span class="nv">$env:ARP_INVENTORY_REPO</span> <span class="p">=</span> <span class="s2">"../arp-main-inventory"</span>
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a><span class="p">.</span><span class="n">venv</span><span class="p">/</span><span class="n">Scripts</span><span class="p">/</span><span class="n">python</span><span class="p">.</span><span class="n">exe</span> <span class="n">scripts</span><span class="p">/</span><span class="n">inventory</span><span class="p">/</span><span class="n">run_all</span><span class="p">.</span><span class="n">py</span>
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a><span class="nb">Remove-Item</span> <span class="n">Env</span><span class="p">:</span><span class="n">ARP_INVENTORY_REPO</span>
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a><span class="p">.</span><span class="n">venv</span><span class="p">/</span><span class="n">Scripts</span><span class="p">/</span><span class="n">python</span><span class="p">.</span><span class="n">exe</span> <span class="n">scripts</span><span class="p">/</span><span class="n">inventory</span><span class="p">/</span><span class="n">assemble</span><span class="p">.</span><span class="n">py</span>
+</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a><span class="n">uv</span> <span class="n">run</span> <span class="p">-</span><span class="n">-no-project</span> <span class="p">-</span><span class="n">-with</span> <span class="n">markdown</span> <span class="n">python</span> <span class="n">scripts</span><span class="p">/</span><span class="n">inventory</span><span class="p">/</span><span class="n">render_html</span><span class="p">.</span><span class="n">py</span>
+</span></code></pre></div>
+<p>In Git Bash on Windows, use the first block with <code>.venv/Scripts/python.exe</code> in place of <code>.venv/bin/python</code>.</p>
 <table>
 <thead>
 <tr>
@@ -17012,7 +17022,7 @@
 <span class="md-icon" title="Last update">
 <svg viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
 </span>
-<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 15, 2026 00:57:08 UTC">October 15, 2026</span>
+<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 18, 2026 23:55:01 UTC">December 18, 2026</span>
 </span>
 <span class="md-source-file__fact">
 <span class="md-icon" title="Created">
