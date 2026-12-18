@@ -8,6 +8,9 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..engine.tool_execution import call_id_for
+from ..governance import approval as _approval
+
 
 @dataclass
 class ToolSchema:
@@ -78,12 +81,9 @@ class BaseTool(ABC):
         async def _gated_execute(
             self: BaseTool, *args: Any, **kwargs: Any
         ) -> ToolResult:
-            # Lazy imports: avoid an import-time tools -> engine/governance cycle
-            # (both import back into tools). By call time all modules are loaded.
-            from ..engine.tool_execution import call_id_for
-            from ..governance.approval import evaluate_tool_approval
-
-            outcome = await evaluate_tool_approval(
+            # Looked up on the module at call time so a patched
+            # ``governance.approval.evaluate_tool_approval`` takes effect.
+            outcome = await _approval.evaluate_tool_approval(
                 tool=self,
                 tool_name=self.name,
                 tool_args=kwargs,
