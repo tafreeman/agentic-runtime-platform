@@ -54,7 +54,7 @@ the ones you must decide for a production deployment are:
 | `AGENTIC_API_KEY` | Bearer token for all `/api/` routes, sent as `Authorization: Bearer <key>` or `X-API-Key: <key>` | Mandatory |
 | `AGENTIC_CORS_ORIGINS` | Comma-separated allowed browser origins, for example `https://app.example.com` | Mandatory; restrict to the real frontend origins |
 | `AGENTIC_FILE_BASE_DIR` | Sandbox root for file tools; paths that escape it are rejected | Strongly recommended |
-| `AGENTIC_BLOCK_PRIVATE_IPS` | Blocks HTTP tool requests to private, loopback, link-local, and reserved addresses, and re-validates redirect hops. Default on (`1`) | Set to `0` only with compensating controls |
+| `AGENTIC_BLOCK_PRIVATE_IPS` | Blocks HTTP tool requests to private, loopback, link-local, reserved, and shared-address-space (`100.64.0.0/10`) addresses, and re-validates redirect hops. Default on (`1`) | Set to `0` only with compensating controls |
 | `AGENTIC_MEMORY_PATH` | File path for the persistent memory store. When unset, memory is in-process only and lost on restart | Set if memory must survive restarts |
 | `AGENTIC_TRACING`, `AGENTIC_TRACE_SENSITIVE`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` | OpenTelemetry export. `AGENTIC_TRACE_SENSITIVE=1` adds prompts, outputs, and tool arguments to spans, so do not enable it where data-retention or PII rules apply | Tracing is off by default |
 

@@ -226,6 +226,11 @@ class TestIpLiterals:
             "http://172.16.0.1/",
             "http://[::1]/",
             "http://[::ffff:127.0.0.1]/",
+            # RFC 6598 shared address space (carrier-grade NAT); Python's
+            # ``is_private`` does not cover it.
+            "http://100.64.0.1/",
+            "http://100.127.255.254/",
+            "http://[::ffff:100.64.0.1]/",
         ],
     )
     def test_blocked_ip_literals(self, url: str):
@@ -241,6 +246,18 @@ class TestIpLiterals:
         # With blocking on, a public IP literal must pass
         result = validate_url("http://93.184.216.34/", block_private=True)
         assert result is None
+
+    @pytest.mark.parametrize("url", ["http://100.63.255.255/", "http://100.128.0.0/"])
+    def test_addresses_next_to_shared_address_space_allowed(self, url: str):
+        """Only 100.64.0.0/10 is blocked, not its public neighbours."""
+        from agentic_v2.security.url_guard import validate_url
+
+        assert validate_url(url, block_private=True) is None
+
+    def test_shared_address_space_allowed_when_flag_off(self):
+        from agentic_v2.security.url_guard import validate_url
+
+        assert validate_url("http://100.64.0.1/", block_private=False) is None
 
     def test_ftp_scheme_blocked_regardless(self):
         from agentic_v2.security.url_guard import validate_url
@@ -305,6 +322,22 @@ class TestDnsResolution:
         monkeypatch.setattr(socket_mod, "getaddrinfo", fake_getaddrinfo)
 
         result = validate_url("http://evil.example.com/", block_private=True)
+        assert result is not None
+
+    def test_hostname_resolving_to_shared_address_space_blocked(self, monkeypatch):
+        """A hostname that resolves into 100.64.0.0/10 is blocked."""
+        import socket as socket_mod
+
+        from agentic_v2.security.url_guard import validate_url
+
+        def fake_getaddrinfo(host, port, *args, **kwargs):  # type: ignore[no-untyped-def]
+            return [
+                (socket_mod.AF_INET, socket_mod.SOCK_STREAM, 0, "", ("100.64.1.2", 0))
+            ]
+
+        monkeypatch.setattr(socket_mod, "getaddrinfo", fake_getaddrinfo)
+
+        result = validate_url("http://cgnat.example.com/", block_private=True)
         assert result is not None
 
     def test_public_hostname_allowed(self, monkeypatch):
@@ -1165,6 +1198,12 @@ class TestCheckResolvedAddress:
         from agentic_v2.security.url_guard import check_resolved_address
 
         assert check_resolved_address("10.0.0.1", block_private=False) is None
+
+    def test_shared_address_space_blocked_with_flag(self):
+        """A rebind into 100.64.0.0/10 is caught at connect time."""
+        from agentic_v2.security.url_guard import check_resolved_address
+
+        assert check_resolved_address("100.64.0.1", block_private=True) is not None
 
     def test_public_ip_allowed(self):
         from agentic_v2.security.url_guard import check_resolved_address

@@ -242,7 +242,7 @@ authentication does (see [HTTP authentication](#http-authentication)).
 |---|---|---|
 | `AGENTIC_FILE_BASE_DIR` | unset | Required sandbox root for file and git tools; unset fails closed |
 | `AGENTIC_SHELL_ALLOWED_COMMANDS` | empty | Allowed command basenames; empty denies all shell commands |
-| `AGENTIC_BLOCK_PRIVATE_IPS` | `1` | Reject private, loopback, link-local, and reserved HTTP targets |
+| `AGENTIC_BLOCK_PRIVATE_IPS` | `1` | Reject private, loopback, link-local, reserved, and shared-address-space (`100.64.0.0/10`) HTTP targets |
 | `AGENTIC_MEMORY_PATH` | unset | File path used by the built-in memory tool |
 | `MAX_MCP_OUTPUT_TOKENS` | unset | Cap MCP tool output before it reaches model context |
 | `AGENTIC_SANITIZER_FAIL_OPEN` | unset | Only `1` (surrounding whitespace ignored) permits requests when sanitization is unavailable; every other value fails closed |
