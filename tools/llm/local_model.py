@@ -673,15 +673,17 @@ Return ONLY valid JSON:
 
 
 def __getattr__(name: str) -> Any:
-    """Lazily expose ``main`` (the CLI entry point) for backward compatibility.
+    """Resolve ``main``, the CLI entry point, on first access.
 
-    The CLI module imports this one, so importing it here at module scope
-    would create an import cycle.
+    The CLI lives in :mod:`tools.llm.local_model_cli`, which imports this
+    module. ``main`` stays importable from here for backward compatibility,
+    and ``python -m tools.llm.local_model`` still runs the CLI, without this
+    module importing its own CLI when it loads.
     """
     if name == "main":
-        import importlib
+        from tools.llm.local_model_cli import main
 
-        return importlib.import_module("tools.llm.local_model_cli").main
+        return main
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
