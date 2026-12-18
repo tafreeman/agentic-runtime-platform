@@ -299,12 +299,22 @@ nav.toc-rail{max-height:calc(100vh - 4rem);overflow-y:auto}
    - Stalled: #384 (38 dependency bumps, 26 failing checks) (§9).</li>
 </ol>
 <h3>How this inventory was produced</h3>
-<p>All counts come from scripts committed alongside this document. Re-run them against a fresh <code>origin/main</code> worktree:</p>
+<p>All counts come from scripts committed alongside this document. Re-run them against a fresh <code>origin/main</code> worktree. The environment-variable syntax and the virtualenv's interpreter path differ by shell, so use the block for yours.</p>
+<p>Linux or macOS (bash, zsh):</p>
 <pre><code class="language-bash">git worktree add --detach ../arp-main-inventory origin/main
-ARP_INVENTORY_REPO=../arp-main-inventory .venv/Scripts/python.exe scripts/inventory/run_all.py
+ARP_INVENTORY_REPO=../arp-main-inventory .venv/bin/python scripts/inventory/run_all.py
+.venv/bin/python scripts/inventory/assemble.py
+uv run --no-project --with markdown python scripts/inventory/render_html.py
+</code></pre>
+<p>Windows PowerShell:</p>
+<pre><code class="language-powershell">git worktree add --detach ../arp-main-inventory origin/main
+$env:ARP_INVENTORY_REPO = &quot;../arp-main-inventory&quot;
+.venv/Scripts/python.exe scripts/inventory/run_all.py
+Remove-Item Env:ARP_INVENTORY_REPO
 .venv/Scripts/python.exe scripts/inventory/assemble.py
 uv run --no-project --with markdown python scripts/inventory/render_html.py
 </code></pre>
+<p>In Git Bash on Windows, use the first block with <code>.venv/Scripts/python.exe</code> in place of <code>.venv/bin/python</code>.</p>
 <div class="tbl"><table>
 <thead>
 <tr>

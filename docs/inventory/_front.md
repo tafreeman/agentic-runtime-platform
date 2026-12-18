@@ -55,14 +55,29 @@ A tier-routed, multi-agent LLM workflow runtime. YAML workflows compile to a DAG
 
 ### How this inventory was produced
 
-All counts come from scripts committed alongside this document. Re-run them against a fresh `origin/main` worktree:
+All counts come from scripts committed alongside this document. Re-run them against a fresh `origin/main` worktree. The environment-variable syntax and the virtualenv's interpreter path differ by shell, so use the block for yours.
+
+Linux or macOS (bash, zsh):
 
 ```bash
 git worktree add --detach ../arp-main-inventory origin/main
-ARP_INVENTORY_REPO=../arp-main-inventory .venv/Scripts/python.exe scripts/inventory/run_all.py
+ARP_INVENTORY_REPO=../arp-main-inventory .venv/bin/python scripts/inventory/run_all.py
+.venv/bin/python scripts/inventory/assemble.py
+uv run --no-project --with markdown python scripts/inventory/render_html.py
+```
+
+Windows PowerShell:
+
+```powershell
+git worktree add --detach ../arp-main-inventory origin/main
+$env:ARP_INVENTORY_REPO = "../arp-main-inventory"
+.venv/Scripts/python.exe scripts/inventory/run_all.py
+Remove-Item Env:ARP_INVENTORY_REPO
 .venv/Scripts/python.exe scripts/inventory/assemble.py
 uv run --no-project --with markdown python scripts/inventory/render_html.py
 ```
+
+In Git Bash on Windows, use the first block with `.venv/Scripts/python.exe` in place of `.venv/bin/python`.
 
 | Script | Extracts |
 |---|---|
