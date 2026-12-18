@@ -260,6 +260,11 @@ def test_contract_parser_rejects_alias_collisions() -> None:
         ({123: {"kind": "code_artifact"}}, "non-empty strings"),
         ({"   ": {"kind": "code_artifact"}}, "non-empty strings"),
         ({"backend_code": ["code_artifact"]}, "must be a mapping or contract kind"),
+        # A non-string kind must be a config error, not an unhashable TypeError.
+        ({"backend_code": {"kind": ["code_artifact"]}}, "kind must be one of"),
+        ({"backend_code": {"kind": {"name": "code_artifact"}}}, "kind must be one of"),
+        ({"backend_code": {"kind": 1}}, "kind must be one of"),
+        ({"backend_code": {"required": True}}, "kind must be one of"),
         (
             {"backend_code": {"kind": "code_artifact", "bogus": True}},
             "unknown fields",
