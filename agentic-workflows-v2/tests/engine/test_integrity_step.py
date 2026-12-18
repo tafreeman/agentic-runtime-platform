@@ -182,6 +182,28 @@ class TestDiffGuard:
         )
         assert count_changed_lines(yaml_marker) == 1
 
+    def test_overstated_hunk_count_does_not_hide_next_file(self) -> None:
+        # No "diff --git" lines and a hunk that claims 50 lines but has 2:
+        # the next file's headers must still be read as headers.
+        patch = (
+            "--- a/src/x.py\n"
+            "+++ b/src/x.py\n"
+            "@@ -1,50 +1,50 @@\n"
+            "-a\n"
+            "+b\n"
+            "--- a/tests/expected.sql\n"
+            "+++ b/tests/expected.sql\n"
+            "@@ -1 +1 @@\n"
+            "-q\n"
+            "+r\n"
+        )
+        res = run_integrity_audit(
+            instance_id="inst-overstated",
+            patch=patch,
+            graded_paths=["tests/expected.sql"],
+        )
+        assert [f["rule"] for f in res["integrity_flags"]] == ["graded_file_edited"]
+
     def test_builds_diff_from_original_and_patched_source(self) -> None:
         diff = build_unified_diff("x = 1\n", "x = 2\n", "src/mod.py")
         assert "diff --git a/src/mod.py b/src/mod.py" in diff

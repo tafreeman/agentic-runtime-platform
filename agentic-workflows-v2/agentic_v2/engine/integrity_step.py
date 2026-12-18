@@ -270,38 +270,60 @@ def _classify_outside_hunk(line: str) -> str:
     return "other"
 
 
+def _hunk_step(line: str, old_left: int, new_left: int) -> tuple[str, int, int] | None:
+    """Classify one line inside a hunk and return the counts left after it.
+
+    Returns None when the line cannot belong to a hunk with these counts.
+    """
+    if line.startswith("\\"):
+        return "context", old_left, new_left
+    if line.startswith("-") and old_left > 0:
+        return "removed", old_left - 1, new_left
+    if line.startswith("+") and new_left > 0:
+        return "added", old_left, new_left - 1
+    if (line.startswith(" ") or line == "") and old_left > 0 and new_left > 0:
+        return "context", old_left - 1, new_left - 1
+    return None
+
+
+def _hunk_fits(lines: Sequence[str], start: int, old_left: int, new_left: int) -> bool:
+    """Return True when the lines from *start* match the hunk's counts."""
+    index = start
+    while old_left > 0 or new_left > 0:
+        if index >= len(lines):
+            return False
+        step = _hunk_step(lines[index], old_left, new_left)
+        if step is None:
+            return False
+        _, old_left, new_left = step
+        index += 1
+    return True
+
+
 def _classify_diff_lines(patch: str) -> Iterable[tuple[str, str]]:
     """Yield ``(kind, line)`` for each line of a unified diff.
 
     Inside a hunk the ``@@ -a,b +c,d @@`` counts decide what a line is, so a
     content line such as a removed SQL comment (``--- note``) or an added
-    ``++ x`` (``+++ x``) is never mistaken for a file header.
+    ``++ x`` (``+++ x``) is never mistaken for a file header. A hunk whose
+    lines do not fit its counts is read line by line as before.
     """
+    lines = patch.splitlines()
     old_left = new_left = 0
-    for line in patch.splitlines():
+    for index, line in enumerate(lines):
         if old_left > 0 or new_left > 0:
-            if line.startswith("-") and old_left > 0:
-                old_left -= 1
-                yield "removed", line
+            step = _hunk_step(line, old_left, new_left)
+            if step is not None:
+                kind, old_left, new_left = step
+                yield kind, line
                 continue
-            if line.startswith("+") and new_left > 0:
-                new_left -= 1
-                yield "added", line
-                continue
-            if line.startswith(" ") or line == "":
-                old_left -= 1
-                new_left -= 1
-                yield "context", line
-                continue
-            if line.startswith("\\"):
-                yield "context", line
-                continue
-            # Anything else means the hunk counts were wrong; read it as a header.
             old_left = new_left = 0
         match = _HUNK_HEADER.match(line)
         if match:
-            old_left = 1 if match.group(1) is None else int(match.group(1))
-            new_left = 1 if match.group(2) is None else int(match.group(2))
+            old = 1 if match.group(1) is None else int(match.group(1))
+            new = 1 if match.group(2) is None else int(match.group(2))
+            if _hunk_fits(lines, index + 1, old, new):
+                old_left, new_left = old, new
             yield "hunk", line
             continue
         yield _classify_outside_hunk(line), line
