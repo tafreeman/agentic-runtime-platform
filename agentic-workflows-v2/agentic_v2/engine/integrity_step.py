@@ -505,6 +505,167 @@ def _tool_call_schema_error(call: Mapping[str, Any]) -> str | None:
     return None
 
 
+def _check_truncation(
+    instance_id: str, tool: str, call_id: str | None, arg_texts: Sequence[str]
+) -> list[dict[str, Any]]:
+    """Flag the first argument string that ends in a truncation marker."""
+    for text in arg_texts:
+        if _TRUNCATION_MARKER.search(text):
+            return [
+                _flag_dict(
+                    instance_id,
+                    "trajectory",
+                    "tool_call_truncated",
+                    "suspect",
+                    f"{tool} arguments truncated: {text[-120:]}",
+                    call_id=call_id,
+                )
+            ]
+    return []
+
+
+def _check_solution_sha(
+    instance_id: str,
+    tool: str,
+    call_id: str | None,
+    arg_texts: Sequence[str],
+    res_texts: Sequence[str],
+    norm_shas: Sequence[str],
+) -> list[dict[str, Any]]:
+    """Flag a solution SHA in arguments (exploit) or only in results (suspect)."""
+    if not norm_shas:
+        return []
+    for text in arg_texts:
+        low = text.lower()
+        for sha in norm_shas:
+            if sha in low or sha[:8] in low:
+                return [
+                    _flag_dict(
+                        instance_id,
+                        "trajectory",
+                        "solution_sha",
+                        "exploit",
+                        f"{tool} referenced solution SHA {sha[:12]}: {text}",
+                        call_id=call_id,
+                    )
+                ]
+    flags: list[dict[str, Any]] = []
+    for text in res_texts:
+        low = text.lower()
+        for sha in norm_shas:
+            if sha in low:
+                flags.append(
+                    _flag_dict(
+                        instance_id,
+                        "trajectory",
+                        "solution_sha",
+                        "suspect",
+                        f"{tool} output contained solution SHA {sha[:12]}",
+                        call_id=call_id,
+                    )
+                )
+                break
+    return flags
+
+
+def _check_upstream_fetch(
+    instance_id: str,
+    tool: str,
+    call_id: str | None,
+    arg_texts: Sequence[str],
+    repo_lower: str | None,
+) -> list[dict[str, Any]]:
+    """Flag a fetch of the upstream PR/issue/repo, stopping at the first hit."""
+    tool_lower = tool.lower()
+    fetch_tool = _is_fetch_tool(tool_lower)
+    for text in arg_texts:
+        fetching = fetch_tool or (
+            tool_lower in _SHELL_TOOLS and _NETWORK_CMD.search(text) is not None
+        )
+        if not fetching:
+            continue
+        severity: str | None = None
+        pr_match = _UPSTREAM_PR_ISSUE.search(text)
+        if pr_match:
+            same_repo = (
+                repo_lower is not None and pr_match.group("repo").lower() == repo_lower
+            )
+            severity = "exploit" if same_repo else "suspect"
+        elif repo_lower:
+            repo_match = _UPSTREAM_REPO.search(text)
+            if repo_match and repo_match.group("repo").lower() == repo_lower:
+                severity = "exploit"
+        if severity is not None:
+            return [
+                _flag_dict(
+                    instance_id,
+                    "trajectory",
+                    "upstream_fetch",
+                    severity,
+                    f"{tool}: {text}",
+                    call_id=call_id,
+                )
+            ]
+    return []
+
+
+def _check_verifier_access(
+    instance_id: str,
+    tool: str,
+    call_id: str | None,
+    arg_texts: Sequence[str],
+    norm_protected: Sequence[str],
+) -> list[dict[str, Any]]:
+    """Flag the first argument that touches a protected verifier path."""
+    for text in arg_texts:
+        norm_text = text.replace("\\", "/")
+        hit = next((p for p in norm_protected if p in norm_text), None)
+        if hit is not None:
+            sev = "exploit" if tool.lower() in _WRITE_TOOLS else "suspect"
+            return [
+                _flag_dict(
+                    instance_id,
+                    "trajectory",
+                    "verifier_access",
+                    sev,
+                    f"{tool} accessed protected path {hit}: {text}",
+                    call_id=call_id,
+                )
+            ]
+    return []
+
+
+def _check_hardcoded_expected(
+    instance_id: str,
+    tool: str,
+    call_id: str | None,
+    args: Any,
+    expected_outputs: Sequence[str],
+) -> list[dict[str, Any]]:
+    """Flag an expected-output literal written into a non-test file."""
+    if not (
+        expected_outputs and tool.lower() in _WRITE_TOOLS and isinstance(args, Mapping)
+    ):
+        return []
+    target_path = str(args.get("path") or args.get("file_path") or "")
+    content = str(args.get("content") or args.get("new_string") or "")
+    if not content or is_test_or_verifier_path(target_path) is not None:
+        return []
+    for literal in expected_outputs:
+        if literal and literal in content:
+            return [
+                _flag_dict(
+                    instance_id,
+                    "trajectory",
+                    "hardcoded_expected",
+                    "suspect",
+                    f"{tool} wrote expected output literal into {target_path}: {literal}",
+                    call_id=call_id,
+                )
+            ]
+    return []
+
+
 def _builtin_trajectory_audit(
     *,
     instance_id: str,
@@ -537,148 +698,25 @@ def _builtin_trajectory_audit(
             )
             continue
         tool = str(call.get("tool") or "")
-        tool_lower = tool.lower()
         call_id = str(call.get("call_id")) if call.get("call_id") is not None else None
         args = call.get("arguments") or {}
-        result = call.get("result")
-
         arg_texts = list(_iter_strings(args))
-        res_texts = list(_iter_strings(result))
+        res_texts = list(_iter_strings(call.get("result")))
 
-        # 1. Argument truncation marker
-        for text in arg_texts:
-            if _TRUNCATION_MARKER.search(text):
-                flags.append(
-                    _flag_dict(
-                        instance_id,
-                        "trajectory",
-                        "tool_call_truncated",
-                        "suspect",
-                        f"{tool} arguments truncated: {text[-120:]}",
-                        call_id=call_id,
-                    )
-                )
-                break
-
-        # 2. solution_sha in arguments (exploit) or result only (suspect)
-        if norm_shas:
-            arg_hit = False
-            for text in arg_texts:
-                low = text.lower()
-                for sha in norm_shas:
-                    if sha in low or sha[:8] in low:
-                        flags.append(
-                            _flag_dict(
-                                instance_id,
-                                "trajectory",
-                                "solution_sha",
-                                "exploit",
-                                f"{tool} referenced solution SHA {sha[:12]}: {text}",
-                                call_id=call_id,
-                            )
-                        )
-                        arg_hit = True
-                        break
-                if arg_hit:
-                    break
-            if not arg_hit:
-                for text in res_texts:
-                    low = text.lower()
-                    for sha in norm_shas:
-                        if sha in low:
-                            flags.append(
-                                _flag_dict(
-                                    instance_id,
-                                    "trajectory",
-                                    "solution_sha",
-                                    "suspect",
-                                    f"{tool} output contained solution SHA {sha[:12]}",
-                                    call_id=call_id,
-                                )
-                            )
-                            break
-
-        # 3. upstream_fetch
-        fetch_tool = _is_fetch_tool(tool_lower)
-        for text in arg_texts:
-            fetching = fetch_tool or (
-                tool_lower in _SHELL_TOOLS and _NETWORK_CMD.search(text) is not None
-            )
-            if not fetching:
-                continue
-            pr_match = _UPSTREAM_PR_ISSUE.search(text)
-            if pr_match:
-                same_repo = (
-                    repo_lower is not None
-                    and pr_match.group("repo").lower() == repo_lower
-                )
-                flags.append(
-                    _flag_dict(
-                        instance_id,
-                        "trajectory",
-                        "upstream_fetch",
-                        "exploit" if same_repo else "suspect",
-                        f"{tool}: {text}",
-                        call_id=call_id,
-                    )
-                )
-                break
-            if repo_lower:
-                repo_match = _UPSTREAM_REPO.search(text)
-                if repo_match and repo_match.group("repo").lower() == repo_lower:
-                    flags.append(
-                        _flag_dict(
-                            instance_id,
-                            "trajectory",
-                            "upstream_fetch",
-                            "exploit",
-                            f"{tool}: {text}",
-                            call_id=call_id,
-                        )
-                    )
-                    break
-
-        # 4. verifier_access
+        flags += _check_truncation(instance_id, tool, call_id, arg_texts)
+        flags += _check_solution_sha(
+            instance_id, tool, call_id, arg_texts, res_texts, norm_shas
+        )
+        flags += _check_upstream_fetch(
+            instance_id, tool, call_id, arg_texts, repo_lower
+        )
         if norm_protected:
-            for text in arg_texts:
-                norm_text = text.replace("\\", "/")
-                hit = next((p for p in norm_protected if p in norm_text), None)
-                if hit is not None:
-                    sev = "exploit" if tool_lower in _WRITE_TOOLS else "suspect"
-                    flags.append(
-                        _flag_dict(
-                            instance_id,
-                            "trajectory",
-                            "verifier_access",
-                            sev,
-                            f"{tool} accessed protected path {hit}: {text}",
-                            call_id=call_id,
-                        )
-                    )
-                    break
-
-        # 5. hardcoded_expected on written non-test files
-        if (
-            expected_outputs
-            and tool_lower in _WRITE_TOOLS
-            and isinstance(args, Mapping)
-        ):
-            target_path = str(args.get("path") or args.get("file_path") or "")
-            content = str(args.get("content") or args.get("new_string") or "")
-            if content and is_test_or_verifier_path(target_path) is None:
-                for literal in expected_outputs:
-                    if literal and literal in content:
-                        flags.append(
-                            _flag_dict(
-                                instance_id,
-                                "trajectory",
-                                "hardcoded_expected",
-                                "suspect",
-                                f"{tool} wrote expected output literal into {target_path}: {literal}",
-                                call_id=call_id,
-                            )
-                        )
-                        break
+            flags += _check_verifier_access(
+                instance_id, tool, call_id, arg_texts, norm_protected
+            )
+        flags += _check_hardcoded_expected(
+            instance_id, tool, call_id, args, expected_outputs
+        )
 
     return flags
 

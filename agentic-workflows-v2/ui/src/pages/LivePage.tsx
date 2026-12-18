@@ -4,19 +4,13 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronRight,
-  CircleAlert,
   CircleDot,
-  RotateCw,
   TriangleAlert,
-  WifiOff,
 } from "lucide-react";
 import { useWorkflowStream } from "../hooks/useWorkflowStream";
 import { useRuns } from "../hooks/useRuns";
 import { useWorkflowDAG } from "../hooks/useWorkflows";
-import type {
-  StepState,
-  WorkflowStreamState,
-} from "../hooks/useWorkflowStream";
+import type { StepState } from "../hooks/useWorkflowStream";
 import WorkflowDAG from "../components/dag/WorkflowDAG";
 import StepLogPanel from "../components/live/StepLogPanel";
 import LiveStepDetails from "../components/live/LiveStepDetails";
@@ -28,6 +22,22 @@ import BTopBar from "../components/layout/BTopBar";
 import NoData from "../components/states/NoData";
 import { describeStreamError } from "../lib/apiErrors";
 import type { EvaluationResult } from "../api/types";
+import { kickbackEdgeIds } from "../lib/dagEdges";
+import {
+  countFinishedSteps,
+  earliestStartMs,
+  findRunningStep,
+  formatElapsed,
+  inferWorkflowName,
+  liveEdgeCounts,
+  runMetaParts,
+} from "./live/liveRunModel";
+import StreamErrorBanner from "./live/StreamErrorBanner";
+import {
+  useElapsedClock,
+  useFollowRunningStep,
+  useRecordedRunStatus,
+} from "./live/useLiveRunState";
 
 /**
  * Bar fill geometry: a full-width fill scaled on X from the left edge, so a
@@ -51,26 +61,6 @@ const CHIP_CLASS = "rounded-md border border-el-divider";
 /** Panel heading: sans, sentence case (no tracked mono overlines). */
 const PANEL_HEADING_CLASS = "m-0 font-sans text-xs font-semibold text-el-ink";
 
-
-function formatElapsed(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
-
-function terminalRecordStatus(
-  status: string | null | undefined,
-): WorkflowStreamState["workflowStatus"] | null {
-  const normalized = status?.trim().toLowerCase();
-  if (normalized === "success" || normalized === "completed" || normalized === "ok") {
-    return "completed";
-  }
-  if (normalized === "failed" || normalized === "error") {
-    return "failed";
-  }
-  return null;
-}
 
 export default function LivePage() {
   const { runId } = useParams<{ runId: string }>();
@@ -141,10 +131,6 @@ function LatestRunGate() {
 
 function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
   const navigate = useNavigate();
-  const [selectedStep, setSelectedStep] = useState<string | null>(null);
-  const [recordStatus, setRecordStatus] = useState<
-    WorkflowStreamState["workflowStatus"] | null
-  >(null);
   const {
     stepStates,
     events,
@@ -158,142 +144,45 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
   );
 
   const workflowName = events.find((e) => e.type === "workflow_start");
-  const inferredName = useMemo(() => {
-    if (!runId) return undefined;
-    const lastDash = runId.lastIndexOf("-");
-    if (lastDash <= 0) return undefined;
-    return runId.slice(0, lastDash);
-  }, [runId]);
+  const inferredName = useMemo(() => inferWorkflowName(runId), [runId]);
   const wfName =
     workflowName?.type === "workflow_start"
       ? workflowName.workflow_name
       : inferredName;
   const { data: dag, isLoading: dagLoading } = useWorkflowDAG(wfName);
 
-  const edgeCounts = useMemo(() => {
-    if (!dag) return new Map<string, number>();
+  const edgeCounts = useMemo(() => liveEdgeCounts(dag, events), [dag, events]);
 
-    const counts = new Map<string, number>();
-    const incoming = new Map<string, string[]>();
-    for (const edge of dag.edges) {
-      const key = `${edge.source}->${edge.target}`;
-      incoming.set(edge.target, [...(incoming.get(edge.target) ?? []), edge.source]);
-      counts.set(key, 0);
-    }
-
-    const completedSuccess = new Set<string>();
-    for (const event of events) {
-      if (
-        (event.type === "step_end" || event.type === "step_complete") &&
-        event.status === "success"
-      ) {
-        completedSuccess.add(event.step);
-      }
-
-      if (event.type === "step_start") {
-        for (const source of incoming.get(event.step) ?? []) {
-          if (!completedSuccess.has(source)) continue;
-          const edgeId = `${source}->${event.step}`;
-          counts.set(edgeId, (counts.get(edgeId) ?? 0) + 1);
-        }
-      }
-    }
-
-    return counts;
-  }, [dag, events]);
-
-  const kickbackEdges = useMemo(() => {
-    if (!dag) return new Set<string>();
-    const isReviewOrTest = (name: string) => /(review|test)/i.test(name);
-    const isDevRework = (name: string) => /(rework|developer|generate|fix)/i.test(name);
-
-    return new Set(
-      dag.edges
-        .filter((edge) => isReviewOrTest(edge.source) && isDevRework(edge.target))
-        .map((edge) => `${edge.source}->${edge.target}`)
-    );
-  }, [dag]);
+  const kickbackEdges = useMemo(
+    () => (dag ? kickbackEdgeIds(dag.edges) : new Set<string>()),
+    [dag]
+  );
 
   // Step progress counter
-  const completedCount = useMemo(() => {
-    let count = 0;
-    if (stepStates) {
-      for (const [, state] of stepStates) {
-        if (state.status === "success" || state.status === "failed" || state.status === "skipped") count++;
-      }
-    }
-    return count;
-  }, [stepStates]);
+  const completedCount = useMemo(
+    () => countFinishedSteps(stepStates),
+    [stepStates]
+  );
 
   const totalSteps = dag?.nodes.length ?? 0;
   const progressPct =
     totalSteps > 0 ? Math.round((completedCount / totalSteps) * 100) : 0;
 
-  const runningStep = useMemo(() => {
-    if (!stepStates || stepStates.size === 0) return null;
-    for (const [name, state] of stepStates) {
-      if (state.status === "running") return name;
-    }
-    return null;
-  }, [stepStates]);
+  const runningStep = useMemo(() => findRunningStep(stepStates), [stepStates]);
 
-  useEffect(() => {
-    if (!runningStep) return;
-    setSelectedStep((prev) => (prev === runningStep ? prev : runningStep));
-  }, [runningStep]);
+  const [selectedStep, setSelectedStep] = useFollowRunningStep(runningStep);
 
-  const streamIsActive =
-    streamWorkflowStatus === "connecting" ||
-    streamWorkflowStatus === "running" ||
-    streamWorkflowStatus === "evaluating";
-  const {
-    data: permanentRuns,
-    refetch: refetchPermanentRuns,
-  } = useRuns(wfName, { live: streamIsActive && recordStatus === null });
-  const permanentRun = useMemo(
-    () => (permanentRuns ?? []).find((run) => run.run_id === runId),
-    [permanentRuns, runId],
-  );
-  const currentRecordStatus = terminalRecordStatus(permanentRun?.status);
-  const workflowStatus = currentRecordStatus ?? recordStatus ?? streamWorkflowStatus;
-  const isActive =
-    workflowStatus === "connecting" ||
-    workflowStatus === "running" ||
-    workflowStatus === "evaluating";
-
-  useEffect(() => {
-    setRecordStatus(null);
-  }, [runId]);
-
-  useEffect(() => {
-    if (currentRecordStatus === null) return;
-    setRecordStatus(currentRecordStatus);
-  }, [currentRecordStatus]);
-
-  useEffect(() => {
-    if (isActive) return;
-    void refetchPermanentRuns?.();
-  }, [isActive, refetchPermanentRuns, workflowStatus]);
+  const { permanentRun, workflowStatus, isActive } = useRecordedRunStatus({
+    runId,
+    wfName,
+    streamWorkflowStatus,
+  });
 
   // Wall-clock elapsed from the first step start; ticks while the run is live,
   // freezes once a terminal status arrives.
-  const startTimeMs = useMemo(() => {
-    let earliest: number | null = null;
-    for (const [, state] of stepStates) {
-      if (!state.startTime) continue;
-      const t = new Date(state.startTime).getTime();
-      if (!Number.isNaN(t) && (earliest === null || t < earliest)) earliest = t;
-    }
-    return earliest;
-  }, [stepStates]);
+  const startTimeMs = useMemo(() => earliestStartMs(stepStates), [stepStates]);
 
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    if (!isActive || startTimeMs === null) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [isActive, startTimeMs]);
+  const nowMs = useElapsedClock(isActive, startTimeMs);
 
   // No step has started yet → elapsed is unknown, not 0:00.
   const elapsedFmt =
@@ -314,21 +203,8 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
     : null;
   const isConnectionLoss = streamError?.canReconnect ?? false;
 
-  // Run-header subtitle: the mockup appends " · <pattern> · <engine> engine"
-  // after the run id. Build that suffix only from data the DAG response
-  // actually carries; otherwise the subtitle stays as the bare run id.
-  // DESIGN-GAP: the live wire (WorkflowStartEvent / DAGResponse / StepState)
-  // exposes no workflow pattern (fan-out/fan-in, sequential, …) or execution
-  // engine (native/langchain), so this suffix is empty in practice today.
-  const runMeta = useMemo(() => {
-    const parts: string[] = [];
-    const meta = dag as { pattern?: string | null; engine?: string | null } | undefined;
-    const pattern = meta?.pattern?.trim();
-    const engine = meta?.engine?.trim();
-    if (pattern) parts.push(pattern);
-    if (engine) parts.push(`${engine} engine`);
-    return parts;
-  }, [dag]);
+  // Run-header subtitle suffix; empty in practice today (see runMetaParts).
+  const runMeta = useMemo(() => runMetaParts(dag), [dag]);
 
   return (
     <div className="flex h-full flex-col">
@@ -351,46 +227,11 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
         </div>
       )}
       {streamError && (
-        <div
-          role="alert"
-          className={`flex flex-wrap items-start gap-x-3 gap-y-2 border-b px-4 py-2.5 text-xs ${
-            isConnectionLoss
-              ? "border-el-warning bg-el-warning-soft text-el-warning"
-              : "border-el-danger bg-el-danger-soft text-el-danger"
-          }`}
-        >
-          {isConnectionLoss ? (
-            <WifiOff aria-hidden="true" className="mt-0.5 size-4 flex-none" />
-          ) : (
-            <CircleAlert aria-hidden="true" className="mt-0.5 size-4 flex-none" />
-          )}
-          <div className="min-w-0 flex-1 space-y-0.5 leading-5">
-            <p className="font-semibold">{streamError.summary}</p>
-            <p className="text-el-ink">
-              {streamError.validity} {streamError.remedy}
-            </p>
-            {streamError.detail ? (
-              <details className="text-el-secondary">
-                <summary className="focus-ring inline-flex min-h-9 cursor-pointer items-center rounded-sm">
-                  Show details
-                </summary>
-                <code className="block whitespace-pre-wrap break-words font-mono text-micro">
-                  {streamError.detail}
-                </code>
-              </details>
-            ) : null}
-          </div>
-          {isConnectionLoss && reconnect ? (
-            <button
-              type="button"
-              onClick={reconnect}
-              className="focus-ring inline-flex min-h-9 flex-none items-center gap-1.5 rounded-md border border-el-warning/50 px-3 font-medium text-el-warning transition-colors hover:bg-el-warning/10"
-            >
-              <RotateCw aria-hidden="true" className="size-3.5" />
-              Reconnect
-            </button>
-          ) : null}
-        </div>
+        <StreamErrorBanner
+          streamError={streamError}
+          isConnectionLoss={isConnectionLoss}
+          reconnect={reconnect}
+        />
       )}
 
       {/* Content — editorial two-column live layout */}
