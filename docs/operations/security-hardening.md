@@ -218,8 +218,8 @@ is not a security boundary and its only real control is the approval gate.
 
 ## HTTP tool and SSRF controls
 
-Private, loopback, link-local, reserved and known cloud-metadata addresses are
-blocked by default:
+Private, loopback, link-local, reserved, shared-address-space (RFC 6598,
+`100.64.0.0/10`) and known cloud-metadata addresses are blocked by default:
 
 ```dotenv
 AGENTIC_BLOCK_PRIVATE_IPS=1

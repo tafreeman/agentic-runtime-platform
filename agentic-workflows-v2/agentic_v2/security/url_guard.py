@@ -9,7 +9,8 @@ Design decisions
 * Always blocked (regardless of flag): non-http/https schemes; known cloud
   metadata endpoints by hostname and IP literal.
 * When ``agentic_block_private_ips`` is True (default): private, loopback,
-  link-local, reserved, and unspecified IPv4/IPv6 addresses.  IP-literal
+  link-local, reserved, unspecified and multicast IPv4/IPv6 addresses, plus
+  the RFC 6598 shared address space (100.64.0.0/10).  IP-literal
   hostnames are checked directly; DNS names are resolved via
   ``socket.getaddrinfo`` and ALL returned addresses must pass — if any
   single address is restricted the request is blocked.
@@ -63,6 +64,12 @@ _METADATA_HOSTS: frozenset[str] = frozenset(
     }
 )
 
+# RFC 6598 shared address space (carrier-grade NAT). Python's ``ipaddress``
+# marks it neither private nor reserved, so it needs its own check. Cloud
+# providers route internal services through it (Alibaba's metadata endpoint
+# above sits inside it).
+_SHARED_ADDRESS_SPACE = ipaddress.IPv4Network("100.64.0.0/10")
+
 
 # ---------------------------------------------------------------------------
 # Internal helpers
@@ -81,6 +88,7 @@ def _is_restricted_address(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) 
         or addr.is_reserved
         or addr.is_unspecified
         or addr.is_multicast
+        or (isinstance(addr, ipaddress.IPv4Address) and addr in _SHARED_ADDRESS_SPACE)
     )
 
 
@@ -155,7 +163,8 @@ def check_resolved_address(ip_str: str, *, block_private: bool) -> str | None:
     at connect time is caught here.
 
     Metadata endpoint IPs are blocked unconditionally; private/loopback/
-    link-local/reserved/multicast/unspecified are blocked when *block_private*.
+    link-local/reserved/multicast/unspecified and shared-address-space
+    (100.64.0.0/10) addresses are blocked when *block_private*.
 
     Returns an error string if blocked, else ``None``.
     """
