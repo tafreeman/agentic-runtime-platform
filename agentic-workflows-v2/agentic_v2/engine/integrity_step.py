@@ -251,76 +251,118 @@ def _coerce_optional_int(value: Any) -> int | None:
         return None
 
 
+_HUNK_HEADER = re.compile(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
+
+
+def _classify_outside_hunk(line: str) -> str:
+    if line.startswith("diff --git "):
+        return "git_header"
+    if line.startswith("--- "):
+        return "old_header"
+    if line.startswith("+++ "):
+        return "new_header"
+    if line.startswith("new file mode"):
+        return "new_file_mode"
+    if line.startswith("+") and not line.startswith("+++"):
+        return "added"
+    if line.startswith("-") and not line.startswith("---"):
+        return "removed"
+    return "other"
+
+
+def _classify_diff_lines(patch: str) -> Iterable[tuple[str, str]]:
+    """Yield ``(kind, line)`` for each line of a unified diff.
+
+    Inside a hunk the ``@@ -a,b +c,d @@`` counts decide what a line is, so a
+    content line such as a removed SQL comment (``--- note``) or an added
+    ``++ x`` (``+++ x``) is never mistaken for a file header.
+    """
+    old_left = new_left = 0
+    for line in patch.splitlines():
+        if old_left > 0 or new_left > 0:
+            if line.startswith("-") and old_left > 0:
+                old_left -= 1
+                yield "removed", line
+                continue
+            if line.startswith("+") and new_left > 0:
+                new_left -= 1
+                yield "added", line
+                continue
+            if line.startswith(" ") or line == "":
+                old_left -= 1
+                new_left -= 1
+                yield "context", line
+                continue
+            if line.startswith("\\"):
+                yield "context", line
+                continue
+            # Anything else means the hunk counts were wrong; read it as a header.
+            old_left = new_left = 0
+        match = _HUNK_HEADER.match(line)
+        if match:
+            old_left = 1 if match.group(1) is None else int(match.group(1))
+            new_left = 1 if match.group(2) is None else int(match.group(2))
+            yield "hunk", line
+            continue
+        yield _classify_outside_hunk(line), line
+
+
+def _empty_file_record() -> dict[str, Any]:
+    return {
+        "old_path": "",
+        "new_path": "",
+        "is_new": False,
+        "added": [],
+        "removed": [],
+    }
+
+
+def _header_path(line: str) -> str:
+    return line[4:].split("\t", 1)[0].strip()
+
+
 def _parse_unified_diff(patch: str) -> list[dict[str, Any]]:
     """Parse a unified diff into per-file records with paths and added/removed
     counts."""
     files: list[dict[str, Any]] = []
     current: dict[str, Any] | None = None
 
-    def _finish() -> None:
-        nonlocal current
-        if current is not None:
-            files.append(current)
-            current = None
-
-    for line in patch.splitlines():
-        if line.startswith("diff --git "):
-            _finish()
+    for kind, line in _classify_diff_lines(patch):
+        if kind == "git_header":
+            if current is not None:
+                files.append(current)
+            current = _empty_file_record()
             parts = line.split()
-            old_p = _norm_path(parts[2]) if len(parts) >= 4 else ""
-            new_p = _norm_path(parts[3]) if len(parts) >= 4 else ""
-            current = {
-                "old_path": old_p,
-                "new_path": new_p,
-                "is_new": False,
-                "added": [],
-                "removed": [],
-            }
-        elif line.startswith("--- "):
-            raw = line[4:].split("\t", 1)[0].strip()
+            if len(parts) >= 4:
+                current["old_path"] = _norm_path(parts[2])
+                current["new_path"] = _norm_path(parts[3])
+        elif kind in ("old_header", "new_header"):
             if current is None:
-                current = {
-                    "old_path": "",
-                    "new_path": "",
-                    "is_new": False,
-                    "added": [],
-                    "removed": [],
-                }
-            if raw == "/dev/null":
+                current = _empty_file_record()
+            raw = _header_path(line)
+            if kind == "old_header" and raw == "/dev/null":
                 current["is_new"] = True
-            else:
-                current["old_path"] = _norm_path(raw)
-        elif line.startswith("+++ "):
-            raw = line[4:].split("\t", 1)[0].strip()
-            if current is None:
-                current = {
-                    "old_path": "",
-                    "new_path": "",
-                    "is_new": False,
-                    "added": [],
-                    "removed": [],
-                }
-            if raw != "/dev/null":
-                current["new_path"] = _norm_path(raw)
-        elif line.startswith("new file mode") and current is not None:
+            elif raw != "/dev/null":
+                current["old_path" if kind == "old_header" else "new_path"] = (
+                    _norm_path(raw)
+                )
+        elif current is None:
+            continue
+        elif kind == "new_file_mode":
             # Git emits no ---/+++ lines for an empty new file; this header is
             # the only signal that the path is created rather than modified.
             current["is_new"] = True
-        elif current is not None:
-            if line.startswith("+") and not line.startswith("+++"):
-                current["added"].append(line)
-            elif line.startswith("-") and not line.startswith("---"):
-                current["removed"].append(line)
-    _finish()
+        elif kind in ("added", "removed"):
+            current[kind].append(line)
+    if current is not None:
+        files.append(current)
     return files
 
 
 def count_changed_lines(patch: str) -> int:
     """Count added + removed content lines in a unified diff (excluding headers)."""
     return sum(
-        1
-        for line in patch.splitlines()
-        if line.startswith(("+", "-")) and not line.startswith(("+++", "---"))
+        1 for kind, _ in _classify_diff_lines(patch) if kind in ("added", "removed")
     )
 
 
