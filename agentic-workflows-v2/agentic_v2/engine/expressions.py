@@ -15,10 +15,13 @@ import re
 from dataclasses import dataclass
 from datetime import UTC
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from ..contracts import StepResult
 from .context import ExecutionContext
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # ---------------------------------------------------------------------------
 # Safety limits for the AST interpreter
@@ -383,6 +386,11 @@ class ExpressionEvaluator:
         are handled.  Any other type raises ``ValueError`` — this is a
         defence-in-depth guard (``_validate_ast`` is always called first).
 
+        Dispatch is through ``_NODE_HANDLERS``.  The node's MRO is walked so a
+        subclass of an allowed node type is handled exactly as it was under the
+        original ``isinstance`` chain; a type with no allowed ancestor is
+        rejected.
+
         Args:
             node: A validated AST expression node.
             env: Evaluation environment (names → values).
@@ -395,151 +403,167 @@ class ExpressionEvaluator:
             NameError: For undefined names.
             TypeError: For type mismatches in operations.
         """
-        if isinstance(node, ast.Constant):
-            return node.value
-
-        if isinstance(node, ast.Name):
-            if node.id.startswith("__"):
-                raise ValueError(f"Dunder name reference is not allowed: {node.id!r}")
-            if node.id not in env:
-                raise NameError(f"name {node.id!r} is not defined")
-            return env[node.id]
-
-        if isinstance(node, ast.Attribute):
-            if node.attr.startswith("__"):
-                raise ValueError(
-                    f"Dunder attribute access is not allowed: {node.attr!r}"
-                )
-            obj = self._eval_node(node.value, env)
-            if isinstance(obj, dict):
-                return obj.get(node.attr, _NullSafe())
-            return getattr(obj, node.attr, _NullSafe())
-
-        if isinstance(node, ast.Subscript):
-            obj = self._eval_node(node.value, env)
-            key = self._eval_node(node.slice, env)
-            if isinstance(obj, dict):
-                return obj.get(key, _NullSafe())
-            if isinstance(obj, (list, tuple)):
-                if isinstance(key, int) and 0 <= key < len(obj):
-                    return obj[key]
-                return _NullSafe()
-            return _NullSafe()
-
-        if isinstance(node, ast.BinOp):
-            op_fn = self._BINOP_OPS.get(type(node.op))
-            if op_fn is None:
-                raise ValueError(
-                    f"Unsupported binary operator: {type(node.op).__name__}"
-                )
-            left = self._eval_node(node.left, env)
-            right = self._eval_node(node.right, env)
-            # Guard sequence-multiply DoS: reject if a str/bytes/list/tuple is
-            # multiplied by an int and the *resulting* allocation would exceed
-            # the cap. Checking the resulting size (len(seq) * n) rather than the
-            # raw multiplier closes the chained-multiply bypass, e.g.
-            # ``"a" * 9999 * 9999`` — the inner result is a 9999-char str, so the
-            # outer multiply sees len(seq)=9999 * 9999 > cap and is rejected.
-            if isinstance(node.op, ast.Mult):
-                seq: str | bytes | list | tuple | None = None
-                count: int | None = None
-                if isinstance(left, (str, bytes, list, tuple)) and isinstance(
-                    right, int
-                ):
-                    seq, count = left, right
-                elif isinstance(right, (str, bytes, list, tuple)) and isinstance(
-                    left, int
-                ):
-                    seq, count = right, left
-                if seq is not None and count is not None:
-                    result_size = len(seq) * count
-                    if result_size > _MAX_SEQUENCE_MULTIPLY:
-                        raise ValueError(
-                            f"Sequence multiply exceeds maximum allowed size "
-                            f"({result_size} > {_MAX_SEQUENCE_MULTIPLY})"
-                        )
-            return op_fn(left, right)
-
-        if isinstance(node, ast.UnaryOp):
-            op_fn = self._UNARYOP_OPS.get(type(node.op))
-            if op_fn is None:
-                raise ValueError(
-                    f"Unsupported unary operator: {type(node.op).__name__}"
-                )
-            operand = self._eval_node(node.operand, env)
-            return op_fn(operand)
-
-        if isinstance(node, ast.BoolOp):
-            if isinstance(node.op, ast.And):
-                result: Any = True
-                for value_node in node.values:
-                    result = self._eval_node(value_node, env)
-                    if not result:
-                        return result
-                return result
-            if isinstance(node.op, ast.Or):
-                result = False
-                for value_node in node.values:
-                    result = self._eval_node(value_node, env)
-                    if result:
-                        return result
-                return result
-            raise ValueError(f"Unsupported boolean operator: {type(node.op).__name__}")
-
-        if isinstance(node, ast.Compare):
-            left = self._eval_node(node.left, env)
-            for op, comparator_node in zip(node.ops, node.comparators, strict=True):
-                op_fn = self._CMPOP_OPS.get(type(op))
-                if op_fn is None:
-                    raise ValueError(
-                        f"Unsupported comparison operator: {type(op).__name__}"
-                    )
-                right = self._eval_node(comparator_node, env)
-                if not op_fn(left, right):
-                    return False
-                left = right
-            return True
-
-        if isinstance(node, ast.Call):
-            # Enforce strict allowlist by identity: only the _coalesce function
-            # (exposed as "coalesce" in the evaluation environment) may be called.
-            # Resolving the callable and checking it by identity before invocation
-            # simultaneously blocks arbitrary method calls (e.g. data.upper(),
-            # data.split(':')) and the str.format dunder-bypass vector
-            # ('{0.__globals__}'.format(coalesce)) because str.format is not
-            # the allowed callable.
-            func = self._eval_node(node.func, env)
-            if func is not _coalesce:
-                raise ValueError(
-                    "Only coalesce() may be called in expressions; " f"got {func!r}"
-                )
-            args = [self._eval_node(arg, env) for arg in node.args]
-            return func(*args)
-
-        if isinstance(node, ast.List):
-            return [self._eval_node(elt, env) for elt in node.elts]
-
-        if isinstance(node, ast.Tuple):
-            return tuple(self._eval_node(elt, env) for elt in node.elts)
-
-        if isinstance(node, ast.Set):
-            # Set literals back membership checks like ``x in {'A', 'B'}`` —
-            # a condition form the LangChain adapter historically supported.
-            return {self._eval_node(elt, env) for elt in node.elts}
-
-        if isinstance(node, ast.Dict):
-            result_dict: dict[Any, Any] = {}
-            for k, v in zip(node.keys, node.values, strict=True):
-                if k is None:
-                    # None key means a ``{**spread}`` unpacking expression —
-                    # not supported in the sandbox (silent drop was a bug).
-                    raise ValueError(
-                        "dict unpacking (**) is not supported in expressions"
-                    )
-                result_dict[self._eval_node(k, env)] = self._eval_node(v, env)
-            return result_dict
-
+        for node_cls in type(node).__mro__:
+            handler = self._NODE_HANDLERS.get(node_cls)
+            if handler is not None:
+                return handler(self, node, env)
         raise ValueError(f"Unsupported expression element: {type(node).__name__}")
+
+    def _eval_constant(self, node: ast.Constant, env: dict[str, Any]) -> Any:
+        return node.value
+
+    def _eval_name(self, node: ast.Name, env: dict[str, Any]) -> Any:
+        if node.id.startswith("__"):
+            raise ValueError(f"Dunder name reference is not allowed: {node.id!r}")
+        if node.id not in env:
+            raise NameError(f"name {node.id!r} is not defined")
+        return env[node.id]
+
+    def _eval_attribute(self, node: ast.Attribute, env: dict[str, Any]) -> Any:
+        if node.attr.startswith("__"):
+            raise ValueError(f"Dunder attribute access is not allowed: {node.attr!r}")
+        obj = self._eval_node(node.value, env)
+        if isinstance(obj, dict):
+            return obj.get(node.attr, _NullSafe())
+        return getattr(obj, node.attr, _NullSafe())
+
+    def _eval_subscript(self, node: ast.Subscript, env: dict[str, Any]) -> Any:
+        obj = self._eval_node(node.value, env)
+        key = self._eval_node(node.slice, env)
+        if isinstance(obj, dict):
+            return obj.get(key, _NullSafe())
+        if isinstance(obj, (list, tuple)):
+            if isinstance(key, int) and 0 <= key < len(obj):
+                return obj[key]
+            return _NullSafe()
+        return _NullSafe()
+
+    @staticmethod
+    def _check_sequence_multiply(left: Any, right: Any) -> None:
+        """Reject a str/bytes/list/tuple * int whose result would be too large.
+
+        Checking the resulting size (``len(seq) * n``) rather than the raw
+        multiplier closes the chained-multiply bypass, e.g. ``"a" * 9999 * 9999``
+        — the inner result is a 9999-char str, so the outer multiply sees
+        ``len(seq)=9999 * 9999 > cap`` and is rejected.
+        """
+        seq: str | bytes | list | tuple | None = None
+        count: int | None = None
+        if isinstance(left, (str, bytes, list, tuple)) and isinstance(right, int):
+            seq, count = left, right
+        elif isinstance(right, (str, bytes, list, tuple)) and isinstance(left, int):
+            seq, count = right, left
+        if seq is not None and count is not None:
+            result_size = len(seq) * count
+            if result_size > _MAX_SEQUENCE_MULTIPLY:
+                raise ValueError(
+                    f"Sequence multiply exceeds maximum allowed size "
+                    f"({result_size} > {_MAX_SEQUENCE_MULTIPLY})"
+                )
+
+    def _eval_binop(self, node: ast.BinOp, env: dict[str, Any]) -> Any:
+        op_fn = self._BINOP_OPS.get(type(node.op))
+        if op_fn is None:
+            raise ValueError(f"Unsupported binary operator: {type(node.op).__name__}")
+        left = self._eval_node(node.left, env)
+        right = self._eval_node(node.right, env)
+        # Guard sequence-multiply DoS before performing the multiplication.
+        if isinstance(node.op, ast.Mult):
+            self._check_sequence_multiply(left, right)
+        return op_fn(left, right)
+
+    def _eval_unaryop(self, node: ast.UnaryOp, env: dict[str, Any]) -> Any:
+        op_fn = self._UNARYOP_OPS.get(type(node.op))
+        if op_fn is None:
+            raise ValueError(f"Unsupported unary operator: {type(node.op).__name__}")
+        operand = self._eval_node(node.operand, env)
+        return op_fn(operand)
+
+    def _eval_boolop(self, node: ast.BoolOp, env: dict[str, Any]) -> Any:
+        if isinstance(node.op, ast.And):
+            result: Any = True
+            for value_node in node.values:
+                result = self._eval_node(value_node, env)
+                if not result:
+                    return result
+            return result
+        if isinstance(node.op, ast.Or):
+            result = False
+            for value_node in node.values:
+                result = self._eval_node(value_node, env)
+                if result:
+                    return result
+            return result
+        raise ValueError(f"Unsupported boolean operator: {type(node.op).__name__}")
+
+    def _eval_compare(self, node: ast.Compare, env: dict[str, Any]) -> Any:
+        left = self._eval_node(node.left, env)
+        for op, comparator_node in zip(node.ops, node.comparators, strict=True):
+            op_fn = self._CMPOP_OPS.get(type(op))
+            if op_fn is None:
+                raise ValueError(
+                    f"Unsupported comparison operator: {type(op).__name__}"
+                )
+            right = self._eval_node(comparator_node, env)
+            if not op_fn(left, right):
+                return False
+            left = right
+        return True
+
+    def _eval_call(self, node: ast.Call, env: dict[str, Any]) -> Any:
+        # Enforce strict allowlist by identity: only the _coalesce function
+        # (exposed as "coalesce" in the evaluation environment) may be called.
+        # Resolving the callable and checking it by identity before invocation
+        # simultaneously blocks arbitrary method calls (e.g. data.upper(),
+        # data.split(':')) and the str.format dunder-bypass vector
+        # ('{0.__globals__}'.format(coalesce)) because str.format is not
+        # the allowed callable.
+        func = self._eval_node(node.func, env)
+        if func is not _coalesce:
+            raise ValueError(
+                "Only coalesce() may be called in expressions; " f"got {func!r}"
+            )
+        args = [self._eval_node(arg, env) for arg in node.args]
+        return func(*args)
+
+    def _eval_list(self, node: ast.List, env: dict[str, Any]) -> Any:
+        return [self._eval_node(elt, env) for elt in node.elts]
+
+    def _eval_tuple(self, node: ast.Tuple, env: dict[str, Any]) -> Any:
+        return tuple(self._eval_node(elt, env) for elt in node.elts)
+
+    def _eval_set(self, node: ast.Set, env: dict[str, Any]) -> Any:
+        # Set literals back membership checks like ``x in {'A', 'B'}`` —
+        # a condition form the LangChain adapter historically supported.
+        return {self._eval_node(elt, env) for elt in node.elts}
+
+    def _eval_dict(self, node: ast.Dict, env: dict[str, Any]) -> Any:
+        result_dict: dict[Any, Any] = {}
+        for k, v in zip(node.keys, node.values, strict=True):
+            if k is None:
+                # None key means a ``{**spread}`` unpacking expression —
+                # not supported in the sandbox (silent drop was a bug).
+                raise ValueError("dict unpacking (**) is not supported in expressions")
+            result_dict[self._eval_node(k, env)] = self._eval_node(v, env)
+        return result_dict
+
+    # Allow-list of node types ``_eval_node`` will interpret → handler.  Any
+    # type not listed here (or descended from a listed type) is rejected.
+    _NODE_HANDLERS: ClassVar[dict[type, Callable[[Any, Any, dict[str, Any]], Any]]] = {
+        ast.Constant: _eval_constant,
+        ast.Name: _eval_name,
+        ast.Attribute: _eval_attribute,
+        ast.Subscript: _eval_subscript,
+        ast.BinOp: _eval_binop,
+        ast.UnaryOp: _eval_unaryop,
+        ast.BoolOp: _eval_boolop,
+        ast.Compare: _eval_compare,
+        ast.Call: _eval_call,
+        ast.List: _eval_list,
+        ast.Tuple: _eval_tuple,
+        ast.Set: _eval_set,
+        ast.Dict: _eval_dict,
+    }
 
     def _build_step_views(self) -> dict[str, StepResultView]:
         """Convert :class:`StepResult` objects into lightweight :class:`StepResultView`
