@@ -525,6 +525,220 @@ def _build_stream_result(
     )
 
 
+async def _execute_run(
+    workflow_name: str,
+    run_id: str,
+    workflow_inputs: dict[str, Any],
+    evaluation: Any,
+    adapter_name: str,
+    tenant_id: str,
+    model_override: str | None,
+    model_pack: ModelPack | None,
+) -> tuple[WorkflowResult, list[dict[str, str]]]:
+    """Run phase: broadcast ``workflow_start``, execute, broadcast ``workflow_end``.
+
+    Returns the result and the degraded-step entries stamped onto it.
+    """
+    websocket.manager.bind_run_tenant(run_id, tenant_id)
+    await websocket.manager.broadcast(
+        run_id,
+        {
+            "type": "workflow_start",
+            "run_id": run_id,
+            "workflow_name": workflow_name,
+            "timestamp": datetime.now(UTC).isoformat(),
+        },
+    )
+    with model_pack_routing(model_pack):
+        # Pack tier chains are read at graph-compile time, so a run with
+        # an active pack must bypass the shared compiled-graph cache
+        # (same rule as model_override): the pack-blind cache is neither
+        # read from nor poisoned by pack-specific compiles.
+        result = await _stream_and_run(
+            workflow_name,
+            run_id,
+            workflow_inputs,
+            adapter_name=adapter_name,
+            tenant_id=tenant_id,
+            model_override=model_override,
+            use_cache=model_pack is None,
+        )
+
+    # Steps whose LLM call failed or was blocked return placeholder output
+    # the engine records as SUCCESS; surface them so no consumer of this
+    # run mistakes it for a clean success.
+    degraded = mark_degraded(result)
+    status = "degraded" if degraded else result.overall_status.value
+    workflow_errors = [
+        step.error
+        for step in result.steps
+        if step.status == StepStatus.FAILED and step.error
+    ]
+    metadata_errors = result.metadata.get("errors")
+    if isinstance(metadata_errors, list):
+        workflow_errors.extend(str(err) for err in metadata_errors if err)
+    workflow_errors.extend(
+        f"Step '{d['step']}' produced placeholder output "
+        f"({d['reason']}): {d['detail']}"
+        for d in degraded
+    )
+
+    await websocket.manager.broadcast(
+        run_id,
+        {
+            "type": "workflow_end",
+            "run_id": run_id,
+            "status": status,
+            "outputs": result.final_output,
+            "elapsed_seconds": (
+                (result.total_duration_ms or 0.0) / 1000.0
+                if result.total_duration_ms is not None
+                else 0.0
+            ),
+            "errors": workflow_errors,
+            **({"degraded_steps": degraded} if degraded else {}),
+            # Tells SSE consumers whether evaluation events follow, so
+            # they keep the stream open past workflow_end.
+            "evaluation_enabled": bool(evaluation and evaluation.enabled),
+            "timestamp": datetime.now(UTC).isoformat(),
+        },
+    )
+    return result, degraded
+
+
+async def _evaluate_and_score(
+    result: WorkflowResult,
+    run_id: str,
+    workflow_def: Any,
+    evaluation: Any,
+    dataset_sample: dict[str, Any] | None,
+    dataset_meta: dict[str, Any] | None,
+    model_pack: ModelPack | None,
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Evaluate phase: score the result and broadcast the evaluation events.
+
+    Returns ``(scored_evaluation, evaluation_error)``; both are ``None`` when
+    evaluation is not enabled.
+    """
+    if not (evaluation and evaluation.enabled):
+        return None, None
+
+    scored_evaluation: dict[str, Any] | None = None
+    evaluation_error: str | None = None
+    await websocket.manager.broadcast(
+        run_id,
+        {
+            "type": "evaluation_start",
+            "run_id": run_id,
+            "timestamp": datetime.now(UTC).isoformat(),
+        },
+    )
+    judge_model = _resolve_judge_model(model_pack)
+    judge = LLMJudge(model=judge_model) if judge_model else LLMJudge()
+
+    try:
+        scored_evaluation = score_workflow_result(
+            result,
+            dataset_meta=dataset_meta,
+            dataset_sample=dataset_sample,
+            rubric=(evaluation.rubric_id or evaluation.rubric),
+            workflow_definition=workflow_def,
+            enforce_hard_gates=evaluation.enforce_hard_gates,
+            judge=judge,
+        )
+    except JudgeRequiredError as exc:
+        # The judge-required policy fails the *evaluation*, never the
+        # run record: a completed workflow must not vanish from run
+        # history because a post-hoc scoring policy was unmet.
+        evaluation_error = str(exc)
+        logger.error("Evaluation failed for run_id=%s: %s", run_id, exc)
+        # evaluation_start already went out; without a terminal event
+        # the live UI (useWorkflowStream) stays stuck in "evaluating".
+        await websocket.manager.broadcast(
+            run_id,
+            {
+                "type": "error",
+                "run_id": run_id,
+                "error": f"Evaluation failed: {exc}",
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+        )
+    if scored_evaluation is not None:
+        await websocket.manager.broadcast(
+            run_id,
+            {
+                "type": "evaluation_complete",
+                "run_id": run_id,
+                **{
+                    k: scored_evaluation[k]
+                    for k in (
+                        "rubric",
+                        "rubric_id",
+                        "rubric_version",
+                        "weighted_score",
+                        "overall_score",
+                        "grade",
+                        "passed",
+                        "pass_threshold",
+                        "criteria",
+                        "hard_gates",
+                        "hard_gate_failures",
+                        "step_scores",
+                        "judge_skipped",
+                        "judge_skip_reason",
+                        "judge_skip_code",
+                        "expected_text_present",
+                    )
+                },
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+        )
+    return scored_evaluation, evaluation_error
+
+
+def _build_run_log_extra(
+    result: WorkflowResult,
+    *,
+    evaluation: Any,
+    scored_evaluation: dict[str, Any] | None,
+    evaluation_error: str | None,
+    degraded: list[dict[str, str]],
+    model_override: str | None,
+    model_pack: ModelPack | None,
+    model_pack_source: str,
+) -> dict[str, Any]:
+    """Assemble the ``extra`` payload persisted with the run log."""
+    log_extra: dict[str, Any] = {
+        "evaluation_requested": bool(evaluation and evaluation.enabled),
+        "evaluation": scored_evaluation,
+        "routing": {
+            "source": model_pack_source,
+            "requested_model_override": model_override,
+            "pack": (
+                model_pack.model_dump(mode="json") if model_pack is not None else None
+            ),
+            "resolved_steps": [
+                {
+                    "step": step.step_name,
+                    "tier": step.tier,
+                    "model": step.model_used,
+                    "provider": (
+                        step.model_used.split(":", 1)[0]
+                        if step.model_used and ":" in step.model_used
+                        else None
+                    ),
+                }
+                for step in result.steps
+            ],
+        },
+    }
+    if degraded:
+        log_extra["degraded_steps"] = degraded
+    if evaluation_error is not None:
+        log_extra["evaluation_error"] = evaluation_error
+    return log_extra
+
+
 async def _run_and_evaluate(
     workflow_name: str,
     run_id: str,
@@ -572,173 +786,35 @@ async def _run_and_evaluate(
     """
     try:
         logger.info("Starting background execution for run_id=%s", run_id)
-        websocket.manager.bind_run_tenant(run_id, tenant_id)
-        await websocket.manager.broadcast(
+        result, degraded = await _execute_run(
+            workflow_name,
             run_id,
-            {
-                "type": "workflow_start",
-                "run_id": run_id,
-                "workflow_name": workflow_name,
-                "timestamp": datetime.now(UTC).isoformat(),
-            },
+            workflow_inputs,
+            evaluation,
+            adapter_name,
+            tenant_id,
+            model_override,
+            model_pack,
         )
-        with model_pack_routing(model_pack):
-            # Pack tier chains are read at graph-compile time, so a run with
-            # an active pack must bypass the shared compiled-graph cache
-            # (same rule as model_override): the pack-blind cache is neither
-            # read from nor poisoned by pack-specific compiles.
-            result = await _stream_and_run(
-                workflow_name,
-                run_id,
-                workflow_inputs,
-                adapter_name=adapter_name,
-                tenant_id=tenant_id,
-                model_override=model_override,
-                use_cache=model_pack is None,
-            )
-
-        # Steps whose LLM call failed or was blocked return placeholder output
-        # the engine records as SUCCESS; surface them so no consumer of this
-        # run mistakes it for a clean success.
-        degraded = mark_degraded(result)
-        status = "degraded" if degraded else result.overall_status.value
-        workflow_errors = [
-            step.error
-            for step in result.steps
-            if step.status == StepStatus.FAILED and step.error
-        ]
-        metadata_errors = result.metadata.get("errors")
-        if isinstance(metadata_errors, list):
-            workflow_errors.extend(str(err) for err in metadata_errors if err)
-        workflow_errors.extend(
-            f"Step '{d['step']}' produced placeholder output "
-            f"({d['reason']}): {d['detail']}"
-            for d in degraded
-        )
-
-        await websocket.manager.broadcast(
+        scored_evaluation, evaluation_error = await _evaluate_and_score(
+            result,
             run_id,
-            {
-                "type": "workflow_end",
-                "run_id": run_id,
-                "status": status,
-                "outputs": result.final_output,
-                "elapsed_seconds": (
-                    (result.total_duration_ms or 0.0) / 1000.0
-                    if result.total_duration_ms is not None
-                    else 0.0
-                ),
-                "errors": workflow_errors,
-                **({"degraded_steps": degraded} if degraded else {}),
-                # Tells SSE consumers whether evaluation events follow, so
-                # they keep the stream open past workflow_end.
-                "evaluation_enabled": bool(evaluation and evaluation.enabled),
-                "timestamp": datetime.now(UTC).isoformat(),
-            },
+            workflow_def,
+            evaluation,
+            dataset_sample,
+            dataset_meta,
+            model_pack,
         )
-
-        scored_evaluation: dict[str, Any] | None = None
-        evaluation_error: str | None = None
-        if evaluation and evaluation.enabled:
-            await websocket.manager.broadcast(
-                run_id,
-                {
-                    "type": "evaluation_start",
-                    "run_id": run_id,
-                    "timestamp": datetime.now(UTC).isoformat(),
-                },
-            )
-            judge_model = _resolve_judge_model(model_pack)
-            judge = LLMJudge(model=judge_model) if judge_model else LLMJudge()
-
-            try:
-                scored_evaluation = score_workflow_result(
-                    result,
-                    dataset_meta=dataset_meta,
-                    dataset_sample=dataset_sample,
-                    rubric=(evaluation.rubric_id or evaluation.rubric),
-                    workflow_definition=workflow_def,
-                    enforce_hard_gates=evaluation.enforce_hard_gates,
-                    judge=judge,
-                )
-            except JudgeRequiredError as exc:
-                # The judge-required policy fails the *evaluation*, never the
-                # run record: a completed workflow must not vanish from run
-                # history because a post-hoc scoring policy was unmet.
-                evaluation_error = str(exc)
-                logger.error("Evaluation failed for run_id=%s: %s", run_id, exc)
-                # evaluation_start already went out; without a terminal event
-                # the live UI (useWorkflowStream) stays stuck in "evaluating".
-                await websocket.manager.broadcast(
-                    run_id,
-                    {
-                        "type": "error",
-                        "run_id": run_id,
-                        "error": f"Evaluation failed: {exc}",
-                        "timestamp": datetime.now(UTC).isoformat(),
-                    },
-                )
-            if scored_evaluation is not None:
-                await websocket.manager.broadcast(
-                    run_id,
-                    {
-                        "type": "evaluation_complete",
-                        "run_id": run_id,
-                        **{
-                            k: scored_evaluation[k]
-                            for k in (
-                                "rubric",
-                                "rubric_id",
-                                "rubric_version",
-                                "weighted_score",
-                                "overall_score",
-                                "grade",
-                                "passed",
-                                "pass_threshold",
-                                "criteria",
-                                "hard_gates",
-                                "hard_gate_failures",
-                                "step_scores",
-                                "judge_skipped",
-                                "judge_skip_reason",
-                                "judge_skip_code",
-                                "expected_text_present",
-                            )
-                        },
-                        "timestamp": datetime.now(UTC).isoformat(),
-                    },
-                )
-
-        log_extra: dict[str, Any] = {
-            "evaluation_requested": bool(evaluation and evaluation.enabled),
-            "evaluation": scored_evaluation,
-            "routing": {
-                "source": model_pack_source,
-                "requested_model_override": model_override,
-                "pack": (
-                    model_pack.model_dump(mode="json")
-                    if model_pack is not None
-                    else None
-                ),
-                "resolved_steps": [
-                    {
-                        "step": step.step_name,
-                        "tier": step.tier,
-                        "model": step.model_used,
-                        "provider": (
-                            step.model_used.split(":", 1)[0]
-                            if step.model_used and ":" in step.model_used
-                            else None
-                        ),
-                    }
-                    for step in result.steps
-                ],
-            },
-        }
-        if degraded:
-            log_extra["degraded_steps"] = degraded
-        if evaluation_error is not None:
-            log_extra["evaluation_error"] = evaluation_error
+        log_extra = _build_run_log_extra(
+            result,
+            evaluation=evaluation,
+            scored_evaluation=scored_evaluation,
+            evaluation_error=evaluation_error,
+            degraded=degraded,
+            model_override=model_override,
+            model_pack=model_pack,
+            model_pack_source=model_pack_source,
+        )
         run_logger.for_tenant(tenant_id).log(
             result,
             dataset_meta=dataset_meta,
