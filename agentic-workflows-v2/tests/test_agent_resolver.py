@@ -163,6 +163,21 @@ class TestParseCodeStep:
         # Inline code treated as Python if it parses
         assert "hello" in result["parsed_ast"].get("functions", [])
 
+    async def test_parse_inline_code_longer_than_a_path(self, make_context):
+        """Inline code too long to be a file name is parsed, not a crash.
+
+        On Linux ``Path(code).exists()`` raises ``OSError`` (ENAMETOOLONG)
+        once a path component passes 255 bytes.
+        """
+        code = "def hello():\n    return " + "1 + " * 100 + "1\n"
+        assert len(code) > 300
+        ctx = make_context(code_file=code)
+        result = await _parse_code_step(ctx)
+
+        assert result["parsed_ast"]["language"] == "python"
+        assert result["parsed_ast"]["functions"] == ["hello"]
+        assert result["code_metrics"]["chars"] == len(code)
+
     async def test_parse_non_python_source(self, make_context):
         """Non-Python source sets language to 'unknown' and notes parse error."""
         ctx = make_context(file_path="function hello() { return 42; }")
