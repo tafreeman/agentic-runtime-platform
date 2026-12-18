@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .artifact_contracts import validate_code_artifact
+from .engine.llm_output_parsing import extract_files_from_artifact
 
 logger = logging.getLogger(__name__)
 
@@ -31,10 +32,6 @@ def _as_file_map(value: Any) -> dict[str, str] | None:
             return dict(value)
         return None
     if isinstance(value, str):
-        # Imported lazily: a module-level import would cycle through
-        # agentic_v2.engine.__init__ -> engine.agent_resolver -> this module.
-        from agentic_v2.engine.llm_output_parsing import extract_files_from_artifact
-
         return extract_files_from_artifact(value.strip()) or None
     return None
 
