@@ -264,6 +264,20 @@ def test_shipped_workflow_input_validation_parity(workflow_name: str) -> None:
         assert native == langchain, f"{workflow_name}: {case_name}"
 
 
+@pytest.mark.parametrize("workflow_name", sorted(_PARITY_CASES))
+def test_shipped_workflow_inputs_and_outputs_parse_identically(
+    workflow_name: str,
+) -> None:
+    """Both loaders parse the input and output contract the same way (ADR-064)."""
+    from agentic_v2.langchain.config import load_workflow_config
+
+    native = WorkflowLoader().load(workflow_name)
+    langchain = load_workflow_config(workflow_name)
+
+    assert native.inputs == langchain.inputs
+    assert native.outputs == langchain.outputs
+
+
 def test_input_validation_parity_cases_cover_each_rule() -> None:
     """The shipped definitions exercise every rule the parity test compares."""
     names = set()
