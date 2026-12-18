@@ -16,6 +16,7 @@ from tools.agents.benchmarks.registry import (
     BenchmarkConfig,
     BenchmarkRegistry,
 )
+from tools.agents.benchmarks.runner_core import run_benchmark
 from tools.agents.benchmarks.runner_ui import (
     colorize,
     get_available_models_by_provider,
@@ -147,9 +148,6 @@ def cmd_discover_models(_args: argparse.Namespace) -> None:
 
 def cmd_run(args: argparse.Namespace) -> None:
     """Run benchmark with given configuration."""
-    # Import here to avoid circular dependency (runner imports runner_commands)
-    from tools.agents.benchmarks.runner import run_benchmark
-
     # Build config from args
     config = BenchmarkConfig(
         benchmark_id=args.benchmark,
