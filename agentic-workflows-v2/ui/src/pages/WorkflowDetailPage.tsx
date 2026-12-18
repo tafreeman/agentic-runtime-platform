@@ -407,7 +407,14 @@ export default function WorkflowDetailPage() {
         {supportsDeterministicDemo && (
           <button
             type="button"
-            onClick={() => { if (demoMutation.isPending) return; demoMutation.mutate(); }}
+            onClick={() => {
+              if (demoMutation.isPending) return;
+              // The alert shows one failure: drop a previous run's error so it
+              // cannot outlive the attempt that replaced it. Only an error is
+              // cleared; a pending run keeps its state.
+              if (runMutation.isError) runMutation.reset();
+              demoMutation.mutate();
+            }}
             disabled={demoMutation.isPending || apiDown}
             aria-describedby={apiDown ? apiDownReasonId : undefined}
             className={BAR_GHOST_CLASS}
@@ -428,6 +435,7 @@ export default function WorkflowDetailPage() {
                 ? null
                 : `agentic run ${name}${hasInputs ? " --input <inputs.json>" : ""}`,
             );
+            if (demoMutation.isError) demoMutation.reset();
             runMutation.mutate();
           }}
           disabled={runMutation.isPending || apiDown}
