@@ -50,7 +50,10 @@ def validate_workflow_inputs(
     for name, input_def in definition.inputs.items():
         if name in supplied:
             value = supplied[name]
-            if input_def.required and isinstance(value, str) and not value.strip():
+            # A required input supplied as None or a blank string is missing.
+            if input_def.required and (
+                value is None or (isinstance(value, str) and not value.strip())
+            ):
                 errors.append(f"Required input '{name}' must not be empty")
                 continue
             if input_def.enum and value not in input_def.enum:
