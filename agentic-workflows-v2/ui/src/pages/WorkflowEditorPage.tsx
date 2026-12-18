@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -17,7 +17,6 @@ import NodeInspector from "../components/editor/NodeInspector";
 import {
   addDependency,
   addStep,
-  cloneDocument,
   deriveGraph,
   documentsEqual,
   edgeInfo,
@@ -34,15 +33,13 @@ import {
   listPersonas,
   listTools,
   probeModels,
-  saveWorkflowEditor,
-  saveWorkflowEditorDocument,
-  validateWorkflowEditor,
-  validateWorkflowEditorDocument,
 } from "../api/client";
-import type { WorkflowEditorValidationIssue } from "../api/types";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import { useWorkflowEditor } from "../hooks/useWorkflows";
 import { formatApiError } from "../lib/apiErrors";
+import type { EditorMode, Selection } from "./workflowEditor/editorState";
+import { useWorkflowEditorMutations } from "./workflowEditor/useWorkflowEditorMutations";
+import { useWorkflowEditorState } from "./workflowEditor/useWorkflowEditorState";
 
 /** Bordered surface panel (graph, step strip, validation band). */
 const PANEL_CLASS = "rounded-lg border border-el-divider bg-el-surface";
@@ -52,17 +49,6 @@ const OVERLINE_CLASS =
   "text-xs font-medium text-el-muted";
 
 const API_REASON_ID = "workflow-editor-api-reason";
-
-type EditorMode = "visual" | "yaml";
-
-type Selection =
-  | { kind: "node"; id: string }
-  | { kind: "edge"; id: string }
-  | null;
-
-function normalizeIssues(issues: WorkflowEditorValidationIssue[] | undefined) {
-  return issues ?? [];
-}
 
 /**
  * Capability-tier mark classes for a tier badge — the same scale as the DAG
@@ -114,34 +100,22 @@ function ModePill({
 
 export default function WorkflowEditorPage() {
   const { name } = useParams<{ name: string }>();
-  const queryClient = useQueryClient();
   const { data, isLoading, isError, error } = useWorkflowEditor(name, true);
   const { apiDown, reason: apiReason } = useApiAvailability();
 
-  const [mode, setMode] = useState<EditorMode>("visual");
-  const [selection, setSelection] = useState<Selection>(null);
-  const [draftDocument, setDraftDocument] = useState<RawDocument | null>(null);
-  const [savedDocument, setSavedDocument] = useState<RawDocument | null>(null);
-  const [draftSource, setDraftSource] = useState("");
-  const [savedSource, setSavedSource] = useState("");
-  const [issues, setIssues] = useState<WorkflowEditorValidationIssue[]>([]);
-  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!data) return;
-    const document = data.document ?? null;
-    setDraftDocument(document ? cloneDocument(document) : null);
-    setSavedDocument(document ? cloneDocument(document) : null);
-    setDraftSource(data.source ?? "");
-    setSavedSource(data.source ?? "");
-    setIssues([]);
-    setLastSavedAt(data.updated_at ?? null);
-    setSelection((current) => {
-      if (current) return current;
-      const first = data.nodes[0]?.id;
-      return first ? { kind: "node", id: first } : null;
-    });
-  }, [data]);
+  const [state, dispatch] = useWorkflowEditorState(data);
+  const {
+    mode,
+    selection,
+    draftDocument,
+    savedDocument,
+    draftSource,
+    savedSource,
+    issues,
+    lastSavedAt,
+  } = state;
+  const setSelection = (next: Selection) =>
+    dispatch({ type: "select", selection: next });
 
   // Catalogs for the per-node pickers. Static per session.
   const personasQuery = useQuery({
@@ -188,44 +162,14 @@ export default function WorkflowEditorPage() {
   }, [draftDocument, selection]);
 
   const applyDocument = (next: RawDocument) => {
-    setDraftDocument(next);
+    dispatch({ type: "editDocument", document: next });
   };
 
-  const saveMutation = useMutation({
-    mutationFn: async () => {
-      if (!name) throw new Error("Workflow name is required.");
-      if (mode === "visual") {
-        if (!draftDocument) throw new Error("No document loaded.");
-        return saveWorkflowEditorDocument(name, draftDocument);
-      }
-      return saveWorkflowEditor(name, { source: draftSource });
-    },
-    onSuccess: (response) => {
-      const workflow = response.workflow;
-      const document = workflow.document ?? null;
-      setDraftDocument(document ? cloneDocument(document) : null);
-      setSavedDocument(document ? cloneDocument(document) : null);
-      setDraftSource(workflow.source);
-      setSavedSource(workflow.source);
-      setIssues([]);
-      setLastSavedAt(workflow.updated_at ?? new Date().toISOString());
-      queryClient.setQueryData(["workflow-editor", name], workflow);
-    },
-  });
-
-  const validateMutation = useMutation({
-    mutationFn: async () => {
-      if (!name) throw new Error("Workflow name is required.");
-      if (mode === "visual") {
-        if (!draftDocument) throw new Error("No document loaded.");
-        return validateWorkflowEditorDocument(name, draftDocument);
-      }
-      return validateWorkflowEditor(name, { source: draftSource });
-    },
-    onSuccess: (response) => {
-      setIssues(normalizeIssues(response.issues));
-    },
-  });
+  const { saveMutation, validateMutation } = useWorkflowEditorMutations(
+    name,
+    state,
+    dispatch
+  );
 
   const isDirty =
     mode === "visual"
@@ -253,14 +197,8 @@ export default function WorkflowEditorPage() {
         "You have unsaved changes in this mode. Switching discards them. Continue?"
       );
       if (!confirmed) return;
-      // Reset the abandoned mode's draft so stale edits can't be saved later.
-      if (mode === "visual") {
-        setDraftDocument(savedDocument ? cloneDocument(savedDocument) : null);
-      } else {
-        setDraftSource(savedSource);
-      }
     }
-    setMode(nextMode);
+    dispatch({ type: "switchMode", next: nextMode, discard: isDirty });
   };
 
   const handleAddStep = () => {
@@ -569,7 +507,9 @@ export default function WorkflowEditorPage() {
                         §10.2); focus-ring replaces the 50%-tint ring. */}
                     <textarea
                       value={draftSource}
-                      onChange={(event) => setDraftSource(event.target.value)}
+                      onChange={(event) =>
+                        dispatch({ type: "editSource", source: event.target.value })
+                      }
                       spellCheck={false}
                       readOnly={isReadOnly}
                       className="h-[430px] w-full resize-none rounded-md border border-el-control-border bg-el-raised p-3 font-mono text-sm leading-[1.55] text-el-ink focus-ring"
