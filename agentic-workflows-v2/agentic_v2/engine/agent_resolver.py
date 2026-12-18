@@ -32,6 +32,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -150,7 +151,9 @@ async def _parse_code_step(ctx: ExecutionContext) -> dict[str, Any]:
     source = ""
     if file_path:
         p = Path(file_path)
-        if p.exists():
+        # os.path.exists, not Path.exists: inline code longer than a file name
+        # makes stat() raise ENAMETOOLONG, which only the former maps to False.
+        if os.path.exists(file_path):
             source = p.read_text(encoding="utf-8", errors="replace")
         else:
             source = str(file_path)  # Might be inline code

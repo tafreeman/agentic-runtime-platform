@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast as python_ast
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -137,7 +138,9 @@ def _tier0_parse_code(state: WorkflowState) -> dict[str, Any]:
         }
 
     p = Path(file_path)
-    if p.exists() and p.suffix == ".py":
+    # os.path.exists, not Path.exists: inline code longer than a file name
+    # makes stat() raise ENAMETOOLONG, which only the former maps to False.
+    if os.path.exists(file_path) and p.suffix == ".py":
         try:
             code = p.read_text(encoding="utf-8")
             tree = python_ast.parse(code)
