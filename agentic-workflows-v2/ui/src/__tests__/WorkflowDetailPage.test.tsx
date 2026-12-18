@@ -419,6 +419,59 @@ describe("WorkflowDetailPage", () => {
     });
   });
 
+  describe("with the deterministic demo workflow", () => {
+    beforeEach(() => {
+      mockUseWorkflowDAG.mockReturnValue({
+        data: {
+          name: "test_deterministic",
+          description: "Simple deterministic workflow for testing",
+          nodes: [{ id: "echo", agent: "tier0_echo", description: "", depends_on: [], tier: "tier0" }],
+          edges: [],
+          inputs: [
+            { name: "input_text", type: "string", description: "", default: "hello", required: true, enum: null },
+          ],
+        },
+        isLoading: false,
+        isError: false,
+      });
+      formSpy.values = { ...defaultFormValues(), inputValues: { input_text: "hello" } };
+    });
+
+    it("replaces a failed demo's error with the error of a later run", async () => {
+      mockRunWorkflow
+        .mockRejectedValueOnce(new Error('API 422: {"detail": "demo input rejected"}'))
+        .mockRejectedValueOnce(new Error('API 422: {"detail": "unknown model pack review-stable@9"}'));
+
+      renderPage("/workflows/test_deterministic");
+
+      fireEvent.click(screen.getByRole("button", { name: /demo run/i }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(/demo input rejected/);
+
+      fireEvent.click(screen.getByTestId("run-button"));
+
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent(/unknown model pack review-stable@9/);
+      });
+      expect(screen.getByRole("alert")).not.toHaveTextContent(/demo input rejected/);
+    });
+
+    it("clears a failed run's error when a demo run starts", async () => {
+      mockRunWorkflow
+        .mockRejectedValueOnce(new Error('API 422: {"detail": "unknown model pack review-stable@9"}'))
+        .mockReturnValueOnce(new Promise(() => {}));
+
+      renderPage("/workflows/test_deterministic");
+
+      fireEvent.click(screen.getByTestId("run-button"));
+      expect(await screen.findByRole("alert")).toHaveTextContent(/unknown model pack/);
+
+      fireEvent.click(screen.getByRole("button", { name: /demo run/i }));
+
+      expect(await screen.findByText("Starting demo…")).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+  });
+
   it("passes no initialEvaluation to the form without deep-link params", () => {
     renderPage();
 
