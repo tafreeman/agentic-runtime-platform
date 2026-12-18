@@ -9,8 +9,9 @@ Requirements:
     pip install onnxruntime-genai
 
 Usage:
-    # Direct usage
-    python tools/local_model.py "Evaluate this prompt for clarity"
+    # Direct usage (both forms still work; the CLI lives in local_model_cli)
+    python -m tools.llm.local_model "Evaluate this prompt for clarity"
+    python -m tools.llm.local_model_cli "Evaluate this prompt for clarity"
 
     # As a module
     from tools.llm.local_model import LocalModel
@@ -671,9 +672,18 @@ Return ONLY valid JSON:
         }
 
 
-from tools.llm.local_model_cli import main
+def __getattr__(name: str) -> Any:
+    """Lazily expose ``main`` (the CLI entry point) for backward compatibility.
 
-# Backward-compat re-exports
+    The CLI module imports this one, so importing it here at module scope
+    would create an import cycle.
+    """
+    if name == "main":
+        import importlib
+
+        return importlib.import_module("tools.llm.local_model_cli").main
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 if __name__ == "__main__":
-    main()
+    __getattr__("main")()
