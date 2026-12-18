@@ -12,10 +12,12 @@ Exports:
 - **Contracts**: Re-exports from ``contracts/`` — :class:`StepResult`,
   :class:`WorkflowResult`, :class:`StepStatus`, :class:`TaskInput`,
   :class:`TaskOutput`.
-- **Context**: Re-exports from ``engine/context`` — :class:`ExecutionContext`,
-  :class:`ServiceContainer`.
-- **DAG**: Re-exports from ``engine/dag`` — :class:`DAG`.
 - **Errors**: Core exception hierarchy.
+- **Tenant**: :class:`TenantContext` and request-header helpers.
+
+``core`` sits below ``engine``: ``engine`` imports from ``core``, never the
+reverse at module scope. Import ``ExecutionContext``, ``ServiceContainer`` and
+``DAG`` from ``agentic_v2.engine`` (or its ``context`` / ``dag`` submodules).
 """
 
 # Re-export contracts (canonical types used across all engines)
@@ -26,19 +28,6 @@ from ..contracts import (
     TaskOutput,
     WorkflowResult,
 )
-
-# Re-export context (shared across all engines)
-from ..engine.context import (
-    EventType,
-    ExecutionContext,
-    ServiceContainer,
-    get_context,
-    reset_context,
-    set_context,
-)
-
-# Re-export DAG (used by native engine and orchestrator)
-from ..engine.dag import DAG, CycleDetectedError, MissingDependencyError
 from .errors import (
     AdapterError,
     AdapterNotFoundError,
@@ -78,17 +67,6 @@ __all__ = [
     "WorkflowResult",
     "TaskInput",
     "TaskOutput",
-    # Context
-    "EventType",
-    "ExecutionContext",
-    "ServiceContainer",
-    "get_context",
-    "set_context",
-    "reset_context",
-    # DAG
-    "DAG",
-    "CycleDetectedError",
-    "MissingDependencyError",
     # Errors
     "AgenticError",
     "WorkflowError",

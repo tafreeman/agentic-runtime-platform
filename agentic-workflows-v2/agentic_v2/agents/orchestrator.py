@@ -115,7 +115,7 @@ class OrchestratorAgent(
 
         # Lazy-register built-in factories (once)
         if not OrchestratorAgent._task_input_factories:
-            _register_default_factories()
+            _register_default_factories(OrchestratorAgent.register_task_input_factory)
 
     def _resolve_task_input(self, subtask_desc: str, target_agent: BaseAgent) -> Any:
         """Create the right TaskInput subclass for the given agent."""

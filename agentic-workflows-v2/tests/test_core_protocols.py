@@ -292,19 +292,30 @@ class TestCoreModuleExports:
             WorkflowResult,
         )
 
-    def test_context_available(self):
-        from agentic_v2.core import (  # noqa: F401
-            EventType,
-            ExecutionContext,
-            ServiceContainer,
-        )
+    def test_core_does_not_import_engine_at_module_scope(self):
+        """``core`` sits below ``engine``; a module-scope edge back is a cycle.
 
-    def test_dag_available(self):
-        from agentic_v2.core import (  # noqa: F401
-            DAG,
-            CycleDetectedError,
-            MissingDependencyError,
-        )
+        ``engine.consensus`` imports ``core.errors``, which runs
+        ``core/__init__``; if any core module imports ``engine`` at module
+        scope, that import reads a half-initialised ``engine`` package.
+        Imports under ``if TYPE_CHECKING:`` are allowed.
+        """
+        import ast
+        from pathlib import Path
+
+        import agentic_v2.core as core_pkg
+
+        offenders = []
+        for path in sorted(Path(core_pkg.__file__).parent.glob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in tree.body:  # module scope only
+                if isinstance(node, ast.ImportFrom):
+                    target = ("." * node.level) + (node.module or "")
+                    if target.startswith("..engine") or target.startswith(
+                        "agentic_v2.engine"
+                    ):
+                        offenders.append(f"{path.name}:{node.lineno} {target}")
+        assert offenders == []
 
     def test_errors_available(self):
         from agentic_v2.core import (  # noqa: F401

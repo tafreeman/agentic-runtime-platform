@@ -119,7 +119,7 @@ class NativeEngine:
             ctx = ExecutionContext()
 
         if isinstance(workflow, WorkflowDefinition) and workflow_inputs is not None:
-            from ...workflows.runner import (
+            from ...workflows.workflow_io import (
                 seed_workflow_inputs,
                 validate_workflow_inputs,
             )
@@ -147,7 +147,7 @@ class NativeEngine:
         try:
             result = await self._dispatch(workflow, ctx, wrapped_update, **kwargs)
             if isinstance(workflow, WorkflowDefinition) and workflow_inputs is not None:
-                from ...workflows.runner import resolve_workflow_outputs
+                from ...workflows.workflow_io import resolve_workflow_outputs
 
                 result.final_output = resolve_workflow_outputs(workflow, ctx, result)
                 result.workflow_name = workflow.name
