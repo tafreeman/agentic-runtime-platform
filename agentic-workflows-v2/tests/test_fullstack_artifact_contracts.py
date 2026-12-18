@@ -442,6 +442,27 @@ steps:
         WorkflowLoader(definitions_dir=tmp_path).load("unbound")
 
 
+def test_native_loader_rejects_list_valued_contract_kind(tmp_path) -> None:
+    """A YAML list as ``kind`` is a load error, not a crash."""
+    (tmp_path / "list_kind.yaml").write_text(
+        """
+name: list_kind
+steps:
+  - name: generate
+    agent: tier2_coder
+    outputs:
+      backend_code: backend_code
+    output_contracts:
+      backend_code:
+        kind: [code_artifact]
+""",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(WorkflowLoadError, match="kind must be one of"):
+        WorkflowLoader(definitions_dir=tmp_path).load("list_kind")
+
+
 def test_langchain_config_rejects_unbound_contract() -> None:
     with pytest.raises(ValueError, match="corresponding mapping"):
         _parse(

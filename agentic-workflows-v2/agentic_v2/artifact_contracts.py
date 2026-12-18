@@ -124,7 +124,9 @@ def parse_artifact_contracts(
                 f"{location}.{field_name} has unknown fields: {sorted(unknown)}"
             )
         kind = declaration.get("kind")
-        if kind not in _SUPPORTED_KINDS:
+        # Check the type first: a list or mapping (e.g. ``kind: [code_artifact]``
+        # in YAML) is unhashable, so the set lookup would raise TypeError.
+        if not isinstance(kind, str) or kind not in _SUPPORTED_KINDS:
             raise ArtifactContractConfigError(
                 f"{location}.{field_name}.kind must be one of "
                 f"{sorted(_SUPPORTED_KINDS)}"
