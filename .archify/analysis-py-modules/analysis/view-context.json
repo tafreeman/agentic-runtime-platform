@@ -1,0 +1,538 @@
+{
+  "schema_version": 1,
+  "mode": "diagram",
+  "ir": {
+    "schema_version": 1,
+    "diagram_type": "architecture",
+    "meta": {
+      "title": "Agentic Runtime Platform: how a workflow run executes",
+      "locale": "en",
+      "output": ".archify/architecture-agentic-runtime-20261213-181931/agentic-runtime.html",
+      "quality_profile": "showcase",
+      "repository": {
+        "url": "https://github.com/tafreeman/agentic-runtime-platform.git",
+        "revision": "996a12718154c658d93773efac8e34298b02775f"
+      }
+    },
+    "layout": {
+      "mode": "auto"
+    },
+    "components": [
+      {
+        "id": "ui",
+        "type": "frontend",
+        "label": "React Dashboard",
+        "sublabel": "ui/src",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/ui/src/api/client.ts",
+            "line": 79,
+            "end_line": 84
+          },
+          {
+            "path": "agentic-workflows-v2/ui/src/api/websocket.ts",
+            "line": 38,
+            "end_line": 50
+          }
+        ]
+      },
+      {
+        "id": "cli",
+        "type": "frontend",
+        "label": "agentic CLI",
+        "sublabel": "cli/main.py",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/cli/main.py",
+            "line": 142,
+            "end_line": 148
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/cli/main.py",
+            "line": 215,
+            "end_line": 219
+          }
+        ]
+      },
+      {
+        "id": "api",
+        "type": "backend",
+        "label": "FastAPI Server",
+        "sublabel": "auth, sanitize, routes",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/server/app.py",
+            "line": 101,
+            "end_line": 129
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/server/app.py",
+            "line": 157,
+            "end_line": 168
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/server/routes/chat.py",
+            "line": 281,
+            "end_line": 309
+          }
+        ]
+      },
+      {
+        "id": "orchestrator",
+        "type": "backend",
+        "label": "Run Orchestrator",
+        "sublabel": "server/execution.py",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/server/routes/workflows.py",
+            "line": 488,
+            "end_line": 502
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/server/execution.py",
+            "line": 384,
+            "end_line": 419
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/server/execution.py",
+            "line": 705,
+            "end_line": 710
+          }
+        ]
+      },
+      {
+        "id": "registry",
+        "type": "backend",
+        "label": "Adapter Registry",
+        "sublabel": "ExecutionEngine seam",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/adapters/workflows.py",
+            "line": 34,
+            "end_line": 55
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/adapters/registry.py",
+            "line": 78,
+            "end_line": 104
+          }
+        ]
+      },
+      {
+        "id": "yaml",
+        "type": "database",
+        "label": "Workflow YAML",
+        "sublabel": "two loaders",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/workflows/loader.py",
+            "line": 139,
+            "end_line": 145
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/langchain/config.py",
+            "line": 173,
+            "end_line": 180
+          }
+        ]
+      },
+      {
+        "id": "langgraph",
+        "type": "backend",
+        "label": "LangGraph Engine",
+        "sublabel": "default engine",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/adapters/langchain/engine.py",
+            "line": 133,
+            "end_line": 150
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/langchain/runner.py",
+            "line": 1134,
+            "end_line": 1136
+          }
+        ]
+      },
+      {
+        "id": "native",
+        "type": "backend",
+        "label": "Native DAG Engine",
+        "sublabel": "engine/dag_executor",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/adapters/native/engine.py",
+            "line": 79,
+            "end_line": 155
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/engine/dag_executor.py",
+            "line": 554,
+            "end_line": 575
+          }
+        ]
+      },
+      {
+        "id": "lcagents",
+        "type": "backend",
+        "label": "LangChain Agents",
+        "sublabel": "graph nodes, tools",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py",
+            "line": 1072,
+            "end_line": 1083
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/langchain/agents.py",
+            "line": 129,
+            "end_line": 137
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/langchain/tools.py",
+            "line": 96,
+            "end_line": 105
+          }
+        ]
+      },
+      {
+        "id": "steps",
+        "type": "backend",
+        "label": "Native Agent Steps",
+        "sublabel": "tool loop",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/engine/agent_resolver.py",
+            "line": 569,
+            "end_line": 576
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/engine/tool_execution.py",
+            "line": 620,
+            "end_line": 640
+          }
+        ]
+      },
+      {
+        "id": "lcmodels",
+        "type": "backend",
+        "label": "LangChain Models",
+        "sublabel": "own tier chains",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/langchain/models.py",
+            "line": 672,
+            "end_line": 711
+          }
+        ]
+      },
+      {
+        "id": "router",
+        "type": "backend",
+        "label": "SmartModelRouter",
+        "sublabel": "native LLM client",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/models/client.py",
+            "line": 221,
+            "end_line": 224
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/models/client.py",
+            "line": 931,
+            "end_line": 940
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/server/lifespan.py",
+            "line": 176,
+            "end_line": 196
+          }
+        ]
+      },
+      {
+        "id": "gate",
+        "type": "security",
+        "label": "Approval Gate",
+        "sublabel": "fail-closed",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/governance/approval.py",
+            "line": 228,
+            "end_line": 240
+          }
+        ]
+      },
+      {
+        "id": "providers",
+        "type": "external",
+        "label": "LLM Providers",
+        "sublabel": "cloud and local",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/models/backends.py",
+            "line": 469,
+            "end_line": 480
+          }
+        ]
+      },
+      {
+        "id": "events",
+        "type": "messagebus",
+        "label": "Event Hub",
+        "sublabel": "WebSocket + replay",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/server/websocket.py",
+            "line": 88,
+            "end_line": 104
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/server/replay_store.py",
+            "line": 684,
+            "end_line": 690
+          }
+        ]
+      },
+      {
+        "id": "runs",
+        "type": "database",
+        "label": "Run Records",
+        "sublabel": "runs/ JSON files",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/workflows/run_logger.py",
+            "line": 66,
+            "end_line": 88
+          }
+        ]
+      },
+      {
+        "id": "scoring",
+        "type": "backend",
+        "label": "Scoring + Judge",
+        "sublabel": "opt-in",
+        "sources": [
+          {
+            "path": "agentic-workflows-v2/agentic_v2/server/evaluation.py",
+            "line": 83,
+            "end_line": 90
+          },
+          {
+            "path": "agentic-workflows-v2/agentic_v2/scoring/judge.py",
+            "line": 470,
+            "end_line": 480
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "id": "ui-api",
+        "from": "ui",
+        "to": "api",
+        "label": "REST / SSE",
+        "variant": "emphasis"
+      },
+      {
+        "id": "api-orch",
+        "from": "api",
+        "to": "orchestrator",
+        "label": "queue run",
+        "variant": "emphasis"
+      },
+      {
+        "id": "orch-langgraph",
+        "from": "orchestrator",
+        "to": "langgraph",
+        "label": "direct",
+        "variant": "emphasis"
+      },
+      {
+        "id": "orch-registry",
+        "from": "orchestrator",
+        "to": "registry",
+        "label": "native"
+      },
+      {
+        "id": "cli-registry",
+        "from": "cli",
+        "to": "registry",
+        "label": "run"
+      },
+      {
+        "id": "registry-native",
+        "from": "registry",
+        "to": "native"
+      },
+      {
+        "id": "registry-langgraph",
+        "from": "registry",
+        "to": "langgraph"
+      },
+      {
+        "id": "native-yaml",
+        "from": "native",
+        "to": "yaml",
+        "label": "load"
+      },
+      {
+        "id": "langgraph-yaml",
+        "from": "langgraph",
+        "to": "yaml",
+        "label": "load"
+      },
+      {
+        "id": "native-steps",
+        "from": "native",
+        "to": "steps"
+      },
+      {
+        "id": "langgraph-agents",
+        "from": "langgraph",
+        "to": "lcagents",
+        "variant": "emphasis"
+      },
+      {
+        "id": "steps-router",
+        "from": "steps",
+        "to": "router",
+        "label": "complete"
+      },
+      {
+        "id": "agents-models",
+        "from": "lcagents",
+        "to": "lcmodels",
+        "variant": "emphasis"
+      },
+      {
+        "id": "api-models",
+        "from": "api",
+        "to": "lcmodels",
+        "label": "chat"
+      },
+      {
+        "id": "router-providers",
+        "from": "router",
+        "to": "providers"
+      },
+      {
+        "id": "models-providers",
+        "from": "lcmodels",
+        "to": "providers",
+        "variant": "emphasis"
+      },
+      {
+        "id": "steps-gate",
+        "from": "steps",
+        "to": "gate",
+        "label": "gate",
+        "variant": "security"
+      },
+      {
+        "id": "agents-gate",
+        "from": "lcagents",
+        "to": "gate",
+        "label": "gate",
+        "variant": "security"
+      },
+      {
+        "id": "orch-events",
+        "from": "orchestrator",
+        "to": "events",
+        "label": "broadcast"
+      },
+      {
+        "id": "events-ui",
+        "from": "events",
+        "to": "ui",
+        "label": "live events"
+      },
+      {
+        "id": "orch-runs",
+        "from": "orchestrator",
+        "to": "runs",
+        "label": "write"
+      },
+      {
+        "id": "orch-scoring",
+        "from": "orchestrator",
+        "to": "scoring",
+        "label": "score"
+      },
+      {
+        "id": "scoring-router",
+        "from": "scoring",
+        "to": "router",
+        "label": "judge"
+      }
+    ],
+    "cards": [
+      {
+        "dot": "amber",
+        "title": "Two run paths",
+        "items": [
+          "Server calls the LangChain runner directly for the default engine",
+          "CLI and server native runs go through the adapter registry",
+          "Each engine has its own YAML loader and model selection"
+        ]
+      },
+      {
+        "dot": "rose",
+        "title": "Outside this view",
+        "items": [
+          "integrations/mcp is imported only by tests and one example",
+          "agentic-v2-eval and root tools/ are separate packages",
+          "OTEL tracing, metrics and Redis are optional"
+        ]
+      }
+    ]
+  },
+  "map": null,
+  "inputs": {
+    "graphSha256": "4bdd9a841c28c23a5a46074f2ce0201cc47427bb2b7be09a6ca8d7ce22bbf621",
+    "findingsSha256": "42726b444b8ad402fa8ec44d2c1c11ab7f3436d13a9d265ad6ab041c994d1917"
+  },
+  "run": {
+    "locale": "en",
+    "openAnalysis": true,
+    "resume": {
+      "command": "node C:\\Users\\tandf\\.claude\\skills\\archify\\bin\\archify.mjs start C:\\Users\\tandf\\AppData\\Local\\Temp\\claude\\s\\387063459530\\scratchpad\\arp-clean --ir C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261213-181931\\candidate.json --out C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\analysis-py-modules --locale en --language py --config C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\analysis-config.json --baseline C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\analysis-py-modules\\baseline.json --quality showcase",
+      "shell": "cmd.exe"
+    },
+    "suppressed": [],
+    "exclude": [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/target/**/*.java",
+      "**/coverage/**",
+      "**/*.d.ts",
+      "**/venv/**",
+      "**/venv-*/**",
+      "**/.venv/**",
+      "**/site-packages/**",
+      "**/__pycache__/**",
+      "**/.pytest_cache/**",
+      "**/.git/**",
+      "**/_archive/**",
+      ".cache/**",
+      ".claude/**",
+      ".archify/**",
+      "runs/**",
+      "output/**",
+      "artifacts/**",
+      "site/**",
+      "_bmad/**",
+      "_bmad-output/**",
+      "**/evals/swe_ab/runs/**",
+      "**/evals/swe_ab/results/**"
+    ],
+    "otherLanguages": [
+      {
+        "adapter": "ts",
+        "files": 252
+      }
+    ],
+    "boundaries": null
+  }
+}

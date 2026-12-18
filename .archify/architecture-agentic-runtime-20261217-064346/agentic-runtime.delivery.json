@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "88dc65f7-1722-4230-bcb1-75b372d187f0",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\candidate.json",
+  "output": "C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\agentic-runtime.html",
+  "specification": {
+    "sha256": "3174e0559007036f892bb61122bc99483d0c6125e1edfeca6d5fdfaaa510eb7a",
+    "bytes": 11319
+  },
+  "artifact": {
+    "sha256": "4a0f51d1d1d35cf62272ab72e4f635bf1ba328027e767c8ee64a9f8be6937b5f",
+    "bytes": 983469
+  }
+}

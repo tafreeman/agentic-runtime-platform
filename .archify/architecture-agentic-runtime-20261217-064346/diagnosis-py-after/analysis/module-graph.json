@@ -1,0 +1,4689 @@
+{
+  "schema_version": 1,
+  "repository": {
+    "revision": null,
+    "baseRevision": "530d2fa1cecaba4f6b70b3fb8f361ade735cf833",
+    "sourceKind": "working-tree",
+    "root": ".",
+    "url": "https://github.com/tafreeman/agentic-runtime-platform.git",
+    "language": "py",
+    "adapter": "pyright-parser@1.1.414/python-3.14",
+    "adapterRevision": 17,
+    "snapshotId": "b86a6967bf49436a77fa60ea39d3850ca493c7382714e8ef1c0ae664857eeda8"
+  },
+  "grouping": {
+    "depth": 3,
+    "packageBoundaries": true,
+    "groups": []
+  },
+  "excluded": {
+    "roles": [
+      "generated",
+      "test"
+    ],
+    "files": 335
+  },
+  "modules": [
+    {
+      "id": "agentic-v2-eval-src-agentic_v2_eval",
+      "label": "agentic-v2-eval/src/agentic_v2_eval",
+      "path": "agentic-v2-eval/src/agentic_v2_eval",
+      "files": 30,
+      "loc": 4480,
+      "fanIn": 0,
+      "fanOut": 4,
+      "instability": 1,
+      "entry": [
+        "agentic-v2-eval/src/agentic_v2_eval/__init__.py",
+        "agentic-v2-eval/src/agentic_v2_eval/adapters/__init__.py",
+        "agentic-v2-eval/src/agentic_v2_eval/evaluators/__init__.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2",
+      "label": "agentic-workflows-v2",
+      "path": "agentic-workflows-v2",
+      "files": 41,
+      "loc": 13509,
+      "fanIn": 0,
+      "fanOut": 0,
+      "instability": null,
+      "entry": [
+        "agentic-workflows-v2/backend/src/main.py",
+        "agentic-workflows-v2/evals/swe_ab/ledger/__init__.py",
+        "agentic-workflows-v2/evals/swe_ab/analyze.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2",
+      "label": "agentic-workflows-v2/agentic_v2",
+      "path": "agentic-workflows-v2/agentic_v2",
+      "files": 8,
+      "loc": 2273,
+      "fanIn": 13,
+      "fanOut": 5,
+      "instability": 0.278,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/settings.py",
+        "agentic-workflows-v2/agentic_v2/install_hints.py",
+        "agentic-workflows-v2/agentic_v2/ui_settings.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-adapters",
+      "label": "agentic-workflows-v2/agentic_v2/adapters",
+      "path": "agentic-workflows-v2/agentic_v2/adapters",
+      "files": 8,
+      "loc": 1080,
+      "fanIn": 4,
+      "fanOut": 6,
+      "instability": 0.6,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/adapters/__init__.py",
+        "agentic-workflows-v2/agentic_v2/adapters/workflows.py",
+        "agentic-workflows-v2/agentic_v2/adapters/registry.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-agents",
+      "label": "agentic-workflows-v2/agentic_v2/agents",
+      "path": "agentic-workflows-v2/agentic_v2/agents",
+      "files": 17,
+      "loc": 5395,
+      "fanIn": 1,
+      "fanOut": 7,
+      "instability": 0.875,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/agents/__init__.py",
+        "agentic-workflows-v2/agentic_v2/agents/implementations/__init__.py",
+        "agentic-workflows-v2/agentic_v2/agents/architect.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-cli",
+      "label": "agentic-workflows-v2/agentic_v2/cli",
+      "path": "agentic-workflows-v2/agentic_v2/cli",
+      "files": 4,
+      "loc": 1113,
+      "fanIn": 0,
+      "fanOut": 8,
+      "instability": 1,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/cli/__init__.py",
+        "agentic-workflows-v2/agentic_v2/cli/main.py",
+        "agentic-workflows-v2/agentic_v2/cli/display.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-config",
+      "label": "agentic-workflows-v2/agentic_v2/config",
+      "path": "agentic-workflows-v2/agentic_v2/config",
+      "files": 1,
+      "loc": 5,
+      "fanIn": 0,
+      "fanOut": 0,
+      "instability": null,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/config/__init__.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-contracts",
+      "label": "agentic-workflows-v2/agentic_v2/contracts",
+      "path": "agentic-workflows-v2/agentic_v2/contracts",
+      "files": 8,
+      "loc": 2082,
+      "fanIn": 11,
+      "fanOut": 0,
+      "instability": 0,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/contracts/__init__.py",
+        "agentic-workflows-v2/agentic_v2/contracts/result_conversion.py",
+        "agentic-workflows-v2/agentic_v2/contracts/sanitization.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-core",
+      "label": "agentic-workflows-v2/agentic_v2/core",
+      "path": "agentic-workflows-v2/agentic_v2/core",
+      "files": 5,
+      "loc": 926,
+      "fanIn": 6,
+      "fanOut": 3,
+      "instability": 0.333,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/core/__init__.py",
+        "agentic-workflows-v2/agentic_v2/core/errors.py",
+        "agentic-workflows-v2/agentic_v2/core/tenant.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-devex",
+      "label": "agentic-workflows-v2/agentic_v2/devex",
+      "path": "agentic-workflows-v2/agentic_v2/devex",
+      "files": 5,
+      "loc": 476,
+      "fanIn": 1,
+      "fanOut": 2,
+      "instability": 0.667,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/devex/__init__.py",
+        "agentic-workflows-v2/agentic_v2/devex/cli.py",
+        "agentic-workflows-v2/agentic_v2/devex/workflow_linter.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-engine",
+      "label": "agentic-workflows-v2/agentic_v2/engine",
+      "path": "agentic-workflows-v2/agentic_v2/engine",
+      "files": 22,
+      "loc": 10917,
+      "fanIn": 11,
+      "fanOut": 9,
+      "instability": 0.45,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+        "agentic-workflows-v2/agentic_v2/engine/tool_execution.py",
+        "agentic-workflows-v2/agentic_v2/engine/tool_recording.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-evaluation",
+      "label": "agentic-workflows-v2/agentic_v2/evaluation",
+      "path": "agentic-workflows-v2/agentic_v2/evaluation",
+      "files": 2,
+      "loc": 151,
+      "fanIn": 3,
+      "fanOut": 0,
+      "instability": 0,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/evaluation/__init__.py",
+        "agentic-workflows-v2/agentic_v2/evaluation/normalization.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-governance",
+      "label": "agentic-workflows-v2/agentic_v2/governance",
+      "path": "agentic-workflows-v2/agentic_v2/governance",
+      "files": 3,
+      "loc": 566,
+      "fanIn": 5,
+      "fanOut": 1,
+      "instability": 0.167,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/governance/__init__.py",
+        "agentic-workflows-v2/agentic_v2/governance/approval.py",
+        "agentic-workflows-v2/agentic_v2/governance/escalation.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-integrations",
+      "label": "agentic-workflows-v2/agentic_v2/integrations",
+      "path": "agentic-workflows-v2/agentic_v2/integrations",
+      "files": 31,
+      "loc": 5892,
+      "fanIn": 7,
+      "fanOut": 5,
+      "instability": 0.417,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+        "agentic-workflows-v2/agentic_v2/integrations/otel.py",
+        "agentic-workflows-v2/agentic_v2/integrations/metrics.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-langchain",
+      "label": "agentic-workflows-v2/agentic_v2/langchain",
+      "path": "agentic-workflows-v2/agentic_v2/langchain",
+      "files": 18,
+      "loc": 8101,
+      "fanIn": 4,
+      "fanOut": 13,
+      "instability": 0.765,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+        "agentic-workflows-v2/agentic_v2/langchain/config.py",
+        "agentic-workflows-v2/agentic_v2/langchain/dependencies.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-middleware",
+      "label": "agentic-workflows-v2/agentic_v2/middleware",
+      "path": "agentic-workflows-v2/agentic_v2/middleware",
+      "files": 11,
+      "loc": 1125,
+      "fanIn": 4,
+      "fanOut": 1,
+      "instability": 0.2,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/middleware/__init__.py",
+        "agentic-workflows-v2/agentic_v2/middleware/sanitization.py",
+        "agentic-workflows-v2/agentic_v2/middleware/response_sanitizer.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-models",
+      "label": "agentic-workflows-v2/agentic_v2/models",
+      "path": "agentic-workflows-v2/agentic_v2/models",
+      "files": 32,
+      "loc": 12189,
+      "fanIn": 7,
+      "fanOut": 7,
+      "instability": 0.5,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/models/__init__.py",
+        "agentic-workflows-v2/agentic_v2/models/model_registry.py",
+        "agentic-workflows-v2/agentic_v2/models/router.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-prompts",
+      "label": "agentic-workflows-v2/agentic_v2/prompts",
+      "path": "agentic-workflows-v2/agentic_v2/prompts",
+      "files": 2,
+      "loc": 346,
+      "fanIn": 3,
+      "fanOut": 0,
+      "instability": 0,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/prompts/__init__.py",
+        "agentic-workflows-v2/agentic_v2/prompts/registry.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-scoring",
+      "label": "agentic-workflows-v2/agentic_v2/scoring",
+      "path": "agentic-workflows-v2/agentic_v2/scoring",
+      "files": 12,
+      "loc": 4699,
+      "fanIn": 1,
+      "fanOut": 7,
+      "instability": 0.875,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/scoring/__init__.py",
+        "agentic-workflows-v2/agentic_v2/scoring/judge.py",
+        "agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-security",
+      "label": "agentic-workflows-v2/agentic_v2/security",
+      "path": "agentic-workflows-v2/agentic_v2/security",
+      "files": 2,
+      "loc": 400,
+      "fanIn": 4,
+      "fanOut": 0,
+      "instability": 0,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/security/__init__.py",
+        "agentic-workflows-v2/agentic_v2/security/url_guard.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-server",
+      "label": "agentic-workflows-v2/agentic_v2/server",
+      "path": "agentic-workflows-v2/agentic_v2/server",
+      "files": 34,
+      "loc": 12497,
+      "fanIn": 0,
+      "fanOut": 17,
+      "instability": 1,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/server/__init__.py",
+        "agentic-workflows-v2/agentic_v2/server/app.py",
+        "agentic-workflows-v2/agentic_v2/server/middleware/__init__.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-tools",
+      "label": "agentic-workflows-v2/agentic_v2/tools",
+      "path": "agentic-workflows-v2/agentic_v2/tools",
+      "files": 17,
+      "loc": 5094,
+      "fanIn": 5,
+      "fanOut": 5,
+      "instability": 0.5,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/tools/__init__.py",
+        "agentic-workflows-v2/agentic_v2/tools/base.py",
+        "agentic-workflows-v2/agentic_v2/tools/builtin/__init__.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-utils",
+      "label": "agentic-workflows-v2/agentic_v2/utils",
+      "path": "agentic-workflows-v2/agentic_v2/utils",
+      "files": 3,
+      "loc": 97,
+      "fanIn": 3,
+      "fanOut": 0,
+      "instability": 0,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/utils/__init__.py",
+        "agentic-workflows-v2/agentic_v2/utils/path_safety.py",
+        "agentic-workflows-v2/agentic_v2/utils/sync_bridge.py"
+      ]
+    },
+    {
+      "id": "agentic-workflows-v2-agentic_v2-workflows",
+      "label": "agentic-workflows-v2/agentic_v2/workflows",
+      "path": "agentic-workflows-v2/agentic_v2/workflows",
+      "files": 8,
+      "loc": 2396,
+      "fanIn": 4,
+      "fanOut": 8,
+      "instability": 0.667,
+      "entry": [
+        "agentic-workflows-v2/agentic_v2/workflows/__init__.py",
+        "agentic-workflows-v2/agentic_v2/workflows/loader.py",
+        "agentic-workflows-v2/agentic_v2/workflows/run_logger.py"
+      ]
+    },
+    {
+      "id": "examples",
+      "label": "examples",
+      "path": "examples",
+      "files": 8,
+      "loc": 1611,
+      "fanIn": 0,
+      "fanOut": 0,
+      "instability": null,
+      "entry": [
+        "examples/01_hello_workflow.py",
+        "examples/03_custom_agent.py",
+        "examples/04_model_routing.py"
+      ]
+    },
+    {
+      "id": "load",
+      "label": "load",
+      "path": "load",
+      "files": 2,
+      "loc": 353,
+      "fanIn": 0,
+      "fanOut": 0,
+      "instability": null,
+      "entry": [
+        "load/compare_to_baseline.py",
+        "load/probe_redis_cas.py"
+      ]
+    },
+    {
+      "id": "scripts",
+      "label": "scripts",
+      "path": "scripts",
+      "files": 11,
+      "loc": 3757,
+      "fanIn": 0,
+      "fanOut": 0,
+      "instability": null,
+      "entry": [
+        "scripts/build_load_report.py",
+        "scripts/check-doc-drift.py",
+        "scripts/eval_gate.py"
+      ]
+    },
+    {
+      "id": "scripts-inventory",
+      "label": "scripts/inventory",
+      "path": "scripts/inventory",
+      "files": 8,
+      "loc": 1451,
+      "fanIn": 0,
+      "fanOut": 0,
+      "instability": null,
+      "entry": [
+        "scripts/inventory/_common.py",
+        "scripts/inventory/assemble.py",
+        "scripts/inventory/fs_inventory.py"
+      ]
+    },
+    {
+      "id": "tools",
+      "label": "tools",
+      "path": "tools",
+      "files": 1,
+      "loc": 27,
+      "fanIn": 4,
+      "fanOut": 1,
+      "instability": 0.2,
+      "entry": [
+        "tools/__init__.py"
+      ]
+    },
+    {
+      "id": "tools-agents",
+      "label": "tools/agents",
+      "path": "tools/agents",
+      "files": 1,
+      "loc": 8,
+      "fanIn": 3,
+      "fanOut": 0,
+      "instability": 0,
+      "entry": [
+        "tools/agents/__init__.py"
+      ]
+    },
+    {
+      "id": "tools-agents-benchmarks",
+      "label": "tools/agents/benchmarks",
+      "path": "tools/agents/benchmarks",
+      "files": 12,
+      "loc": 4094,
+      "fanIn": 2,
+      "fanOut": 1,
+      "instability": 0.333,
+      "entry": [
+        "tools/agents/benchmarks/__init__.py",
+        "tools/agents/benchmarks/datasets.py",
+        "tools/agents/benchmarks/loader.py"
+      ]
+    },
+    {
+      "id": "tools-agents-repo_analyzer",
+      "label": "tools/agents/repo_analyzer",
+      "path": "tools/agents/repo_analyzer",
+      "files": 3,
+      "loc": 802,
+      "fanIn": 0,
+      "fanOut": 0,
+      "instability": null,
+      "entry": [
+        "tools/agents/repo_analyzer/__init__.py",
+        "tools/agents/repo_analyzer/agent.py",
+        "tools/agents/repo_analyzer/tools.py"
+      ]
+    },
+    {
+      "id": "tools-core",
+      "label": "tools/core",
+      "path": "tools/core",
+      "files": 10,
+      "loc": 2260,
+      "fanIn": 1,
+      "fanOut": 0,
+      "instability": 0,
+      "entry": [
+        "tools/core/__init__.py",
+        "tools/core/errors.py",
+        "tools/core/_encoding.py"
+      ]
+    },
+    {
+      "id": "tools-llm",
+      "label": "tools/llm",
+      "path": "tools/llm",
+      "files": 27,
+      "loc": 9857,
+      "fanIn": 4,
+      "fanOut": 1,
+      "instability": 0.2,
+      "entry": [
+        "tools/llm/__init__.py",
+        "tools/llm/llm_client.py",
+        "tools/llm/model_probe.py"
+      ]
+    }
+  ],
+  "fileModules": {
+    "agentic-v2-eval/src/agentic_v2_eval/__init__.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/__main__.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/adapters/__init__.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/adapters/llm_client.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/datasets.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/evaluators/__init__.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/evaluators/_judge_json.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/evaluators/base.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/evaluators/llm.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/evaluators/pattern.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/evaluators/quality.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/evaluators/standard.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/interfaces.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/metrics/__init__.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/metrics/accuracy.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/metrics/performance.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/metrics/quality.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/reporters/__init__.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/reporters/_summary.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/reporters/html.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/reporters/json.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/reporters/markdown.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/rubrics/__init__.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/runners/__init__.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/runners/batch.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/runners/streaming.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/sandbox/__init__.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/sandbox/base.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/sandbox/local.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-v2-eval/src/agentic_v2_eval/scorer.py": "agentic-v2-eval-src-agentic_v2_eval",
+    "agentic-workflows-v2/agentic_v2/__init__.py": "agentic-workflows-v2-agentic_v2",
+    "agentic-workflows-v2/agentic_v2/adapters/__init__.py": "agentic-workflows-v2-agentic_v2-adapters",
+    "agentic-workflows-v2/agentic_v2/adapters/langchain/__init__.py": "agentic-workflows-v2-agentic_v2-adapters",
+    "agentic-workflows-v2/agentic_v2/adapters/langchain/engine.py": "agentic-workflows-v2-agentic_v2-adapters",
+    "agentic-workflows-v2/agentic_v2/adapters/native/__init__.py": "agentic-workflows-v2-agentic_v2-adapters",
+    "agentic-workflows-v2/agentic_v2/adapters/native/_checkpoint_store.py": "agentic-workflows-v2-agentic_v2-adapters",
+    "agentic-workflows-v2/agentic_v2/adapters/native/engine.py": "agentic-workflows-v2-agentic_v2-adapters",
+    "agentic-workflows-v2/agentic_v2/adapters/registry.py": "agentic-workflows-v2-agentic_v2-adapters",
+    "agentic-workflows-v2/agentic_v2/adapters/workflows.py": "agentic-workflows-v2-agentic_v2-adapters",
+    "agentic-workflows-v2/agentic_v2/agents/__init__.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/architect.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/base.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/capabilities.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/coder.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/config.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/implementations/__init__.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/implementations/agent_loader.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/implementations/claude_agent.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/implementations/claude_sdk_agent.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/json_extraction.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/memory.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/orchestrator.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/orchestrator_factories.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/orchestrator_models.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/orchestrator_planning.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/agents/reviewer.py": "agentic-workflows-v2-agentic_v2-agents",
+    "agentic-workflows-v2/agentic_v2/artifact_contracts.py": "agentic-workflows-v2-agentic_v2",
+    "agentic-workflows-v2/agentic_v2/artifact_overlay.py": "agentic-workflows-v2-agentic_v2",
+    "agentic-workflows-v2/agentic_v2/cli/__init__.py": "agentic-workflows-v2-agentic_v2-cli",
+    "agentic-workflows-v2/agentic_v2/cli/display.py": "agentic-workflows-v2-agentic_v2-cli",
+    "agentic-workflows-v2/agentic_v2/cli/helpers.py": "agentic-workflows-v2-agentic_v2-cli",
+    "agentic-workflows-v2/agentic_v2/cli/main.py": "agentic-workflows-v2-agentic_v2-cli",
+    "agentic-workflows-v2/agentic_v2/config/__init__.py": "agentic-workflows-v2-agentic_v2-config",
+    "agentic-workflows-v2/agentic_v2/contracts/__init__.py": "agentic-workflows-v2-agentic_v2-contracts",
+    "agentic-workflows-v2/agentic_v2/contracts/chat.py": "agentic-workflows-v2-agentic_v2-contracts",
+    "agentic-workflows-v2/agentic_v2/contracts/events.py": "agentic-workflows-v2-agentic_v2-contracts",
+    "agentic-workflows-v2/agentic_v2/contracts/messages.py": "agentic-workflows-v2-agentic_v2-contracts",
+    "agentic-workflows-v2/agentic_v2/contracts/result_conversion.py": "agentic-workflows-v2-agentic_v2-contracts",
+    "agentic-workflows-v2/agentic_v2/contracts/sanitization.py": "agentic-workflows-v2-agentic_v2-contracts",
+    "agentic-workflows-v2/agentic_v2/contracts/schemas.py": "agentic-workflows-v2-agentic_v2-contracts",
+    "agentic-workflows-v2/agentic_v2/contracts/verification.py": "agentic-workflows-v2-agentic_v2-contracts",
+    "agentic-workflows-v2/agentic_v2/core/__init__.py": "agentic-workflows-v2-agentic_v2-core",
+    "agentic-workflows-v2/agentic_v2/core/errors.py": "agentic-workflows-v2-agentic_v2-core",
+    "agentic-workflows-v2/agentic_v2/core/memory.py": "agentic-workflows-v2-agentic_v2-core",
+    "agentic-workflows-v2/agentic_v2/core/protocols.py": "agentic-workflows-v2-agentic_v2-core",
+    "agentic-workflows-v2/agentic_v2/core/tenant.py": "agentic-workflows-v2-agentic_v2-core",
+    "agentic-workflows-v2/agentic_v2/devex/__init__.py": "agentic-workflows-v2-agentic_v2-devex",
+    "agentic-workflows-v2/agentic_v2/devex/cli.py": "agentic-workflows-v2-agentic_v2-devex",
+    "agentic-workflows-v2/agentic_v2/devex/port_guard.py": "agentic-workflows-v2-agentic_v2-devex",
+    "agentic-workflows-v2/agentic_v2/devex/workflow_linter.py": "agentic-workflows-v2-agentic_v2-devex",
+    "agentic-workflows-v2/agentic_v2/devex/workspace_test_runner.py": "agentic-workflows-v2-agentic_v2-devex",
+    "agentic-workflows-v2/agentic_v2/engine/__init__.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/agent_resolver.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/consensus.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/context.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/dag.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/dag_executor.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/ek_step_delegation.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/executor.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/expressions.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/integrity_step.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/llm_output_parsing.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/llm_placeholder.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/patterns/__init__.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/pipeline.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/prompt_assembly.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/protocol.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/runtime.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/step.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/step_state.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/tool_execution.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/tool_recording.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/engine/verification.py": "agentic-workflows-v2-agentic_v2-engine",
+    "agentic-workflows-v2/agentic_v2/evaluation/__init__.py": "agentic-workflows-v2-agentic_v2-evaluation",
+    "agentic-workflows-v2/agentic_v2/evaluation/normalization.py": "agentic-workflows-v2-agentic_v2-evaluation",
+    "agentic-workflows-v2/agentic_v2/governance/__init__.py": "agentic-workflows-v2-agentic_v2-governance",
+    "agentic-workflows-v2/agentic_v2/governance/approval.py": "agentic-workflows-v2-agentic_v2-governance",
+    "agentic-workflows-v2/agentic_v2/governance/escalation.py": "agentic-workflows-v2-agentic_v2-governance",
+    "agentic-workflows-v2/agentic_v2/install_hints.py": "agentic-workflows-v2-agentic_v2",
+    "agentic-workflows-v2/agentic_v2/integrations/__init__.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/base.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/langchain.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/__init__.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/adapters/__init__.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/adapters/prompt_adapter.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/adapters/resource_adapter.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/adapters/tool_adapter.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/config.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/discovery/__init__.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/discovery/prompts.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/discovery/resources.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/discovery/tools.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/error_envelope.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/protocol/__init__.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/protocol/client.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/protocol/messages.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/results/__init__.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/results/budget.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/results/storage.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/runtime/__init__.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/runtime/backoff.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/runtime/manager.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/transports/__init__.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/transports/base.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/transports/stdio.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/transports/websocket.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/mcp/types.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/metrics.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/otel.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/integrations/tracing.py": "agentic-workflows-v2-agentic_v2-integrations",
+    "agentic-workflows-v2/agentic_v2/langchain/__init__.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/agents.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/config.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/dependencies.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/expressions.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/graph.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/model_builders.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/model_utils.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/models.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/personas.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/response_sanitization.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/result_builder.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/runner.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/state.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/tool_output_sanitization.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/tool_recording_callback.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/langchain/tools.py": "agentic-workflows-v2-agentic_v2-langchain",
+    "agentic-workflows-v2/agentic_v2/logging_config.py": "agentic-workflows-v2-agentic_v2",
+    "agentic-workflows-v2/agentic_v2/middleware/__init__.py": "agentic-workflows-v2-agentic_v2-middleware",
+    "agentic-workflows-v2/agentic_v2/middleware/base.py": "agentic-workflows-v2-agentic_v2-middleware",
+    "agentic-workflows-v2/agentic_v2/middleware/detectors/__init__.py": "agentic-workflows-v2-agentic_v2-middleware",
+    "agentic-workflows-v2/agentic_v2/middleware/detectors/base.py": "agentic-workflows-v2-agentic_v2-middleware",
+    "agentic-workflows-v2/agentic_v2/middleware/detectors/injection.py": "agentic-workflows-v2-agentic_v2-middleware",
+    "agentic-workflows-v2/agentic_v2/middleware/detectors/pii.py": "agentic-workflows-v2-agentic_v2-middleware",
+    "agentic-workflows-v2/agentic_v2/middleware/detectors/secrets.py": "agentic-workflows-v2-agentic_v2-middleware",
+    "agentic-workflows-v2/agentic_v2/middleware/detectors/unicode.py": "agentic-workflows-v2-agentic_v2-middleware",
+    "agentic-workflows-v2/agentic_v2/middleware/policy.py": "agentic-workflows-v2-agentic_v2-middleware",
+    "agentic-workflows-v2/agentic_v2/middleware/response_sanitizer.py": "agentic-workflows-v2-agentic_v2-middleware",
+    "agentic-workflows-v2/agentic_v2/middleware/sanitization.py": "agentic-workflows-v2-agentic_v2-middleware",
+    "agentic-workflows-v2/agentic_v2/models/__init__.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/backends.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/backends_base.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/backends_claude.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/backends_cloud.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/backends_local.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/cache_budget.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/client.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/cloud_discovery.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/discovery_logging.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/discovery_snapshot.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/docker_model_runner_discovery.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/ek_adapters.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/ek_provider.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/fallback_selector.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/foundry_local_discovery.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/lemonade_discovery.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/llm.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/local_discovery.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/model_registry.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/model_stats.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/ollama_discovery.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/price_annotation.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/price_label.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/rate_limit_tracker.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/redis_state.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/retry_utils.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/router.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/sanitization_dispatch.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/secrets.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/smart_router.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/models/weight_integrity.py": "agentic-workflows-v2-agentic_v2-models",
+    "agentic-workflows-v2/agentic_v2/prompts/__init__.py": "agentic-workflows-v2-agentic_v2-prompts",
+    "agentic-workflows-v2/agentic_v2/prompts/registry.py": "agentic-workflows-v2-agentic_v2-prompts",
+    "agentic-workflows-v2/agentic_v2/scoring/__init__.py": "agentic-workflows-v2-agentic_v2-scoring",
+    "agentic-workflows-v2/agentic_v2/scoring/criterion_aggregation.py": "agentic-workflows-v2-agentic_v2-scoring",
+    "agentic-workflows-v2/agentic_v2/scoring/dataset_matching.py": "agentic-workflows-v2-agentic_v2-scoring",
+    "agentic-workflows-v2/agentic_v2/scoring/eval_config.py": "agentic-workflows-v2-agentic_v2-scoring",
+    "agentic-workflows-v2/agentic_v2/scoring/evalkit_bridge.py": "agentic-workflows-v2-agentic_v2-scoring",
+    "agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py": "agentic-workflows-v2-agentic_v2-scoring",
+    "agentic-workflows-v2/agentic_v2/scoring/judge.py": "agentic-workflows-v2-agentic_v2-scoring",
+    "agentic-workflows-v2/agentic_v2/scoring/multidimensional_scoring.py": "agentic-workflows-v2-agentic_v2-scoring",
+    "agentic-workflows-v2/agentic_v2/scoring/rubrics/__init__.py": "agentic-workflows-v2-agentic_v2-scoring",
+    "agentic-workflows-v2/agentic_v2/scoring/scoring_criteria.py": "agentic-workflows-v2-agentic_v2-scoring",
+    "agentic-workflows-v2/agentic_v2/scoring/scoring_profiles.py": "agentic-workflows-v2-agentic_v2-scoring",
+    "agentic-workflows-v2/agentic_v2/scoring/step_scoring.py": "agentic-workflows-v2-agentic_v2-scoring",
+    "agentic-workflows-v2/agentic_v2/security/__init__.py": "agentic-workflows-v2-agentic_v2-security",
+    "agentic-workflows-v2/agentic_v2/security/url_guard.py": "agentic-workflows-v2-agentic_v2-security",
+    "agentic-workflows-v2/agentic_v2/server/__init__.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/_step_events.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/_stream_merge.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/app.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/audit_log.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/auth.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/auth_oidc.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/datasets.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/evaluation.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/execution.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/lifespan.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/middleware/__init__.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/middleware/metrics.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/middleware/rate_limit.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/middleware/tracing.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/models.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/models_settings.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/normalization.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/pack_validation.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/replay_store.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/result_normalization.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/routes/__init__.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/routes/agents.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/routes/catalog.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/routes/chat.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/routes/evaluation_routes.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/routes/health.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/routes/model_finder.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/routes/models.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/routes/runs.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/routes/settings_routes.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/routes/workflows.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/spa.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/server/websocket.py": "agentic-workflows-v2-agentic_v2-server",
+    "agentic-workflows-v2/agentic_v2/settings.py": "agentic-workflows-v2-agentic_v2",
+    "agentic-workflows-v2/agentic_v2/step_references.py": "agentic-workflows-v2-agentic_v2",
+    "agentic-workflows-v2/agentic_v2/tools/__init__.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/base.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/__init__.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/build_ops.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/code_analysis.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/code_execution.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/context_ops.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/file_ops.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/git_ops.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/http_ops.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/memory_ops.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/search_ops.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/shell_ops.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/transform.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/builtin/verify_fact.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/registry.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/tools/subprocess_utils.py": "agentic-workflows-v2-agentic_v2-tools",
+    "agentic-workflows-v2/agentic_v2/ui_settings.py": "agentic-workflows-v2-agentic_v2",
+    "agentic-workflows-v2/agentic_v2/utils/__init__.py": "agentic-workflows-v2-agentic_v2-utils",
+    "agentic-workflows-v2/agentic_v2/utils/path_safety.py": "agentic-workflows-v2-agentic_v2-utils",
+    "agentic-workflows-v2/agentic_v2/utils/sync_bridge.py": "agentic-workflows-v2-agentic_v2-utils",
+    "agentic-workflows-v2/agentic_v2/workflows/__init__.py": "agentic-workflows-v2-agentic_v2-workflows",
+    "agentic-workflows-v2/agentic_v2/workflows/artifact_extractor.py": "agentic-workflows-v2-agentic_v2-workflows",
+    "agentic-workflows-v2/agentic_v2/workflows/lib/__init__.py": "agentic-workflows-v2-agentic_v2-workflows",
+    "agentic-workflows-v2/agentic_v2/workflows/lib/ci_calculator.py": "agentic-workflows-v2-agentic_v2-workflows",
+    "agentic-workflows-v2/agentic_v2/workflows/loader.py": "agentic-workflows-v2-agentic_v2-workflows",
+    "agentic-workflows-v2/agentic_v2/workflows/run_logger.py": "agentic-workflows-v2-agentic_v2-workflows",
+    "agentic-workflows-v2/agentic_v2/workflows/runner.py": "agentic-workflows-v2-agentic_v2-workflows",
+    "agentic-workflows-v2/agentic_v2/workflows/workflow_io.py": "agentic-workflows-v2-agentic_v2-workflows",
+    "agentic-workflows-v2/backend/src/main.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/analyze.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/bridge.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/container_harness.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/diff_verdicts.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/graders.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/integrity_guard.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/judge_free.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/ledger/__init__.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/ledger/blobs.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/ledger/ids.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/ledger/load_report.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/ledger/models.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/ledger/queries.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/ledger/stats.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/ledger/store.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/migrate_reports.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/rubric.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/run_ab.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/solve_sandbox.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/swebench_graders.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/tools/band_cases.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/tools/build_rebench_cases.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/tools/build_swebench_cases.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/tools/drawn_instances.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/tools/mine_cases.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/tools/rebuild_index.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/tools/run_wave.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/tools/verify_cases.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/evals/swe_ab/tree_diff.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/examples/custom_tool.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/examples/mcp_integration_example.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/examples/simple_agent.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/examples/workflow_run.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/examples/yaml_workflow.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/scripts/check_docs_refs.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/scripts/check_suppression_ratchet.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/scripts/generate_schemas.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/scripts/generate_ts_types.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/scripts/run_deep_research.py": "agentic-workflows-v2",
+    "agentic-workflows-v2/shared/src/utils.py": "agentic-workflows-v2",
+    "examples/01_hello_workflow.py": "examples",
+    "examples/03_custom_agent.py": "examples",
+    "examples/04_model_routing.py": "examples",
+    "examples/05_evaluation.py": "examples",
+    "examples/06_adapter_switching.py": "examples",
+    "examples/forced_tool_choice.py": "examples",
+    "examples/resume_and_fork.py": "examples",
+    "examples/sdk_task_orchestrator.py": "examples",
+    "load/compare_to_baseline.py": "load",
+    "load/probe_redis_cas.py": "load",
+    "scripts/build_load_report.py": "scripts",
+    "scripts/check-doc-drift.py": "scripts",
+    "scripts/eval_gate.py": "scripts",
+    "scripts/find-dangling-references.py": "scripts",
+    "scripts/fix-trailing-whitespace.py": "scripts",
+    "scripts/generate-sample-trace.py": "scripts",
+    "scripts/generate_doc_stats.py": "scripts",
+    "scripts/inventory/_common.py": "scripts-inventory",
+    "scripts/inventory/assemble.py": "scripts-inventory",
+    "scripts/inventory/fs_inventory.py": "scripts-inventory",
+    "scripts/inventory/meta_inventory.py": "scripts-inventory",
+    "scripts/inventory/py_inventory.py": "scripts-inventory",
+    "scripts/inventory/render_html.py": "scripts-inventory",
+    "scripts/inventory/run_all.py": "scripts-inventory",
+    "scripts/inventory/ui_inventory.py": "scripts-inventory",
+    "scripts/score-trace.py": "scripts",
+    "scripts/strip_ai_coauthors.py": "scripts",
+    "scripts/validate-workflows.py": "scripts",
+    "scripts/verify_release_artifacts.py": "scripts",
+    "tools/__init__.py": "tools",
+    "tools/agents/__init__.py": "tools-agents",
+    "tools/agents/benchmarks/__init__.py": "tools-agents-benchmarks",
+    "tools/agents/benchmarks/datasets.py": "tools-agents-benchmarks",
+    "tools/agents/benchmarks/evaluation_pipeline.py": "tools-agents-benchmarks",
+    "tools/agents/benchmarks/evaluator_models.py": "tools-agents-benchmarks",
+    "tools/agents/benchmarks/evaluator_reporting.py": "tools-agents-benchmarks",
+    "tools/agents/benchmarks/llm_evaluator.py": "tools-agents-benchmarks",
+    "tools/agents/benchmarks/loader.py": "tools-agents-benchmarks",
+    "tools/agents/benchmarks/registry.py": "tools-agents-benchmarks",
+    "tools/agents/benchmarks/runner.py": "tools-agents-benchmarks",
+    "tools/agents/benchmarks/runner_commands.py": "tools-agents-benchmarks",
+    "tools/agents/benchmarks/runner_ui.py": "tools-agents-benchmarks",
+    "tools/agents/benchmarks/workflow_pipeline.py": "tools-agents-benchmarks",
+    "tools/agents/repo_analyzer/__init__.py": "tools-agents-repo_analyzer",
+    "tools/agents/repo_analyzer/agent.py": "tools-agents-repo_analyzer",
+    "tools/agents/repo_analyzer/tools.py": "tools-agents-repo_analyzer",
+    "tools/core/__init__.py": "tools-core",
+    "tools/core/_encoding.py": "tools-core",
+    "tools/core/cache.py": "tools-core",
+    "tools/core/config.py": "tools-core",
+    "tools/core/errors.py": "tools-core",
+    "tools/core/local_media.py": "tools-core",
+    "tools/core/model_availability.py": "tools-core",
+    "tools/core/prompt_db.py": "tools-core",
+    "tools/core/response_cache.py": "tools-core",
+    "tools/core/tool_init.py": "tools-core",
+    "tools/llm/__init__.py": "tools-llm",
+    "tools/llm/_redact.py": "tools-llm",
+    "tools/llm/bakeoff_reporting.py": "tools-llm",
+    "tools/llm/bakeoff_tasks.py": "tools-llm",
+    "tools/llm/check_provider_limits.py": "tools-llm",
+    "tools/llm/langchain_adapter.py": "tools-llm",
+    "tools/llm/list_gemini.py": "tools-llm",
+    "tools/llm/llm_client.py": "tools-llm",
+    "tools/llm/local_model.py": "tools-llm",
+    "tools/llm/local_model_cli.py": "tools-llm",
+    "tools/llm/local_model_discovery.py": "tools-llm",
+    "tools/llm/local_models.py": "tools-llm",
+    "tools/llm/model_bakeoff.py": "tools-llm",
+    "tools/llm/model_inventory.py": "tools-llm",
+    "tools/llm/model_locks.py": "tools-llm",
+    "tools/llm/model_probe.py": "tools-llm",
+    "tools/llm/model_registry.py": "tools-llm",
+    "tools/llm/probe_config.py": "tools-llm",
+    "tools/llm/probe_discovery.py": "tools-llm",
+    "tools/llm/probe_discovery_providers.py": "tools-llm",
+    "tools/llm/probe_providers.py": "tools-llm",
+    "tools/llm/probe_providers_cloud.py": "tools-llm",
+    "tools/llm/probe_providers_local.py": "tools-llm",
+    "tools/llm/provider_adapters.py": "tools-llm",
+    "tools/llm/rank_models.py": "tools-llm",
+    "tools/llm/run_local_concurrency.py": "tools-llm",
+    "tools/llm/windows_ai.py": "tools-llm"
+  },
+  "edges": [
+    {
+      "from": "agentic-v2-eval-src-agentic_v2_eval",
+      "to": "tools",
+      "weight": 7,
+      "kinds": {
+        "conditional": 4,
+        "eager": 0,
+        "implicit": 7,
+        "lazy": 4,
+        "static": 7,
+        "typeOnly": 3
+      },
+      "evidence": [
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/adapters/llm_client.py",
+          "line": 58,
+          "to": "tools/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 51,
+          "to": "tools/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 52,
+          "to": "tools/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 53,
+          "to": "tools/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 100,
+          "to": "tools/__init__.py",
+          "typeOnly": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-v2-eval-src-agentic_v2_eval",
+      "to": "tools-agents",
+      "weight": 6,
+      "kinds": {
+        "conditional": 3,
+        "eager": 0,
+        "implicit": 6,
+        "lazy": 3,
+        "static": 6,
+        "typeOnly": 3
+      },
+      "evidence": [
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 51,
+          "to": "tools/agents/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 52,
+          "to": "tools/agents/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 53,
+          "to": "tools/agents/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 100,
+          "to": "tools/agents/__init__.py",
+          "typeOnly": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 106,
+          "to": "tools/agents/__init__.py",
+          "typeOnly": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-v2-eval-src-agentic_v2_eval",
+      "to": "tools-agents-benchmarks",
+      "weight": 12,
+      "kinds": {
+        "conditional": 6,
+        "eager": 0,
+        "implicit": 6,
+        "lazy": 6,
+        "static": 12,
+        "typeOnly": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 51,
+          "to": "tools/agents/benchmarks/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 51,
+          "to": "tools/agents/benchmarks/datasets.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 52,
+          "to": "tools/agents/benchmarks/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 52,
+          "to": "tools/agents/benchmarks/loader.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/datasets.py",
+          "line": 53,
+          "to": "tools/agents/benchmarks/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-v2-eval-src-agentic_v2_eval",
+      "to": "tools-llm",
+      "weight": 2,
+      "kinds": {
+        "conditional": 2,
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/adapters/llm_client.py",
+          "line": 58,
+          "to": "tools/llm/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-v2-eval/src/agentic_v2_eval/adapters/llm_client.py",
+          "line": 58,
+          "to": "tools/llm/llm_client.py",
+          "lazy": true,
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2",
+      "to": "agentic-workflows-v2-agentic_v2-agents",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/__init__.py",
+          "line": 8,
+          "to": "agentic-workflows-v2/agentic_v2/agents/__init__.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2",
+      "to": "agentic-workflows-v2-agentic_v2-contracts",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/__init__.py",
+          "line": 35,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2",
+      "to": "agentic-workflows-v2-agentic_v2-engine",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/__init__.py",
+          "line": 57,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/__init__.py",
+          "line": 57,
+          "to": "agentic-workflows-v2/agentic_v2/engine/step.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2",
+      "to": "agentic-workflows-v2-agentic_v2-models",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/__init__.py",
+          "line": 94,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2",
+      "to": "agentic-workflows-v2-agentic_v2-tools",
+      "weight": 4,
+      "kinds": {
+        "eager": 4,
+        "implicit": 2,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/__init__.py",
+          "line": 109,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/__init__.py",
+          "line": 109,
+          "to": "agentic-workflows-v2/agentic_v2/tools/base.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/__init__.py",
+          "line": 110,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/__init__.py",
+          "line": 110,
+          "to": "agentic-workflows-v2/agentic_v2/tools/registry.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-adapters",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/langchain/engine.py",
+          "line": 24,
+          "to": "agentic-workflows-v2/agentic_v2/install_hints.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-adapters",
+      "to": "agentic-workflows-v2-agentic_v2-contracts",
+      "weight": 3,
+      "kinds": {
+        "eager": 3,
+        "static": 3
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/langchain/engine.py",
+          "line": 22,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/native/engine.py",
+          "line": 22,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/workflows.py",
+          "line": 13,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-adapters",
+      "to": "agentic-workflows-v2-agentic_v2-core",
+      "weight": 6,
+      "kinds": {
+        "conditional": 2,
+        "eager": 4,
+        "implicit": 3,
+        "static": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/langchain/__init__.py",
+          "line": 20,
+          "to": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/langchain/__init__.py",
+          "line": 20,
+          "to": "agentic-workflows-v2/agentic_v2/core/errors.py",
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/langchain/engine.py",
+          "line": 23,
+          "to": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/langchain/engine.py",
+          "line": 23,
+          "to": "agentic-workflows-v2/agentic_v2/core/errors.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/registry.py",
+          "line": 22,
+          "to": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-adapters",
+      "to": "agentic-workflows-v2-agentic_v2-engine",
+      "weight": 10,
+      "kinds": {
+        "eager": 10,
+        "implicit": 5,
+        "static": 10
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/native/engine.py",
+          "line": 23,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/native/engine.py",
+          "line": 23,
+          "to": "agentic-workflows-v2/agentic_v2/engine/context.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/native/engine.py",
+          "line": 24,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/native/engine.py",
+          "line": 24,
+          "to": "agentic-workflows-v2/agentic_v2/engine/dag.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/native/engine.py",
+          "line": 25,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-adapters",
+      "to": "agentic-workflows-v2-agentic_v2-langchain",
+      "weight": 10,
+      "kinds": {
+        "conditional": 2,
+        "eager": 8,
+        "implicit": 5,
+        "static": 10
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/__init__.py",
+          "line": 34,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/__init__.py",
+          "line": 34,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/dependencies.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/langchain/__init__.py",
+          "line": 12,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/langchain/__init__.py",
+          "line": 12,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/dependencies.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/langchain/engine.py",
+          "line": 25,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-adapters",
+      "to": "agentic-workflows-v2-agentic_v2-workflows",
+      "weight": 6,
+      "kinds": {
+        "conditional": 4,
+        "eager": 2,
+        "implicit": 3,
+        "lazy": 4,
+        "static": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/native/engine.py",
+          "line": 27,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/native/engine.py",
+          "line": 27,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/loader.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/native/engine.py",
+          "line": 122,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/native/engine.py",
+          "line": 122,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/workflow_io.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/adapters/native/engine.py",
+          "line": 150,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-agents",
+      "to": "agentic-workflows-v2-agentic_v2-adapters",
+      "weight": 2,
+      "kinds": {
+        "conditional": 2,
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/orchestrator.py",
+          "line": 847,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/orchestrator.py",
+          "line": 847,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/registry.py",
+          "lazy": true,
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-agents",
+      "to": "agentic-workflows-v2-agentic_v2-contracts",
+      "weight": 10,
+      "kinds": {
+        "eager": 7,
+        "lazy": 3,
+        "static": 10
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/architect.py",
+          "line": 21,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 43,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/coder.py",
+          "line": 15,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/implementations/claude_agent.py",
+          "line": 32,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/orchestrator.py",
+          "line": 24,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-agents",
+      "to": "agentic-workflows-v2-agentic_v2-engine",
+      "weight": 16,
+      "kinds": {
+        "conditional": 2,
+        "eager": 4,
+        "implicit": 7,
+        "lazy": 12,
+        "static": 16
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 44,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 212,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 212,
+          "to": "agentic-workflows-v2/agentic_v2/engine/tool_recording.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 410,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 410,
+          "to": "agentic-workflows-v2/agentic_v2/engine/tool_execution.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-agents",
+      "to": "agentic-workflows-v2-agentic_v2-governance",
+      "weight": 3,
+      "kinds": {
+        "conditional": 2,
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 3,
+        "static": 3
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 509,
+          "to": "agentic-workflows-v2/agentic_v2/governance/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 509,
+          "to": "agentic-workflows-v2/agentic_v2/governance/approval.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/orchestrator.py",
+          "line": 393,
+          "to": "agentic-workflows-v2/agentic_v2/governance/__init__.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-agents",
+      "to": "agentic-workflows-v2-agentic_v2-integrations",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "implicit": 1,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 45,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 45,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/otel.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-agents",
+      "to": "agentic-workflows-v2-agentic_v2-models",
+      "weight": 9,
+      "kinds": {
+        "eager": 6,
+        "implicit": 1,
+        "lazy": 3,
+        "static": 9
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/architect.py",
+          "line": 22,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 46,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/coder.py",
+          "line": 16,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/config.py",
+          "line": 33,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/implementations/claude_sdk_agent.py",
+          "line": 197,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-agents",
+      "to": "agentic-workflows-v2-agentic_v2-tools",
+      "weight": 3,
+      "kinds": {
+        "eager": 1,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 3
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 52,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 505,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/agents/base.py",
+          "line": 505,
+          "to": "agentic-workflows-v2/agentic_v2/tools/base.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-cli",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 3,
+      "kinds": {
+        "conditional": 2,
+        "eager": 1,
+        "lazy": 2,
+        "static": 3
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/display.py",
+          "line": 171,
+          "to": "agentic-workflows-v2/agentic_v2/install_hints.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 41,
+          "to": "agentic-workflows-v2/agentic_v2/install_hints.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 645,
+          "to": "agentic-workflows-v2/agentic_v2/__init__.py",
+          "lazy": true,
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-cli",
+      "to": "agentic-workflows-v2-agentic_v2-adapters",
+      "weight": 6,
+      "kinds": {
+        "eager": 2,
+        "implicit": 2,
+        "lazy": 4,
+        "static": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/display.py",
+          "line": 249,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/__init__.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/helpers.py",
+          "line": 129,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/helpers.py",
+          "line": 129,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/workflows.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/helpers.py",
+          "line": 156,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/__init__.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 39,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-cli",
+      "to": "agentic-workflows-v2-agentic_v2-contracts",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/helpers.py",
+          "line": 16,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-cli",
+      "to": "agentic-workflows-v2-agentic_v2-core",
+      "weight": 2,
+      "kinds": {
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 171,
+          "to": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 171,
+          "to": "agentic-workflows-v2/agentic_v2/core/errors.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-cli",
+      "to": "agentic-workflows-v2-agentic_v2-devex",
+      "weight": 4,
+      "kinds": {
+        "eager": 2,
+        "implicit": 2,
+        "lazy": 2,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 40,
+          "to": "agentic-workflows-v2/agentic_v2/devex/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 40,
+          "to": "agentic-workflows-v2/agentic_v2/devex/cli.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 541,
+          "to": "agentic-workflows-v2/agentic_v2/devex/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 541,
+          "to": "agentic-workflows-v2/agentic_v2/devex/workflow_linter.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-cli",
+      "to": "agentic-workflows-v2-agentic_v2-engine",
+      "weight": 3,
+      "kinds": {
+        "eager": 2,
+        "implicit": 1,
+        "lazy": 1,
+        "static": 3
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/helpers.py",
+          "line": 17,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/helpers.py",
+          "line": 17,
+          "to": "agentic-workflows-v2/agentic_v2/engine/llm_placeholder.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 444,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-cli",
+      "to": "agentic-workflows-v2-agentic_v2-integrations",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "implicit": 1,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 42,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 42,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/otel.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-cli",
+      "to": "agentic-workflows-v2-agentic_v2-langchain",
+      "weight": 7,
+      "kinds": {
+        "conditional": 7,
+        "eager": 0,
+        "implicit": 2,
+        "lazy": 4,
+        "static": 7
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/display.py",
+          "line": 168,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/display.py",
+          "line": 169,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/display.py",
+          "line": 227,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/display.py",
+          "line": 227,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/tools.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/cli/main.py",
+          "line": 65,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-core",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/core/tenant.py",
+          "line": 26,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-core",
+      "to": "agentic-workflows-v2-agentic_v2-contracts",
+      "weight": 10,
+      "kinds": {
+        "eager": 1,
+        "implicit": 4,
+        "static": 10,
+        "typeOnly": 9
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "line": 24,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/core/protocols.py",
+          "line": 42,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py",
+          "typeOnly": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/core/protocols.py",
+          "line": 43,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py",
+          "typeOnly": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/core/protocols.py",
+          "line": 43,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/sanitization.py",
+          "typeOnly": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/core/protocols.py",
+          "line": 44,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py",
+          "typeOnly": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-core",
+      "to": "agentic-workflows-v2-agentic_v2-engine",
+      "weight": 2,
+      "kinds": {
+        "eager": 0,
+        "implicit": 1,
+        "static": 2,
+        "typeOnly": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/core/protocols.py",
+          "line": 47,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "typeOnly": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/core/protocols.py",
+          "line": 47,
+          "to": "agentic-workflows-v2/agentic_v2/engine/context.py",
+          "typeOnly": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-devex",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/devex/workflow_linter.py",
+          "line": 19,
+          "to": "agentic-workflows-v2/agentic_v2/step_references.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-devex",
+      "to": "agentic-workflows-v2-agentic_v2-workflows",
+      "weight": 2,
+      "kinds": {
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/devex/workflow_linter.py",
+          "line": 146,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/devex/workflow_linter.py",
+          "line": 146,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/loader.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-engine",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 6,
+      "kinds": {
+        "eager": 2,
+        "lazy": 4,
+        "static": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/agent_resolver.py",
+          "line": 38,
+          "to": "agentic-workflows-v2/agentic_v2/artifact_overlay.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/agent_resolver.py",
+          "line": 527,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/llm_placeholder.py",
+          "line": 61,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/step.py",
+          "line": 16,
+          "to": "agentic-workflows-v2/agentic_v2/artifact_contracts.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/tool_execution.py",
+          "line": 444,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-engine",
+      "to": "agentic-workflows-v2-agentic_v2-contracts",
+      "weight": 13,
+      "kinds": {
+        "eager": 9,
+        "implicit": 3,
+        "lazy": 2,
+        "static": 13,
+        "typeOnly": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/dag_executor.py",
+          "line": 27,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/executor.py",
+          "line": 35,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/expressions.py",
+          "line": 20,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/llm_output_parsing.py",
+          "line": 546,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/llm_output_parsing.py",
+          "line": 573,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-engine",
+      "to": "agentic-workflows-v2-agentic_v2-core",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "implicit": 1,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/consensus.py",
+          "line": 34,
+          "to": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/consensus.py",
+          "line": 34,
+          "to": "agentic-workflows-v2/agentic_v2/core/errors.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-engine",
+      "to": "agentic-workflows-v2-agentic_v2-governance",
+      "weight": 4,
+      "kinds": {
+        "conditional": 4,
+        "eager": 0,
+        "implicit": 2,
+        "lazy": 4,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/ek_step_delegation.py",
+          "line": 382,
+          "to": "agentic-workflows-v2/agentic_v2/governance/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/ek_step_delegation.py",
+          "line": 382,
+          "to": "agentic-workflows-v2/agentic_v2/governance/approval.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/tool_execution.py",
+          "line": 621,
+          "to": "agentic-workflows-v2/agentic_v2/governance/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/tool_execution.py",
+          "line": 621,
+          "to": "agentic-workflows-v2/agentic_v2/governance/approval.py",
+          "lazy": true,
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-engine",
+      "to": "agentic-workflows-v2-agentic_v2-integrations",
+      "weight": 4,
+      "kinds": {
+        "eager": 4,
+        "implicit": 2,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/agent_resolver.py",
+          "line": 39,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/agent_resolver.py",
+          "line": 39,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/otel.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/dag_executor.py",
+          "line": 28,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/dag_executor.py",
+          "line": 28,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/otel.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-engine",
+      "to": "agentic-workflows-v2-agentic_v2-models",
+      "weight": 20,
+      "kinds": {
+        "conditional": 2,
+        "eager": 12,
+        "implicit": 9,
+        "lazy": 4,
+        "static": 20,
+        "typeOnly": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/agent_resolver.py",
+          "line": 40,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/agent_resolver.py",
+          "line": 40,
+          "to": "agentic-workflows-v2/agentic_v2/models/router.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/agent_resolver.py",
+          "line": 570,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/agent_resolver.py",
+          "line": 570,
+          "to": "agentic-workflows-v2/agentic_v2/models/client.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/ek_step_delegation.py",
+          "line": 85,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-engine",
+      "to": "agentic-workflows-v2-agentic_v2-prompts",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "implicit": 1,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/prompt_assembly.py",
+          "line": 26,
+          "to": "agentic-workflows-v2/agentic_v2/prompts/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/prompt_assembly.py",
+          "line": 26,
+          "to": "agentic-workflows-v2/agentic_v2/prompts/registry.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-engine",
+      "to": "agentic-workflows-v2-agentic_v2-security",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "implicit": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/integrity_step.py",
+          "line": 32,
+          "to": "agentic-workflows-v2/agentic_v2/security/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-engine",
+      "to": "agentic-workflows-v2-agentic_v2-tools",
+      "weight": 6,
+      "kinds": {
+        "eager": 1,
+        "implicit": 2,
+        "lazy": 5,
+        "static": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/ek_step_delegation.py",
+          "line": 376,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/ek_step_delegation.py",
+          "line": 376,
+          "to": "agentic-workflows-v2/agentic_v2/tools/base.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/executor.py",
+          "line": 37,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/tool_execution.py",
+          "line": 202,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/engine/tool_execution.py",
+          "line": 618,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py",
+          "lazy": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-governance",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/governance/approval.py",
+          "line": 43,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-integrations",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 1,
+      "kinds": {
+        "eager": 0,
+        "lazy": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/mcp/results/budget.py",
+          "line": 25,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-integrations",
+      "to": "agentic-workflows-v2-agentic_v2-engine",
+      "weight": 2,
+      "kinds": {
+        "conditional": 2,
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 199,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 199,
+          "to": "agentic-workflows-v2/agentic_v2/engine/tool_execution.py",
+          "lazy": true,
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-integrations",
+      "to": "agentic-workflows-v2-agentic_v2-governance",
+      "weight": 2,
+      "kinds": {
+        "conditional": 2,
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 200,
+          "to": "agentic-workflows-v2/agentic_v2/governance/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 200,
+          "to": "agentic-workflows-v2/agentic_v2/governance/approval.py",
+          "lazy": true,
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-integrations",
+      "to": "agentic-workflows-v2-agentic_v2-models",
+      "weight": 4,
+      "kinds": {
+        "eager": 4,
+        "implicit": 2,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 36,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 36,
+          "to": "agentic-workflows-v2/agentic_v2/models/client.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 37,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 37,
+          "to": "agentic-workflows-v2/agentic_v2/models/router.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-integrations",
+      "to": "agentic-workflows-v2-agentic_v2-tools",
+      "weight": 6,
+      "kinds": {
+        "conditional": 2,
+        "eager": 4,
+        "implicit": 3,
+        "lazy": 2,
+        "static": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 38,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 38,
+          "to": "agentic-workflows-v2/agentic_v2/tools/base.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 39,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 39,
+          "to": "agentic-workflows-v2/agentic_v2/tools/base.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/integrations/langchain.py",
+          "line": 201,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 14,
+      "kinds": {
+        "conditional": 1,
+        "eager": 10,
+        "lazy": 4,
+        "static": 14
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/config.py",
+          "line": 19,
+          "to": "agentic-workflows-v2/agentic_v2/artifact_contracts.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/config.py",
+          "line": 24,
+          "to": "agentic-workflows-v2/agentic_v2/step_references.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/dependencies.py",
+          "line": 5,
+          "to": "agentic-workflows-v2/agentic_v2/install_hints.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py",
+          "line": 40,
+          "to": "agentic-workflows-v2/agentic_v2/artifact_contracts.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py",
+          "line": 45,
+          "to": "agentic-workflows-v2/agentic_v2/artifact_overlay.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "agentic-workflows-v2-agentic_v2-contracts",
+      "weight": 6,
+      "kinds": {
+        "eager": 6,
+        "implicit": 2,
+        "static": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/result_builder.py",
+          "line": 25,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/result_builder.py",
+          "line": 26,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/result_builder.py",
+          "line": 26,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/result_conversion.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/result_builder.py",
+          "line": 27,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/result_builder.py",
+          "line": 27,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/result_conversion.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "agentic-workflows-v2-agentic_v2-engine",
+      "weight": 16,
+      "kinds": {
+        "eager": 8,
+        "implicit": 8,
+        "lazy": 8,
+        "static": 16
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/expressions.py",
+          "line": 32,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/expressions.py",
+          "line": 32,
+          "to": "agentic-workflows-v2/agentic_v2/engine/expressions.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py",
+          "line": 46,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py",
+          "line": 46,
+          "to": "agentic-workflows-v2/agentic_v2/engine/consensus.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py",
+          "line": 47,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "agentic-workflows-v2-agentic_v2-governance",
+      "weight": 2,
+      "kinds": {
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tools.py",
+          "line": 60,
+          "to": "agentic-workflows-v2/agentic_v2/governance/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tools.py",
+          "line": 60,
+          "to": "agentic-workflows-v2/agentic_v2/governance/approval.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "agentic-workflows-v2-agentic_v2-integrations",
+      "weight": 10,
+      "kinds": {
+        "eager": 10,
+        "implicit": 5,
+        "static": 10
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/graph.py",
+          "line": 28,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/graph.py",
+          "line": 28,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/base.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py",
+          "line": 53,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py",
+          "line": 53,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/base.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py",
+          "line": 54,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "agentic-workflows-v2-agentic_v2-middleware",
+      "weight": 4,
+      "kinds": {
+        "eager": 4,
+        "implicit": 2,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/response_sanitization.py",
+          "line": 26,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/response_sanitization.py",
+          "line": 26,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/response_sanitizer.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tool_output_sanitization.py",
+          "line": 20,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tool_output_sanitization.py",
+          "line": 20,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/sanitization.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "agentic-workflows-v2-agentic_v2-models",
+      "weight": 50,
+      "kinds": {
+        "conditional": 4,
+        "eager": 8,
+        "implicit": 25,
+        "lazy": 40,
+        "static": 50,
+        "typeOnly": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py",
+          "line": 792,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py",
+          "line": 792,
+          "to": "agentic-workflows-v2/agentic_v2/models/model_registry.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/model_builders.py",
+          "line": 95,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/model_builders.py",
+          "line": 95,
+          "to": "agentic-workflows-v2/agentic_v2/models/model_registry.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/model_builders.py",
+          "line": 304,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "lazy": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "agentic-workflows-v2-agentic_v2-prompts",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/agents.py",
+          "line": 19,
+          "to": "agentic-workflows-v2/agentic_v2/prompts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/personas.py",
+          "line": 19,
+          "to": "agentic-workflows-v2/agentic_v2/prompts/__init__.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "agentic-workflows-v2-agentic_v2-security",
+      "weight": 3,
+      "kinds": {
+        "eager": 3,
+        "implicit": 2,
+        "static": 3
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tools.py",
+          "line": 27,
+          "to": "agentic-workflows-v2/agentic_v2/security/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tools.py",
+          "line": 28,
+          "to": "agentic-workflows-v2/agentic_v2/security/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tools.py",
+          "line": 28,
+          "to": "agentic-workflows-v2/agentic_v2/security/url_guard.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "agentic-workflows-v2-agentic_v2-tools",
+      "weight": 5,
+      "kinds": {
+        "eager": 5,
+        "implicit": 3,
+        "static": 5
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tools.py",
+          "line": 30,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tools.py",
+          "line": 30,
+          "to": "agentic-workflows-v2/agentic_v2/tools/builtin/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tools.py",
+          "line": 30,
+          "to": "agentic-workflows-v2/agentic_v2/tools/builtin/shell_ops.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tools.py",
+          "line": 31,
+          "to": "agentic-workflows-v2/agentic_v2/tools/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tools.py",
+          "line": 31,
+          "to": "agentic-workflows-v2/agentic_v2/tools/subprocess_utils.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "agentic-workflows-v2-agentic_v2-utils",
+      "weight": 10,
+      "kinds": {
+        "eager": 10,
+        "implicit": 5,
+        "static": 10
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/config.py",
+          "line": 28,
+          "to": "agentic-workflows-v2/agentic_v2/utils/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/config.py",
+          "line": 28,
+          "to": "agentic-workflows-v2/agentic_v2/utils/path_safety.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/runner.py",
+          "line": 33,
+          "to": "agentic-workflows-v2/agentic_v2/utils/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/runner.py",
+          "line": 33,
+          "to": "agentic-workflows-v2/agentic_v2/utils/path_safety.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/tool_output_sanitization.py",
+          "line": 22,
+          "to": "agentic-workflows-v2/agentic_v2/utils/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "tools",
+      "weight": 1,
+      "kinds": {
+        "conditional": 1,
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/model_builders.py",
+          "line": 69,
+          "to": "tools/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-langchain",
+      "to": "tools-llm",
+      "weight": 2,
+      "kinds": {
+        "conditional": 2,
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/model_builders.py",
+          "line": 69,
+          "to": "tools/llm/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/langchain/model_builders.py",
+          "line": 69,
+          "to": "tools/llm/llm_client.py",
+          "lazy": true,
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-middleware",
+      "to": "agentic-workflows-v2-agentic_v2-contracts",
+      "weight": 8,
+      "kinds": {
+        "eager": 8,
+        "implicit": 4,
+        "static": 8
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/middleware/base.py",
+          "line": 12,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/middleware/base.py",
+          "line": 12,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/sanitization.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/middleware/policy.py",
+          "line": 12,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/middleware/policy.py",
+          "line": 12,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/sanitization.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/middleware/response_sanitizer.py",
+          "line": 12,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-models",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 6,
+      "kinds": {
+        "conditional": 1,
+        "eager": 0,
+        "lazy": 6,
+        "static": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/client.py",
+          "line": 265,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/client.py",
+          "line": 589,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/client.py",
+          "line": 947,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/client.py",
+          "line": 981,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/client.py",
+          "line": 1011,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-models",
+      "to": "agentic-workflows-v2-agentic_v2-core",
+      "weight": 10,
+      "kinds": {
+        "conditional": 4,
+        "eager": 0,
+        "implicit": 5,
+        "lazy": 8,
+        "static": 10,
+        "typeOnly": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "line": 60,
+          "to": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "typeOnly": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "line": 60,
+          "to": "agentic-workflows-v2/agentic_v2/core/errors.py",
+          "typeOnly": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "line": 66,
+          "to": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "line": 66,
+          "to": "agentic-workflows-v2/agentic_v2/core/errors.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/retry_utils.py",
+          "line": 105,
+          "to": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "lazy": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-models",
+      "to": "agentic-workflows-v2-agentic_v2-integrations",
+      "weight": 4,
+      "kinds": {
+        "conditional": 4,
+        "eager": 0,
+        "implicit": 2,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/smart_router.py",
+          "line": 97,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/smart_router.py",
+          "line": 97,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/metrics.py",
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/smart_router.py",
+          "line": 100,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/smart_router.py",
+          "line": 100,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/metrics.py",
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-models",
+      "to": "agentic-workflows-v2-agentic_v2-langchain",
+      "weight": 6,
+      "kinds": {
+        "eager": 0,
+        "implicit": 3,
+        "lazy": 6,
+        "static": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/discovery_snapshot.py",
+          "line": 149,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/discovery_snapshot.py",
+          "line": 149,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/model_utils.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/model_registry.py",
+          "line": 164,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/model_registry.py",
+          "line": 164,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/model_utils.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/model_registry.py",
+          "line": 276,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "lazy": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-models",
+      "to": "agentic-workflows-v2-agentic_v2-middleware",
+      "weight": 12,
+      "kinds": {
+        "eager": 0,
+        "implicit": 6,
+        "lazy": 4,
+        "static": 12,
+        "typeOnly": 8
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/client.py",
+          "line": 36,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/__init__.py",
+          "typeOnly": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/client.py",
+          "line": 36,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/response_sanitizer.py",
+          "typeOnly": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/client.py",
+          "line": 37,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/__init__.py",
+          "typeOnly": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/client.py",
+          "line": 37,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/sanitization.py",
+          "typeOnly": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/client.py",
+          "line": 1048,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/__init__.py",
+          "lazy": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-models",
+      "to": "tools",
+      "weight": 1,
+      "kinds": {
+        "eager": 1,
+        "implicit": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/llm.py",
+          "line": 6,
+          "to": "tools/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-models",
+      "to": "tools-llm",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "implicit": 1,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/llm.py",
+          "line": 6,
+          "to": "tools/llm/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/models/llm.py",
+          "line": 6,
+          "to": "tools/llm/llm_client.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-scoring",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 1,
+      "kinds": {
+        "eager": 0,
+        "lazy": 1,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py",
+          "line": 748,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-scoring",
+      "to": "agentic-workflows-v2-agentic_v2-contracts",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py",
+          "line": 39,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/scoring_criteria.py",
+          "line": 16,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-scoring",
+      "to": "agentic-workflows-v2-agentic_v2-engine",
+      "weight": 4,
+      "kinds": {
+        "eager": 0,
+        "implicit": 2,
+        "lazy": 2,
+        "static": 4,
+        "typeOnly": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/step_scoring.py",
+          "line": 17,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "typeOnly": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/step_scoring.py",
+          "line": 17,
+          "to": "agentic-workflows-v2/agentic_v2/engine/executor.py",
+          "typeOnly": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/step_scoring.py",
+          "line": 235,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/step_scoring.py",
+          "line": 235,
+          "to": "agentic-workflows-v2/agentic_v2/engine/executor.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-scoring",
+      "to": "agentic-workflows-v2-agentic_v2-evaluation",
+      "weight": 6,
+      "kinds": {
+        "eager": 6,
+        "implicit": 3,
+        "static": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py",
+          "line": 40,
+          "to": "agentic-workflows-v2/agentic_v2/evaluation/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py",
+          "line": 40,
+          "to": "agentic-workflows-v2/agentic_v2/evaluation/normalization.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/judge.py",
+          "line": 41,
+          "to": "agentic-workflows-v2/agentic_v2/evaluation/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/judge.py",
+          "line": 41,
+          "to": "agentic-workflows-v2/agentic_v2/evaluation/normalization.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/scoring_criteria.py",
+          "line": 17,
+          "to": "agentic-workflows-v2/agentic_v2/evaluation/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-scoring",
+      "to": "agentic-workflows-v2-agentic_v2-models",
+      "weight": 4,
+      "kinds": {
+        "conditional": 2,
+        "eager": 2,
+        "implicit": 2,
+        "lazy": 2,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/judge.py",
+          "line": 42,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/judge.py",
+          "line": 42,
+          "to": "agentic-workflows-v2/agentic_v2/models/client.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/judge.py",
+          "line": 502,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/judge.py",
+          "line": 502,
+          "to": "agentic-workflows-v2/agentic_v2/models/model_registry.py",
+          "lazy": true,
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-scoring",
+      "to": "agentic-workflows-v2-agentic_v2-prompts",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "implicit": 1,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/judge.py",
+          "line": 43,
+          "to": "agentic-workflows-v2/agentic_v2/prompts/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/judge.py",
+          "line": 43,
+          "to": "agentic-workflows-v2/agentic_v2/prompts/registry.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-scoring",
+      "to": "agentic-workflows-v2-agentic_v2-workflows",
+      "weight": 6,
+      "kinds": {
+        "eager": 6,
+        "implicit": 3,
+        "static": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/dataset_matching.py",
+          "line": 27,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/dataset_matching.py",
+          "line": 27,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/loader.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py",
+          "line": 41,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/evaluation_scoring.py",
+          "line": 41,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/loader.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/scoring/scoring_criteria.py",
+          "line": 18,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 19,
+      "kinds": {
+        "conditional": 2,
+        "eager": 16,
+        "lazy": 3,
+        "static": 19
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/app.py",
+          "line": 19,
+          "to": "agentic-workflows-v2/agentic_v2/logging_config.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/app.py",
+          "line": 20,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/audit_log.py",
+          "line": 27,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/auth_oidc.py",
+          "line": 22,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 53,
+          "to": "agentic-workflows-v2/agentic_v2/install_hints.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-adapters",
+      "weight": 5,
+      "kinds": {
+        "eager": 1,
+        "implicit": 1,
+        "lazy": 4,
+        "static": 5
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 318,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 318,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/workflows.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/lifespan.py",
+          "line": 15,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/routes/workflows.py",
+          "line": 179,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/__init__.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/routes/workflows.py",
+          "line": 395,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/__init__.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-contracts",
+      "weight": 19,
+      "kinds": {
+        "eager": 19,
+        "implicit": 7,
+        "static": 19
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/evaluation.py",
+          "line": 24,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 50,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/models.py",
+          "line": 45,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/result_normalization.py",
+          "line": 39,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/result_normalization.py",
+          "line": 40,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-core",
+      "weight": 24,
+      "kinds": {
+        "conditional": 2,
+        "eager": 20,
+        "implicit": 12,
+        "lazy": 4,
+        "static": 24
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/app.py",
+          "line": 144,
+          "to": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/app.py",
+          "line": 144,
+          "to": "agentic-workflows-v2/agentic_v2/core/errors.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 35,
+          "to": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 35,
+          "to": "agentic-workflows-v2/agentic_v2/core/tenant.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 51,
+          "to": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-engine",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "implicit": 1,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 52,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 52,
+          "to": "agentic-workflows-v2/agentic_v2/engine/llm_placeholder.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-evaluation",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "implicit": 1,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/normalization.py",
+          "line": 17,
+          "to": "agentic-workflows-v2/agentic_v2/evaluation/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/normalization.py",
+          "line": 17,
+          "to": "agentic-workflows-v2/agentic_v2/evaluation/normalization.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-integrations",
+      "weight": 14,
+      "kinds": {
+        "eager": 12,
+        "implicit": 7,
+        "lazy": 2,
+        "static": 14
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/app.py",
+          "line": 171,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/app.py",
+          "line": 171,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/metrics.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 72,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 72,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/otel.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/lifespan.py",
+          "line": 18,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-langchain",
+      "weight": 34,
+      "kinds": {
+        "conditional": 14,
+        "eager": 10,
+        "implicit": 15,
+        "lazy": 19,
+        "static": 34
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 54,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 54,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/config.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 55,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 55,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/dependencies.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 62,
+          "to": "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-middleware",
+      "weight": 2,
+      "kinds": {
+        "conditional": 2,
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/lifespan.py",
+          "line": 50,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/lifespan.py",
+          "line": 50,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/sanitization.py",
+          "lazy": true,
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-models",
+      "weight": 21,
+      "kinds": {
+        "conditional": 2,
+        "eager": 9,
+        "implicit": 10,
+        "lazy": 10,
+        "static": 21,
+        "typeOnly": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/auth.py",
+          "line": 45,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/auth.py",
+          "line": 45,
+          "to": "agentic-workflows-v2/agentic_v2/models/secrets.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/lifespan.py",
+          "line": 20,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/pack_validation.py",
+          "line": 29,
+          "to": "agentic-workflows-v2/agentic_v2/models/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/pack_validation.py",
+          "line": 29,
+          "to": "agentic-workflows-v2/agentic_v2/models/model_registry.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-scoring",
+      "weight": 22,
+      "kinds": {
+        "eager": 18,
+        "implicit": 11,
+        "lazy": 4,
+        "static": 22
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 40,
+          "to": "agentic-workflows-v2/agentic_v2/scoring/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 40,
+          "to": "agentic-workflows-v2/agentic_v2/scoring/dataset_matching.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 53,
+          "to": "agentic-workflows-v2/agentic_v2/scoring/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 53,
+          "to": "agentic-workflows-v2/agentic_v2/scoring/eval_config.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 54,
+          "to": "agentic-workflows-v2/agentic_v2/scoring/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-security",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "implicit": 1,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/routes/settings_routes.py",
+          "line": 28,
+          "to": "agentic-workflows-v2/agentic_v2/security/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/routes/settings_routes.py",
+          "line": 28,
+          "to": "agentic-workflows-v2/agentic_v2/security/url_guard.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-utils",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "implicit": 1,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/routes/runs.py",
+          "line": 23,
+          "to": "agentic-workflows-v2/agentic_v2/utils/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/routes/runs.py",
+          "line": 23,
+          "to": "agentic-workflows-v2/agentic_v2/utils/path_safety.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "agentic-workflows-v2-agentic_v2-workflows",
+      "weight": 14,
+      "kinds": {
+        "conditional": 2,
+        "eager": 12,
+        "implicit": 7,
+        "lazy": 2,
+        "static": 14
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/evaluation.py",
+          "line": 49,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/evaluation.py",
+          "line": 49,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/loader.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 77,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/execution.py",
+          "line": 77,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/run_logger.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/result_normalization.py",
+          "line": 53,
+          "to": "agentic-workflows-v2/agentic_v2/workflows/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "tools",
+      "weight": 4,
+      "kinds": {
+        "conditional": 4,
+        "eager": 0,
+        "implicit": 4,
+        "lazy": 4,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 123,
+          "to": "tools/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 692,
+          "to": "tools/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 734,
+          "to": "tools/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 770,
+          "to": "tools/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "tools-agents",
+      "weight": 4,
+      "kinds": {
+        "conditional": 4,
+        "eager": 0,
+        "implicit": 4,
+        "lazy": 4,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 123,
+          "to": "tools/agents/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 692,
+          "to": "tools/agents/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 734,
+          "to": "tools/agents/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 770,
+          "to": "tools/agents/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-server",
+      "to": "tools-agents-benchmarks",
+      "weight": 8,
+      "kinds": {
+        "conditional": 8,
+        "eager": 0,
+        "implicit": 4,
+        "lazy": 8,
+        "static": 8
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 123,
+          "to": "tools/agents/benchmarks/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 123,
+          "to": "tools/agents/benchmarks/datasets.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 692,
+          "to": "tools/agents/benchmarks/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 692,
+          "to": "tools/agents/benchmarks/loader.py",
+          "lazy": true,
+          "conditional": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/server/datasets.py",
+          "line": 734,
+          "to": "tools/agents/benchmarks/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-tools",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 5,
+      "kinds": {
+        "eager": 3,
+        "lazy": 2,
+        "static": 5
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/code_analysis.py",
+          "line": 132,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py",
+          "lazy": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/file_ops.py",
+          "line": 12,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/git_ops.py",
+          "line": 9,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/http_ops.py",
+          "line": 14,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/memory_ops.py",
+          "line": 53,
+          "to": "agentic-workflows-v2/agentic_v2/settings.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-tools",
+      "to": "agentic-workflows-v2-agentic_v2-engine",
+      "weight": 2,
+      "kinds": {
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/base.py",
+          "line": 83,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/base.py",
+          "line": 83,
+          "to": "agentic-workflows-v2/agentic_v2/engine/tool_execution.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-tools",
+      "to": "agentic-workflows-v2-agentic_v2-governance",
+      "weight": 2,
+      "kinds": {
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/base.py",
+          "line": 84,
+          "to": "agentic-workflows-v2/agentic_v2/governance/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/base.py",
+          "line": 84,
+          "to": "agentic-workflows-v2/agentic_v2/governance/approval.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-tools",
+      "to": "agentic-workflows-v2-agentic_v2-security",
+      "weight": 3,
+      "kinds": {
+        "eager": 3,
+        "implicit": 2,
+        "static": 3
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/file_ops.py",
+          "line": 11,
+          "to": "agentic-workflows-v2/agentic_v2/security/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/http_ops.py",
+          "line": 13,
+          "to": "agentic-workflows-v2/agentic_v2/security/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/http_ops.py",
+          "line": 13,
+          "to": "agentic-workflows-v2/agentic_v2/security/url_guard.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-tools",
+      "to": "agentic-workflows-v2-agentic_v2-utils",
+      "weight": 6,
+      "kinds": {
+        "eager": 6,
+        "implicit": 3,
+        "static": 6
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/code_analysis.py",
+          "line": 9,
+          "to": "agentic-workflows-v2/agentic_v2/utils/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/code_analysis.py",
+          "line": 9,
+          "to": "agentic-workflows-v2/agentic_v2/utils/path_safety.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/file_ops.py",
+          "line": 13,
+          "to": "agentic-workflows-v2/agentic_v2/utils/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/file_ops.py",
+          "line": 13,
+          "to": "agentic-workflows-v2/agentic_v2/utils/path_safety.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/tools/builtin/git_ops.py",
+          "line": 10,
+          "to": "agentic-workflows-v2/agentic_v2/utils/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-workflows",
+      "to": "agentic-workflows-v2-agentic_v2",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/loader.py",
+          "line": 28,
+          "to": "agentic-workflows-v2/agentic_v2/artifact_contracts.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/loader.py",
+          "line": 36,
+          "to": "agentic-workflows-v2/agentic_v2/step_references.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-workflows",
+      "to": "agentic-workflows-v2-agentic_v2-adapters",
+      "weight": 2,
+      "kinds": {
+        "conditional": 2,
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/runner.py",
+          "line": 335,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/runner.py",
+          "line": 335,
+          "to": "agentic-workflows-v2/agentic_v2/adapters/registry.py",
+          "lazy": true,
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-workflows",
+      "to": "agentic-workflows-v2-agentic_v2-contracts",
+      "weight": 4,
+      "kinds": {
+        "eager": 4,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/artifact_extractor.py",
+          "line": 21,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/run_logger.py",
+          "line": 22,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/runner.py",
+          "line": 20,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/workflow_io.py",
+          "line": 16,
+          "to": "agentic-workflows-v2/agentic_v2/contracts/__init__.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-workflows",
+      "to": "agentic-workflows-v2-agentic_v2-core",
+      "weight": 2,
+      "kinds": {
+        "eager": 2,
+        "implicit": 1,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/run_logger.py",
+          "line": 23,
+          "to": "agentic-workflows-v2/agentic_v2/core/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/run_logger.py",
+          "line": 23,
+          "to": "agentic-workflows-v2/agentic_v2/core/tenant.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-workflows",
+      "to": "agentic-workflows-v2-agentic_v2-engine",
+      "weight": 22,
+      "kinds": {
+        "eager": 20,
+        "implicit": 11,
+        "lazy": 2,
+        "static": 22
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/loader.py",
+          "line": 33,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/loader.py",
+          "line": 33,
+          "to": "agentic-workflows-v2/agentic_v2/engine/agent_resolver.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/loader.py",
+          "line": 34,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/loader.py",
+          "line": 34,
+          "to": "agentic-workflows-v2/agentic_v2/engine/dag.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/loader.py",
+          "line": 35,
+          "to": "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-workflows",
+      "to": "agentic-workflows-v2-agentic_v2-evaluation",
+      "weight": 4,
+      "kinds": {
+        "eager": 2,
+        "implicit": 2,
+        "lazy": 2,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/lib/ci_calculator.py",
+          "line": 20,
+          "to": "agentic-workflows-v2/agentic_v2/evaluation/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/lib/ci_calculator.py",
+          "line": 20,
+          "to": "agentic-workflows-v2/agentic_v2/evaluation/normalization.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/loader.py",
+          "line": 407,
+          "to": "agentic-workflows-v2/agentic_v2/evaluation/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/loader.py",
+          "line": 407,
+          "to": "agentic-workflows-v2/agentic_v2/evaluation/normalization.py",
+          "lazy": true
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-workflows",
+      "to": "agentic-workflows-v2-agentic_v2-integrations",
+      "weight": 4,
+      "kinds": {
+        "eager": 4,
+        "implicit": 2,
+        "static": 4
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/runner.py",
+          "line": 26,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/runner.py",
+          "line": 26,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/base.py"
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/runner.py",
+          "line": 27,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/runner.py",
+          "line": 27,
+          "to": "agentic-workflows-v2/agentic_v2/integrations/tracing.py"
+        }
+      ]
+    },
+    {
+      "from": "agentic-workflows-v2-agentic_v2-workflows",
+      "to": "agentic-workflows-v2-agentic_v2-middleware",
+      "weight": 2,
+      "kinds": {
+        "conditional": 2,
+        "eager": 0,
+        "implicit": 1,
+        "lazy": 2,
+        "static": 2
+      },
+      "evidence": [
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/runner.py",
+          "line": 148,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "agentic-workflows-v2/agentic_v2/workflows/runner.py",
+          "line": 148,
+          "to": "agentic-workflows-v2/agentic_v2/middleware/sanitization.py",
+          "lazy": true,
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "tools",
+      "to": "tools-agents",
+      "weight": 1,
+      "kinds": {
+        "conditional": 1,
+        "eager": 0,
+        "static": 1
+      },
+      "evidence": [
+        {
+          "file": "tools/__init__.py",
+          "line": 24,
+          "to": "tools/agents/__init__.py",
+          "conditional": true
+        }
+      ]
+    },
+    {
+      "from": "tools-agents-benchmarks",
+      "to": "tools-llm",
+      "weight": 8,
+      "kinds": {
+        "conditional": 4,
+        "eager": 0,
+        "implicit": 4,
+        "lazy": 8,
+        "static": 8
+      },
+      "evidence": [
+        {
+          "file": "tools/agents/benchmarks/llm_evaluator.py",
+          "line": 264,
+          "to": "tools/llm/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "tools/agents/benchmarks/llm_evaluator.py",
+          "line": 264,
+          "to": "tools/llm/llm_client.py",
+          "lazy": true
+        },
+        {
+          "file": "tools/agents/benchmarks/runner.py",
+          "line": 127,
+          "to": "tools/llm/__init__.py",
+          "lazy": true,
+          "implicit": true
+        },
+        {
+          "file": "tools/agents/benchmarks/runner.py",
+          "line": 127,
+          "to": "tools/llm/llm_client.py",
+          "lazy": true
+        },
+        {
+          "file": "tools/agents/benchmarks/runner_commands.py",
+          "line": 126,
+          "to": "tools/llm/__init__.py",
+          "lazy": true,
+          "conditional": true,
+          "implicit": true
+        }
+      ]
+    },
+    {
+      "from": "tools-llm",
+      "to": "tools-core",
+      "weight": 12,
+      "kinds": {
+        "conditional": 2,
+        "eager": 10,
+        "implicit": 6,
+        "static": 12
+      },
+      "evidence": [
+        {
+          "file": "tools/llm/llm_client.py",
+          "line": 37,
+          "to": "tools/core/__init__.py",
+          "conditional": true,
+          "implicit": true
+        },
+        {
+          "file": "tools/llm/llm_client.py",
+          "line": 37,
+          "to": "tools/core/_encoding.py",
+          "conditional": true
+        },
+        {
+          "file": "tools/llm/model_probe.py",
+          "line": 42,
+          "to": "tools/core/__init__.py",
+          "implicit": true
+        },
+        {
+          "file": "tools/llm/model_probe.py",
+          "line": 42,
+          "to": "tools/core/errors.py"
+        },
+        {
+          "file": "tools/llm/probe_config.py",
+          "line": 21,
+          "to": "tools/core/__init__.py",
+          "implicit": true
+        }
+      ]
+    }
+  ],
+  "unresolved": {
+    "external": 5490,
+    "outside": 0,
+    "unknown": 20,
+    "opaque": 1
+  }
+}

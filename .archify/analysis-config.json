@@ -1,0 +1,32 @@
+{
+ "exclude": [
+  "**/node_modules/**",
+  "**/dist/**",
+  "**/build/**",
+  "**/target/**/*.java",
+  "**/coverage/**",
+  "**/*.d.ts",
+  "**/venv/**",
+  "**/venv-*/**",
+  "**/.venv/**",
+  "**/site-packages/**",
+  "**/__pycache__/**",
+  "**/.pytest_cache/**",
+  "**/.git/**",
+  "**/_archive/**",
+  ".cache/**",
+  ".claude/**",
+  ".archify/**",
+  "runs/**",
+  "output/**",
+  "artifacts/**",
+  "site/**",
+  "_bmad/**",
+  "_bmad-output/**",
+  "**/evals/swe_ab/runs/**",
+  "**/evals/swe_ab/results/**"
+ ],
+ "modules": {
+  "depth": 3
+ }
+}

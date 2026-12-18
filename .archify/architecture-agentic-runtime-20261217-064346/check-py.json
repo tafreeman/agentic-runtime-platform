@@ -1,0 +1,610 @@
+{
+  "schemaVersion": 1,
+  "status": "failed",
+  "command": "check",
+  "root": "C:\\tmp\\archify-runs\\clones\\agentic-runtime-platform",
+  "out": "C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\check-py",
+  "language": "py",
+  "files": 740,
+  "rules": [
+    "coupling/import-cycle",
+    "coupling/cycle",
+    "coupling/hub",
+    "coupling/concentration",
+    "coupling/internal-leak",
+    "complexity/function"
+  ],
+  "verdict": "attention",
+  "counts": {
+    "findings": 104,
+    "error": 1,
+    "warning": 27,
+    "info": 76,
+    "accepted": 0,
+    "acceptedErrors": 0,
+    "offDiagram": 62
+  },
+  "diagram": {
+    "components": 17,
+    "mappedComponents": 16,
+    "emptyComponents": [
+      "ui"
+    ],
+    "unmappedModules": [
+      "agentic-v2-eval-src-agentic_v2_eval",
+      "agentic-workflows-v2",
+      "agentic-workflows-v2-agentic_v2",
+      "agentic-workflows-v2-agentic_v2-agents",
+      "agentic-workflows-v2-agentic_v2-config",
+      "agentic-workflows-v2-agentic_v2-contracts",
+      "agentic-workflows-v2-agentic_v2-core",
+      "agentic-workflows-v2-agentic_v2-devex",
+      "agentic-workflows-v2-agentic_v2-evaluation",
+      "agentic-workflows-v2-agentic_v2-integrations",
+      "agentic-workflows-v2-agentic_v2-middleware",
+      "agentic-workflows-v2-agentic_v2-prompts",
+      "agentic-workflows-v2-agentic_v2-security",
+      "agentic-workflows-v2-agentic_v2-tools",
+      "agentic-workflows-v2-agentic_v2-utils",
+      "examples",
+      "load",
+      "scripts",
+      "scripts-inventory",
+      "tools",
+      "tools-agents",
+      "tools-agents-benchmarks",
+      "tools-agents-repo_analyzer",
+      "tools-core",
+      "tools-llm"
+    ],
+    "ambiguousModules": [
+      {
+        "id": "agentic-workflows-v2-agentic_v2-adapters",
+        "components": [
+          "langgraph",
+          "native",
+          "registry"
+        ]
+      },
+      {
+        "id": "agentic-workflows-v2-agentic_v2-engine",
+        "components": [
+          "native",
+          "steps"
+        ]
+      },
+      {
+        "id": "agentic-workflows-v2-agentic_v2-langchain",
+        "components": [
+          "langgraph",
+          "lcagents",
+          "lcmodels",
+          "yaml"
+        ]
+      },
+      {
+        "id": "agentic-workflows-v2-agentic_v2-models",
+        "components": [
+          "providers",
+          "router"
+        ]
+      },
+      {
+        "id": "agentic-workflows-v2-agentic_v2-server",
+        "components": [
+          "api",
+          "events",
+          "orchestrator",
+          "router",
+          "scoring"
+        ]
+      },
+      {
+        "id": "agentic-workflows-v2-agentic_v2-workflows",
+        "components": [
+          "runs",
+          "yaml"
+        ]
+      }
+    ],
+    "offDiagramFindings": 62,
+    "undeclaredEdges": []
+  },
+  "gate": {
+    "failOn": "warning",
+    "newOnly": false,
+    "adopt": "node C:\\Users\\tandf\\.claude\\skills\\archify\\bin\\archify.mjs code-analysis check C:\\tmp\\archify-runs\\clones\\agentic-runtime-platform --language py --config C:/Users/tandf/source/agentic-runtime-platform/.archify/analysis-config.json --baseline analysis-baseline.json --update-baseline --reason \"existing findings recorded when adopting Code Analysis\"",
+    "failing": [
+      {
+        "id": "COMP-eee4602e6ba4",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/agentic_v2/engine/expressions.py:379",
+        "message": "ExpressionEvaluator._eval_node in agentic-workflows-v2/agentic_v2/engine/expressions.py has cyclomatic complexity 48 (164 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COMP-ef6d8654ddaf",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/agentic_v2/engine/integrity_step.py:375",
+        "message": "_builtin_diff_guard in agentic-workflows-v2/agentic_v2/engine/integrity_step.py has cyclomatic complexity 32 (91 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COMP-5dc2b66c5d78",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/agentic_v2/engine/integrity_step.py:508",
+        "message": "_builtin_trajectory_audit in agentic-workflows-v2/agentic_v2/engine/integrity_step.py has cyclomatic complexity 51 and nesting depth 6 (176 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COMP-5cc54b5018a1",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/agentic_v2/server/execution.py:528",
+        "message": "_run_and_evaluate in agentic-workflows-v2/agentic_v2/server/execution.py has cyclomatic complexity 28 (237 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COMP-517eea34c8cf",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/agentic_v2/server/routes/model_finder.py:584",
+        "message": "get_system_profile in agentic-workflows-v2/agentic_v2/server/routes/model_finder.py has cyclomatic complexity 32 (90 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COMP-b7bc75e8cf0a",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/agentic_v2/server/routes/workflows.py:383",
+        "message": "run_workflow in agentic-workflows-v2/agentic_v2/server/routes/workflows.py has cyclomatic complexity 25 (158 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COMP-8a070ee84777",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/evals/swe_ab/analyze.py:378",
+        "message": "main in agentic-workflows-v2/evals/swe_ab/analyze.py has cyclomatic complexity 66 (218 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COMP-c7346892386e",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/evals/swe_ab/ledger/load_report.py:434",
+        "message": "load_report in agentic-workflows-v2/evals/swe_ab/ledger/load_report.py has cyclomatic complexity 47 (299 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COMP-55d5778a0652",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/evals/swe_ab/ledger/store.py:710",
+        "message": "LedgerStore.import_jsonl in agentic-workflows-v2/evals/swe_ab/ledger/store.py has nesting depth 6 (23 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COMP-eb283dcf208b",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/evals/swe_ab/tools/run_wave.py:200",
+        "message": "main in agentic-workflows-v2/evals/swe_ab/tools/run_wave.py has cyclomatic complexity 34 (202 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COMP-49edcb3269fb",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "scripts/eval_gate.py:150",
+        "message": "derive_criteria in scripts/eval_gate.py has cyclomatic complexity 26 (78 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COMP-eacd9714736b",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "scripts/inventory/fs_inventory.py:67",
+        "message": "main in scripts/inventory/fs_inventory.py has cyclomatic complexity 27 (91 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COMP-d3dd01f9a941",
+        "code": "complexity/function",
+        "severity": "warning",
+        "where": "scripts/inventory/ui_inventory.py:61",
+        "message": "main in scripts/inventory/ui_inventory.py has cyclomatic complexity 31 (69 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect."
+      },
+      {
+        "id": "COUP-7fd9eb693fb2",
+        "code": "coupling/concentration",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py",
+        "message": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py is 1544 lines long (threshold 1500). A file this size is hard to review and to find things in; whether to split it depends on what it is responsible for."
+      },
+      {
+        "id": "COUP-02f7c636594b",
+        "code": "coupling/concentration",
+        "severity": "warning",
+        "where": "tools/llm/model_registry.py",
+        "message": "tools/llm/model_registry.py is 1588 lines long (threshold 1500). A file this size is hard to review and to find things in; whether to split it depends on what it is responsible for."
+      },
+      {
+        "id": "COUP-6caadc5cf713",
+        "code": "coupling/concentration",
+        "severity": "warning",
+        "where": "module tools-llm",
+        "message": "tools/llm: 17 of the other 33 modules depend on it directly or through other modules (52%). This is a static fact about where the project is concentrated, not proof that the module should be split."
+      },
+      {
+        "id": "COUP-1248fa16dcad",
+        "code": "coupling/cycle",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/agentic_v2/__init__.py:8",
+        "message": "11 modules form a package-level dependency component containing deferred, conditional, or type-only edges: agentic-workflows-v2/agentic_v2 → agentic-workflows-v2/agentic_v2/engine → agentic-workflows-v2/agentic_v2. This grouping does not establish initialization behavior; it may also contain module-scope subcycles."
+      },
+      {
+        "id": "COUP-570a0338d9d1",
+        "code": "coupling/hub",
+        "severity": "warning",
+        "where": "module agentic-workflows-v2-agentic_v2",
+        "message": "agentic-workflows-v2/agentic_v2 is a hub: 13 modules depend on it and it depends on 5."
+      },
+      {
+        "id": "COUP-f70a4e7c7b93",
+        "code": "coupling/hub",
+        "severity": "warning",
+        "where": "module agentic-workflows-v2-agentic_v2-engine",
+        "message": "agentic-workflows-v2/agentic_v2/engine is a hub: 11 modules depend on it and it depends on 9."
+      },
+      {
+        "id": "COUP-99b171206779",
+        "code": "coupling/hub",
+        "severity": "warning",
+        "where": "module agentic-workflows-v2-agentic_v2-integrations",
+        "message": "agentic-workflows-v2/agentic_v2/integrations is a hub: 7 modules depend on it and it depends on 5."
+      },
+      {
+        "id": "COUP-85fe705b4963",
+        "code": "coupling/hub",
+        "severity": "warning",
+        "where": "module agentic-workflows-v2-agentic_v2-models",
+        "message": "agentic-workflows-v2/agentic_v2/models is a hub: 7 modules depend on it and it depends on 7."
+      },
+      {
+        "id": "COUP-d582474d7867",
+        "code": "coupling/hub",
+        "severity": "warning",
+        "where": "module agentic-workflows-v2-agentic_v2-tools",
+        "message": "agentic-workflows-v2/agentic_v2/tools is a hub: 5 modules depend on it and it depends on 5."
+      },
+      {
+        "id": "COUP-90cb47268d42",
+        "code": "coupling/import-cycle",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/agentic_v2/adapters/__init__.py:39",
+        "message": "5 files form a dependency cycle containing deferred or conditional imports: agentic-workflows-v2/agentic_v2/adapters/__init__.py → agentic-workflows-v2/agentic_v2/adapters/native/__init__.py → agentic-workflows-v2/agentic_v2/adapters/native/engine.py → agentic-workflows-v2/agentic_v2/workflows/runner.py → agentic-workflows-v2/agentic_v2/adapters/__init__.py. Initialization-time behavior is not proven: functions can be called during import, and dynamic imports or guards need execution context. Any module-scope subcycles are reported separately."
+      },
+      {
+        "id": "COUP-e057c1f14b3b",
+        "code": "coupling/import-cycle",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/agentic_v2/agents/orchestrator.py:44",
+        "message": "2 files form a dependency cycle containing deferred or conditional imports: agentic-workflows-v2/agentic_v2/agents/orchestrator.py → agentic-workflows-v2/agentic_v2/agents/orchestrator_factories.py → agentic-workflows-v2/agentic_v2/agents/orchestrator.py. Initialization-time behavior is not proven: functions can be called during import, and dynamic imports or guards need execution context. Any module-scope subcycles are reported separately."
+      },
+      {
+        "id": "COUP-9ed3478faa6f",
+        "code": "coupling/import-cycle",
+        "severity": "warning",
+        "where": "agentic-workflows-v2/agentic_v2/core/__init__.py:31",
+        "message": "49 files form a dependency cycle containing deferred or conditional imports: agentic-workflows-v2/agentic_v2/core/__init__.py → agentic-workflows-v2/agentic_v2/engine/__init__.py → agentic-workflows-v2/agentic_v2/engine/consensus.py → agentic-workflows-v2/agentic_v2/core/__init__.py. Initialization-time behavior is not proven: functions can be called during import, and dynamic imports or guards need execution context. Any module-scope subcycles are reported separately."
+      },
+      {
+        "id": "COUP-6f9e4cecc6ed",
+        "code": "coupling/import-cycle",
+        "severity": "error",
+        "where": "agentic-workflows-v2/agentic_v2/core/__init__.py:31",
+        "message": "3 files form a module-scope import cycle with a possible partial-initialization read: agentic-workflows-v2/agentic_v2/engine/__init__.py:12 imports ConsensusResult from agentic-workflows-v2/agentic_v2/engine/consensus.py, whose recorded binding is at line 46, after its line-34 import. Inspect the candidate load order starting with agentic-workflows-v2/agentic_v2/engine/consensus.py; static line ordering alone does not prove failure."
+      },
+      {
+        "id": "COUP-2778c06261b1",
+        "code": "coupling/import-cycle",
+        "severity": "warning",
+        "where": "tools/agents/benchmarks/runner.py:47",
+        "message": "2 files form a dependency cycle containing deferred or conditional imports: tools/agents/benchmarks/runner.py → tools/agents/benchmarks/runner_commands.py → tools/agents/benchmarks/runner.py. Initialization-time behavior is not proven: functions can be called during import, and dynamic imports or guards need execution context. Any module-scope subcycles are reported separately."
+      },
+      {
+        "id": "COUP-5cf91dc06be7",
+        "code": "coupling/import-cycle",
+        "severity": "warning",
+        "where": "tools/llm/local_model.py:674",
+        "message": "2 files form a dependency cycle containing deferred or conditional imports: tools/llm/local_model.py → tools/llm/local_model_cli.py → tools/llm/local_model.py. Initialization-time behavior is not proven: functions can be called during import, and dynamic imports or guards need execution context. Any module-scope subcycles are reported separately."
+      }
+    ]
+  },
+  "review": {
+    "baseline": null,
+    "comparison": null
+  },
+  "comparisonReasons": [],
+  "staleBaseline": [],
+  "priorities": [
+    "COUP-6f9e4cecc6ed",
+    "COUP-90cb47268d42",
+    "COMP-8a070ee84777"
+  ],
+  "ruleCounts": [
+    {
+      "code": "coupling/import-cycle",
+      "severity": "error",
+      "count": 6
+    },
+    {
+      "code": "complexity/function",
+      "severity": "warning",
+      "count": 66
+    },
+    {
+      "code": "coupling/concentration",
+      "severity": "warning",
+      "count": 5
+    },
+    {
+      "code": "coupling/hub",
+      "severity": "warning",
+      "count": 5
+    },
+    {
+      "code": "coupling/cycle",
+      "severity": "warning",
+      "count": 1
+    },
+    {
+      "code": "coupling/internal-leak",
+      "severity": "info",
+      "count": 21
+    }
+  ],
+  "investigation": {
+    "shell": "cmd.exe",
+    "leads": [
+      {
+        "id": "COUP-6f9e4cecc6ed",
+        "code": "coupling/import-cycle",
+        "severity": "error",
+        "message": "3 files form a module-scope import cycle with a possible partial-initialization read: agentic-workflows-v2/agentic_v2/engine/__init__.py:12 imports ConsensusResult from agentic-workflows-v2/agentic_v2/engine/consensus.py, whose recorded binding is at line 46, after its line-34 import. Inspect the candidate load order starting with agentic-workflows-v2/agentic_v2/engine/consensus.py; static line ordering alone does not prove failure.",
+        "where": "agentic-workflows-v2/agentic_v2/core/__init__.py:31",
+        "symbol": null,
+        "impact": {
+          "modules": 2,
+          "size": 0,
+          "fanIn": 17,
+          "files": 3
+        },
+        "task": "node C:\\Users\\tandf\\.claude\\skills\\archify\\bin\\archify.mjs code-analysis task C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\check-py --root C:\\tmp\\archify-runs\\clones\\agentic-runtime-platform --format json --finding COUP-6f9e4cecc6ed"
+      },
+      {
+        "id": "COUP-90cb47268d42",
+        "code": "coupling/import-cycle",
+        "severity": "warning",
+        "message": "5 files form a dependency cycle containing deferred or conditional imports: agentic-workflows-v2/agentic_v2/adapters/__init__.py → agentic-workflows-v2/agentic_v2/adapters/native/__init__.py → agentic-workflows-v2/agentic_v2/adapters/native/engine.py → agentic-workflows-v2/agentic_v2/workflows/runner.py → agentic-workflows-v2/agentic_v2/adapters/__init__.py. Initialization-time behavior is not proven: functions can be called during import, and dynamic imports or guards need execution context. Any module-scope subcycles are reported separately.",
+        "where": "agentic-workflows-v2/agentic_v2/adapters/__init__.py:39",
+        "symbol": null,
+        "impact": {
+          "modules": 2,
+          "size": 0,
+          "fanIn": 8,
+          "files": 5
+        },
+        "task": "node C:\\Users\\tandf\\.claude\\skills\\archify\\bin\\archify.mjs code-analysis task C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\check-py --root C:\\tmp\\archify-runs\\clones\\agentic-runtime-platform --format json --finding COUP-90cb47268d42"
+      },
+      {
+        "id": "COMP-8a070ee84777",
+        "code": "complexity/function",
+        "severity": "warning",
+        "message": "main in agentic-workflows-v2/evals/swe_ab/analyze.py has cyclomatic complexity 66 (218 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+        "where": "agentic-workflows-v2/evals/swe_ab/analyze.py:378",
+        "symbol": "main",
+        "impact": {
+          "modules": 1,
+          "size": 66,
+          "fanIn": 0,
+          "files": 41
+        },
+        "task": "node C:\\Users\\tandf\\.claude\\skills\\archify\\bin\\archify.mjs code-analysis task C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\check-py --root C:\\tmp\\archify-runs\\clones\\agentic-runtime-platform --format json --finding COMP-8a070ee84777"
+      }
+    ],
+    "architecture": {
+      "modules": 34,
+      "edges": 111,
+      "hotspots": [
+        {
+          "id": "agentic-workflows-v2-agentic_v2-engine",
+          "path": "agentic-workflows-v2/agentic_v2/engine",
+          "files": 22,
+          "loc": 10917,
+          "fanIn": 11,
+          "fanOut": 9,
+          "instability": 0.45,
+          "entry": [
+            "agentic-workflows-v2/agentic_v2/engine/__init__.py",
+            "agentic-workflows-v2/agentic_v2/engine/tool_execution.py",
+            "agentic-workflows-v2/agentic_v2/engine/tool_recording.py"
+          ],
+          "readingWeight": 50054.036
+        },
+        {
+          "id": "agentic-workflows-v2-agentic_v2-models",
+          "path": "agentic-workflows-v2/agentic_v2/models",
+          "files": 32,
+          "loc": 12189,
+          "fanIn": 7,
+          "fanOut": 7,
+          "instability": 0.5,
+          "entry": [
+            "agentic-workflows-v2/agentic_v2/models/__init__.py",
+            "agentic-workflows-v2/agentic_v2/models/model_registry.py",
+            "agentic-workflows-v2/agentic_v2/models/router.py"
+          ],
+          "readingWeight": 48756
+        },
+        {
+          "id": "tools-llm",
+          "path": "tools/llm",
+          "files": 27,
+          "loc": 9857,
+          "fanIn": 4,
+          "fanOut": 1,
+          "instability": 0.2,
+          "entry": [
+            "tools/llm/__init__.py",
+            "tools/llm/llm_client.py",
+            "tools/llm/model_probe.py"
+          ],
+          "readingWeight": 32744.245
+        },
+        {
+          "id": "agentic-workflows-v2-agentic_v2-langchain",
+          "path": "agentic-workflows-v2/agentic_v2/langchain",
+          "files": 18,
+          "loc": 8101,
+          "fanIn": 4,
+          "fanOut": 13,
+          "instability": 0.765,
+          "entry": [
+            "agentic-workflows-v2/agentic_v2/langchain/__init__.py",
+            "agentic-workflows-v2/agentic_v2/langchain/config.py",
+            "agentic-workflows-v2/agentic_v2/langchain/dependencies.py"
+          ],
+          "readingWeight": 26910.939
+        },
+        {
+          "id": "agentic-workflows-v2-agentic_v2-integrations",
+          "path": "agentic-workflows-v2/agentic_v2/integrations",
+          "files": 31,
+          "loc": 5892,
+          "fanIn": 7,
+          "fanOut": 5,
+          "instability": 0.417,
+          "entry": [
+            "agentic-workflows-v2/agentic_v2/integrations/__init__.py",
+            "agentic-workflows-v2/agentic_v2/integrations/otel.py",
+            "agentic-workflows-v2/agentic_v2/integrations/metrics.py"
+          ],
+          "readingWeight": 23568
+        }
+      ],
+      "hotspotRanking": "Connected modules ordered by loc * (1 + log2(1 + fanIn)), then fanIn, fanOut and id. A bounded reading order, not inferred business importance, defect severity or refactoring advice.",
+      "strongestEdges": [
+        {
+          "from": "agentic-workflows-v2-agentic_v2-langchain",
+          "to": "agentic-workflows-v2-agentic_v2-models",
+          "weight": 50,
+          "sample": "agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py:792"
+        },
+        {
+          "from": "agentic-workflows-v2-agentic_v2-server",
+          "to": "agentic-workflows-v2-agentic_v2-langchain",
+          "weight": 34,
+          "sample": "agentic-workflows-v2/agentic_v2/server/execution.py:54"
+        },
+        {
+          "from": "agentic-workflows-v2-agentic_v2-server",
+          "to": "agentic-workflows-v2-agentic_v2-core",
+          "weight": 24,
+          "sample": "agentic-workflows-v2/agentic_v2/server/app.py:144"
+        },
+        {
+          "from": "agentic-workflows-v2-agentic_v2-server",
+          "to": "agentic-workflows-v2-agentic_v2-scoring",
+          "weight": 22,
+          "sample": "agentic-workflows-v2/agentic_v2/server/datasets.py:40"
+        },
+        {
+          "from": "agentic-workflows-v2-agentic_v2-server",
+          "to": "agentic-workflows-v2-agentic_v2-models",
+          "weight": 21,
+          "sample": "agentic-workflows-v2/agentic_v2/server/auth.py:45"
+        }
+      ],
+      "structuralSignals": [
+        {
+          "id": "COUP-570a0338d9d1",
+          "code": "coupling/hub",
+          "severity": "warning",
+          "message": "agentic-workflows-v2/agentic_v2 is a hub: 13 modules depend on it and it depends on 5.",
+          "where": "module agentic-workflows-v2-agentic_v2",
+          "impact": {
+            "modules": 1,
+            "size": 0,
+            "fanIn": 13,
+            "files": 8
+          },
+          "task": "node C:\\Users\\tandf\\.claude\\skills\\archify\\bin\\archify.mjs code-analysis task C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\check-py --root C:\\tmp\\archify-runs\\clones\\agentic-runtime-platform --format json --finding COUP-570a0338d9d1"
+        },
+        {
+          "id": "COUP-02f7c636594b",
+          "code": "coupling/concentration",
+          "severity": "warning",
+          "message": "tools/llm/model_registry.py is 1588 lines long (threshold 1500). A file this size is hard to review and to find things in; whether to split it depends on what it is responsible for.",
+          "where": "tools/llm/model_registry.py",
+          "impact": {
+            "modules": 1,
+            "size": 0,
+            "fanIn": 4,
+            "files": 27
+          },
+          "task": "node C:\\Users\\tandf\\.claude\\skills\\archify\\bin\\archify.mjs code-analysis task C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\check-py --root C:\\tmp\\archify-runs\\clones\\agentic-runtime-platform --format json --finding COUP-02f7c636594b"
+        },
+        {
+          "id": "COUP-5cf91dc06be7",
+          "code": "coupling/import-cycle",
+          "severity": "warning",
+          "message": "2 files form a dependency cycle containing deferred or conditional imports: tools/llm/local_model.py → tools/llm/local_model_cli.py → tools/llm/local_model.py. Initialization-time behavior is not proven: functions can be called during import, and dynamic imports or guards need execution context. Any module-scope subcycles are reported separately.",
+          "where": "tools/llm/local_model.py:674",
+          "impact": {
+            "modules": 1,
+            "size": 0,
+            "fanIn": 4,
+            "files": 2
+          },
+          "task": "node C:\\Users\\tandf\\.claude\\skills\\archify\\bin\\archify.mjs code-analysis task C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\check-py --root C:\\tmp\\archify-runs\\clones\\agentic-runtime-platform --format json --finding COUP-5cf91dc06be7"
+        },
+        {
+          "id": "COUP-cfcab8defdc9",
+          "code": "coupling/internal-leak",
+          "severity": "info",
+          "message": "agentic-workflows-v2/agentic_v2 has an entry point (agentic-workflows-v2/agentic_v2/__init__.py), but 60 imports from 13 modules reach 7 of its internal files directly.",
+          "where": "agentic-workflows-v2/agentic_v2/adapters/langchain/engine.py:24",
+          "impact": {
+            "modules": 1,
+            "size": 0,
+            "fanIn": 13,
+            "files": 8
+          },
+          "task": "node C:\\Users\\tandf\\.claude\\skills\\archify\\bin\\archify.mjs code-analysis task C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\check-py --root C:\\tmp\\archify-runs\\clones\\agentic-runtime-platform --format json --finding COUP-cfcab8defdc9"
+        },
+        {
+          "id": "COUP-f70a4e7c7b93",
+          "code": "coupling/hub",
+          "severity": "warning",
+          "message": "agentic-workflows-v2/agentic_v2/engine is a hub: 11 modules depend on it and it depends on 9.",
+          "where": "module agentic-workflows-v2-agentic_v2-engine",
+          "impact": {
+            "modules": 1,
+            "size": 0,
+            "fanIn": 11,
+            "files": 22
+          },
+          "task": "node C:\\Users\\tandf\\.claude\\skills\\archify\\bin\\archify.mjs code-analysis task C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\check-py --root C:\\tmp\\archify-runs\\clones\\agentic-runtime-platform --format json --finding COUP-f70a4e7c7b93"
+        }
+      ]
+    },
+    "drillDown": "node C:\\Users\\tandf\\.claude\\skills\\archify\\bin\\archify.mjs code-analysis task C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\check-py --root C:\\tmp\\archify-runs\\clones\\agentic-runtime-platform --format json --finding \"<id>\""
+  },
+  "coverage": {
+    "parseErrors": [],
+    "analyzedFiles": 406,
+    "excludedByRole": 334,
+    "excludedRoleCounts": {
+      "test": 334
+    },
+    "otherLanguages": [
+      {
+        "adapter": "ts",
+        "files": 258
+      }
+    ]
+  }
+}

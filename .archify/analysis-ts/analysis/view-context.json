@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "mode": "standalone",
+  "ir": null,
+  "map": null,
+  "inputs": {
+    "graphSha256": "5e223be3569fcaa72b59c8542a9928c1a0cf53b76067f46e2fd8484c63fc7704",
+    "findingsSha256": "160a3af1c114772880f44f19370975d59a73a69c3acc46fcf8b277d4b64ea1a5"
+  },
+  "run": {
+    "locale": "en",
+    "openAnalysis": true,
+    "resume": {
+      "command": "node C:\\Users\\tandf\\.claude\\skills\\archify\\bin\\archify.mjs start C:\\Users\\tandf\\AppData\\Local\\Temp\\claude\\s\\387063459530\\scratchpad\\arp-clean --out C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\analysis-ts --locale en --language ts --config C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\analysis-config.json --baseline C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\analysis-ts\\baseline.json --quality standard",
+      "shell": "cmd.exe"
+    },
+    "suppressed": [],
+    "exclude": [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/target/**/*.java",
+      "**/coverage/**",
+      "**/*.d.ts",
+      "**/venv/**",
+      "**/venv-*/**",
+      "**/.venv/**",
+      "**/site-packages/**",
+      "**/__pycache__/**",
+      "**/.pytest_cache/**",
+      "**/.git/**",
+      "**/_archive/**",
+      ".cache/**",
+      ".claude/**",
+      ".archify/**",
+      "runs/**",
+      "output/**",
+      "artifacts/**",
+      "site/**",
+      "_bmad/**",
+      "_bmad-output/**",
+      "**/evals/swe_ab/runs/**",
+      "**/evals/swe_ab/results/**"
+    ],
+    "otherLanguages": [
+      {
+        "adapter": "py",
+        "files": 734
+      }
+    ],
+    "boundaries": null
+  }
+}

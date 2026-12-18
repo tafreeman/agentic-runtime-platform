@@ -1,0 +1,779 @@
+{
+  "verdict": "attention",
+  "counts": {
+    "findings": 35,
+    "error": 0,
+    "warning": 21,
+    "info": 14,
+    "accepted": 0,
+    "acceptedErrors": 0,
+    "offDiagram": null
+  },
+  "review": null,
+  "groups": [
+    {
+      "code": "complexity/function",
+      "severity": "warning",
+      "count": 35,
+      "ids": [
+        "COMP-71c6fa67afa1",
+        "COMP-362bc948c839",
+        "COMP-9b38f2cd9944",
+        "COMP-197e902aa7e9",
+        "COMP-16558762ead0",
+        "COMP-065bc380bc0b",
+        "COMP-6e44f0211449",
+        "COMP-5730e10a9a34",
+        "COMP-5425bd741fe6",
+        "COMP-4dc53795f578",
+        "COMP-e726123ec2fc",
+        "COMP-cda1aa76c8cc",
+        "COMP-fd0fcd831d10",
+        "COMP-5e679e2d39eb",
+        "COMP-3688e005fe3c",
+        "COMP-1a883a479fb5",
+        "COMP-540bcab62d36",
+        "COMP-8e9dfe3fa1d2",
+        "COMP-a8a191d6fbf6",
+        "COMP-c35096822cae",
+        "COMP-1b4d27cacd27",
+        "COMP-119413575138",
+        "COMP-a092070a8110",
+        "COMP-ff93311a1117",
+        "COMP-92a1ff106d53",
+        "COMP-63aa8723eabd",
+        "COMP-6ee26a4a6cb7",
+        "COMP-9b9efcff50e1",
+        "COMP-baef590b3c60",
+        "COMP-c565878d6f24",
+        "COMP-d84baec230b8",
+        "COMP-f25d97cbaa3a",
+        "COMP-115e63dfda88",
+        "COMP-4106298174cf",
+        "COMP-54b7ff46458a"
+      ]
+    }
+  ],
+  "priorities": [
+    "COMP-71c6fa67afa1",
+    "COMP-362bc948c839",
+    "COMP-9b38f2cd9944"
+  ],
+  "investigation": {
+    "leads": [
+      {
+        "id": "COMP-71c6fa67afa1",
+        "code": "complexity/function",
+        "severity": "warning",
+        "message": "WorkflowEditorPage in agentic-workflows-v2/ui/src/pages/WorkflowEditorPage.tsx has cyclomatic complexity 86 (600 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+        "where": "agentic-workflows-v2/ui/src/pages/WorkflowEditorPage.tsx:115",
+        "symbol": "WorkflowEditorPage",
+        "impact": {
+          "modules": 1,
+          "size": 86,
+          "fanIn": 0,
+          "files": 154
+        }
+      },
+      {
+        "id": "COMP-362bc948c839",
+        "code": "complexity/function",
+        "severity": "warning",
+        "message": "LiveRunView in agentic-workflows-v2/ui/src/pages/LivePage.tsx has cyclomatic complexity 79 (397 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+        "where": "agentic-workflows-v2/ui/src/pages/LivePage.tsx:142",
+        "symbol": "LiveRunView",
+        "impact": {
+          "modules": 1,
+          "size": 79,
+          "fanIn": 0,
+          "files": 154
+        }
+      },
+      {
+        "id": "COMP-9b38f2cd9944",
+        "code": "complexity/function",
+        "severity": "warning",
+        "message": "RunDetailPanel in agentic-workflows-v2/ui/src/components/runs/RunDetailPanel.tsx has cyclomatic complexity 68 (492 lines). More independent paths make it harder to read and to test fully; this is a maintenance signal, not a defect.",
+        "where": "agentic-workflows-v2/ui/src/components/runs/RunDetailPanel.tsx:100",
+        "symbol": "RunDetailPanel",
+        "impact": {
+          "modules": 1,
+          "size": 68,
+          "fanIn": 0,
+          "files": 154
+        }
+      }
+    ],
+    "architecture": {
+      "modules": 2,
+      "edges": 0,
+      "hotspots": [],
+      "hotspotRanking": "Connected modules ordered by loc * (1 + log2(1 + fanIn)), then fanIn, fanOut and id. A bounded reading order, not inferred business importance, defect severity or refactoring advice.",
+      "strongestEdges": [],
+      "structuralSignals": []
+    }
+  },
+  "findings": [
+    {
+      "id": "COMP-71c6fa67afa1",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 86,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-362bc948c839",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 79,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-9b38f2cd9944",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 68,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-197e902aa7e9",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 66,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-16558762ead0",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 65,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-065bc380bc0b",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 63,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-6e44f0211449",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 62,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-5730e10a9a34",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 59,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-5425bd741fe6",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 54,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-4dc53795f578",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 49,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-e726123ec2fc",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 49,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-cda1aa76c8cc",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 46,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-fd0fcd831d10",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 41,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-5e679e2d39eb",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 36,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-3688e005fe3c",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 33,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-1a883a479fb5",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 30,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-540bcab62d36",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 29,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-8e9dfe3fa1d2",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 29,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-a8a191d6fbf6",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 27,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-c35096822cae",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 27,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-1b4d27cacd27",
+      "code": "complexity/function",
+      "severity": "warning",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 26,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-119413575138",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 24,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-a092070a8110",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 24,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-ff93311a1117",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 23,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-92a1ff106d53",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 21,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-63aa8723eabd",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 20,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-6ee26a4a6cb7",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 16,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-9b9efcff50e1",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 16,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-baef590b3c60",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 16,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-c565878d6f24",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 16,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-d84baec230b8",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 16,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-f25d97cbaa3a",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 16,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-115e63dfda88",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 15,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-4106298174cf",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 15,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    },
+    {
+      "id": "COMP-54b7ff46458a",
+      "code": "complexity/function",
+      "severity": "info",
+      "componentIds": [],
+      "moduleIds": [
+        "agentic-workflows-v2-ui"
+      ],
+      "impact": {
+        "modules": 1,
+        "size": 15,
+        "fanIn": 0,
+        "files": 154
+      },
+      "relatedIds": [],
+      "status": "open"
+    }
+  ],
+  "coverage": {
+    "language": "ts",
+    "adapter": "typescript@5.9.3",
+    "files": {
+      "analyzed": 156,
+      "excludedByRole": 96,
+      "excludedRoles": [
+        "generated",
+        "test"
+      ],
+      "excludePatterns": [
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/build/**",
+        "**/target/**/*.java",
+        "**/coverage/**",
+        "**/*.d.ts",
+        "**/venv/**",
+        "**/venv-*/**",
+        "**/.venv/**",
+        "**/site-packages/**",
+        "**/__pycache__/**",
+        "**/.pytest_cache/**",
+        "**/.git/**",
+        "**/_archive/**",
+        ".cache/**",
+        ".claude/**",
+        ".archify/**",
+        "runs/**",
+        "output/**",
+        "artifacts/**",
+        "site/**",
+        "_bmad/**",
+        "_bmad-output/**",
+        "**/evals/swe_ab/runs/**",
+        "**/evals/swe_ab/results/**"
+      ],
+      "parseErrors": []
+    },
+    "otherLanguages": [
+      {
+        "adapter": "py",
+        "files": 734
+      }
+    ],
+    "unresolved": {
+      "external": 459,
+      "outside": 0,
+      "unknown": 3,
+      "opaque": 0
+    },
+    "rules": {
+      "run": [
+        "coupling/import-cycle",
+        "coupling/cycle",
+        "coupling/hub",
+        "coupling/concentration",
+        "coupling/internal-leak",
+        "complexity/function"
+      ],
+      "suppressed": []
+    },
+    "unmappedModules": [],
+    "boundaries": null,
+    "duplicates": null
+  }
+}

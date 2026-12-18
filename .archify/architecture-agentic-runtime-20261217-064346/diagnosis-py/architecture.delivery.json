@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "39c43348-eda9-45e4-bb9e-fc915d0d567a",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\diagnosis-py\\.analysis-input-85f97bb4fbdbad208c6dc55b.json",
+  "output": "C:\\Users\\tandf\\source\\agentic-runtime-platform\\.archify\\architecture-agentic-runtime-20261217-064346\\diagnosis-py\\architecture.html",
+  "specification": {
+    "sha256": "fcaf85b87f2d4add7c338e39a098ee238349bf710ea61d418268eb3f578c7af3",
+    "bytes": 7302
+  },
+  "artifact": {
+    "sha256": "4a0f51d1d1d35cf62272ab72e4f635bf1ba328027e767c8ee64a9f8be6937b5f",
+    "bytes": 983469
+  }
+}
