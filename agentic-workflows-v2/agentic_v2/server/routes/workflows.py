@@ -39,7 +39,6 @@ from ...langchain.config import (
     render_workflow_document,
     save_workflow_document,
     validate_workflow_document,
-    validate_workflow_inputs,
 )
 from ...langchain.dependencies import (
     is_missing_langchain_dependency_error,
@@ -47,6 +46,7 @@ from ...langchain.dependencies import (
 )
 from ...ui_settings import load_ui_settings, resolve_model_pack
 from ...workflows.run_logger import RunLogger
+from ...workflows.workflow_io import validate_workflow_inputs
 from .. import websocket
 from ..audit_log import audit_request_event
 from ..execution import _run_and_evaluate, invalidate_compiled_workflow

@@ -85,6 +85,46 @@ class TestWorkflowRunnerValidation:
                 await runner.run("needs_input")  # no inputs supplied
 
     @pytest.mark.asyncio
+    async def test_none_for_required_input_raises(self):
+        """A required input supplied as None counts as missing.
+
+        Matches the LangGraph runner, which already rejected None; before this,
+        the native runner accepted it and the run failed later inside a step.
+        """
+        with TemporaryDirectory() as tmp:
+            defs = _write_workflow(
+                Path(tmp),
+                "needs_input",
+                {
+                    "name": "needs_input",
+                    "inputs": {
+                        "required_field": {"type": "string"},
+                        "optional_field": {"type": "string", "required": False},
+                    },
+                    "steps": [
+                        {
+                            "name": "placeholder",
+                            "agent": "tier2_coder",
+                            "description": "placeholder",
+                        },
+                    ],
+                },
+            )
+
+            runner = WorkflowRunner(definitions_dir=defs)
+            with pytest.raises(
+                WorkflowValidationError,
+                match="Required input 'required_field' must not be empty",
+            ) as excinfo:
+                await runner.run(
+                    "needs_input", required_field=None, optional_field=None
+                )
+            # An optional input may still be None.
+            assert excinfo.value.errors == [
+                "Required input 'required_field' must not be empty"
+            ]
+
+    @pytest.mark.asyncio
     async def test_default_value_fills_missing_input(self):
         """Inputs with defaults do not raise even when omitted."""
         with TemporaryDirectory() as tmp:
