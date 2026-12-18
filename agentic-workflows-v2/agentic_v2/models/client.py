@@ -856,13 +856,21 @@ class LLMClientWrapper:
         if self.budget:
             self.budget.consume(tokens)
 
-        # Cache response
+        # Cache response. Caching is best-effort: a backend may attach a
+        # provider object JSON cannot encode (the Claude backend's
+        # ``_raw_claude_sdk``), and a cache miss must not fail a call that
+        # already succeeded and was billed.
         if use_cache and self.enable_cache and cache_key is not None:
             import json
 
-            self._set_cached(
-                cache_key, json.dumps(response_dict), selected_model, tokens
-            )
+            try:
+                payload = json.dumps(response_dict)
+            except (TypeError, ValueError) as exc:
+                logger.debug(
+                    "Not caching chat response from %s: %s", selected_model, exc
+                )
+            else:
+                self._set_cached(cache_key, payload, selected_model, tokens)
 
         return response_dict, selected_model, tokens
 
