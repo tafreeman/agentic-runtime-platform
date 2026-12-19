@@ -178,10 +178,14 @@ function withMedia(
 }
 
 function toWireMessage(message: PlaygroundMessage): ChatMessage {
-  if (message.media.length === 0) {
+  // ChatImagePart only accepts base64 data URLs. A model may stream back an
+  // https:// image, which is shown but must not be re-sent: the server would
+  // reject the whole next turn with a 422.
+  const media = message.media.filter((asset) => asset.url.startsWith("data:image/"));
+  if (media.length === 0) {
     return { role: message.role, content: message.content };
   }
-  const images: ChatImagePart[] = message.media.map((asset) => ({
+  const images: ChatImagePart[] = media.map((asset) => ({
     type: "image_url",
     url: asset.url,
     detail: "auto",

@@ -343,6 +343,56 @@ describe("ChatPlaygroundPanel", () => {
     ]);
   });
 
+  it("shows a streamed https image but does not re-send it on the next turn", async () => {
+    // ChatImagePart accepts only data URLs, so echoing the https URL back
+    // made the server reject the whole second turn with a 422.
+    const dataImage = "data:image/png;base64,aGVsbG8=";
+    mockSendChat.mockImplementation(
+      async (_request: ChatRequest, onEvent: ChatEventHandler) => {
+        onEvent({ type: "token", delta: "Here." });
+        onEvent({
+          type: "media",
+          mime_type: "image/png",
+          url: "https://img.example.test/chart.png",
+          alt: "remote chart",
+        });
+        onEvent({
+          type: "media",
+          mime_type: "image/png",
+          url: dataImage,
+          alt: "inline chart",
+        });
+        onEvent({ type: "done", model: "anthropic:claude-haiku-4-5" });
+      },
+    );
+    renderPanel(makeChatProbe());
+    await pickerWithDefault("anthropic:claude-haiku-4-5");
+
+    fireEvent.change(screen.getByTestId("chat-input"), {
+      target: { value: "first" },
+    });
+    fireEvent.click(screen.getByTestId("chat-send"));
+    await screen.findByAltText("remote chart");
+
+    fireEvent.change(screen.getByTestId("chat-input"), {
+      target: { value: "second" },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("chat-send")).not.toBeDisabled(),
+    );
+    fireEvent.click(screen.getByTestId("chat-send"));
+    await waitFor(() => expect(mockSendChat).toHaveBeenCalledTimes(2));
+
+    const second = mockSendChat.mock.calls[1]?.[0] as ChatRequest;
+    expect(second.messages[1]).toEqual({
+      role: "assistant",
+      content: [
+        { type: "text", text: "Here." },
+        { type: "image_url", url: dataImage, detail: "auto" },
+      ],
+    });
+  });
+
   it("lets you probe an unavailable model with a custom temperature", async () => {
     mockSendChat.mockImplementation(
       async (_request: ChatRequest, onEvent: ChatEventHandler) => {
