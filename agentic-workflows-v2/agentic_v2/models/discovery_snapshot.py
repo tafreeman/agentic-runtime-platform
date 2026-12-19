@@ -146,9 +146,9 @@ def discover_all_models(*, verify: bool = False) -> list[DiscoveredModel]:
     probed_at = datetime.now(UTC).isoformat()
     models: list[DiscoveredModel] = []
 
-    from ..langchain.model_utils import provider_prefix
     from .cloud_discovery import discover_cloud_models
     from .model_registry import cost_lane_for
+    from .model_utils import provider_prefix
 
     for info in discover_cloud_models():
         provider = provider_prefix(info.id)

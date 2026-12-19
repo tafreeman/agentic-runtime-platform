@@ -161,7 +161,7 @@ def _authoritative_providers() -> frozenset[str]:
     includes prefixes with no backend or key (``azure:``, ``windows-ai:``).
     Imported lazily so importing this module never pulls in the langchain layer.
     """
-    from ..langchain.model_utils import PROVIDER_ENV_KEYS
+    from .model_utils import PROVIDER_ENV_KEYS
 
     return frozenset(PROVIDER_ENV_KEYS)
 
@@ -273,7 +273,7 @@ def provider_for(model_id: str) -> str:
     entry = load_registry().by_id().get(model_id)
     if entry is not None:
         return entry.provider
-    from ..langchain.model_utils import provider_prefix
+    from .model_utils import provider_prefix
 
     return provider_prefix(model_id)
 
