@@ -8,8 +8,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..engine.tool_execution import call_id_for
 from ..governance import approval as _approval
+from .tool_payloads import call_id_for
 
 
 @dataclass

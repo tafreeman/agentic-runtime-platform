@@ -27,7 +27,10 @@ def test_call_id_for_ignores_dict_key_order() -> None:
 
 
 def test_call_id_for_fixed_value() -> None:
-    assert call_id_for("read_file", {"path": "a.txt", "mode": "r"}) == "tool-386741c30d2edad5"
+    assert (
+        call_id_for("read_file", {"path": "a.txt", "mode": "r"})
+        == "tool-386741c30d2edad5"
+    )
 
 
 def test_call_id_for_differs_by_name_and_args() -> None:
@@ -79,3 +82,16 @@ def test_module_exposes_moved_names() -> None:
         "serialize_tool_result",
     ):
         assert hasattr(tool_execution, name)
+
+
+def test_engine_names_are_the_tool_payloads_objects() -> None:
+    from agentic_v2.tools import tool_payloads
+
+    for name in (
+        "MAX_TOOL_RESULT_CHARS",
+        "call_id_for",
+        "truncate_tool_result",
+        "tool_result_to_payload",
+        "serialize_tool_result",
+    ):
+        assert getattr(tool_execution, name) is getattr(tool_payloads, name)
