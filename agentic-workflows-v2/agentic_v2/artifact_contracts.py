@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
 
-from .engine.llm_output_parsing import FILE_BLOCK_RE
+from .llm_output_parsing import FILE_BLOCK_RE
 
 CODE_ARTIFACT = "code_artifact"
 _SUPPORTED_KINDS = frozenset({CODE_ARTIFACT})
@@ -275,7 +275,7 @@ def _parse_complete_file_payload(text: str) -> dict[str, str] | None:
     """Parse FILE blocks only when they consume the complete payload.
 
     Uses the canonical FILE/ENDFILE grammar owned by
-    ``agentic_v2.engine.llm_output_parsing`` so contract validation can never
+    ``agentic_v2.llm_output_parsing`` so contract validation can never
     disagree with downstream extraction (single-parser rule).
     """
     matches = list(FILE_BLOCK_RE.finditer(text))

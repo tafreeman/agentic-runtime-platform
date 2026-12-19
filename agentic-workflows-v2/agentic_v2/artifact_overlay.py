@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .artifact_contracts import validate_code_artifact
-from .engine.llm_output_parsing import extract_files_from_artifact
+from .llm_output_parsing import extract_files_from_artifact
 
 logger = logging.getLogger(__name__)
 
