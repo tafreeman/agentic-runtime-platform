@@ -9,12 +9,33 @@ from starlette.testclient import TestClient
 
 from agentic_v2.server.auth import (
     APIKeyMiddleware,
+    AuthThrottle,
     _extract_token,
     extract_websocket_token,
     get_allowed_origins,
+    is_token_authorized,
     is_websocket_origin_allowed,
     websocket_uses_query_token,
 )
+
+
+@pytest.mark.parametrize(
+    ("token", "api_key", "expected"),
+    [
+        ("test-secret-key", "test-secret-key", True),
+        ("wrong", "test-secret-key", False),
+        ("café", "test-secret-key", False),
+        ("test-secret-key", "café", False),
+        ("café", "café", True),
+        (None, "test-secret-key", False),
+        (None, None, True),
+    ],
+)
+def test_is_token_authorized_handles_non_ascii(
+    token: str | None, api_key: str | None, expected: bool
+) -> None:
+    """``secrets.compare_digest`` raises on non-ASCII ``str``; the check must not."""
+    assert is_token_authorized(token, api_key) is expected
 
 
 def _make_app(api_key: str | None) -> FastAPI:
@@ -238,6 +259,26 @@ class TestAPIKeyMiddlewareWithKey:
             "/api/run",
             headers={"Authorization": "Bearer wrong-key"},
         )
+        assert response.status_code == 401
+        assert "Invalid or missing API key" in response.json()["detail"]
+
+    @pytest.mark.parametrize(
+        "headers",
+        [
+            {"X-API-Key": b"caf\xe9"},
+            {"Authorization": b"Bearer caf\xe9"},
+        ],
+    )
+    def test_non_ascii_token_returns_401(self, headers: dict[str, bytes]) -> None:
+        """A non-ASCII key is a wrong key (401), not a server error."""
+        app = _make_app(api_key="test-secret-key")
+        # Own throttle: these failures must not count against the
+        # process-level one the other tests in this module share.
+        app.state.auth_throttle = AuthThrottle()
+        client = TestClient(app, raise_server_exceptions=False)
+
+        response = client.get("/api/run", headers=headers)
+
         assert response.status_code == 401
         assert "Invalid or missing API key" in response.json()["detail"]
 
