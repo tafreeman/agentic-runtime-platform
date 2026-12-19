@@ -585,34 +585,31 @@ def _accelerators_from_override(raw: list[Any]) -> list[Accelerator]:
     return result
 
 
-@lru_cache(maxsize=1)
-def get_system_profile() -> SystemProfile:
-    override = _load_hardware_override()
+def _safe_int(val: Any, default: int = 0) -> int:
+    try:
+        return int(val) if val is not None else default
+    except (ValueError, TypeError):
+        return default
 
-    def _safe_int(val: Any, default: int = 0) -> int:
-        try:
-            return int(val) if val is not None else default
-        except (ValueError, TypeError):
-            return default
 
-    def _safe_float(val: Any, default: float = 0.0) -> float:
-        try:
-            return float(val) if val is not None else default
-        except (ValueError, TypeError):
-            return default
+def _safe_float(val: Any, default: float = 0.0) -> float:
+    try:
+        return float(val) if val is not None else default
+    except (ValueError, TypeError):
+        return default
 
-    logical = _safe_int(override.get("cpu_cores_logical")) or os.cpu_count() or 1
-    ram = _safe_float(override.get("ram_gb")) or _ram_gb()
-    max_mhz = _safe_float(override.get("cpu_max_mhz")) or _cpu_max_mhz()
-    accelerators = (
-        _accelerators_from_override(override["accelerators"])
-        if "accelerators" in override and override["accelerators"] is not None
-        else _accelerators()
-    )
-    gpu_memory = max(
-        (a.memory_gb or 0 for a in accelerators if a.kind == "gpu"), default=0
-    )
-    npu_tops = sum(a.tops or 0 for a in accelerators if a.kind == "npu")
+
+def _resolve_accelerators(override: dict[str, Any]) -> list[Accelerator]:
+    """Use the override's accelerator list when present, else probe the host."""
+    if "accelerators" in override and override["accelerators"] is not None:
+        return _accelerators_from_override(override["accelerators"])
+    return _accelerators()
+
+
+def _resolve_system_tops(
+    override: dict[str, Any], accelerators: list[Accelerator]
+) -> float | None:
+    """Return the system TOPS: a valid override wins, else the accelerator total."""
     all_tops = sum(a.tops or 0 for a in accelerators)
     # system_tops override lets the YAML express the true total (incl. CPU VNNI/TOPS
     # that aren't modelled as an Accelerator entry). A malformed value must
@@ -635,6 +632,17 @@ def get_system_profile() -> SystemProfile:
             )
     if system_tops is None:
         system_tops = round(all_tops, 1) if all_tops > 0 else None
+    return system_tops
+
+
+def _estimate_performance(
+    logical: int, max_mhz: float | None, accelerators: list[Accelerator]
+) -> tuple[int, float]:
+    """Return (Cinebench R23 multi estimate, 7B Q4 tokens per second estimate)."""
+    gpu_memory = max(
+        (a.memory_gb or 0 for a in accelerators if a.kind == "gpu"), default=0
+    )
+    npu_tops = sum(a.tops or 0 for a in accelerators if a.kind == "npu")
     cinebench = int(logical * ((max_mhz or 2500) / 1000) * 620)
     # NPU TOPS contribute ~0.15 t/s per TOPS for INT4/INT8 quantized 7B models.
     tps = round(
@@ -646,14 +654,34 @@ def get_system_profile() -> SystemProfile:
         ),
         1,
     )
+    return cinebench, tps
+
+
+def _classify_performance_tier(
+    ram: float, logical: int, accelerators: list[Accelerator]
+) -> str:
+    gpu_memory = max(
+        (a.memory_gb or 0 for a in accelerators if a.kind == "gpu"), default=0
+    )
     if gpu_memory >= 8 or any(a.kind == "npu" for a in accelerators):
-        tier = "accelerated"
-    elif ram >= 32 and logical >= 12:
-        tier = "workstation"
-    elif ram >= 16 and logical >= 6:
-        tier = "mainstream"
-    else:
-        tier = "entry"
+        return "accelerated"
+    if ram >= 32 and logical >= 12:
+        return "workstation"
+    if ram >= 16 and logical >= 6:
+        return "mainstream"
+    return "entry"
+
+
+@lru_cache(maxsize=1)
+def get_system_profile() -> SystemProfile:
+    override = _load_hardware_override()
+    logical = _safe_int(override.get("cpu_cores_logical")) or os.cpu_count() or 1
+    ram = _safe_float(override.get("ram_gb")) or _ram_gb()
+    max_mhz = _safe_float(override.get("cpu_max_mhz")) or _cpu_max_mhz()
+    accelerators = _resolve_accelerators(override)
+    system_tops = _resolve_system_tops(override, accelerators)
+    cinebench, tps = _estimate_performance(logical, max_mhz, accelerators)
+    tier = _classify_performance_tier(ram, logical, accelerators)
     notes = [
         "Cinebench and token/sec values are estimates derived from visible CPU/GPU specs."
     ]
