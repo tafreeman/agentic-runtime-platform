@@ -84,6 +84,11 @@ from executionkit.types import Tool as EKTool
 
 from ..models import ek_adapters
 from ..models.ek_provider import AttemptCallback, SmartRouterProvider
+from ..tools.tool_payloads import (
+    call_id_for,
+    serialize_tool_result,
+    tool_result_to_payload,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -354,11 +359,6 @@ def wrap_runtime_tool(
     """
     # Local import keeps this module import-light and avoids any import cycle
     # with the engine package at module load.
-    from .tool_execution import (
-        call_id_for,
-        serialize_tool_result,
-        tool_result_to_payload,
-    )
     from .tool_recording import (
         extract_gate_decision,
         get_active_recording,
@@ -434,7 +434,10 @@ def wrap_runtime_tool(
                 started_at=started_at,
                 finished_at=utc_now_iso(),
             )
-        return serialize_tool_result(tool_result)
+        # Typed local: CI runs mypy with ``--follow-imports=skip``, which types
+        # the ``tools`` import as ``Any``.
+        observation: str = serialize_tool_result(tool_result)
+        return observation
 
     return EKTool(
         name=tool.name,
