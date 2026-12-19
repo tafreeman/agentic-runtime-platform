@@ -288,7 +288,11 @@ def is_token_authorized(token: str | None, api_key: str | None) -> bool:
     """Compare *token* with the configured API key using constant time."""
     if api_key is None:
         return True
-    return token is not None and secrets.compare_digest(token, api_key)
+    # Compare bytes: compare_digest raises TypeError on a str holding
+    # non-ASCII characters, which a client controls through the header.
+    return token is not None and secrets.compare_digest(
+        token.encode("utf-8"), api_key.encode("utf-8")
+    )
 
 
 def is_websocket_origin_allowed(
