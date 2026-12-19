@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 from ..security.test_write_guard import check_test_file_write_blocked
 from ..security.url_guard import pin_request_target, validate_url_pinned
 from ..settings import get_settings
-from ..tools.builtin.shell_ops import _shell_policy_error, _split_command
+from ..tools.builtin.shell_ops import shell_policy_error, split_command
 from ..tools.subprocess_utils import minimal_subprocess_env
 from ..utils.path_safety import ensure_within_base
 from ..utils.sync_bridge import run_sync
@@ -492,10 +492,10 @@ def shell_run(command: str, cwd: str | None = None, timeout: int = 30) -> str:
     if denied:
         return denied
     try:
-        argv = _split_command(command)
+        argv = split_command(command)
     except ValueError as e:
         return f"ERROR: {e}"
-    policy_error = _shell_policy_error(argv[0] if argv else "", argv[1:])
+    policy_error = shell_policy_error(argv[0] if argv else "", argv[1:])
     if policy_error is not None:
         return f"ERROR: {policy_error}"
     try:

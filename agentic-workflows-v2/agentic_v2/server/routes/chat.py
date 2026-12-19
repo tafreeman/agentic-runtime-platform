@@ -38,7 +38,7 @@ from ...contracts.chat import (
     ChatRouteEvent,
     ChatTextPart,
     ChatTokenEvent,
-    _validate_image_data_url,
+    validate_image_data_url,
 )
 from ...core.errors import classify_error
 from ...core.tenant import TenantContext, get_tenant_context
@@ -142,7 +142,7 @@ def _extract_media(content: Any) -> list[ChatMediaEvent]:
             continue
         if raw_url.startswith("data:image/"):
             try:
-                _validate_image_data_url(raw_url)
+                validate_image_data_url(raw_url)
             except ValueError:
                 continue
             mime = raw_url[5 : raw_url.index(";")]

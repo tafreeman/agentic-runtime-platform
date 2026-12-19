@@ -77,7 +77,7 @@ except ImportError:
 REPLAY_DB_FILENAME: Final[str] = ".agentic_replay.db"
 
 # Anchor the default SQLite path at the repo root, not the process CWD.
-# Mirrors run_logger.py's _DEFAULT_RUNS_DIR: replay_store.py lives at
+# Mirrors run_logger.py's DEFAULT_RUNS_DIR: replay_store.py lives at
 # agentic_v2/server/replay_store.py (same depth as agentic_v2/workflows/
 # run_logger.py), so parents[3] resolves to the repo root in both the
 # installed package and an editable/worktree checkout.

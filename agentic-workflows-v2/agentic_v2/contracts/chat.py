@@ -38,7 +38,7 @@ _IMAGE_DATA_URL_RE = re.compile(
 _MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 
-def _validate_image_data_url(value: str) -> str:
+def validate_image_data_url(value: str) -> str:
     """Validate a bounded, raster-only image data URL.
 
     Playground attachments remain request-local and are never written to
@@ -59,6 +59,10 @@ def _validate_image_data_url(value: str) -> str:
     return value
 
 
+# Keeps older imports of the underscore name working.
+_validate_image_data_url = validate_image_data_url
+
+
 class ChatTextPart(BaseModel):
     """Text content inside a multimodal conversation turn."""
 
@@ -77,7 +81,7 @@ class ChatImagePart(BaseModel):
     @classmethod
     def validate_url(cls, value: str) -> str:
         """Reject anything but a bounded, well-formed raster data URL."""
-        return _validate_image_data_url(value)
+        return validate_image_data_url(value)
 
 
 ChatContentPart = Annotated[
