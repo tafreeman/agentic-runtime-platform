@@ -24,19 +24,37 @@ vi.mock("../hooks/useApiAvailability", () => ({
 
 // RunDetailPanel's own rendering (DAG/steps/evaluation) is covered by
 // RunDetailPage.test.tsx; here we only need to know RunsPage selected the
-// right run and wired the close handler.
-vi.mock("../components/runs/RunDetailPanel", () => ({
-  default: ({ filename, onClose }: { filename: string; onClose?: () => void }) => (
-    <div>
-      <span>Inspector for {filename}</span>
-      {onClose && (
-        <button type="button" onClick={onClose}>
-          panel-close
-        </button>
-      )}
-    </div>
-  ),
-}));
+// right run, wired the close handler, and gave each run a fresh panel. The
+// stand-in holds local state like the real panel (selected step, replay
+// result) so a reused instance is visible.
+vi.mock("../components/runs/RunDetailPanel", async () => {
+  const { useState } = await vi.importActual<typeof import("react")>("react");
+  return {
+    default: function MockRunDetailPanel({
+      filename,
+      onClose,
+    }: {
+      filename: string;
+      onClose?: () => void;
+    }) {
+      const [touchedFor, setTouchedFor] = useState<string | null>(null);
+      return (
+        <div>
+          <span>Inspector for {filename}</span>
+          <button type="button" onClick={() => setTouchedFor(filename)}>
+            panel-touch
+          </button>
+          {touchedFor && <span>panel state from {touchedFor}</span>}
+          {onClose && (
+            <button type="button" onClick={onClose}>
+              panel-close
+            </button>
+          )}
+        </div>
+      );
+    },
+  };
+});
 
 function makeRun(overrides: Partial<RunSummary> = {}): RunSummary {
   return {
@@ -564,6 +582,21 @@ describe("RunsPage", () => {
       expect(screen.getByText("Inspector for a.json")).toBeInTheDocument();
       // No CLI command inspects a recorded run, so none is invented.
       expect(mockSetCli).not.toHaveBeenCalled();
+    });
+
+    it("gives each selected run a fresh inspector, not the last run's state", () => {
+      mockUseRuns.mockReturnValue({ data: twoRuns(), isLoading: false });
+      renderPage();
+
+      fireEvent.click(screen.getByRole("button", { name: "Inspect run a1" }));
+      fireEvent.click(screen.getByRole("button", { name: "panel-touch" }));
+      expect(screen.getByText("panel state from a.json")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Inspect run b2" }));
+
+      expect(screen.getByText("Inspector for b.json")).toBeInTheDocument();
+      // Run a's selected step or replay error must not show against run b.
+      expect(screen.queryByText(/panel state from/)).not.toBeInTheDocument();
     });
 
     it("keeps the full-width table (no aside) until a run is selected", () => {
