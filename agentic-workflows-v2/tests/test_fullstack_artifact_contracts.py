@@ -479,3 +479,28 @@ def test_langchain_config_rejects_unbound_contract() -> None:
             },
             "unbound",
         )
+
+
+def test_generate_api_offers_the_model_no_tools() -> None:
+    """The backend must come back inline, so generate_api binds no tools.
+
+    With file_write on offer, a live model wrote the backend through it (a
+    call the headless gate denies) and returned no backend_code artifact.
+    """
+    from agentic_v2.engine.tool_execution import build_tool_contracts
+    from agentic_v2.models.router import ModelTier
+
+    native = WorkflowLoader().load("fullstack_generation", use_cache=False)
+    langchain_generate = next(
+        step
+        for step in load_workflow_config("fullstack_generation").steps
+        if step.name == "generate_api"
+    )
+
+    for requested in (
+        native.dag.steps["generate_api"].metadata["tools"],
+        langchain_generate.tools,
+    ):
+        schemas, bound, _ = build_tool_contracts(ModelTier.TIER_2, requested)
+        assert schemas == []
+        assert bound == {}
