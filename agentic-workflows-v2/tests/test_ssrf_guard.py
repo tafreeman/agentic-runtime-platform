@@ -231,6 +231,13 @@ class TestIpLiterals:
             "http://100.64.0.1/",
             "http://100.127.255.254/",
             "http://[::ffff:100.64.0.1]/",
+            # 6to4 (2002::/16) wraps an IPv4 address; Python calls the wrapper
+            # global whatever it wraps.
+            "http://[2002:7f00:1::1]/",  # 127.0.0.1
+            "http://[2002:a00:1::1]/",  # 10.0.0.1
+            "http://[2002:c0a8:101::1]/",  # 192.168.1.1
+            "http://[2002:6440:1::1]/",  # 100.64.0.1
+            "http://[2002::1]/",  # 0.0.0.0
         ],
     )
     def test_blocked_ip_literals(self, url: str):
@@ -253,6 +260,26 @@ class TestIpLiterals:
         from agentic_v2.security.url_guard import validate_url
 
         assert validate_url(url, block_private=True) is None
+
+    def test_6to4_wrapping_a_public_address_allowed(self):
+        from agentic_v2.security.url_guard import validate_url
+
+        # 93.184.216.34 wrapped in 6to4.
+        assert validate_url("http://[2002:5db8:d822::1]/", block_private=True) is None
+
+    def test_6to4_wrapped_metadata_blocked_when_flag_off(self):
+        from agentic_v2.security.url_guard import validate_url
+
+        # 169.254.169.254 wrapped in 6to4.
+        result = validate_url("http://[2002:a9fe:a9fe::1]/", block_private=False)
+        assert result is not None
+        assert "metadata" in result
+
+    @pytest.mark.parametrize("ip", ["2002:7f00:1::1", "2002:a00:1::1"])
+    def test_6to4_private_address_blocked_at_connect_time(self, ip: str):
+        from agentic_v2.security.url_guard import check_resolved_address
+
+        assert check_resolved_address(ip, block_private=True) is not None
 
     def test_shared_address_space_allowed_when_flag_off(self):
         from agentic_v2.security.url_guard import validate_url

@@ -76,11 +76,28 @@ _SHARED_ADDRESS_SPACE = ipaddress.IPv4Network("100.64.0.0/10")
 # ---------------------------------------------------------------------------
 
 
+def _embedded_ipv4(
+    addr: ipaddress.IPv4Address | ipaddress.IPv6Address,
+) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    """Return the IPv4 address an IPv4-mapped or 6to4 IPv6 address stands for.
+
+    ``::ffff:127.0.0.1`` and the 6to4 form ``2002:7f00:1::`` both carry an IPv4
+    address, and Python classifies the IPv6 wrapper, not what it wraps: the
+    6to4 range ``2002::/16`` counts as global whatever IPv4 sits inside it.
+    Any other address is returned unchanged.
+    """
+    if isinstance(addr, ipaddress.IPv6Address):
+        embedded = addr.ipv4_mapped or addr.sixtofour
+        if embedded is not None:
+            return embedded
+    return addr
+
+
 def _is_restricted_address(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     """Return True if *addr* is in a category that must never be reached."""
-    # Normalise IPv4-mapped IPv6 so ::ffff:127.0.0.1 hits the loopback check.
-    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
-        addr = addr.ipv4_mapped
+    # Unwrap IPv4-mapped and 6to4 IPv6 so ::ffff:127.0.0.1 and 2002:7f00:1::
+    # both hit the loopback check.
+    addr = _embedded_ipv4(addr)
     return bool(
         addr.is_private
         or addr.is_loopback
@@ -122,9 +139,7 @@ def _is_metadata_address(
     """Return True if *addr* (canonicalised) is a known metadata endpoint IP."""
     if str(addr) in _METADATA_HOSTS:
         return True
-    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
-        return str(addr.ipv4_mapped) in _METADATA_HOSTS
-    return False
+    return str(_embedded_ipv4(addr)) in _METADATA_HOSTS
 
 
 def _check_always_blocked(hostname: str) -> str | None:
