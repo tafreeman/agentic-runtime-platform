@@ -643,3 +643,21 @@ class TestOnnxRoundTripsToBackend:
         resolved = Path(OnnxBackend()._resolve_path(discovered[0].id))
         assert (resolved / "genai_config.json").is_file()
         assert resolved == root / "a/b/v1"
+
+
+class TestMalformedModelList:
+    @pytest.mark.parametrize("api", [_V1, _NATIVE, _OPENAI])
+    @pytest.mark.parametrize("bad", [5, True, {"id": "x"}], ids=repr)
+    def test_non_list_model_field_never_raises(
+        self, monkeypatch: pytest.MonkeyPatch, api: str, bad: Any
+    ) -> None:
+        """``discover_lmstudio_catalog`` promises never to raise on a bad reply."""
+        monkeypatch.setenv("LMSTUDIO_HOST", "http://127.0.0.1:1234")
+        routes = {
+            f"http://127.0.0.1:1234{path}": _Resp(None, status=404)
+            for path in (_V1, _NATIVE, _OPENAI)
+        }
+        routes[f"http://127.0.0.1:1234{api}"] = _Resp({"models": bad, "data": bad})
+        _route(monkeypatch, routes)
+
+        assert discover_lmstudio_models() == []

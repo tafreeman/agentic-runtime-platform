@@ -89,6 +89,16 @@ def _get_json(url: str, headers: dict[str, str] | None = None) -> dict[str, Any]
     return data if isinstance(data, dict) else None
 
 
+def _list_field(data: dict[str, Any] | None, key: str) -> list[Any]:
+    """Return ``data[key]`` when it is a list, else ``[]``.
+
+    The payload is untrusted: ``{"models": 5}`` must yield no models, not a
+    ``TypeError`` from iterating an int.
+    """
+    value = (data or {}).get(key)
+    return value if isinstance(value, list) else []
+
+
 def _is_cloud(entry: dict[str, Any], name: str) -> bool:
     """Classify a model as cloud-hosted.
 
@@ -107,7 +117,7 @@ def _running_model_names(base_url: str) -> set[str]:
     if not data:
         return set()
     names: set[str] = set()
-    for entry in data.get("models", []) or []:
+    for entry in _list_field(data, "models"):
         if not isinstance(entry, dict):
             continue
         name = entry.get("name") or entry.get("model")
@@ -125,7 +135,7 @@ def _parse_tags(
 ) -> list[OllamaModelInfo]:
     """Map an ``/api/tags`` payload to :class:`OllamaModelInfo` records."""
     models: list[OllamaModelInfo] = []
-    for entry in data.get("models", []) or []:
+    for entry in _list_field(data, "models"):
         if not isinstance(entry, dict):
             continue
         name = entry.get("name") or entry.get("model")
@@ -189,7 +199,7 @@ def local_model_names(base_url: str | None = None) -> frozenset[str]:
 
     data = _get_json(f"{host}{_TAGS_PATH}")
     names: set[str] = set()
-    for entry in (data or {}).get("models", []) or []:
+    for entry in _list_field(data, "models"):
         if not isinstance(entry, dict):
             continue
         name = entry.get("name") or entry.get("model")

@@ -480,3 +480,18 @@ def test_local_model_names_caches_each_base_url_separately(
         "http://localhost:11434/api/tags",
         "http://gpu-box:11434/api/tags",
     ]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("bad", [5, True, 1.5, {"name": "x"}], ids=repr)
+def test_non_list_models_field_never_raises(
+    monkeypatch: pytest.MonkeyPatch, bad: Any
+) -> None:
+    """A ``models`` value that is not a list yields nothing; it used to raise."""
+    routes = {_LOCAL_PS: {"models": bad}, _LOCAL_TAGS: {"models": bad}}
+    _install_fake_get(monkeypatch, routes, [])
+    monkeypatch.setattr(ollama_discovery, "_local_tags_cache", None)
+
+    assert discover_ollama_models() == []
+    assert ollama_discovery.local_model_names() == frozenset()
+    assert ollama_discovery.is_served_locally("llama3:8b") is False
