@@ -152,7 +152,7 @@
           "server",
           "cli"
         ],
-        "reason": "root tools/ is the shared kernel and imports nothing from agentic_v2"
+        "reason": "root tools/ is the shared kernel below agentic_v2; the analysis does not resolve its two function-local agentic_v2 imports in tools/agents/repo_analyzer/agent.py and tools/llm/provider_adapters.py"
       }
     ]
   },

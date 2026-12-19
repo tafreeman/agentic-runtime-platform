@@ -28,6 +28,8 @@ def _config() -> dict[str, Any]:
 
 def _rules_by_layer() -> dict[str, set[str]]:
     rules = _config()["boundaries"]["rules"]
+    sources = [rule["from"] for rule in rules]
+    assert len(sources) == len(set(sources)), f"duplicate rule sources: {sources}"
     return {rule["from"]: set(rule["disallow"]) for rule in rules}
 
 
@@ -49,7 +51,7 @@ def test_each_layer_disallows_exactly_the_higher_layers() -> None:
             assert name not in rules, name
 
 
-def test_shared_tools_import_nothing_from_agentic_v2() -> None:
+def test_shared_tools_rule_disallows_every_layer() -> None:
     assert _rules_by_layer()[_SHARED_TOOLS] == set(_LAYER_ORDER)
 
 
