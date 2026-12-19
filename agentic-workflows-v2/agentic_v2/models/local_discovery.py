@@ -106,6 +106,16 @@ def _get_json(
     return data if isinstance(data, dict) else None
 
 
+def _list_field(data: dict[str, Any] | None, key: str) -> list[Any]:
+    """Return ``data[key]`` when it is a list, else ``[]``.
+
+    The payload is untrusted: ``{"models": 5}`` must yield no models, not a
+    ``TypeError`` from iterating an int.
+    """
+    value = (data or {}).get(key)
+    return value if isinstance(value, list) else []
+
+
 # ---------------------------------------------------------------------------
 # LM Studio
 # ---------------------------------------------------------------------------
@@ -178,7 +188,7 @@ def _parse_v1_models(data: dict[str, Any]) -> list[LocalModelInfo]:
     """Map a current ``/api/v1/models`` payload to chat model records."""
     discovered: list[LocalModelInfo] = []
     seen: set[str] = set()
-    for entry in data.get("models", []) or []:
+    for entry in _list_field(data, "models"):
         if not isinstance(entry, dict):
             continue
         model_id = entry.get("key")
@@ -221,7 +231,7 @@ def _parse_v0_models(data: dict[str, Any]) -> list[LocalModelInfo]:
     """Map an ``/api/v0/models`` payload to records (full library + type/state)."""
     discovered: list[LocalModelInfo] = []
     seen: set[str] = set()
-    for entry in data.get("data", []) or []:
+    for entry in _list_field(data, "data"):
         if not isinstance(entry, dict):
             continue
         model_id = entry.get("id")
@@ -261,7 +271,7 @@ def _parse_openai_models(data: dict[str, Any]) -> list[LocalModelInfo]:
     """
     discovered: list[LocalModelInfo] = []
     seen: set[str] = set()
-    for entry in data.get("data", []) or []:
+    for entry in _list_field(data, "data"):
         if not isinstance(entry, dict):
             continue
         model_id = entry.get("id")
