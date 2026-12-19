@@ -118,6 +118,12 @@ _LIVE_PROVIDER_KEY_NAMES = (
 # weighted_score across these to damp single-call variance from a real model.
 _LIVE_RUNS_PER_CASE = 3
 
+# skip_reason the step executor records when a step's own ``when:`` is false.
+_CONDITION_SKIP_REASON = "conditions not met"
+
+# Longest per-step error detail the live report prints for a failing case.
+_STEP_PROBLEM_MAX_CHARS = 300
+
 
 def _load_json(path: Path) -> Any:
     """Load and return parsed JSON from ``path``."""
@@ -147,6 +153,55 @@ def _validate_threshold(value: Any) -> float:
     return threshold
 
 
+def _skipped_by_condition(step: dict[str, Any]) -> bool:
+    """True when ``step`` was skipped because its own ``when:`` was false.
+
+    The native step executor records that skip with ``skip_reason``
+    :data:`_CONDITION_SKIP_REASON` (``agentic_v2.engine.step``); skips cascaded
+    from a failed dependency, a timeout or a deadlock carry other reasons.
+    """
+    if step.get("status") != "skipped":
+        return False
+    metadata = step.get("metadata")
+    return (
+        isinstance(metadata, dict)
+        and metadata.get("skip_reason") == _CONDITION_SKIP_REASON
+    )
+
+
+def _step_problems(golden: dict[str, Any]) -> list[str]:
+    """Describe each step of a run that neither succeeded nor was condition-skipped.
+
+    One line per step: its name, status, and the error type and message (or
+    skip reason), cut to :data:`_STEP_PROBLEM_MAX_CHARS` so a long provider
+    error cannot flood the job log. This is what names the cause of a live
+    case that scores below its bar.
+    """
+    problems: list[str] = []
+    for step in golden.get("steps") or []:
+        if not isinstance(step, dict) or step.get("status") == "success":
+            continue
+        if _skipped_by_condition(step):
+            continue
+        metadata = step.get("metadata")
+        detail = " ".join(
+            str(part)
+            for part in (
+                step.get("error_type"),
+                step.get("error")
+                or (
+                    metadata.get("skip_reason") if isinstance(metadata, dict) else None
+                ),
+            )
+            if part
+        )
+        if len(detail) > _STEP_PROBLEM_MAX_CHARS:
+            detail = detail[: _STEP_PROBLEM_MAX_CHARS - 3] + "..."
+        line = f"{step.get('step_name', '<unnamed>')} [{step.get('status')}]"
+        problems.append(f"{line}: {detail}" if detail else line)
+    return problems
+
+
 def derive_criteria(golden: dict[str, Any], case: dict[str, Any]) -> dict[str, float]:
     """Derive ``code`` rubric criterion floats from a golden workflow result.
 
@@ -172,10 +227,21 @@ def derive_criteria(golden: dict[str, Any], case: dict[str, Any]) -> dict[str, f
         if isinstance(s, dict)
     ]
 
-    # Correctness -- normalized step success rate.
-    correctness = _safe_float(golden.get("success_rate", 0.0)) / 100.0
+    # A step whose own ``when:`` condition was false did what the workflow
+    # asked of it: fullstack_generation skips its rework path when the review
+    # approves. Neither criterion below counts it as a miss. A step skipped
+    # because a dependency failed carries another reason and still counts.
+    condition_skipped = {s.get("step_name") for s in steps if _skipped_by_condition(s)}
 
-    # Completeness -- fraction of expected steps that completed as "success".
+    # Correctness -- normalized step success rate, over the steps that ran.
+    correctness = _safe_float(golden.get("success_rate", 0.0)) / 100.0
+    ran = len(steps) - len(condition_skipped)
+    if condition_skipped and ran > 0:
+        successes = sum(1 for s in steps if s.get("status") == "success")
+        correctness = successes / ran
+
+    # Completeness -- fraction of expected steps that completed as "success"
+    # or were skipped by their own condition.
     raw_names = expected_criteria.get("expected_step_names")
     if raw_names is not None and (
         not isinstance(raw_names, (list, tuple))
@@ -188,6 +254,7 @@ def derive_criteria(golden: dict[str, Any], case: dict[str, Any]) -> dict[str, f
         else _DEFAULT_EXPECTED_STEPS
     )
     succeeded = {s.get("step_name") for s in steps if s.get("status") == "success"}
+    succeeded |= condition_skipped
     completeness = (
         sum(1 for name in expected_names if name in succeeded) / len(expected_names)
         if expected_names
@@ -451,6 +518,7 @@ async def score_case_live(
     except (TypeError, ValueError, OSError) as err:
         return _error_result(case_id, threshold, f"invalid rubric: {err}")
     per_run: list[CriterionScoreSummary] = []
+    run_problems: list[list[str]] = []
     for run_index in range(_LIVE_RUNS_PER_CASE):
         try:
             live_result = await run_workflow(workflow_name, **live_inputs)
@@ -482,6 +550,7 @@ async def score_case_live(
                 )
             criteria = derive_criteria(golden, case)
             per_run.append(scorer.score(criteria))
+            run_problems.append(_step_problems(golden))
         except (AttributeError, TypeError, ValueError, OverflowError) as err:
             return _error_result(case_id, threshold, f"invalid live result: {err}")
 
@@ -495,11 +564,13 @@ async def score_case_live(
     # observed run rather than an interpolated, never-observed blend. For the
     # odd run count this module always uses, statistics.median() returns one
     # of the sampled values exactly, so this lookup always finds a match.
-    median_result = next(
-        (r for r in per_run if r.weighted_score == median_score), per_run[0]
+    median_index = next(
+        (i for i, r in enumerate(per_run) if r.weighted_score == median_score), 0
     )
+    median_result = per_run[median_index]
 
     missing = list(median_result.missing_criteria)
+    passed = not missing and median_score >= threshold
     return {
         "case_id": case_id,
         "rubric": rubric_name,
@@ -508,9 +579,11 @@ async def score_case_live(
         "criterion_scores": dict(median_result.criterion_scores),
         "missing_criteria": missing,
         "threshold": threshold,
-        "passed": not missing and median_score >= threshold,
+        "passed": passed,
         "error": None,
         "live_run_scores": run_scores,
+        # The median run's unfinished steps, so a failing report says why.
+        "step_problems": [] if passed else run_problems[median_index],
     }
 
 
@@ -549,6 +622,11 @@ def _report_and_exit(scored: list[dict[str, Any]], global_threshold: float) -> i
         if not result["passed"]:
             any_failed = True
             print(f"       criterion_scores: {result.get('criterion_scores', {})}")
+            problems = result.get("step_problems") or []
+            if problems:
+                print("       steps that did not succeed (median run):")
+                for problem in problems:
+                    print(f"         - {problem}")
             if result.get("missing_criteria"):
                 print(
                     f"       missing criteria: {result['missing_criteria']}",

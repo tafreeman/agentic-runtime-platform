@@ -760,3 +760,173 @@ class TestLiveThresholdFailure:
             )
 
         assert exit_code == 0
+
+
+# ---------------------------------------------------------------------------
+# Condition-skipped steps and the failing-run step report
+# ---------------------------------------------------------------------------
+
+_DATASET_PATH = (
+    Path(__file__).resolve().parents[2] / "datasets" / "default" / "golden_cases.json"
+)
+
+
+def _committed_case(case_id: str) -> dict[str, Any]:
+    raw = json.loads(_DATASET_PATH.read_text(encoding="utf-8"))
+    cases = raw["cases"] if isinstance(raw, dict) else raw
+    return next(case for case in cases if case["case_id"] == case_id)
+
+
+def _fullstack_replies(**overrides: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Canned per-step replies for a well-behaved fullstack_generation run."""
+    replies: dict[str, dict[str, Any]] = {
+        "design_architecture": {
+            "api_spec": {"paths": ["/profile"]},
+            "db_schema": {"tables": ["profiles"]},
+            "component_tree": {"root": "ProfileSettings"},
+        },
+        "generate_api": {
+            "backend_code": {"app/main.py": "from fastapi import FastAPI\n"},
+            "backend_tests": {"tests/test_main.py": "def test_ok():\n    pass\n"},
+        },
+        "generate_frontend": {
+            "frontend_code": {"src/Profile.tsx": "export const P = () => null;\n"},
+            "frontend_tests": {"src/Profile.test.tsx": "test('ok', () => {});\n"},
+        },
+        "generate_migrations": {
+            "db_migrations": {"migrations/001.sql": "CREATE TABLE profiles();\n"}
+        },
+        "generate_integration_tests": {
+            "e2e_tests": {"tests/test_e2e.py": "def test_e2e():\n    pass\n"}
+        },
+        "review_code": {
+            "review_report": {"overall_status": "APPROVED", "findings": []},
+            "overall_status": "APPROVED",
+            "suggested_fixes": [],
+        },
+        "assemble_feature": {"package": {"files": 4}},
+    }
+    replies.update(overrides)
+    return replies
+
+
+async def _run_fullstack(replies: dict[str, dict[str, Any]]) -> WorkflowResult:
+    """Run the shipped fullstack_generation YAML on the native engine, canned."""
+    from agentic_v2.workflows.loader import WorkflowLoader
+    from agentic_v2.workflows.runner import WorkflowRunner
+
+    definition = WorkflowLoader().load("fullstack_generation", use_cache=False)
+    for name, step in definition.dag.steps.items():
+        if name in replies:
+
+            async def _canned(_ctx: Any, name: str = name) -> dict[str, Any]:
+                return json.loads(json.dumps(replies[name]))
+
+            step.func = _canned
+    return await WorkflowRunner().run_definition(
+        definition, feature_spec="profile page"
+    )
+
+
+def _step(name: str, status: str, skip_reason: str | None = None) -> dict[str, Any]:
+    metadata = {"skip_reason": skip_reason} if skip_reason else {}
+    return {"step_name": name, "status": status, "metadata": metadata}
+
+
+class TestConditionSkippedSteps:
+    """A step skipped by its own ``when:`` is not a miss; a cascaded skip is."""
+
+    def test_condition_skipped_step_counts_as_done(self, eval_gate: ModuleType) -> None:
+        golden = {
+            "success_rate": 50.0,
+            "steps": [
+                _step("build", "success"),
+                _step("rework", "skipped", "conditions not met"),
+            ],
+        }
+        case = _base_case(
+            expected_criteria={"expected_step_names": ["build", "rework"]}
+        )
+
+        criteria = eval_gate.derive_criteria(golden, case)
+
+        assert criteria["Correctness"] == pytest.approx(1.0)
+        assert criteria["Completeness"] == pytest.approx(1.0)
+
+    def test_step_skipped_after_a_failure_still_counts_against(
+        self, eval_gate: ModuleType
+    ) -> None:
+        golden = {
+            "success_rate": 50.0,
+            "steps": [
+                _step("build", "success"),
+                _step("rework", "skipped", "dependency failed"),
+            ],
+        }
+        case = _base_case(
+            expected_criteria={"expected_step_names": ["build", "rework"]}
+        )
+
+        criteria = eval_gate.derive_criteria(golden, case)
+
+        assert criteria["Correctness"] == pytest.approx(0.5)
+        assert criteria["Completeness"] == pytest.approx(0.5)
+
+    @pytest.mark.asyncio
+    async def test_first_pass_approval_clears_the_fullstack_case(
+        self, eval_gate: ModuleType
+    ) -> None:
+        # An approving review skips the whole rework path; that run must be
+        # able to clear the committed case rather than cap below its bar.
+        case = _committed_case("fullstack_generation_no_llm_v1")
+        approved = await _run_fullstack(_fullstack_replies())
+
+        with patch(
+            "agentic_v2.workflows.run_workflow", AsyncMock(return_value=approved)
+        ):
+            result = await eval_gate.score_case_live(case, 0.80)
+
+        assert result["passed"] is True
+        assert result["step_problems"] == []
+
+    @pytest.mark.asyncio
+    async def test_failing_run_names_the_step_and_its_error(
+        self,
+        eval_gate: ModuleType,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        case = _committed_case("fullstack_generation_no_llm_v1")
+        broken = await _run_fullstack(
+            _fullstack_replies(
+                generate_api={"backend_code": "Backend code not generated."}
+            )
+        )
+
+        with patch("agentic_v2.workflows.run_workflow", AsyncMock(return_value=broken)):
+            result = await eval_gate.score_case_live(case, 0.80)
+
+        assert result["passed"] is False
+        first = result["step_problems"][0]
+        assert first.startswith("generate_api [failed]: ArtifactContractError")
+        assert "backend_code" in first
+        assert any(
+            line.startswith("review_code [skipped]: dependency failed")
+            for line in result["step_problems"]
+        )
+
+        eval_gate._report_and_exit([result], 0.80)
+        assert "generate_api [failed]" in capsys.readouterr().out
+
+    def test_step_problem_detail_is_cut_to_a_bounded_length(
+        self, eval_gate: ModuleType
+    ) -> None:
+        step = _step("call", "failed")
+        step.update(error_type="ProviderError", error="x" * 5000)
+
+        (line,) = eval_gate._step_problems({"steps": [step]})
+
+        assert line.startswith("call [failed]: ProviderError x")
+        assert line.endswith("...")
+        assert len(line) < 400
