@@ -31,13 +31,17 @@ _DANGEROUS_RECURSIVE_FLAGS = frozenset(
 )
 
 
-def _split_command(command: str) -> list[str]:
+def split_command(command: str) -> list[str]:
     """Return argv for a simple command while refusing shell syntax."""
     if any(token in command for token in _SHELL_METACHARS):
         raise ValueError(
             "Shell metacharacters are not supported; use shell_exec args instead"
         )
     return shlex.split(command, posix=os.name != "nt")
+
+
+# Keeps older imports of the underscore name working.
+_split_command = split_command
 
 
 def _load_shell_allowlist() -> frozenset[str] | None:
@@ -58,7 +62,7 @@ def _command_name(program: str) -> str:
     return name
 
 
-def _shell_policy_error(program: str, args: list[str] | None = None) -> str | None:
+def shell_policy_error(program: str, args: list[str] | None = None) -> str | None:
     """Return a policy error for disallowed shell execution, if any."""
     if not program.strip():
         return "Command must not be empty"
@@ -93,6 +97,10 @@ def _shell_policy_error(program: str, args: list[str] | None = None) -> str | No
         )
 
     return None
+
+
+# Keeps older imports of the underscore name working.
+_shell_policy_error = shell_policy_error
 
 
 class ShellTool(BaseTool):
@@ -173,11 +181,11 @@ class ShellTool(BaseTool):
         """Execute shell command."""
         try:
             try:
-                cmd_list = _split_command(command)
+                cmd_list = split_command(command)
             except ValueError as exc:
                 return ToolResult(success=False, error=str(exc))
 
-            policy_error = _shell_policy_error(
+            policy_error = shell_policy_error(
                 cmd_list[0] if cmd_list else "", cmd_list[1:]
             )
             if policy_error is not None:
@@ -356,7 +364,7 @@ class ShellExecTool(BaseTool):
             if args:
                 cmd_list.extend(args)
 
-            policy_error = _shell_policy_error(program, args)
+            policy_error = shell_policy_error(program, args)
             if policy_error is not None:
                 return ToolResult(success=False, error=policy_error)
 

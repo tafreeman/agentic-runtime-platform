@@ -21,7 +21,7 @@ from typing import Any
 
 from ..contracts import StepResult, StepResultRecord, StepStatus, WorkflowResult
 from ..core.tenant import (
-    _DEFAULT_RUNS_DIR,
+    DEFAULT_RUNS_DIR,
     DEFAULT_TENANT_ID,
     sanitize_tenant_id,
     tenant_run_dir,
@@ -362,7 +362,7 @@ class RunLogger:
         *,
         tenant_id: str | None = None,
     ):
-        self._base_runs_dir = Path(runs_dir) if runs_dir else _DEFAULT_RUNS_DIR
+        self._base_runs_dir = Path(runs_dir) if runs_dir else DEFAULT_RUNS_DIR
         self._tenant_id = sanitize_tenant_id(tenant_id) if tenant_id else None
         self._runs_dir = (
             tenant_run_dir(self._tenant_id, base_dir=self._base_runs_dir)
