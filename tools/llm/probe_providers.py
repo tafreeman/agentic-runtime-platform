@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Callable
 
-from tools.core.errors import ErrorCode
+from tools.core import ErrorCode
 from tools.llm.probe_config import (
     PREFIX_AITK,
     PREFIX_AITK_ALT,
