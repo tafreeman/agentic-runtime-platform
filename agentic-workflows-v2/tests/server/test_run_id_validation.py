@@ -106,6 +106,8 @@ _INJECTION_CORPUS = [
     "run\x00etc",  # null byte
     "\x00xyz",  # null byte prefix (from ticket brief minimum corpus)
     "run\necho injected",  # newline injection
+    "run\n",  # trailing newline (``$`` alone would match before it)
+    "a" * 128 + "\n",  # max length plus a trailing newline
     "\uff52\uff55\uff4e",  # unicode fullwidth (r-u-n)
     "run<script>",  # HTML injection
     "a" * 129,  # exceeds max length

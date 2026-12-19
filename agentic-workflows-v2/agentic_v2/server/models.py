@@ -156,7 +156,9 @@ class WorkflowRunRequest(BaseModel):
     def _validate_run_id(cls, v: str | None) -> str | None:
         if v is None:
             return v
-        if not re.match(r"^[a-zA-Z0-9_-]{1,128}$", v):
+        # fullmatch, not match with ``$``: ``$`` also matches before a final
+        # newline, so ``"abc\n"`` would pass.
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", v):
             raise ValueError(
                 "run_id must be 1-128 characters using only letters, digits, hyphens, and underscores"
             )
