@@ -424,6 +424,7 @@ async def _run_ek_tool_loop(
     bound_tools: dict[str, Any],
     max_tokens: int,
     expected_output_keys: list[str] | None,
+    agent_name: str = "",
 ) -> dict[str, Any]:
     """ADR-023 Phase 6b: drive the step's tool loop via EK react_loop."""
     from .ek_step_delegation import run_tool_loop_via_ek
@@ -445,7 +446,74 @@ async def _run_ek_tool_loop(
         or parse_llm_json_output(response, expected_output_keys)
         or {}
     )
+    _log_missing_output_keys(
+        agent_name=agent_name or "ek_tool_loop",
+        tier=tier,
+        response=response,
+        parsed=parsed,
+        expected_output_keys=expected_output_keys,
+        max_tokens=max_tokens,
+    )
     return _attach_step_meta(parsed, model_used, tokens_used, tool_call_count)
+
+
+def _completion_end_info(chat_response: dict[str, Any]) -> dict[str, Any]:
+    """Summarize how one chat completion ended, for diagnostics only.
+
+    Reads the backend's ``finish_reason`` plus, when present, the raw Ollama
+    ``done_reason`` / ``eval_count`` (the Ollama backend always reports
+    ``finish_reason="stop"``, so ``done_reason`` is the only truncation signal
+    there) and the size of any separate ``thinking`` channel, which spends the
+    same ``num_predict`` budget as the visible answer. Never returns content.
+    """
+    raw = chat_response.get("_raw_ollama")
+    raw = raw if isinstance(raw, dict) else {}
+    thinking = chat_response.get("thinking") or ""
+    return {
+        "finish_reason": chat_response.get("finish_reason"),
+        "done_reason": raw.get("done_reason"),
+        "completion_tokens": raw.get("eval_count"),
+        "thinking_chars": len(thinking) if isinstance(thinking, str) else 0,
+    }
+
+
+def _log_missing_output_keys(
+    *,
+    agent_name: str,
+    tier: ModelTier,
+    response: str,
+    parsed: dict[str, Any],
+    expected_output_keys: list[str] | None,
+    max_tokens: int,
+    end_info: dict[str, Any] | None = None,
+) -> None:
+    """Warn when an LLM step's answer lacks declared output keys.
+
+    Logs the shape of the answer (length, artifact sentinel counts, keys that
+    did parse, how the completion ended) so a live run shows whether the
+    answer was cut off, used another format, or never produced the keys. The
+    answer's content is never logged.
+    """
+    if not expected_output_keys:
+        return
+    missing = [key for key in expected_output_keys if key not in parsed]
+    if not missing:
+        return
+    found = sorted(key for key in parsed if not key.startswith("_"))
+    logger.warning(
+        "LLM step '%s' (tier %s) is missing output keys %s: answer_chars=%d "
+        "artifact_open=%d artifact_close=%d max_tokens=%d parsed_keys=%s "
+        "end=%s",
+        agent_name,
+        tier.name,
+        missing,
+        len(response),
+        response.count("<<<ARTIFACT"),
+        response.count("<<<ENDARTIFACT>>>"),
+        max_tokens,
+        found,
+        end_info or {},
+    )
 
 
 async def _run_native_tool_loop(
@@ -458,6 +526,7 @@ async def _run_native_tool_loop(
     bound_tools: dict[str, Any],
     max_tokens: int,
     tool_choice: str | dict[str, Any] = "auto",
+    end_info: dict[str, Any] | None = None,
 ) -> tuple[str, str, int, int]:
     """Legacy ``run_tool_calls`` multi-turn loop.
 
@@ -465,6 +534,9 @@ async def _run_native_tool_loop(
     later turns the choice reverts to ``"auto"`` so the model can synthesize a
     final answer after seeing tool results — otherwise a forced choice would
     make every turn emit another tool call and never terminate.
+
+    When *end_info* is given it is updated in place with how the final turn
+    ended (see :func:`_completion_end_info`).
 
     Returns ``(response, model_used, tokens_used, tool_call_count)``.
     """
@@ -487,6 +559,8 @@ async def _run_native_tool_loop(
 
         response = str(chat_response.get("content", "") or "")
         tool_calls = chat_response.get("tool_calls") or []
+        if end_info is not None:
+            end_info.update(_completion_end_info(chat_response))
 
         assistant_message: dict[str, Any] = {
             "role": "assistant",
@@ -575,6 +649,7 @@ async def _execute_llm_step(
         client = get_client(auto_configure=True)
         max_tokens = _TIER_MAX_TOKENS.get(tier, 8192)
         messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
+        end_info: dict[str, Any] = {}
 
         if _should_use_ek_tool_loop(bound_tools, tool_path):
             return await _run_ek_tool_loop(
@@ -585,6 +660,7 @@ async def _execute_llm_step(
                 bound_tools=bound_tools,
                 max_tokens=max_tokens,
                 expected_output_keys=expected_output_keys,
+                agent_name=agent_name,
             )
 
         response, model_used, tokens_used, tool_call_count = (
@@ -597,6 +673,7 @@ async def _execute_llm_step(
                 bound_tools=bound_tools,
                 max_tokens=max_tokens,
                 tool_choice=normalized_tool_choice,
+                end_info=end_info,
             )
         )
     except Exception as e:
@@ -614,6 +691,15 @@ async def _execute_llm_step(
     parsed = parse_sentinel_output(
         response, expected_output_keys
     ) or parse_llm_json_output(response, expected_output_keys)
+    _log_missing_output_keys(
+        agent_name=agent_name,
+        tier=tier,
+        response=response,
+        parsed=parsed,
+        expected_output_keys=expected_output_keys,
+        max_tokens=max_tokens,
+        end_info=end_info,
+    )
 
     return _attach_step_meta(parsed, model_used, tokens_used, tool_call_count)
 

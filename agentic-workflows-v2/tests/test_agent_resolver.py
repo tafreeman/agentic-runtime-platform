@@ -334,6 +334,82 @@ class TestMakeLlmStep:
         assert result["_meta"]["tokens_used"] == 150
 
 
+class TestMissingOutputKeyDiagnostic:
+    """An LLM step whose answer lacks declared keys says why, without content."""
+
+    SECRET = "def handler(): return 'do-not-log-me'"
+
+    async def _run_step(self, content: str, done_reason: str) -> dict[str, Any]:
+        step_fn = _make_llm_step(
+            agent_name="tier2_coder",
+            description="Write code",
+            tier=ModelTier.TIER_2,
+            expected_output_keys=["backend_code", "backend_tests"],
+        )
+        chat_response = {
+            "content": content,
+            "tool_calls": None,
+            "finish_reason": "stop",
+            "thinking": "x" * 40,
+            "_raw_ollama": {"done_reason": done_reason, "eval_count": 8192},
+        }
+        mock_client_module = MagicMock()
+        mock_client_module.get_client.return_value = MagicMock()
+        with (
+            patch(
+                "agentic_v2.engine.agent_resolver.load_agent_system_prompt",
+                return_value=None,
+            ),
+            patch(
+                "agentic_v2.engine.agent_resolver.build_tool_contracts",
+                return_value=([], {}, "auto"),
+            ),
+            patch(
+                "agentic_v2.engine.agent_resolver.build_system_prompt",
+                return_value="test prompt",
+            ),
+            patch(
+                "agentic_v2.engine.agent_resolver.complete_chat_with_fallback",
+                AsyncMock(return_value=(chat_response, "beam:cloud", 9000)),
+            ),
+            patch.dict("sys.modules", {"agentic_v2.models.client": mock_client_module}),
+        ):
+            return await step_fn(ExecutionContext())
+
+    async def test_cut_off_answer_logs_its_shape(self, caplog):
+        """A truncated artifact answer is reported with how it ended."""
+        content = f"<<<ARTIFACT backend_code>>>\n{self.SECRET}\n"
+        with caplog.at_level("WARNING", logger="agentic_v2.engine.agent_resolver"):
+            result = await self._run_step(content, done_reason="length")
+
+        assert "backend_code" not in result
+        messages = [r.getMessage() for r in caplog.records]
+        diagnostic = next(m for m in messages if "missing output keys" in m)
+        assert "tier2_coder" in diagnostic
+        assert "'backend_code'" in diagnostic
+        assert "'backend_tests'" in diagnostic
+        assert f"answer_chars={len(content)}" in diagnostic
+        assert "artifact_open=1 artifact_close=0" in diagnostic
+        assert "'done_reason': 'length'" in diagnostic
+        assert "'thinking_chars': 40" in diagnostic
+        assert all(self.SECRET not in m for m in messages)
+
+    async def test_complete_answer_logs_nothing(self, caplog):
+        """When every declared key parses, no diagnostic is logged."""
+        content = (
+            "<<<ARTIFACT backend_code>>>\ncode\n<<<ENDARTIFACT>>>\n"
+            "<<<ARTIFACT backend_tests>>>\ntests\n<<<ENDARTIFACT>>>"
+        )
+        with caplog.at_level("WARNING", logger="agentic_v2.engine.agent_resolver"):
+            result = await self._run_step(content, done_reason="stop")
+
+        assert result["backend_code"]
+        assert result["backend_tests"]
+        assert not [
+            r for r in caplog.records if "missing output keys" in r.getMessage()
+        ]
+
+
 # ---------------------------------------------------------------------------
 # resolve_agent
 # ---------------------------------------------------------------------------
