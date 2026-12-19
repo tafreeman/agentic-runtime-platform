@@ -196,9 +196,9 @@ if LANGCHAIN_AVAILABLE:
             # string contract. Defense-in-depth: a *non-*BaseTool V2 tool bound
             # via from_v2_tool would run UNGATED (the structural gate cannot
             # reach it), so gate it explicitly here.
-            from ..tools.tool_payloads import call_id_for
             from ..governance.approval import evaluate_tool_approval
             from ..tools.base import BaseTool
+            from ..tools.tool_payloads import call_id_for
 
             if not isinstance(self._v2_tool, BaseTool):
                 outcome = await evaluate_tool_approval(
