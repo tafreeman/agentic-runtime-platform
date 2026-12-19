@@ -504,6 +504,49 @@ class TestProviderSettings:
             "authorization": "Bearer test-credential",
         }
 
+    @pytest.mark.parametrize("body", [[{"id": "model-a"}], "models", 5, True], ids=repr)
+    def test_probe_reports_a_non_object_reply_as_an_error(
+        self, client, monkeypatch, body
+    ):
+        """A reply that is JSON but not an object is a failed probe, not a 500."""
+        import agentic_v2.server.routes.settings_routes as settings_routes
+
+        client.put(
+            "/api/settings/providers",
+            json={
+                "providers": [
+                    {
+                        "id": "lab",
+                        "type": "custom",
+                        "base_url": "https://models.example.test/v1",
+                    }
+                ]
+            },
+        )
+        monkeypatch.setattr(
+            settings_routes,
+            "validate_url_pinned",
+            lambda url, *, block_private: (None, "203.0.113.9"),
+        )
+        real_client = httpx.AsyncClient
+
+        def mock_client(**kwargs):
+            transport = httpx.MockTransport(
+                lambda request: httpx.Response(200, json=body)
+            )
+            return real_client(transport=transport, **kwargs)
+
+        monkeypatch.setattr(settings_routes.httpx, "AsyncClient", mock_client)
+
+        response = client.post("/api/settings/providers/lab/probe")
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["status"] == "error"
+        # Same result as a reply that is not JSON at all.
+        assert payload["error_category"] == "unknown"
+        assert payload["discovered_model_count"] in (None, 0)
+
     def test_probe_blocks_cloud_metadata_endpoints(self, client, monkeypatch):
         """The probe applies the shared SSRF guard before any request is sent."""
         import agentic_v2.server.routes.settings_routes as settings_routes

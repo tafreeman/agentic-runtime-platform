@@ -286,6 +286,9 @@ async def probe_provider(provider_id: str) -> ProviderProbeResponse:
             )
             response.raise_for_status()
             payload = response.json()
+        if not isinstance(payload, dict):
+            # Same outcome as a body that is not JSON at all.
+            raise ValueError("provider discovery reply is not a JSON object")
         entries = payload.get("models", payload.get("data", []))
         discovered_count = len(entries) if isinstance(entries, list) else 0
         return ProviderProbeResponse(
