@@ -42,6 +42,16 @@ from ..workflow_contract import WorkflowOutput as WorkflowOutput
 from ..workflow_contract import parse_workflow_inputs, parse_workflow_outputs
 
 
+def _step_max_tokens(raw_params: Any) -> int | None:
+    """Return a step's ``model_params.max_tokens`` if it is a positive int."""
+    if not isinstance(raw_params, dict):
+        return None
+    value = raw_params.get("max_tokens")
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
+        return value
+    return None
+
+
 @dataclass
 class WorkflowDefinition:
     """Parsed workflow definition from YAML."""
@@ -615,6 +625,10 @@ class WorkflowLoader:
                     if isinstance(data.get("model_override"), str)
                     else data.get("model")
                 ),
+                # Optional per-step completion ceiling, the same
+                # ``model_params.max_tokens`` the LangChain adapter honors.
+                # None => the tier default in agent_resolver.
+                "max_tokens": _step_max_tokens(data.get("model_params")),
             },
         )
 

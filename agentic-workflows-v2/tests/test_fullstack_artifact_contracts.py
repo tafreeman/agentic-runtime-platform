@@ -504,3 +504,57 @@ def test_generate_api_offers_the_model_no_tools() -> None:
         schemas, bound, _ = build_tool_contracts(ModelTier.TIER_2, requested)
         assert schemas == []
         assert bound == {}
+
+
+def test_fullstack_code_steps_get_a_doubled_token_budget() -> None:
+    """generate_api and generate_frontend run with 16384 tokens in both engines.
+
+    A reasoning model spends its thinking from the same budget; at the TIER_2
+    default of 8192 the live gate saw an empty backend answer and a cut-off
+    frontend one. Other steps keep their tier default.
+    """
+    native = WorkflowLoader().load("fullstack_generation", use_cache=False)
+    langchain = {
+        step.name: step for step in load_workflow_config("fullstack_generation").steps
+    }
+
+    for name in ("generate_api", "generate_frontend"):
+        assert native.dag.steps[name].metadata["max_tokens"] == 16384
+        params = langchain[name].model_params
+        assert params is not None
+        assert params.max_tokens == 16384
+
+    others = set(native.dag.steps) - {"generate_api", "generate_frontend"}
+    assert others
+    for name in others:
+        assert native.dag.steps[name].metadata.get("max_tokens") is None
+
+
+def test_empty_package_marker_passes_but_other_empty_files_fail() -> None:
+    """An empty ``__init__.py`` is a valid Python file; an empty module is not."""
+    from agentic_v2.artifact_contracts import validate_code_artifact
+
+    assert (
+        validate_code_artifact(
+            "backend_code",
+            {"app/__init__.py": "", "app/main.py": "app = object()"},
+        )
+        == []
+    )
+    diagnostics = validate_code_artifact(
+        "backend_code", {"app/__init__.py": "", "app/main.py": "  "}
+    )
+    assert [d.code for d in diagnostics] == ["empty_source"]
+
+
+def test_generate_migrations_offers_the_model_no_tools() -> None:
+    """Migrations must come back inline, so generate_migrations binds no tools."""
+    native = WorkflowLoader().load("fullstack_generation", use_cache=False)
+    langchain_step = next(
+        step
+        for step in load_workflow_config("fullstack_generation").steps
+        if step.name == "generate_migrations"
+    )
+
+    assert native.dag.steps["generate_migrations"].metadata["tools"] == []
+    assert langchain_step.tools == []

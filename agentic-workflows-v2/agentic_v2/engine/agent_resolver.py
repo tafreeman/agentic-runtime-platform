@@ -622,6 +622,7 @@ async def _execute_llm_step(
     tool_path: str | None,
     persona_prompt: str | None,
     tool_choice: str | dict[str, Any] = "auto",
+    max_tokens_override: int | None = None,
 ) -> dict[str, Any]:
     """Assemble the prompt, run the owning tool loop, and parse the output."""
     # Gather available context as step input
@@ -647,7 +648,7 @@ async def _execute_llm_step(
         from ..models.client import get_client
 
         client = get_client(auto_configure=True)
-        max_tokens = _TIER_MAX_TOKENS.get(tier, 8192)
+        max_tokens = max_tokens_override or _TIER_MAX_TOKENS.get(tier, 8192)
         messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
         end_info: dict[str, Any] = {}
 
@@ -713,6 +714,7 @@ def _make_llm_step(
     enabled_tools: list[str] | None = None,
     tool_path: str | None = None,
     tool_choice: str | dict[str, Any] = "auto",
+    max_tokens: int | None = None,
 ) -> StepFunction:
     """Create an async step function that calls an LLM for its output.
 
@@ -740,6 +742,8 @@ def _make_llm_step(
             a tool name or ``{"type": "tool", "name": ...}`` dict forces that
             specific tool. Honored on the native tool loop; validated against
             the resolved tool set by ``build_tool_contracts``.
+        max_tokens: Per-step completion ceiling (YAML
+            ``model_params.max_tokens``). ``None`` uses the tier default.
     """
     persona_prompt = load_agent_system_prompt(agent_name, prompt_file_override)
 
@@ -761,6 +765,7 @@ def _make_llm_step(
                 tool_path=tool_path,
                 tool_choice=tool_choice,
                 persona_prompt=persona_prompt,
+                max_tokens_override=max_tokens,
             )
 
     _llm_step.__qualname__ = f"llm_step[{agent_name}]"
@@ -832,6 +837,7 @@ def resolve_agent(step_def: StepDefinition) -> StepDefinition:
             enabled_tools=step_def.metadata.get("tools"),
             tool_path=step_def.metadata.get("tool_path"),
             tool_choice=step_def.metadata.get("tool_choice", "auto"),
+            max_tokens=step_def.metadata.get("max_tokens"),
         )
         logger.debug(
             "Resolved step '%s' -> LLM agent %s (tier %s)",

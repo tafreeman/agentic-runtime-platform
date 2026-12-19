@@ -99,6 +99,10 @@ steps:
     # file_write, the coder wrote files there instead, and backend_code was
     # missing from its output on every live run.
     tools: []
+    # Twice the TIER_2 default (8192): a reasoning model spends its thinking
+    # from the same budget, and at 8192 it returned an empty answer here.
+    model_params:
+      max_tokens: 16384
     inputs:
       api_spec: ${coalesce(steps.design_architecture.outputs.api_spec, steps.design_architecture.outputs.api_design)}
       db_schema: ${coalesce(steps.design_architecture.outputs.db_schema, steps.design_architecture.outputs.database_schema)}
@@ -119,6 +123,9 @@ steps:
     agent: tier2_coder
     description: Generate frontend components
     depends_on: [design_architecture]
+    # Same doubled budget as generate_api: at 8192 the answer was cut off.
+    model_params:
+      max_tokens: 16384
     inputs:
       components: ${coalesce(steps.design_architecture.outputs.component_tree, steps.design_architecture.outputs.frontend_components)}
       api_spec: ${coalesce(steps.design_architecture.outputs.api_spec, steps.design_architecture.outputs.api_design)}
@@ -132,6 +139,9 @@ steps:
     agent: tier1_generator
     description: Generate database migrations
     depends_on: [design_architecture]
+    # No tools, as for generate_api: offered file_write and shell, the model
+    # spent all 8 tool rounds on denied calls and returned no migrations.
+    tools: []
     inputs:
       schema: ${coalesce(steps.design_architecture.outputs.db_schema, steps.design_architecture.outputs.database_schema)}
     outputs:

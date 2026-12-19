@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from agentic_v2.engine.agent_resolver import (
+    _TIER_MAX_TOKENS,
     TIER0_REGISTRY,
     _infer_tier,
     _make_llm_step,
@@ -408,6 +409,57 @@ class TestMissingOutputKeyDiagnostic:
         assert not [
             r for r in caplog.records if "missing output keys" in r.getMessage()
         ]
+
+
+class TestPerStepMaxTokens:
+    """A step's ``model_params.max_tokens`` sets its completion ceiling."""
+
+    async def _max_tokens_sent(self, metadata: dict[str, Any]) -> int:
+        step = resolve_agent(
+            StepDefinition(
+                name="generate_api",
+                description="Write code",
+                output_mapping={"backend_code": "backend_code"},
+                metadata={"agent": "tier2_coder", **metadata},
+            )
+        )
+        complete = AsyncMock(
+            return_value=(
+                {"content": "", "tool_calls": None, "finish_reason": "stop"},
+                "beam:cloud",
+                10,
+            )
+        )
+        mock_client_module = MagicMock()
+        mock_client_module.get_client.return_value = MagicMock()
+        with (
+            patch(
+                "agentic_v2.engine.agent_resolver.load_agent_system_prompt",
+                return_value=None,
+            ),
+            patch(
+                "agentic_v2.engine.agent_resolver.build_tool_contracts",
+                return_value=([], {}, "auto"),
+            ),
+            patch(
+                "agentic_v2.engine.agent_resolver.build_system_prompt",
+                return_value="test prompt",
+            ),
+            patch(
+                "agentic_v2.engine.agent_resolver.complete_chat_with_fallback",
+                complete,
+            ),
+            patch.dict("sys.modules", {"agentic_v2.models.client": mock_client_module}),
+        ):
+            assert step.func is not None
+            await step.func(ExecutionContext())
+        return int(complete.await_args.kwargs["max_tokens"])
+
+    async def test_step_value_reaches_the_model_call(self) -> None:
+        assert await self._max_tokens_sent({"max_tokens": 16384}) == 16384
+
+    async def test_without_a_step_value_the_tier_default_applies(self) -> None:
+        assert await self._max_tokens_sent({}) == _TIER_MAX_TOKENS[ModelTier.TIER_2]
 
 
 # ---------------------------------------------------------------------------
