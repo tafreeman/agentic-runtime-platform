@@ -28,7 +28,8 @@ from ..settings import get_settings
 DEFAULT_TENANT_ID = "default"
 TENANT_HEADER = "X-Tenant-ID"
 _DEFAULT_DATASETS_DIR = Path(__file__).resolve().parents[3] / "datasets"
-_DEFAULT_RUNS_DIR = Path(__file__).resolve().parents[3] / "runs"
+DEFAULT_RUNS_DIR = Path(__file__).resolve().parents[3] / "runs"
+_DEFAULT_RUNS_DIR = DEFAULT_RUNS_DIR  # keeps older imports working
 _TENANT_CLAIM_KEYS = (
     "tenant_id",
     "tenant",
@@ -111,7 +112,7 @@ def tenant_run_dir(
     create: bool = True,
 ) -> Path:
     """Return ``runs/{tenant_id}``, creating it by default."""
-    return _tenant_subdir(_DEFAULT_RUNS_DIR, tenant_id, base_dir, create)
+    return _tenant_subdir(DEFAULT_RUNS_DIR, tenant_id, base_dir, create)
 
 
 def _tenant_subdir(
@@ -138,7 +139,7 @@ def migrate_legacy_tenant_storage(
     untouched.
     """
     tenant_id = sanitize_tenant_id(tenant_id)
-    runs_root = Path(runs_dir) if runs_dir is not None else _DEFAULT_RUNS_DIR
+    runs_root = Path(runs_dir) if runs_dir is not None else DEFAULT_RUNS_DIR
     datasets_root = (
         Path(datasets_dir) if datasets_dir is not None else _DEFAULT_DATASETS_DIR
     )

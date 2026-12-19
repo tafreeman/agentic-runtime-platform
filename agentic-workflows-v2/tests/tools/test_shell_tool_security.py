@@ -143,7 +143,7 @@ async def test_blocklist_bypass_corpus_rejected(cmd: str, tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Metachar corpus — rejected by _split_command before allowlist check
+# Metachar corpus — rejected by split_command before allowlist check
 # ---------------------------------------------------------------------------
 
 _METACHAR_CORPUS = [
