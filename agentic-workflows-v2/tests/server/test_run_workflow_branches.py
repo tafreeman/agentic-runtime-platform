@@ -59,6 +59,12 @@ def _patch_happy_path(
     monkeypatch.setattr(workflows, "audit_request_event", _audit)
 
 
+@pytest.fixture(autouse=True)
+def _isolated_run_bindings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give each test its own run-id bindings so the ids bound here do not leak."""
+    monkeypatch.setattr(websocket.manager, "_run_tenants", {})
+
+
 async def test_unknown_adapter_is_422(monkeypatch: pytest.MonkeyPatch) -> None:
     def _missing(_name: str) -> object:
         raise KeyError("nope")
