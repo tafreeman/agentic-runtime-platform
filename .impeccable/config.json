@@ -1,0 +1,62 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "geist",
+        "files": [
+          "scripts/inventory/templates/superdesign_report.html"
+        ],
+        "createdAt": "2026-12-19T08:39:10.171Z",
+        "reason": "Archify validation triage, 2026-12-19: Geist is the family DESIGN.md declares as its body font ('Geist Variable', DESIGN.md:36,120)"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "scripts/inventory/templates/superdesign_report.html"
+        ],
+        "createdAt": "2026-12-19T08:39:10.260Z",
+        "reason": "Archify validation triage, 2026-12-19: false positive; heading sizes come from Tailwind CDN classes (h1 text-4xl md:text-5xl, h2 text-2xl) that a static scan does not apply"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "scripts/inventory/templates/superdesign_report.html"
+        ],
+        "createdAt": "2026-12-19T08:39:10.352Z",
+        "reason": "Archify validation triage, 2026-12-19: callout and table frame inside the page card of the committed Superdesign draft (scripts/inventory/render_html.py:7-8); keep as designed"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "ibm plex mono",
+        "files": [
+          "docs/stylesheets/tokens.css"
+        ],
+        "createdAt": "2026-12-19T08:39:10.440Z",
+        "reason": "Archify validation triage, 2026-12-19: the docs site follows the Console design system (IBM Carbon, Plex type) on purpose, per docs/stylesheets/tokens.css:1-12 and #151; DESIGN.md covers the dashboard"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "ibm plex sans",
+        "files": [
+          "docs/stylesheets/tokens.css"
+        ],
+        "createdAt": "2026-12-19T08:39:10.526Z",
+        "reason": "Archify validation triage, 2026-12-19: the docs site follows the Console design system (IBM Carbon, Plex type) on purpose, per docs/stylesheets/tokens.css:1-12 and #151; DESIGN.md covers the dashboard"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "ibm plex serif",
+        "files": [
+          "docs/stylesheets/tokens.css"
+        ],
+        "createdAt": "2026-12-19T08:39:10.621Z",
+        "reason": "Archify validation triage, 2026-12-19: the docs site follows the Console design system (IBM Carbon, Plex type) on purpose, per docs/stylesheets/tokens.css:1-12 and #151; DESIGN.md covers the dashboard"
+      }
+    ]
+  }
+}
