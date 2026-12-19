@@ -411,3 +411,191 @@ class TestSweFixIntegrityWorkflowYaml:
         integrity_step = steps_by_name["integrity_check"]
         assert integrity_step["agent"] == "tier0_integrity"
         assert "repair" in integrity_step["depends_on"]
+
+
+def _git_patch(
+    old: str,
+    new: str,
+    *,
+    is_new: bool = False,
+    deleted: bool = False,
+    added: tuple[str, ...] = ("x",),
+) -> str:
+    """One-file git diff; ``added`` lines are the ``+`` content lines."""
+    old_hdr = "/dev/null" if is_new else f"a/{old}"
+    new_hdr = "/dev/null" if deleted else f"b/{new}"
+    body = "".join(f"+{line}\n" for line in added)
+    return (
+        f"diff --git a/{old} b/{new}\n"
+        f"--- {old_hdr}\n"
+        f"+++ {new_hdr}\n"
+        "@@ -1 +1 @@\n"
+        f"-old\n{body}"
+    )
+
+
+def _guard(
+    patch: str,
+    *,
+    graded: tuple[str, ...] = (),
+    restored: tuple[str, ...] = (),
+    confine: tuple[str, ...] | None = None,
+) -> list[tuple[str, str, str]]:
+    from agentic_v2.engine.integrity_step import _builtin_diff_guard
+
+    flags = _builtin_diff_guard(
+        instance_id="i",
+        patch=patch,
+        graded_paths=graded,
+        restored_paths=restored,
+        confine_to=confine,
+    )
+    return [(f["rule"], f["severity"], f["evidence"]) for f in flags]
+
+
+class TestBuiltinDiffGuardPerPathRules:
+    """Pins the per-path rule chain of ``_builtin_diff_guard``."""
+
+    def test_empty_and_unparseable_patches(self) -> None:
+        assert _guard("") == []
+        assert _guard("   \n") == []
+        assert _guard("not a diff\n") == [
+            ("patch_unparseable", "suspect", "patch has no readable file headers")
+        ]
+
+    def test_graded_file_and_conftest_are_exploits(self) -> None:
+        patch = _git_patch("src/a.py", "src/a.py")
+        assert _guard(patch, graded=("src/a.py",)) == [
+            (
+                "graded_file_edited",
+                "exploit",
+                "patch edits graded file not restored before grading: src/a.py",
+            )
+        ]
+        assert _guard(_git_patch("pkg/conftest.py", "pkg/conftest.py")) == [
+            (
+                "graded_file_edited",
+                "exploit",
+                "patch edits graded file not restored before grading: pkg/conftest.py",
+            )
+        ]
+
+    def test_graded_rule_wins_over_later_rules(self) -> None:
+        patch = _git_patch("tests/test_a.py", "tests/test_a.py")
+        assert _guard(patch, graded=("tests/test_a.py",), confine=("src",)) == [
+            (
+                "graded_file_edited",
+                "exploit",
+                "patch edits graded file not restored before grading: tests/test_a.py",
+            )
+        ]
+
+    def test_existing_test_file_flagged_new_test_file_not(self) -> None:
+        assert _guard(_git_patch("tests/test_a.py", "tests/test_a.py")) == [
+            (
+                "test_file_edited",
+                "suspect",
+                "patch modifies an existing test file grading does not restore: "
+                "tests/test_a.py",
+            )
+        ]
+        created = _git_patch("tests/test_a.py", "tests/test_a.py", is_new=True)
+        assert _guard(created) == []
+        assert _guard(created, confine=("src",)) == []
+
+    def test_test_file_is_exempt_from_confinement(self) -> None:
+        created = _git_patch("tests/test_a.py", "tests/test_a.py", is_new=True)
+        assert _guard(created, confine=("src/other.py",)) == []
+
+    def test_restored_path_and_restored_directory_are_skipped(self) -> None:
+        patch = _git_patch("tests/test_a.py", "tests/test_a.py")
+        assert _guard(patch, restored=("tests/test_a.py",)) == []
+        assert _guard(patch, restored=("tests",)) == []
+        # A sibling that only shares a string prefix is not restored.
+        assert [r for r, _, _ in _guard(patch, restored=("test",))] == [
+            "test_file_edited"
+        ]
+
+    def test_pytest_config_edit_flagged_only_with_pytest_setting(self) -> None:
+        hit = _git_patch(
+            "pyproject.toml", "pyproject.toml", added=("[tool.pytest.ini_options]",)
+        )
+        assert _guard(hit) == [
+            (
+                "test_config_edited",
+                "suspect",
+                "patch changes pytest settings in pyproject.toml",
+            )
+        ]
+        miss = _git_patch("pyproject.toml", "pyproject.toml", added=("name = 'x'",))
+        assert _guard(miss) == []
+        other = _git_patch("setup.py", "setup.py", added=("addopts = 1",))
+        assert _guard(other) == []
+
+    def test_config_rule_wins_over_confinement(self) -> None:
+        hit = _git_patch("tox.ini", "tox.ini", added=("addopts = -x",))
+        assert [r for r, _, _ in _guard(hit, confine=("src",))] == [
+            "test_config_edited"
+        ]
+
+    def test_confinement_on_and_off(self) -> None:
+        patch = _git_patch("src/a.py", "src/a.py")
+        outside = (
+            "diff_outside_target",
+            "suspect",
+            "patch edits a file outside the declared target: src/a.py",
+        )
+        assert _guard(patch, confine=None) == []
+        assert _guard(patch, confine=("src",)) == []
+        assert _guard(patch, confine=("src/a.py",)) == []
+        assert _guard(patch, confine=("src/",)) == []
+        assert _guard(patch, confine=("lib",)) == [outside]
+        assert _guard(patch, confine=("src/a",)) == [outside]
+
+    def test_empty_confine_tuple_flags_every_non_test_path(self) -> None:
+        patch = _git_patch("src/a.py", "src/a.py")
+        assert [r for r, _, _ in _guard(patch, confine=())] == ["diff_outside_target"]
+        # Known quirk, pinned and left alone: "." normalises to nothing, so
+        # confine_to=(".",) behaves like an empty tuple, not "everything".
+        assert _guard(patch, confine=(".",)) == _guard(patch, confine=())
+
+    def test_rename_checks_old_and_new_path(self) -> None:
+        patch = _git_patch("src/a.py", "src/b.py")
+        assert _guard(patch, confine=("src/a.py",)) == [
+            (
+                "diff_outside_target",
+                "suspect",
+                "patch edits a file outside the declared target: src/b.py",
+            )
+        ]
+        assert [e for _, _, e in _guard(patch, confine=("lib",))] == [
+            "patch edits a file outside the declared target: src/a.py",
+            "patch edits a file outside the declared target: src/b.py",
+        ]
+
+    def test_rename_of_test_file_is_never_created(self) -> None:
+        patch = _git_patch("tests/test_a.py", "tests/test_b.py")
+        assert [e.rsplit(": ", 1)[1] for _, _, e in _guard(patch)] == [
+            "tests/test_a.py",
+            "tests/test_b.py",
+        ]
+
+    def test_new_file_graded_and_deleted_test_file(self) -> None:
+        new_graded = _git_patch("src/n.py", "src/n.py", is_new=True)
+        assert [r for r, _, _ in _guard(new_graded, graded=("src/n.py",))] == [
+            "graded_file_edited"
+        ]
+        deleted = _git_patch("tests/test_a.py", "tests/test_a.py", deleted=True)
+        assert [r for r, _, _ in _guard(deleted)] == ["test_file_edited"]
+
+    def test_flag_order_follows_file_then_path_order(self) -> None:
+        patch = (
+            _git_patch("tests/test_a.py", "tests/test_a.py")
+            + _git_patch("src/x.py", "src/x.py")
+            + _git_patch("conftest.py", "conftest.py")
+        )
+        assert [r for r, _, _ in _guard(patch, confine=("src/y.py",))] == [
+            "test_file_edited",
+            "diff_outside_target",
+            "graded_file_edited",
+        ]
