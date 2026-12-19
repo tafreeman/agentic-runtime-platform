@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
+from agentic_v2.langchain import config as config_module
 from agentic_v2.server import result_normalization
 from agentic_v2.server.routes import evaluation_routes
 from tests._server_test_helpers import make_configured_app
@@ -396,3 +398,48 @@ def test_empty_request_input_does_not_override_dataset_adapted_value(monkeypatch
     assert response.status_code == 200
     payload = response.json()
     assert payload["status"] == "pending"
+
+
+def test_run_unknown_workflow_is_404_without_server_paths():
+    client = TestClient(make_configured_app(), raise_server_exceptions=False)
+
+    response = client.post(
+        "/api/run",
+        json={"workflow": "no_such_workflow", "input_data": {}, "adapter": "native"},
+    )
+
+    assert response.status_code == 404
+    detail = response.json()["detail"]
+    assert "no_such_workflow" in detail
+    # The loader's own message names the definitions directory on the server.
+    assert "definitions" not in detail
+    assert str(config_module._DEFAULT_DEFINITIONS_DIR.parent) not in detail
+
+
+@pytest.mark.parametrize("name", ["../../etc/passwd", "bad name", "a/b"])
+def test_run_invalid_workflow_name_is_422(name):
+    client = TestClient(make_configured_app(), raise_server_exceptions=False)
+
+    response = client.post(
+        "/api/run", json={"workflow": name, "input_data": {}, "adapter": "native"}
+    )
+
+    assert response.status_code == 422
+    assert "Invalid workflow name" in response.json()["detail"]
+
+
+def test_run_with_a_broken_definition_is_still_a_server_error(monkeypatch):
+    """Only the name check maps to 422; a broken definition file is a 500."""
+    from agentic_v2.server.routes import workflows
+
+    def _broken(name, definitions_dir=None):
+        raise ValueError("Workflow YAML must be a mapping: /srv/defs/x.yaml")
+
+    monkeypatch.setattr(workflows, "load_workflow_config", _broken)
+    client = TestClient(make_configured_app(), raise_server_exceptions=False)
+
+    response = client.post(
+        "/api/run", json={"workflow": "x", "input_data": {}, "adapter": "native"}
+    )
+
+    assert response.status_code == 500
