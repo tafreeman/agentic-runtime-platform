@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 # WINDOWS CONSOLE ENCODING FIX - Use shared module
 # =============================================================================
 try:
-    from tools.core._encoding import setup_encoding
+    from tools.core import setup_encoding
 
     setup_encoding()
 except ImportError:
