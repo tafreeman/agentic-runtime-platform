@@ -575,6 +575,9 @@ export default function RunsPage() {
             className="w-full flex-none overflow-hidden bg-el-canvas focus:outline-hidden md:w-[min(520px,46vw)] md:border-l md:border-el-divider"
           >
             <RunDetailPanel
+              // A new run gets a new panel: its selected step, tab and replay
+              // result belong to the run they were made on.
+              key={selected.filename}
               filename={selected.filename}
               onClose={() => setSelected(null)}
             />
