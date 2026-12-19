@@ -504,3 +504,27 @@ def test_generate_api_offers_the_model_no_tools() -> None:
         schemas, bound, _ = build_tool_contracts(ModelTier.TIER_2, requested)
         assert schemas == []
         assert bound == {}
+
+
+def test_fullstack_code_steps_get_a_doubled_token_budget() -> None:
+    """generate_api and generate_frontend run with 16384 tokens in both engines.
+
+    A reasoning model spends its thinking from the same budget; at the TIER_2
+    default of 8192 the live gate saw an empty backend answer and a cut-off
+    frontend one. Other steps keep their tier default.
+    """
+    native = WorkflowLoader().load("fullstack_generation", use_cache=False)
+    langchain = {
+        step.name: step for step in load_workflow_config("fullstack_generation").steps
+    }
+
+    for name in ("generate_api", "generate_frontend"):
+        assert native.dag.steps[name].metadata["max_tokens"] == 16384
+        params = langchain[name].model_params
+        assert params is not None
+        assert params.max_tokens == 16384
+
+    others = set(native.dag.steps) - {"generate_api", "generate_frontend"}
+    assert others
+    for name in others:
+        assert native.dag.steps[name].metadata.get("max_tokens") is None
