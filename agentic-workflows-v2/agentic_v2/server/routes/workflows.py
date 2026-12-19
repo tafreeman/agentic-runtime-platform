@@ -32,14 +32,15 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from ...contracts import StepStatus
 from ...core.errors import NoProviderConfiguredError
 from ...core.tenant import TenantContext, get_tenant_context, tenant_dataset_dir
-from ...langchain.config import list_workflows as lc_list_workflows
 from ...langchain.config import (
+    get_workflow_path,
     load_workflow_config,
     load_workflow_document,
     render_workflow_document,
     save_workflow_document,
     validate_workflow_document,
 )
+from ...langchain.config import list_workflows as lc_list_workflows
 from ...langchain.dependencies import (
     is_missing_langchain_dependency_error,
     to_missing_langchain_dependency_error,
@@ -412,7 +413,21 @@ async def run_workflow(
     if adapter_name == "langchain":
         _require_langchain_runtime()
     try:
-        workflow_def = load_workflow_config(request.workflow)
+        try:
+            # Name check only (must_exist=False): its ValueError message holds
+            # no path. Other loader ValueErrors (a broken definition file) are
+            # server faults and stay 500.
+            get_workflow_path(request.workflow, must_exist=False)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        try:
+            workflow_def = load_workflow_config(request.workflow)
+        except FileNotFoundError as exc:
+            # The loader's message names the server's definitions directory;
+            # keep that path out of the response.
+            raise HTTPException(
+                status_code=404, detail=f"Workflow not found: {request.workflow!r}"
+            ) from exc
         run_id = request.run_id or f"{workflow_def.name}-{uuid.uuid4().hex[:8]}"
         workflow_inputs = dict(request.input_data)
         try:
