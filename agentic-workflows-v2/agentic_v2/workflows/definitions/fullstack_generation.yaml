@@ -139,6 +139,9 @@ steps:
     agent: tier1_generator
     description: Generate database migrations
     depends_on: [design_architecture]
+    # No tools, as for generate_api: offered file_write and shell, the model
+    # spent all 8 tool rounds on denied calls and returned no migrations.
+    tools: []
     inputs:
       schema: ${coalesce(steps.design_architecture.outputs.db_schema, steps.design_architecture.outputs.database_schema)}
     outputs:

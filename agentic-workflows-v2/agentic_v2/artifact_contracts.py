@@ -211,6 +211,11 @@ def _safe_relative_path(path_value: str) -> bool:
     return not PurePosixPath(normalized).is_absolute()
 
 
+def _is_package_marker(path_value: str) -> bool:
+    """Return True for a Python ``__init__.py``, which is often empty."""
+    return PurePosixPath(path_value.replace("\\", "/")).name == "__init__.py"
+
+
 def _mapping_diagnostics(
     field_name: str,
     value: Mapping[Any, Any],
@@ -238,7 +243,9 @@ def _mapping_diagnostics(
                     f"contains metadata key {path_value!r} instead of a file path",
                 )
             )
-        if not isinstance(source, str) or not source.strip():
+        if not isinstance(source, str) or (
+            not source.strip() and not _is_package_marker(path_value)
+        ):
             diagnostics.append(
                 _diagnostic(
                     field_name,
