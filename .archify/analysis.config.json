@@ -1,0 +1,162 @@
+{
+  "exclude": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/target/**/*.java",
+    "**/coverage/**",
+    "**/*.d.ts",
+    "**/venv/**",
+    "**/venv-*/**",
+    "**/.venv/**",
+    "**/site-packages/**",
+    "**/__pycache__/**",
+    "**/.pytest_cache/**",
+    "**/.git/**",
+    "**/_archive/**",
+    ".cache/**",
+    ".claude/**",
+    ".archify/**",
+    "runs/**",
+    "output/**",
+    "artifacts/**",
+    "site/**",
+    "_bmad/**",
+    "_bmad-output/**",
+    "**/evals/swe_ab/runs/**",
+    "**/evals/swe_ab/results/**"
+  ],
+  "modules": {
+    "depth": 3,
+    "groups": {
+      "agentic_v2-entry": [
+        "agentic-workflows-v2/agentic_v2/__init__.py"
+      ],
+      "agentic_v2-kernel": [
+        "agentic-workflows-v2/agentic_v2/settings.py",
+        "agentic-workflows-v2/agentic_v2/ui_settings.py",
+        "agentic-workflows-v2/agentic_v2/logging_config.py",
+        "agentic-workflows-v2/agentic_v2/install_hints.py",
+        "agentic-workflows-v2/agentic_v2/step_references.py",
+        "agentic-workflows-v2/agentic_v2/workflow_contract.py",
+        "agentic-workflows-v2/agentic_v2/llm_output_parsing.py"
+      ],
+      "agentic_v2-artifacts": [
+        "agentic-workflows-v2/agentic_v2/artifact_contracts.py",
+        "agentic-workflows-v2/agentic_v2/artifact_overlay.py"
+      ]
+    }
+  },
+  "boundaries": {
+    "layers": {
+      "contracts": [
+        "agentic-workflows-v2/agentic_v2/contracts/**"
+      ],
+      "core": [
+        "agentic-workflows-v2/agentic_v2/core/**"
+      ],
+      "engine": [
+        "agentic-workflows-v2/agentic_v2/engine/**"
+      ],
+      "adapters": [
+        "agentic-workflows-v2/agentic_v2/adapters/**"
+      ],
+      "langchain": [
+        "agentic-workflows-v2/agentic_v2/langchain/**"
+      ],
+      "workflows": [
+        "agentic-workflows-v2/agentic_v2/workflows/**"
+      ],
+      "server": [
+        "agentic-workflows-v2/agentic_v2/server/**"
+      ],
+      "cli": [
+        "agentic-workflows-v2/agentic_v2/cli/**"
+      ],
+      "shared-tools": [
+        "tools/**"
+      ]
+    },
+    "rules": [
+      {
+        "from": "contracts",
+        "disallow": [
+          "core",
+          "engine",
+          "adapters",
+          "langchain",
+          "workflows",
+          "server",
+          "cli"
+        ],
+        "reason": "layer order from agentic-workflows-v2/tests/test_layer_ratchet.py _LAYER_ORDER"
+      },
+      {
+        "from": "core",
+        "disallow": [
+          "engine",
+          "adapters",
+          "langchain",
+          "workflows",
+          "server",
+          "cli"
+        ],
+        "reason": "layer order from agentic-workflows-v2/tests/test_layer_ratchet.py _LAYER_ORDER; core/protocols.py imports engine.context.ExecutionContext for type hints only"
+      },
+      {
+        "from": "engine",
+        "disallow": [
+          "adapters",
+          "langchain",
+          "workflows",
+          "server",
+          "cli"
+        ],
+        "reason": "layer order from agentic-workflows-v2/tests/test_layer_ratchet.py _LAYER_ORDER"
+      },
+      {
+        "from": "adapters",
+        "disallow": [
+          "workflows",
+          "server",
+          "cli"
+        ],
+        "reason": "layer order from agentic-workflows-v2/tests/test_layer_ratchet.py _LAYER_ORDER; adapters/native/engine.py importing workflows.loader and workflows.workflow_io is the known ADR-064 exception"
+      },
+      {
+        "from": "langchain",
+        "disallow": [
+          "workflows",
+          "server",
+          "cli"
+        ],
+        "reason": "layer order from agentic-workflows-v2/tests/test_layer_ratchet.py _LAYER_ORDER"
+      },
+      {
+        "from": "workflows",
+        "disallow": [
+          "server",
+          "cli"
+        ],
+        "reason": "layer order from agentic-workflows-v2/tests/test_layer_ratchet.py _LAYER_ORDER"
+      },
+      {
+        "from": "shared-tools",
+        "disallow": [
+          "contracts",
+          "core",
+          "engine",
+          "adapters",
+          "langchain",
+          "workflows",
+          "server",
+          "cli"
+        ],
+        "reason": "root tools/ is the shared kernel and imports nothing from agentic_v2"
+      }
+    ]
+  },
+  "ignore": [
+    "coupling/internal-leak"
+  ]
+}
