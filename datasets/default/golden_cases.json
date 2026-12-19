@@ -71,12 +71,12 @@
   },
   {
     "case_id": "fullstack_generation_no_llm_v1",
-    "description": "fullstack_generation workflow output captured under AGENTIC_NO_LLM=1; the 8-step DAG (architecture design, parallel backend/frontend/migrations generation, integration tests, review, a when:-gated rework pass, and final assembly) all succeed, no retries, no LLM output expected. developer_rework's when: clause references a step OUTPUT (steps.review_code.outputs...overall_status != 'APPROVED'), not a compound inputs.* expression, and is missing under the placeholder path -- ExpressionEvaluator's documented AttributeError fallback for '!=' expressions treats a missing value as differing from the target, so the step runs (verified deterministic across repeated regenerations). NOTE: like bug_resolution_no_llm_v1, this workflow has no 'parse_code'-named step, so Code Quality derives to 0.0 by design; the threshold below is this case's achievable ceiling (1.0 on every other criterion).",
+    "description": "fullstack_generation workflow output captured under AGENTIC_NO_LLM=1; the 8-step DAG (architecture design, parallel backend/frontend/migrations generation, integration tests, review, a when:-gated rework pass, and final assembly) all succeed, no retries, no LLM output expected. developer_rework's when: clause references a step OUTPUT (steps.review_code.outputs...overall_status != 'APPROVED'), not a compound inputs.* expression, and is missing under the placeholder path -- ExpressionEvaluator's documented AttributeError fallback for '!=' expressions treats a missing value as differing from the target, so the step runs (verified deterministic across repeated regenerations). NOTE: like bug_resolution_no_llm_v1, this workflow has no 'parse_code'-named step, so Code Quality derives to 0.0 by design; the threshold below is this case's achievable ceiling (1.0 on every other criterion). live_inputs.feature_spec is kept deliberately small: with ollama:beam:cloud, the earlier avatar-upload spec made generate_api spend its whole TIER_2 8192-token budget on reasoning and return no code (live run 50484710516).",
     "rubric": "code",
     "workflow_name": "fullstack_generation",
     "golden_output_path": "fullstack_generation_output.json",
     "live_inputs": {
-      "feature_spec": "Add a user profile settings page with avatar upload.",
+      "feature_spec": "Add a minimal notes feature: one notes table (id, text), GET /notes and POST /notes endpoints, and one React component that lists notes and adds a note. No auth, file uploads, pagination or styling.",
       "tech_stack": "react-fastapi-postgres"
     },
     "expected_criteria": {
