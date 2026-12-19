@@ -67,11 +67,9 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("agents", "models"),
         ("agents", "settings"),
         ("agents", "tools"),
-        # Two-way with engine/step.py: both only need engine.llm_output_parsing.
-        ("artifact_contracts", "engine"),
+        ("artifact_contracts", "llm_output_parsing"),
         ("artifact_overlay", "artifact_contracts"),
-        # Two-way with engine/agent_resolver.py: needs engine.llm_output_parsing.
-        ("artifact_overlay", "engine"),
+        ("artifact_overlay", "llm_output_parsing"),
         ("cli", "adapters"),
         ("cli", "contracts"),
         ("cli", "devex"),
@@ -81,11 +79,12 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("cli", "langchain"),
         ("core", "settings"),
         ("devex", "step_references"),
-        ("engine", "artifact_contracts"),  # two-way: see above
-        ("engine", "artifact_overlay"),  # two-way: see above
+        ("engine", "artifact_contracts"),
+        ("engine", "artifact_overlay"),
         ("engine", "contracts"),
         ("engine", "core"),
         ("engine", "integrations"),
+        ("engine", "llm_output_parsing"),
         ("engine", "models"),
         ("engine", "prompts"),
         ("engine", "security"),
