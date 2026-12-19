@@ -9,6 +9,7 @@ model catalog against that profile.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import platform
 import re
@@ -48,10 +49,10 @@ class Accelerator(BaseModel):
     name: str
     # ge=0, not gt: shared with the SystemProfile response, and probes may
     # legitimately report 0 for shared-memory iGPUs.
-    memory_gb: float | None = Field(default=None, ge=0)
+    memory_gb: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     vendor: str | None = None
     # INT8 AI throughput in TOPS; None when unknown.
-    tops: float | None = Field(default=None, ge=0)
+    tops: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
     @field_validator("memory_gb", "tops", mode="before")
     @classmethod
@@ -96,9 +97,9 @@ class HardwareOverrideRequest(BaseModel):
     cpu_name: str | None = None
     cpu_cores_logical: int | None = Field(default=None, gt=0)
     cpu_cores_physical: int | None = Field(default=None, gt=0)
-    cpu_max_mhz: float | None = Field(default=None, gt=0)
-    ram_gb: float | None = Field(default=None, gt=0)
-    system_tops: float | None = Field(default=None, ge=0)
+    cpu_max_mhz: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    ram_gb: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    system_tops: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     accelerators: list[Accelerator] | None = None
 
     @field_validator(
@@ -491,6 +492,10 @@ def _is_discarded_override_number(value: Any, *, minimum_exclusive: bool) -> boo
         # Non-numeric values keep their existing per-consumer degradation
         # paths (_safe_int/_safe_float, the system_tops fallback).
         return False
+    if not math.isfinite(number):
+        # YAML ``.inf``/``.nan`` (or ``1e400``): inf overflows the int()
+        # estimates in get_system_profile and nan poisons every comparison.
+        return True
     return number <= 0 if minimum_exclusive else number < 0
 
 

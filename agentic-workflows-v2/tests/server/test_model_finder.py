@@ -1,14 +1,18 @@
+import math
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from agentic_v2.server.routes.model_finder import (
+    HardwareOverrideRequest,
     SystemProfile,
     get_system_profile,
     score_model,
     sorted_candidates,
 )
+from tests._server_test_helpers import make_configured_app
 
 
 def _profile(ram_gb: float) -> SystemProfile:
@@ -281,3 +285,109 @@ accelerators:
         payload = response.json()
         assert payload["accelerators"][0]["tops"] is None
         assert payload["system_tops"] is None
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "cpu_max_mhz: .inf",
+            "cpu_max_mhz: 1e400",
+            "ram_gb: .nan",
+            "ram_gb: .inf",
+            "system_tops: .inf",
+        ],
+    )
+    def test_non_finite_scalar_override_is_inert(
+        self,
+        client: TestClient,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        line: str,
+    ) -> None:
+        """A persisted inf/nan used to 500 /profile until the file was deleted."""
+        self._install_override(
+            tmp_path, monkeypatch, f"cpu_cores_logical: 8\n{line}\naccelerators: []\n"
+        )
+
+        profile = client.get("/api/model-finder/profile")
+
+        assert profile.status_code == 200
+        payload = profile.json()
+        assert payload["cpu_cores_logical"] == 8
+        assert math.isfinite(payload["ram_gb"])
+        for field in ("cpu_max_mhz", "system_tops"):
+            assert payload[field] is None or math.isfinite(payload[field])
+        state = client.get("/api/model-finder/profile-override")
+        assert state.status_code == 200
+        field = line.split(":", 1)[0]
+        assert state.json()["override"][field] is None
+
+    def test_non_finite_accelerator_override_is_inert(
+        self,
+        client: TestClient,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        self._install_override(
+            tmp_path,
+            monkeypatch,
+            """
+cpu_cores_logical: 8
+ram_gb: 32
+accelerators:
+  - kind: npu
+    name: Inf NPU
+    tops: .inf
+    memory_gb: .nan
+""",
+        )
+
+        response = client.get("/api/model-finder/profile")
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["accelerators"][0]["tops"] is None
+        assert payload["accelerators"][0]["memory_gb"] is None
+        assert payload["system_tops"] is None
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"cpu_max_mhz": math.inf},
+            {"ram_gb": math.nan},
+            {"system_tops": math.inf},
+            {"accelerators": [{"kind": "gpu", "name": "g", "memory_gb": math.inf}]},
+            {"accelerators": [{"kind": "npu", "name": "n", "tops": math.nan}]},
+        ],
+    )
+    def test_override_request_rejects_non_finite_values(
+        self, payload: dict[str, object]
+    ) -> None:
+        """The API model refuses inf/nan instead of persisting them."""
+        with pytest.raises(ValidationError):
+            HardwareOverrideRequest.model_validate(payload)
+
+    def test_put_with_infinity_persists_nothing(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A JSON ``Infinity`` used to be written to disk and 500 /profile after.
+
+        The PUT itself still gets a 500 rather than a 422: FastAPI's default
+        validation handler cannot JSON-encode the ``inf`` it echoes back. That
+        is app-wide and tracked separately; what matters here is that nothing
+        reaches the override file.
+        """
+        override = tmp_path / "hardware_override.yaml"
+        monkeypatch.setenv("HARDWARE_OVERRIDE_PATH", str(override))
+        client = TestClient(make_configured_app(), raise_server_exceptions=False)
+
+        response = client.put(
+            "/api/model-finder/profile-override",
+            content='{"cpu_max_mhz": Infinity}',
+            headers={"content-type": "application/json"},
+        )
+
+        assert response.status_code != 200
+        assert not override.exists()
+        assert client.get("/api/model-finder/profile").status_code == 200
