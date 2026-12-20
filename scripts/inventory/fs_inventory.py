@@ -64,11 +64,24 @@ def _dir_size(path: Path) -> int:
     return total
 
 
-def main() -> None:
-    tracked = tracked_files()
-    untracked = untracked_files()
-    dates = last_commit_dates()
+def _dir_row(key: str, d: dict[str, object]) -> dict[str, object]:
+    newest_age = age_days(str(d["newest"]))
+    return {
+        "dir": key,
+        "tracked": d["tracked"],
+        "untracked": d["untracked"],
+        "kb": round(int(d["bytes"]) / 1024, 1),  # type: ignore[call-overload]
+        "top_exts": dict(d["exts"].most_common(4)),  # type: ignore[attr-defined]
+        "last_commit": str(d["newest"])[:10],
+        "last_commit_age_days": newest_age,
+        "stale": newest_age is not None and newest_age > STALE_DAYS,
+    }
 
+
+def _summarise_dirs(
+    tracked: list[str], untracked: list[str], dates: dict[str, str]
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Roll files up by directory; also list tracked files over the size cutoff."""
     dirs: dict[str, dict[str, object]] = defaultdict(
         lambda: {
             "tracked": 0,
@@ -96,23 +109,14 @@ def main() -> None:
             large.append({"path": path, "bytes": size})
     for path in untracked:
         dirs[_dir_key(path)]["untracked"] = int(dirs[_dir_key(path)]["untracked"]) + 1  # type: ignore[call-overload]
+    rows = [_dir_row(key, d) for key, d in sorted(dirs.items())]
+    return rows, large
 
-    rows = []
-    for key, d in sorted(dirs.items()):
-        newest_age = age_days(str(d["newest"]))
-        rows.append(
-            {
-                "dir": key,
-                "tracked": d["tracked"],
-                "untracked": d["untracked"],
-                "kb": round(int(d["bytes"]) / 1024, 1),  # type: ignore[call-overload]
-                "top_exts": dict(d["exts"].most_common(4)),  # type: ignore[attr-defined]
-                "last_commit": str(d["newest"])[:10],
-                "last_commit_age_days": newest_age,
-                "stale": newest_age is not None and newest_age > STALE_DAYS,
-            }
-        )
 
+def _top_level_entries(
+    tracked: list[str], untracked: list[str]
+) -> list[dict[str, object]]:
+    """One row per top-level entry: size, file counts and tracking status."""
     top_level = []
     for entry in sorted(REPO.iterdir()):
         if entry.name in SKIP_DIRS:
@@ -142,6 +146,15 @@ def main() -> None:
                 ),
             }
         )
+    return top_level
+
+
+def main() -> None:
+    tracked = tracked_files()
+    untracked = untracked_files()
+    dates = last_commit_dates()
+    rows, large = _summarise_dirs(tracked, untracked, dates)
+    top_level = _top_level_entries(tracked, untracked)
 
     write_json(
         "fs_inventory",

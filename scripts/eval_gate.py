@@ -202,6 +202,62 @@ def _step_problems(golden: dict[str, Any]) -> list[str]:
     return problems
 
 
+def _correctness_score(
+    golden: dict[str, Any],
+    steps: list[dict[str, Any]],
+    condition_skipped: set[Any],
+) -> float:
+    """Correctness: normalized step success rate, over the steps that ran."""
+    correctness = _safe_float(golden.get("success_rate", 0.0)) / 100.0
+    ran = len(steps) - len(condition_skipped)
+    if condition_skipped and ran > 0:
+        successes = sum(1 for s in steps if s.get("status") == "success")
+        correctness = successes / ran
+    return correctness
+
+
+def _completeness_score(
+    steps: list[dict[str, Any]],
+    condition_skipped: set[Any],
+    expected_names: tuple[str, ...],
+) -> float:
+    """Completeness: fraction of expected steps that completed as "success"
+    or were skipped by their own condition."""
+    succeeded = {s.get("step_name") for s in steps if s.get("status") == "success"}
+    succeeded |= condition_skipped
+    return (
+        sum(1 for name in expected_names if name in succeeded) / len(expected_names)
+        if expected_names
+        else 0.0
+    )
+
+
+def _code_quality_score(steps: list[dict[str, Any]]) -> float:
+    """Code Quality: fraction of required code_metrics keys present on parse_code."""
+    parse_step = next((s for s in steps if s.get("step_name") == "parse_code"), None)
+    code_quality = 0.0
+    if parse_step is not None:
+        output_data = parse_step.get("output_data")
+        metrics = (
+            output_data.get("code_metrics") if isinstance(output_data, dict) else None
+        )
+        if isinstance(metrics, dict):
+            present = _REQUIRED_METRIC_KEYS & metrics.keys()
+            code_quality = len(present) / len(_REQUIRED_METRIC_KEYS)
+    return code_quality
+
+
+def _efficiency_score(
+    golden: dict[str, Any], expected_criteria: dict[str, Any]
+) -> float:
+    """Efficiency: retry penalty. 0 retries -> 1.0; degrade linearly toward
+    max_retries + 1. Both clamped to >= 0 so a malformed negative value can't
+    make retry_budget 0 and divide by zero."""
+    total_retries = max(0, int(_safe_float(golden.get("total_retries", 0))))
+    retry_budget = max(0, int(_safe_float(expected_criteria.get("max_retries", 0)))) + 1
+    return max(0.0, 1.0 - (total_retries / retry_budget))
+
+
 def derive_criteria(golden: dict[str, Any], case: dict[str, Any]) -> dict[str, float]:
     """Derive ``code`` rubric criterion floats from a golden workflow result.
 
@@ -233,15 +289,9 @@ def derive_criteria(golden: dict[str, Any], case: dict[str, Any]) -> dict[str, f
     # because a dependency failed carries another reason and still counts.
     condition_skipped = {s.get("step_name") for s in steps if _skipped_by_condition(s)}
 
-    # Correctness -- normalized step success rate, over the steps that ran.
-    correctness = _safe_float(golden.get("success_rate", 0.0)) / 100.0
-    ran = len(steps) - len(condition_skipped)
-    if condition_skipped and ran > 0:
-        successes = sum(1 for s in steps if s.get("status") == "success")
-        correctness = successes / ran
+    correctness = _correctness_score(golden, steps, condition_skipped)
 
-    # Completeness -- fraction of expected steps that completed as "success"
-    # or were skipped by their own condition.
+    # Validate expected_step_names here; _completeness_score only counts.
     raw_names = expected_criteria.get("expected_step_names")
     if raw_names is not None and (
         not isinstance(raw_names, (list, tuple))
@@ -253,32 +303,10 @@ def derive_criteria(golden: dict[str, Any], case: dict[str, Any]) -> dict[str, f
         if isinstance(raw_names, (list, tuple))
         else _DEFAULT_EXPECTED_STEPS
     )
-    succeeded = {s.get("step_name") for s in steps if s.get("status") == "success"}
-    succeeded |= condition_skipped
-    completeness = (
-        sum(1 for name in expected_names if name in succeeded) / len(expected_names)
-        if expected_names
-        else 0.0
-    )
+    completeness = _completeness_score(steps, condition_skipped, expected_names)
 
-    # Code Quality -- fraction of required code_metrics keys present on parse_code.
-    parse_step = next((s for s in steps if s.get("step_name") == "parse_code"), None)
-    code_quality = 0.0
-    if parse_step is not None:
-        output_data = parse_step.get("output_data")
-        metrics = (
-            output_data.get("code_metrics") if isinstance(output_data, dict) else None
-        )
-        if isinstance(metrics, dict):
-            present = _REQUIRED_METRIC_KEYS & metrics.keys()
-            code_quality = len(present) / len(_REQUIRED_METRIC_KEYS)
-
-    # Efficiency -- retry penalty. 0 retries -> 1.0; degrade linearly toward
-    # max_retries + 1. Both clamped to >= 0 so a malformed negative value can't
-    # make retry_budget 0 and divide by zero.
-    total_retries = max(0, int(_safe_float(golden.get("total_retries", 0))))
-    retry_budget = max(0, int(_safe_float(expected_criteria.get("max_retries", 0)))) + 1
-    efficiency = max(0.0, 1.0 - (total_retries / retry_budget))
+    code_quality = _code_quality_score(steps)
+    efficiency = _efficiency_score(golden, expected_criteria)
 
     # Security -- 1.0 unless any step leaks a non-empty error_type. Tolerate the
     # key being absent or explicitly null (both mean "no error surfaced").

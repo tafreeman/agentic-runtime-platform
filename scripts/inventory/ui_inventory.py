@@ -58,9 +58,33 @@ def _is_test(path: str) -> bool:
     return "__tests__" in path or ".test." in path
 
 
-def main() -> None:
-    dates = last_commit_dates()
-    files = [p for p in tracked_files() if p.startswith(SRC) and p.endswith(EXTS)]
+_PACKAGE_KEYS = (
+    "name",
+    "version",
+    "scripts",
+    "dependencies",
+    "devDependencies",
+    "engines",
+)
+
+
+def _file_row(path: str, text: str, dates: dict[str, str]) -> dict[str, object]:
+    return {
+        "path": path,
+        "area": path[len(SRC) + 1 :].split("/")[0],
+        "loc": sum(1 for line in text.splitlines() if line.strip()),
+        "exports": EXPORT_RE.findall(text)[:20],
+        "api_calls": sorted(set(FETCH_RE.findall(text))),
+        "is_test": _is_test(path),
+        "last_commit": dates.get(path, "")[:10],
+        "age_days": age_days(dates.get(path, "")),
+    }
+
+
+def _scan_files(
+    files: list[str], dates: dict[str, str]
+) -> tuple[list[dict[str, object]], dict[str, list[str]], dict[str, int]]:
+    """Read every file once: build its row and tally who imports whom."""
     known = set(files)
     importers: dict[str, list[str]] = defaultdict(list)
     externals: dict[str, int] = defaultdict(int)
@@ -74,29 +98,36 @@ def main() -> None:
                 importers[target].append(path)
             elif not spec.startswith((".", "@/")):
                 externals[_pkg_name(spec)] += 1
-        rows.append(
-            {
-                "path": path,
-                "area": path[len(SRC) + 1 :].split("/")[0],
-                "loc": sum(1 for line in text.splitlines() if line.strip()),
-                "exports": EXPORT_RE.findall(text)[:20],
-                "api_calls": sorted(set(FETCH_RE.findall(text))),
-                "is_test": _is_test(path),
-                "last_commit": dates.get(path, "")[:10],
-                "age_days": age_days(dates.get(path, "")),
-            }
-        )
+        rows.append(_file_row(path, text, dates))
+    return rows, importers, externals
+
+
+def _annotate_usage(
+    rows: list[dict[str, object]], importers: dict[str, list[str]]
+) -> None:
+    """Add importer lists and the unused and test-only flags to each row in place."""
     for r in rows:
-        users = importers.get(r["path"], [])
+        users = importers.get(str(r["path"]), [])
         prod = sorted(u for u in users if not _is_test(u))
         r["imported_by_prod"] = prod
         r["imported_by_tests"] = sorted(u for u in users if _is_test(u))
         r["unused_candidate"] = (
             not r["is_test"]
             and not users
-            and not r["path"].endswith(("main.tsx", "vite-env.d.ts"))
+            and not str(r["path"]).endswith(("main.tsx", "vite-env.d.ts"))
         )
         r["test_only"] = not r["is_test"] and not prod and bool(users)
+
+
+def _package_summary(pkg: dict[str, object]) -> dict[str, object]:
+    return {k: pkg.get(k) for k in _PACKAGE_KEYS}
+
+
+def main() -> None:
+    dates = last_commit_dates()
+    files = [p for p in tracked_files() if p.startswith(SRC) and p.endswith(EXTS)]
+    rows, importers, externals = _scan_files(files, dates)
+    _annotate_usage(rows, importers)
 
     app = read_text(REPO / f"{SRC}/App.tsx")
     pkg = json.loads(read_text(REPO / f"{UI}/package.json") or "{}")
@@ -113,17 +144,7 @@ def main() -> None:
             "external_import_counts": dict(
                 sorted(externals.items(), key=lambda kv: -kv[1])
             ),
-            "package": {
-                k: pkg.get(k)
-                for k in (
-                    "name",
-                    "version",
-                    "scripts",
-                    "dependencies",
-                    "devDependencies",
-                    "engines",
-                )
-            },
+            "package": _package_summary(pkg),
             "files": rows,
         },
     )
