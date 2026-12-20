@@ -431,6 +431,274 @@ def _spend_id(trial_id: str) -> str:
 # ---------------------------------------------------------------------
 
 
+def _resolve_sample_output(
+    execution_raw: Mapping[str, Any],
+    *,
+    ctx: str,
+    resolve_output: Callable[[str], Mapping[str, Any] | None] | None,
+    warnings: list[str],
+) -> tuple[list[str], str | None]:
+    """Extract `(models_answered_list, answer_blob)` from an execution entry."""
+    output = execution_raw.get("output")
+    artifacts = execution_raw.get("artifacts") or {}
+    output_ref = artifacts.get("output_ref")
+
+    if output is not None:
+        models_answered_list = [str(m) for m in (output.get("models_used") or ())]
+        step_count = output.get("step_count")
+        if step_count is not None:
+            warnings.append(
+                f"{ctx} output.step_count={step_count!r} present but no "
+                "per-step breakdown is available in this report shape; no "
+                "step_usage rows emitted"
+            )
+        return models_answered_list, None
+
+    if output_ref:
+        answer_blob = str(output_ref)
+        resolved = (
+            resolve_output(str(output_ref)) if resolve_output is not None else None
+        )
+        if resolved is None:
+            reason = (
+                "no resolver supplied"
+                if resolve_output is None
+                else "resolver returned None"
+            )
+            warnings.append(
+                f"{ctx} execution output spilled to blob {output_ref} "
+                f"({reason}); "
+                "workflow, requested_model, models_used and elapsed_seconds "
+                "are unavailable; models_answered set to an empty list"
+            )
+            return [], answer_blob
+
+        models_answered_list = [str(m) for m in (resolved.get("models_used") or ())]
+        if "models_used" not in resolved:
+            warnings.append(
+                f"{ctx} resolved output payload for {output_ref} is "
+                "missing 'models_used'"
+            )
+        step_count = resolved.get("step_count")
+        if step_count is not None:
+            warnings.append(
+                f"{ctx} resolved output.step_count={step_count!r} present "
+                "but no per-step breakdown is available; no step_usage "
+                "rows emitted"
+            )
+        return models_answered_list, answer_blob
+
+    warnings.append(
+        f"{ctx} execution.output is null and artifacts.output_ref is "
+        "absent; no output data is available for this trial"
+    )
+    return [], None
+
+
+def _error_kind_from_execution(
+    execution_raw: Mapping[str, Any],
+    *,
+    ctx: str,
+    warnings: list[str],
+) -> str | None:
+    """Extract `error.code` from an execution entry and warn on extra keys."""
+    error_raw = execution_raw.get("error")
+    if not isinstance(error_raw, dict):
+        return None
+    code = error_raw.get("code")
+    extra_keys = sorted(set(error_raw) - {"code"})
+    if extra_keys:
+        warnings.append(
+            f"{ctx} error detail beyond 'code' ({extra_keys}) is not "
+            "persisted; error_blob is left None (writing blobs is out "
+            "of scope for this pure loader)"
+        )
+    return str(code) if code is not None else None
+
+
+def _trial_from_sample(
+    entry: Mapping[str, Any],
+    *,
+    campaign_id: str,
+    wave_id: str,
+    arm_id: str,
+    batch_id: str,
+    task_ids: Mapping[str, str],
+    substrate_id: str,
+    arm_config_id: str,
+    model_id: str,
+    report_generated_at: Any,
+    resolve_output: Callable[[str], Mapping[str, Any] | None] | None,
+    warnings: list[str],
+) -> tuple[Trial, Spend | None, str]:
+    """Build `(trial, spend, ctx)` from one report sample entry."""
+    sample_raw = entry.get("sample") or {}
+    execution_raw = entry.get("execution") or {}
+
+    top_sample_id = sample_raw.get("sample_id")
+    metadata = sample_raw.get("metadata") or {}
+    instance_id = metadata.get("instance_id")
+    if not instance_id:
+        raise UnknownInstanceError(
+            f"sample {top_sample_id!r} has no metadata.instance_id"
+        )
+    if instance_id not in task_ids:
+        raise UnknownInstanceError(
+            f"instance_id {instance_id!r} not found in task_ids mapping"
+        )
+    task_id_ = task_ids[instance_id]
+
+    run_idx = execution_raw.get("attempt")
+    if not isinstance(run_idx, int) or run_idx < 1:
+        raise ValueError(
+            f"sample {instance_id!r}: execution.attempt {run_idx!r} is not a "
+            "valid run_idx (expected an int >= 1)"
+        )
+
+    ctx = (
+        f"[campaign={campaign_id} wave={wave_id} arm={arm_id} "
+        f"batch={batch_id} sample={instance_id} run_idx={run_idx}]"
+    )
+
+    trial_id_ = _trial_id(wave_id, arm_id, task_id_, run_idx)
+    trace_id_ = _trace_id(wave_id, arm_id, task_id_, run_idx)
+
+    started_at_raw = execution_raw.get("started_at")
+    finished_at_raw = execution_raw.get("finished_at")
+    started_dt = _parse_dt(started_at_raw)
+    finished_dt = _parse_dt(finished_at_raw)
+    wall_seconds = _wall_seconds(started_dt, finished_dt)
+    if wall_seconds is None:
+        warnings.append(
+            f"{ctx} could not derive wall_seconds from started_at="
+            f"{started_at_raw!r} / finished_at={finished_at_raw!r}"
+        )
+
+    op_status, status_warning = _map_op_status(execution_raw.get("status"))
+    if status_warning is not None:
+        warnings.append(f"{ctx} {status_warning}")
+
+    error_kind = _error_kind_from_execution(execution_raw, ctx=ctx, warnings=warnings)
+
+    tokens_in = execution_raw.get("input_tokens")
+    tokens_out = execution_raw.get("output_tokens")
+    cost_usd = execution_raw.get("cost_usd")
+    latency_ms = execution_raw.get("latency_ms")
+    model_name = execution_raw.get("model_name")
+    if all(
+        value is None
+        for value in (tokens_in, tokens_out, cost_usd, latency_ms, model_name)
+    ):
+        warnings.append(
+            f"{ctx} input_tokens/output_tokens/cost_usd/latency_ms/model_name "
+            "not reported by the source report (all null); mapped to None"
+        )
+
+    models_answered_list, answer_blob = _resolve_sample_output(
+        execution_raw,
+        ctx=ctx,
+        resolve_output=resolve_output,
+        warnings=warnings,
+    )
+
+    trial = Trial(
+        wave_id=wave_id,
+        arm_id=arm_id,
+        task_id=task_id_,
+        run_idx=run_idx,
+        trial_id=trial_id_,
+        batch_id=batch_id,
+        substrate_id=substrate_id,
+        arm_config_id=arm_config_id,
+        model_id=model_id,
+        models_answered=_json_array(models_answered_list),
+        started_at=started_at_raw if isinstance(started_at_raw, str) else "",
+        finished_at=finished_at_raw if isinstance(finished_at_raw, str) else None,
+        wall_seconds=wall_seconds,
+        op_status=op_status,
+        error_kind=error_kind,
+        error_blob=None,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        trace_id=trace_id_,
+        transcript_blob=None,
+        answer_blob=answer_blob,
+        supersedes=None,
+    )
+
+    if not isinstance(started_at_raw, str) or not started_at_raw:
+        warnings.append(f"{ctx} execution.started_at is missing or invalid")
+
+    spend: Spend | None = None
+    if cost_usd is not None:
+        spend = Spend(
+            spend_id=_spend_id(trial_id_),
+            trial_id=trial_id_,
+            price_snapshot_id=None,
+            cost_usd=cost_usd,
+            gpu_seconds=None,
+            computed_at=_first_str(
+                report_generated_at, finished_at_raw, started_at_raw
+            ),
+        )
+
+    return trial, spend, ctx
+
+
+def _grade_from_sample(
+    grade_raw: Any,
+    *,
+    trial_id: str,
+    grader_id: str,
+    op_status: str,
+    report_generated_at: Any,
+    ctx: str,
+    warnings: list[str],
+) -> Grade | None:
+    """Build a `Grade` row from one sample's `grade` payload, if eligible."""
+    if op_status != OpStatus.OK.value:
+        if grade_raw is not None:
+            warnings.append(
+                f"{ctx} trial op_status={op_status!r} (not ok); dropping the "
+                f"grade present in the source report (grader="
+                f"{grade_raw.get('grader')!r}) -- an operational failure "
+                "renders no verdict"
+            )
+        return None
+
+    if grade_raw is None:
+        warnings.append(f"{ctx} trial op_status=ok but the source report has no grade")
+        return None
+
+    g_status, g_outcome, g_warning = _map_grade_status(grade_raw.get("status"))
+    if g_warning is not None:
+        warnings.append(f"{ctx} {g_warning}")
+
+    evidence = grade_raw.get("evidence") or {}
+    if evidence:
+        warnings.append(
+            f"{ctx} grade evidence ({sorted(evidence)}) is not persisted; "
+            "evidence_blob is left None (writing blobs is out of scope for "
+            "this pure loader)"
+        )
+
+    oracle_provenance = grade_raw.get("oracle_provenance") or {}
+    oracle_text = ids.canonical_json(oracle_provenance) if oracle_provenance else None
+
+    return Grade(
+        grade_id=_grade_id(trial_id, str(grade_raw.get("grader", ""))),
+        trial_id=trial_id,
+        grader_id=grader_id,
+        status=g_status,
+        outcome=g_outcome,
+        score=grade_raw.get("score"),
+        evidence_blob=None,
+        oracle_provenance=oracle_text,
+        graded_at=_first_str(grade_raw.get("created_at"), report_generated_at),
+        supersedes=None,
+    )
+
+
 def load_report(
     report: Mapping[str, Any],
     *,
@@ -504,222 +772,35 @@ def load_report(
     grades: list[Grade] = []
 
     for entry in report.get("samples", ()):
-        sample_raw = entry.get("sample") or {}
-        execution_raw = entry.get("execution") or {}
-        grade_raw = entry.get("grade")
-
-        top_sample_id = sample_raw.get("sample_id")
-        metadata = sample_raw.get("metadata") or {}
-        instance_id = metadata.get("instance_id")
-        if not instance_id:
-            raise UnknownInstanceError(
-                f"sample {top_sample_id!r} has no metadata.instance_id"
-            )
-        if instance_id not in task_ids:
-            raise UnknownInstanceError(
-                f"instance_id {instance_id!r} not found in task_ids mapping"
-            )
-        task_id_ = task_ids[instance_id]
-
-        run_idx = execution_raw.get("attempt")
-        if not isinstance(run_idx, int) or run_idx < 1:
-            raise ValueError(
-                f"sample {instance_id!r}: execution.attempt {run_idx!r} is not a "
-                "valid run_idx (expected an int >= 1)"
-            )
-
-        ctx = (
-            f"[campaign={campaign_id} wave={wave_id} arm={arm_id} "
-            f"batch={batch_id} sample={instance_id} run_idx={run_idx}]"
-        )
-
-        trial_id_ = _trial_id(wave_id, arm_id, task_id_, run_idx)
-        trace_id_ = _trace_id(wave_id, arm_id, task_id_, run_idx)
-
-        started_at_raw = execution_raw.get("started_at")
-        finished_at_raw = execution_raw.get("finished_at")
-        started_dt = _parse_dt(started_at_raw)
-        finished_dt = _parse_dt(finished_at_raw)
-        wall_seconds = _wall_seconds(started_dt, finished_dt)
-        if wall_seconds is None:
-            warnings.append(
-                f"{ctx} could not derive wall_seconds from started_at="
-                f"{started_at_raw!r} / finished_at={finished_at_raw!r}"
-            )
-
-        op_status, status_warning = _map_op_status(execution_raw.get("status"))
-        if status_warning is not None:
-            warnings.append(f"{ctx} {status_warning}")
-
-        error_raw = execution_raw.get("error")
-        error_kind: str | None = None
-        if isinstance(error_raw, dict):
-            code = error_raw.get("code")
-            error_kind = str(code) if code is not None else None
-            extra_keys = sorted(set(error_raw) - {"code"})
-            if extra_keys:
-                warnings.append(
-                    f"{ctx} error detail beyond 'code' ({extra_keys}) is not "
-                    "persisted; error_blob is left None (writing blobs is out "
-                    "of scope for this pure loader)"
-                )
-
-        tokens_in = execution_raw.get("input_tokens")
-        tokens_out = execution_raw.get("output_tokens")
-        cost_usd = execution_raw.get("cost_usd")
-        latency_ms = execution_raw.get("latency_ms")
-        model_name = execution_raw.get("model_name")
-        if (
-            tokens_in is None
-            and tokens_out is None
-            and cost_usd is None
-            and latency_ms is None
-            and model_name is None
-        ):
-            warnings.append(
-                f"{ctx} input_tokens/output_tokens/cost_usd/latency_ms/model_name "
-                "not reported by the source report (all null); mapped to None"
-            )
-
-        output = execution_raw.get("output")
-        artifacts = execution_raw.get("artifacts") or {}
-        output_ref = artifacts.get("output_ref")
-        models_answered_list: list[str] = []
-        answer_blob: str | None = None
-
-        if output is not None:
-            models_answered_list = [str(m) for m in (output.get("models_used") or ())]
-            step_count = output.get("step_count")
-            if step_count is not None:
-                warnings.append(
-                    f"{ctx} output.step_count={step_count!r} present but no "
-                    "per-step breakdown is available in this report shape; no "
-                    "step_usage rows emitted"
-                )
-        elif output_ref:
-            answer_blob = str(output_ref)
-            resolved = (
-                resolve_output(str(output_ref)) if resolve_output is not None else None
-            )
-            if resolved is not None:
-                models_answered_list = [
-                    str(m) for m in (resolved.get("models_used") or ())
-                ]
-                if "models_used" not in resolved:
-                    warnings.append(
-                        f"{ctx} resolved output payload for {output_ref} is "
-                        "missing 'models_used'"
-                    )
-                step_count = resolved.get("step_count")
-                if step_count is not None:
-                    warnings.append(
-                        f"{ctx} resolved output.step_count={step_count!r} present "
-                        "but no per-step breakdown is available; no step_usage "
-                        "rows emitted"
-                    )
-            else:
-                warnings.append(
-                    f"{ctx} execution output spilled to blob {output_ref} "
-                    f"({'no resolver supplied' if resolve_output is None else 'resolver returned None'}); "
-                    "workflow, requested_model, models_used and elapsed_seconds "
-                    "are unavailable; models_answered set to an empty list"
-                )
-        else:
-            warnings.append(
-                f"{ctx} execution.output is null and artifacts.output_ref is "
-                "absent; no output data is available for this trial"
-            )
-
-        trial = Trial(
+        trial, spend, ctx = _trial_from_sample(
+            entry,
+            campaign_id=campaign_id,
             wave_id=wave_id,
             arm_id=arm_id,
-            task_id=task_id_,
-            run_idx=run_idx,
-            trial_id=trial_id_,
             batch_id=batch_id,
+            task_ids=task_ids,
             substrate_id=substrate.substrate_id,
             arm_config_id=arm_config.arm_config_id,
             model_id=model_id,
-            models_answered=_json_array(models_answered_list),
-            started_at=started_at_raw if isinstance(started_at_raw, str) else "",
-            finished_at=finished_at_raw if isinstance(finished_at_raw, str) else None,
-            wall_seconds=wall_seconds,
-            op_status=op_status,
-            error_kind=error_kind,
-            error_blob=None,
-            tokens_in=tokens_in,
-            tokens_out=tokens_out,
-            trace_id=trace_id_,
-            transcript_blob=None,
-            answer_blob=answer_blob,
-            supersedes=None,
+            report_generated_at=report_generated_at,
+            resolve_output=resolve_output,
+            warnings=warnings,
         )
         trials.append(trial)
+        if spend is not None:
+            spends.append(spend)
 
-        if not isinstance(started_at_raw, str) or not started_at_raw:
-            warnings.append(f"{ctx} execution.started_at is missing or invalid")
-
-        if cost_usd is not None:
-            spends.append(
-                Spend(
-                    spend_id=_spend_id(trial_id_),
-                    trial_id=trial_id_,
-                    price_snapshot_id=None,
-                    cost_usd=cost_usd,
-                    gpu_seconds=None,
-                    computed_at=_first_str(
-                        report_generated_at, finished_at_raw, started_at_raw
-                    ),
-                )
-            )
-
-        if op_status != OpStatus.OK.value:
-            if grade_raw is not None:
-                warnings.append(
-                    f"{ctx} trial op_status={op_status!r} (not ok); dropping the "
-                    f"grade present in the source report (grader="
-                    f"{grade_raw.get('grader')!r}) -- an operational failure "
-                    "renders no verdict"
-                )
-            continue
-
-        if grade_raw is None:
-            warnings.append(
-                f"{ctx} trial op_status=ok but the source report has no grade"
-            )
-            continue
-
-        g_status, g_outcome, g_warning = _map_grade_status(grade_raw.get("status"))
-        if g_warning is not None:
-            warnings.append(f"{ctx} {g_warning}")
-
-        evidence = grade_raw.get("evidence") or {}
-        if evidence:
-            warnings.append(
-                f"{ctx} grade evidence ({sorted(evidence)}) is not persisted; "
-                "evidence_blob is left None (writing blobs is out of scope for "
-                "this pure loader)"
-            )
-
-        oracle_provenance = grade_raw.get("oracle_provenance") or {}
-        oracle_text = (
-            ids.canonical_json(oracle_provenance) if oracle_provenance else None
+        grade = _grade_from_sample(
+            entry.get("grade"),
+            trial_id=trial.trial_id,
+            grader_id=grader_id,
+            op_status=trial.op_status,
+            report_generated_at=report_generated_at,
+            ctx=ctx,
+            warnings=warnings,
         )
-
-        grades.append(
-            Grade(
-                grade_id=_grade_id(trial_id_, str(grade_raw.get("grader", ""))),
-                trial_id=trial_id_,
-                grader_id=grader_id,
-                status=g_status,
-                outcome=g_outcome,
-                score=grade_raw.get("score"),
-                evidence_blob=None,
-                oracle_provenance=oracle_text,
-                graded_at=_first_str(grade_raw.get("created_at"), report_generated_at),
-                supersedes=None,
-            )
-        )
+        if grade is not None:
+            grades.append(grade)
 
     return LoadedBatch(
         trials=tuple(trials),

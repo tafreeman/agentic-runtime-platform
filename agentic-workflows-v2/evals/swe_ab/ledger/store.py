@@ -717,19 +717,24 @@ class LedgerStore:
         counts: dict[str, int] = {}
         with self.transaction():
             for table in TABLE_ORDER:
-                path = in_dir / f"{table}.jsonl"
-                n = 0
-                if path.is_file():
-                    with path.open("r", encoding="utf-8") as handle:
-                        for line in handle:
-                            line = line.strip()
-                            if not line:
-                                continue
-                            record = json.loads(line)
-                            self._insert_record(table, record)
-                            n += 1
-                counts[table] = n
+                counts[table] = self._import_table_file(
+                    table, in_dir / f"{table}.jsonl"
+                )
         return counts
+
+    def _import_table_file(self, table: str, path: Path) -> int:
+        if not path.is_file():
+            return 0
+        n = 0
+        with path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                record = json.loads(line)
+                self._insert_record(table, record)
+                n += 1
+        return n
 
     def _insert_record(self, table: str, record: dict[str, Any]) -> None:
         # `table` is always a TABLE_ORDER member and `columns` come from a

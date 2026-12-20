@@ -11,8 +11,8 @@ Why Protocol over ABC:
 - **Gradual adoption** — opt-in ``runtime_checkable`` verification.
 
 Type-safety notes (Sprint C1):
-- ``ctx`` parameters are typed as ``Optional[ExecutionContext]`` — every
-  known implementation accepts this type.
+- ``ctx`` parameters are typed as ``ExecutionContextLike | None`` — keeping
+  ``core/`` free of imports from ``engine/``.
 - ``ExecutionEngine.execute()`` returns ``WorkflowResult`` — verified
   across DAGExecutor, PipelineExecutor, WorkflowExecutor, NativeEngine,
   and LangChainEngine.
@@ -21,8 +21,8 @@ Type-safety notes (Sprint C1):
 - ``AgentProtocol.run()`` uses ``object`` — enforces explicit casting at call
   sites.  Concrete agents use the bounded ``TypeVar``\s (``TInput``,
   ``TOutput``) defined in ``agents.base``.
-- Imports guarded by ``TYPE_CHECKING`` to prevent circular imports
-  (``core/`` <- ``engine/`` <- ``core/``).
+- Contract imports are guarded by ``TYPE_CHECKING`` to avoid unnecessary
+  runtime coupling.
 """
 
 from __future__ import annotations
@@ -44,14 +44,46 @@ if TYPE_CHECKING:
     from ..contracts.sanitization import SanitizationResult as _SanitizationResult
     from ..contracts.verification import VerificationPolicy as _VerificationPolicy
     from ..contracts.verification import VerificationStatus as _VerificationStatus
-    from ..engine.context import ExecutionContext as _ExecutionContext
 else:
-    _ExecutionContext = Any
     _Finding = Any
     _SanitizationResult = Any
     _VerificationPolicy = Any
     _VerificationStatus = Any
     _WorkflowResult = Any
+
+
+@runtime_checkable
+class ExecutionContextLike(Protocol):
+    """Minimal structural contract for execution contexts.
+
+    Keeps :mod:`agentic_v2.core.protocols` free of imports from
+    :mod:`agentic_v2.engine`.  Concrete contexts such as
+    ``agentic_v2.engine.context.ExecutionContext`` satisfy this protocol
+    structurally.
+    """
+
+    workflow_id: str
+    run_id: str
+    metadata: dict[str, Any]
+    current_step: str | None
+    completed_steps: list[str]
+    failed_steps: list[str]
+
+    async def get(self, key: str, default: Any = None) -> Any:
+        """Get a variable by key or path expression."""
+        ...
+
+    def get_sync(self, key: str, default: Any = None) -> Any:
+        """Synchronously get a variable by key or path expression."""
+        ...
+
+    async def set(self, key: str, value: Any) -> None:
+        """Set a variable in the current context scope."""
+        ...
+
+    def set_sync(self, key: str, value: Any) -> None:
+        """Synchronously set a variable in the current context scope."""
+        ...
 
 
 @runtime_checkable
@@ -78,7 +110,7 @@ class ExecutionEngine(Protocol):
     async def execute(
         self,
         workflow: Any,
-        ctx: _ExecutionContext | None = None,
+        ctx: ExecutionContextLike | None = None,
         on_update: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
         **kwargs: Any,
     ) -> _WorkflowResult:
@@ -106,7 +138,7 @@ class SupportsStreaming(Protocol):
     async def stream(
         self,
         workflow: Any,
-        ctx: _ExecutionContext | None = None,
+        ctx: ExecutionContextLike | None = None,
         **kwargs: Any,
     ) -> AsyncIterator[dict[str, Any]]:
         """Stream execution events as an async iterator."""
@@ -132,7 +164,7 @@ class SupportsCheckpointing(Protocol):
         workflow: Any,
         *,
         thread_id: str,
-        ctx: _ExecutionContext | None = None,
+        ctx: ExecutionContextLike | None = None,
         **kwargs: Any,
     ) -> _WorkflowResult:
         """Resume execution from the last checkpoint."""
@@ -160,7 +192,7 @@ class AgentProtocol(Protocol):
     async def run(
         self,
         input_data: object,
-        ctx: _ExecutionContext | None = None,
+        ctx: ExecutionContextLike | None = None,
     ) -> object:
         """Execute the agent on the given input.
 
