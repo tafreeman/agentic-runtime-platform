@@ -370,6 +370,148 @@ async def validate_workflow_editor(request: WorkflowEditorRequest):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+def _check_run_adapter(request: WorkflowRunRequest) -> str:
+    """Return the requested adapter name, or raise 422 if it cannot run here."""
+    adapter_name = request.adapter
+    from ...adapters import get_registry as _get_adapter_registry
+
+    try:
+        _get_adapter_registry().get_adapter(adapter_name)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unknown adapter: {adapter_name!r}. "
+            f"Available: {_get_adapter_registry().list_adapters()}",
+        ) from exc
+
+    if request.model_override is not None and adapter_name != "langchain":
+        raise HTTPException(
+            status_code=422,
+            detail="model_override requires the langchain adapter",
+        )
+
+    if adapter_name == "langchain":
+        _require_langchain_runtime()
+    return adapter_name
+
+
+def _load_run_workflow(name: str):
+    """Load the workflow definition for a run, mapping loader errors to HTTP."""
+    try:
+        # Name check only (must_exist=False): its ValueError message holds
+        # no path. Other loader ValueErrors (a broken definition file) are
+        # server faults and stay 500.
+        get_workflow_path(name, must_exist=False)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        return load_workflow_config(name)
+    except FileNotFoundError as exc:
+        # The loader's message names the server's definitions directory;
+        # keep that path out of the response.
+        raise HTTPException(
+            status_code=404, detail=f"Workflow not found: {name!r}"
+        ) from exc
+
+
+def _resolve_run_model_pack(
+    request: WorkflowRunRequest,
+    workflow_name: str,
+    adapter_name: str,
+    run_id: str,
+) -> tuple[Any, str]:
+    """Resolve the model pack and its source for a run.
+
+    An explicit (``run``) pack that cannot be used is a 422. An ambient
+    pack that cannot be used is dropped, and the source falls back to
+    ``default``.
+    """
+    try:
+        ui_settings = load_ui_settings()
+        model_pack, model_pack_source = resolve_model_pack(
+            workflow_name=workflow_name,
+            requested=request.model_pack,
+            settings=ui_settings,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if model_pack is not None and adapter_name != "langchain":
+        if model_pack_source == "run":
+            raise HTTPException(
+                status_code=422,
+                detail="model_pack requires the langchain adapter",
+            )
+        # Ambient workflow/global packs only route the langchain engine;
+        # a native-adapter run ignores them rather than failing on
+        # machine-local settings state.
+        return None, "default"
+    if model_pack is not None:
+        pack_errors = pack_error_issues(model_pack, ui_settings)
+        if pack_errors:
+            detail = (
+                f"model_pack {model_pack.id!r} version {model_pack.version} "
+                "failed validation: "
+                + "; ".join(issue.message for issue in pack_errors)
+            )
+            if model_pack_source == "run":
+                raise HTTPException(status_code=422, detail=detail)
+            # Ambient packs that predate submit-time validation (or
+            # drifted invalid via capability overrides) are dropped for
+            # this run rather than failing on machine-local settings
+            # state — same rule as the adapter guard above. The run
+            # record then truthfully shows default routing instead of
+            # claiming an unenforced pack governed the run.
+            logger.warning(
+                "Ignoring invalid ambient model pack for run %s: %s",
+                run_id,
+                detail,
+            )
+            return None, "default"
+    return model_pack, model_pack_source
+
+
+def _prepare_run_inputs(
+    request: WorkflowRunRequest,
+    workflow_def: Any,
+    run_id: str,
+    tenant_ctx: TenantContext,
+) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]:
+    """Resolve dataset inputs and validate them at submit time.
+
+    Returns the inputs for the background task plus the dataset sample and
+    its metadata (both ``None`` unless evaluation is enabled).
+    """
+    evaluation = request.evaluation
+    workflow_inputs = dict(request.input_data)
+    dataset_sample: dict[str, Any] | None = None
+    dataset_meta: dict[str, Any] | None = None
+    tenant_artifacts_dir = tenant_dataset_dir(tenant_ctx.tenant_id) / "_inputs"
+
+    if evaluation and evaluation.enabled:
+        workflow_inputs, dataset_sample, dataset_meta = _resolve_evaluation_inputs(
+            workflow_def,
+            evaluation,
+            run_id,
+            workflow_inputs,
+            artifacts_dir=tenant_artifacts_dir,
+            tenant_id=tenant_ctx.tenant_id,
+        )
+
+    # Reject invalid inputs at submit time so the client gets a 422 with
+    # the violation list instead of a run that errors asynchronously.
+    # Merge (not replace) the validated result: it applies declared
+    # defaults, but undeclared keys — e.g. extras carried by a resolved
+    # dataset sample — must keep flowing to the background task.
+    try:
+        workflow_inputs = {
+            **workflow_inputs,
+            **validate_workflow_inputs(workflow_def, workflow_inputs),
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return workflow_inputs, dataset_sample, dataset_meta
+
+
 @router.post(
     "/run",
     response_model=WorkflowRunResponse,
@@ -392,114 +534,17 @@ async def run_workflow(
     await _sanitize_inputs(request, http_request.app.state)
 
     tenant_ctx = _resolved_tenant_context(tenant, http_request)
-    adapter_name = request.adapter
-    from ...adapters import get_registry as _get_adapter_registry
-
+    adapter_name = _check_run_adapter(request)
     try:
-        _get_adapter_registry().get_adapter(adapter_name)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Unknown adapter: {adapter_name!r}. "
-            f"Available: {_get_adapter_registry().list_adapters()}",
-        ) from exc
-
-    if request.model_override is not None and adapter_name != "langchain":
-        raise HTTPException(
-            status_code=422,
-            detail="model_override requires the langchain adapter",
-        )
-
-    if adapter_name == "langchain":
-        _require_langchain_runtime()
-    try:
-        try:
-            # Name check only (must_exist=False): its ValueError message holds
-            # no path. Other loader ValueErrors (a broken definition file) are
-            # server faults and stay 500.
-            get_workflow_path(request.workflow, must_exist=False)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        try:
-            workflow_def = load_workflow_config(request.workflow)
-        except FileNotFoundError as exc:
-            # The loader's message names the server's definitions directory;
-            # keep that path out of the response.
-            raise HTTPException(
-                status_code=404, detail=f"Workflow not found: {request.workflow!r}"
-            ) from exc
+        workflow_def = _load_run_workflow(request.workflow)
         run_id = request.run_id or f"{workflow_def.name}-{uuid.uuid4().hex[:8]}"
-        workflow_inputs = dict(request.input_data)
-        try:
-            ui_settings = load_ui_settings()
-            model_pack, model_pack_source = resolve_model_pack(
-                workflow_name=workflow_def.name,
-                requested=request.model_pack,
-                settings=ui_settings,
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        if model_pack is not None and adapter_name != "langchain":
-            if model_pack_source == "run":
-                raise HTTPException(
-                    status_code=422,
-                    detail="model_pack requires the langchain adapter",
-                )
-            # Ambient workflow/global packs only route the langchain engine;
-            # a native-adapter run ignores them rather than failing on
-            # machine-local settings state.
-            model_pack = None
-            model_pack_source = "default"
-        if model_pack is not None:
-            pack_errors = pack_error_issues(model_pack, ui_settings)
-            if pack_errors:
-                detail = (
-                    f"model_pack {model_pack.id!r} version {model_pack.version} "
-                    "failed validation: "
-                    + "; ".join(issue.message for issue in pack_errors)
-                )
-                if model_pack_source == "run":
-                    raise HTTPException(status_code=422, detail=detail)
-                # Ambient packs that predate submit-time validation (or
-                # drifted invalid via capability overrides) are dropped for
-                # this run rather than failing on machine-local settings
-                # state — same rule as the adapter guard above. The run
-                # record then truthfully shows default routing instead of
-                # claiming an unenforced pack governed the run.
-                logger.warning(
-                    "Ignoring invalid ambient model pack for run %s: %s",
-                    run_id,
-                    detail,
-                )
-                model_pack = None
-                model_pack_source = "default"
+        model_pack, model_pack_source = _resolve_run_model_pack(
+            request, workflow_def.name, adapter_name, run_id
+        )
         evaluation = request.evaluation
-        dataset_sample: dict[str, Any] | None = None
-        dataset_meta: dict[str, Any] | None = None
-        tenant_artifacts_dir = tenant_dataset_dir(tenant_ctx.tenant_id) / "_inputs"
-
-        if evaluation and evaluation.enabled:
-            workflow_inputs, dataset_sample, dataset_meta = _resolve_evaluation_inputs(
-                workflow_def,
-                evaluation,
-                run_id,
-                workflow_inputs,
-                artifacts_dir=tenant_artifacts_dir,
-                tenant_id=tenant_ctx.tenant_id,
-            )
-
-        # Reject invalid inputs at submit time so the client gets a 422 with
-        # the violation list instead of a run that errors asynchronously.
-        # Merge (not replace) the validated result: it applies declared
-        # defaults, but undeclared keys — e.g. extras carried by a resolved
-        # dataset sample — must keep flowing to the background task.
-        try:
-            workflow_inputs = {
-                **workflow_inputs,
-                **validate_workflow_inputs(workflow_def, workflow_inputs),
-            }
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        workflow_inputs, dataset_sample, dataset_meta = _prepare_run_inputs(
+            request, workflow_def, run_id, tenant_ctx
+        )
 
         # Bind before the task starts so a stream opened right after submit
         # is already tenant-scoped.
