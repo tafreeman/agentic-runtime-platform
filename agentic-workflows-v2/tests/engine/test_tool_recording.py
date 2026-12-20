@@ -19,6 +19,7 @@ Covers:
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import json
 import os
@@ -483,3 +484,17 @@ async def test_dag_executor_isolates_concurrent_runs_and_sets_step(
         assert [row["step"] for row in rows] == ["step_a", "step_b"]
         assert {row["run_id"] for row in rows} == {run_id}
         assert [row["arguments"]["run"] for row in rows] == [run_id, run_id]
+
+
+def test_tool_recording_does_not_import_tool_execution() -> None:
+    """Guard against reintroducing the tool_recording -> tool_execution import cycle."""
+    from agentic_v2.engine import tool_recording
+
+    source = Path(tool_recording.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            assert node.module is None or "tool_execution" not in node.module
+            assert all(alias.name != "tool_execution" for alias in node.names)
+        elif isinstance(node, ast.Import):
+            assert all("tool_execution" not in alias.name for alias in node.names)

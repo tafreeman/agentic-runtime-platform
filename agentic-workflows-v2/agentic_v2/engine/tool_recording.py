@@ -37,7 +37,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .tool_execution import call_id_for
+from ..tools.tool_payloads import call_id_for
 
 logger = logging.getLogger(__name__)
 
