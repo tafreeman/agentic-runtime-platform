@@ -1,0 +1,176 @@
+import { ArrowLeft, CheckCircle2, Loader2, Save } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Button } from "../../components/ui/button";
+import type { EditorMode } from "../workflowEditor/editorState";
+import type { ValidationBadge } from "./styles";
+
+const API_REASON_ID = "workflow-editor-api-reason";
+
+function ModePill({
+  label,
+  active,
+  onClick,
+}: Readonly<{ label: string; active: boolean; onClick: () => void }>) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`inline-flex min-h-9 items-center rounded-md border px-[11px] font-mono text-micro transition-colors focus-ring ${
+        active
+          ? "border-el-ink bg-el-subtle text-el-ink"
+          : "border-el-divider bg-el-canvas text-el-muted hover:bg-el-hover hover:text-el-ink"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
+
+export interface WorkflowEditorHeaderProps {
+  name: string | undefined;
+  isReadOnly: boolean;
+  mode: EditorMode;
+  stepCount: number;
+  edgeCount: number;
+  badge: ValidationBadge;
+  lastSavedAt: string | null;
+  isDirty: boolean;
+  apiDown: boolean;
+  apiReason: string | null | undefined;
+  isValidating: boolean;
+  isSaving: boolean;
+  onModeSwitch: (next: EditorMode) => void;
+  onValidate: () => void;
+  onSave: () => void;
+}
+
+export default function WorkflowEditorHeader({
+  name,
+  isReadOnly,
+  mode,
+  stepCount,
+  edgeCount,
+  badge,
+  lastSavedAt,
+  isDirty,
+  apiDown,
+  apiReason,
+  isValidating,
+  isSaving,
+  onModeSwitch,
+  onValidate,
+  onSave,
+}: Readonly<WorkflowEditorHeaderProps>) {
+  const apiActionProps = apiDown
+    ? ({ "aria-describedby": API_REASON_ID } as const)
+    : {};
+  const detailPath = `/workflows/${encodeURIComponent(name ?? "")}`;
+
+  return (
+    <div className="p-4 pb-0">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border border-el-divider bg-el-surface px-4 py-3.5">
+        <Button asChild variant="ghost" size="icon" className="size-9">
+          <Link to={detailPath} aria-label="Back to workflow detail">
+            <ArrowLeft aria-hidden="true" />
+          </Link>
+        </Button>
+
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs font-medium text-el-muted">Workflow</span>
+          <h1 className="truncate font-display text-xl font-semibold text-el-ink">
+            {name}
+          </h1>
+          {isReadOnly && (
+            <span className="inline-flex items-center rounded-md bg-el-warning-soft px-1.5 py-px text-xs font-medium text-el-warning">
+              read only
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-el-muted">Mode</span>
+          <ModePill
+            label="visual"
+            active={mode === "visual"}
+            onClick={() => onModeSwitch("visual")}
+          />
+          <ModePill
+            label="yaml"
+            active={mode === "yaml"}
+            onClick={() => onModeSwitch("yaml")}
+          />
+        </div>
+
+        <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="text-xs text-el-muted">
+            {stepCount} steps · {edgeCount} edges
+          </span>
+          <span
+            className={`flex items-center gap-1.5 font-mono text-micro ${badge.textClass}`}
+          >
+            <span
+              aria-hidden="true"
+              className={`inline-block h-1.5 w-1.5 rounded-full ${badge.dotClass}`}
+            />
+            {badge.text}
+          </span>
+          {lastSavedAt && (
+            <span className="text-xs text-el-muted">
+              Last saved {new Date(lastSavedAt).toLocaleString()}
+            </span>
+          )}
+          {isDirty && (
+            <span className="inline-flex items-center rounded-md bg-el-info-soft px-1.5 py-px text-xs font-medium text-el-info">
+              Unsaved changes
+            </span>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onValidate}
+            disabled={apiDown || isValidating || isSaving || isReadOnly}
+            aria-busy={isValidating}
+            className="h-9"
+            {...apiActionProps}
+          >
+            {isValidating ? (
+              <Loader2 aria-hidden="true" className="animate-spin" />
+            ) : (
+              <CheckCircle2 aria-hidden="true" />
+            )}
+            {isValidating ? "Validating…" : "Validate"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={onSave}
+            disabled={apiDown || !isDirty || isSaving || isReadOnly}
+            aria-busy={isSaving}
+            className="h-9"
+            {...apiActionProps}
+          >
+            {isSaving ? (
+              <Loader2 aria-hidden="true" className="animate-spin" />
+            ) : (
+              <Save aria-hidden="true" />
+            )}
+            {isSaving ? "Saving…" : "Save"}
+          </Button>
+          <Button asChild variant="outline" size="sm" className="h-9">
+            <Link to={detailPath}>run config →</Link>
+          </Button>
+        </div>
+        {apiDown && (
+          <p
+            id={API_REASON_ID}
+            className="w-full text-right text-xs text-el-muted"
+          >
+            {apiReason}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

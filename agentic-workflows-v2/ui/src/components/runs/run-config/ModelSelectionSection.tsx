@@ -1,0 +1,138 @@
+import type {
+  ExecutionProfileRequest,
+  ModelPack,
+  ModelPackRef,
+  ProbedModel,
+} from "../../../api/types";
+import {
+  CARD_CLASS,
+  CONTROL_CLASS,
+  FIELD_LABEL_CLASS,
+  probedModelLabel,
+} from "./shared";
+
+interface ModelSelectionSectionProps {
+  workflowName: string;
+  modelPackKey: string;
+  onModelPackKeyChange: (key: string) => void;
+  modelPacks: ModelPack[];
+  activeModelPack?: ModelPackRef | null;
+  modelOverride: string;
+  onModelOverrideChange: (override: string) => void;
+  modelOptions: ProbedModel[];
+  runtime: ExecutionProfileRequest["runtime"];
+  onRuntimeChange: (runtime: ExecutionProfileRequest["runtime"]) => void;
+  rubricId: string;
+  onRubricIdChange: (rubricId: string) => void;
+}
+
+export function ModelSelectionSection({
+  workflowName,
+  modelPackKey,
+  onModelPackKeyChange,
+  modelPacks,
+  activeModelPack,
+  modelOverride,
+  onModelOverrideChange,
+  modelOptions,
+  runtime,
+  onRuntimeChange,
+  rubricId,
+  onRubricIdChange,
+}: Readonly<ModelSelectionSectionProps>) {
+  return (
+    <>
+      <div
+        data-testid="model-pack-config"
+        className={`p-3 md:col-span-3 ${CARD_CLASS}`}
+      >
+        <label className="block text-xs font-semibold text-el-secondary">
+          Model pack
+          <select
+            aria-label="Model pack"
+            data-testid="model-pack-select"
+            value={modelPackKey}
+            onChange={(event) => onModelPackKeyChange(event.target.value)}
+            className="focus-ring mt-2 w-full rounded-md border border-el-control-border bg-el-raised px-3 py-2 text-[13px] font-normal text-el-ink"
+          >
+            <option value="">Automatic · run → workflow → global → defaults</option>
+            {modelPacks
+              .filter((pack) => !pack.archived)
+              .map((pack) => {
+                const isGlobal =
+                  activeModelPack != null &&
+                  activeModelPack.id === pack.id &&
+                  activeModelPack.version === pack.version;
+                return (
+                  <option
+                    key={`${pack.id}@${pack.version}`}
+                    value={`${pack.id}@${pack.version}`}
+                  >
+                    {pack.name} · {pack.id}@{pack.version}
+                    {isGlobal ? " · global" : ""}
+                  </option>
+                );
+              })}
+          </select>
+        </label>
+        <p className="mt-2 text-micro leading-5 text-el-muted">
+          Selects an immutable routing policy for this run. A direct model
+          override below has higher precedence and is recorded separately.
+        </p>
+      </div>
+
+      <div
+        data-testid="model-override-config"
+        className={`p-3 md:col-span-3 ${CARD_CLASS}`}
+      >
+        <label className={`block ${FIELD_LABEL_CLASS}`}>
+          model override
+          <select
+            aria-label="Model override"
+            data-testid="model-override-select"
+            value={modelOverride}
+            onChange={(event) => onModelOverrideChange(event.target.value)}
+            className={`mt-1 w-full normal-case tracking-normal ${CONTROL_CLASS}`}
+          >
+            <option value="">tier default (no override)</option>
+            {modelOptions.map((model) => (
+              <option key={model.id} value={model.id}>
+                {probedModelLabel(model)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div data-testid="runtime-config" className={`p-3 ${CARD_CLASS}`}>
+        <label className={`block ${FIELD_LABEL_CLASS}`}>
+          runtime
+          <select
+            value={runtime}
+            onChange={(event) =>
+              onRuntimeChange(
+                event.target.value as ExecutionProfileRequest["runtime"]
+              )
+            }
+            className={`mt-1 w-full normal-case tracking-normal ${CONTROL_CLASS}`}
+          >
+            <option value="subprocess">subprocess</option>
+            <option value="docker">docker</option>
+          </select>
+        </label>
+      </div>
+
+      <div data-testid="rubric-config" className={`p-3 ${CARD_CLASS}`}>
+        <label className={`block ${FIELD_LABEL_CLASS}`}>
+          rubric id
+          <input
+            value={rubricId}
+            onChange={(event) => onRubricIdChange(event.target.value)}
+            placeholder={`${workflowName}_default`}
+            className={`mt-1 w-full normal-case tracking-normal ${CONTROL_CLASS}`}
+          />
+        </label>
+      </div>
+    </>
+  );
+}
