@@ -180,6 +180,7 @@ contracts in `agentic_v2/core/protocols.py`, which are the main extension points
 | `DetectorProtocol` | Inspect untrusted content |
 | `MiddlewareProtocol` | Process an HTTP request and response |
 | `VerifierProtocol` | Decide whether a step result is acceptable |
+| `ExecutionContextLike` | Describe the execution context the other contracts take as `ctx`, so `core/` needs no import from `engine/` |
 
 An implementation satisfies one of these contracts by having the matching
 methods, so it does not need to inherit from a base class.
