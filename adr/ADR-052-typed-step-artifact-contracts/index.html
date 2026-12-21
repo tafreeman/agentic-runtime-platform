@@ -2965,6 +2965,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#amendment-2026-12-21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Amendment, 2026-12-21
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#scope-boundary-and-follow-up" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3011,6 +3022,7 @@
 <h1 id="adr-052-typed-step-artifact-contracts">ADR-052: Typed Step Artifact Contracts<a class="headerlink" href="#adr-052-typed-step-artifact-contracts" title="Permanent link">&para;</a></h1>
 <p><strong>Status:</strong> Accepted
 <strong>Date:</strong> 2026-07-14
+<strong>Amended:</strong> 2026-12-21 (see <a href="#amendment-2026-12-21">Amendment</a>)
 <strong>Related:</strong> ADR-001 (dual execution engines), ADR-014 (wire-format
 discipline), ADR-034 (path-first workflow I/O proposal)</p>
 <h2 id="context">Context<a class="headerlink" href="#context" title="Permanent link">&para;</a></h2>
@@ -3081,9 +3093,53 @@ fullstack run; it is useful smoke evidence, not a generated application.</p>
   checkpoint migration, tool permissions, and event payloads are a larger
   architecture change.</li>
 </ul>
+<h2 id="amendment-2026-12-21">Amendment, 2026-12-21<a class="headerlink" href="#amendment-2026-12-21" title="Permanent link">&para;</a></h2>
+<p>Live runs showed three gaps in the decision above.</p>
+<p><strong>LangChain asks again before it gives up.</strong> With one working model and a
+fallback that did not exist, a single rejected answer failed the step, while the
+native engine retried and passed on the same input. When no candidate meets the
+contract, the LangChain adapter now asks the first model whose answer was
+rejected again, at most twice (<code>CONTRACT_REASK_LIMIT</code>), and tells it why the
+answer was rejected. This replaces the "fails over to the next model candidate"
+half of the recovery rule above. The native engine keeps its retry budget, and its
+retries now carry the reason too; before, they repeated the same request. Both
+engines record every failed attempt and its reason in <code>metadata.attempt_errors</code>; the
+LangChain engine also keeps the start and end of the rejected answer.</p>
+<p><strong>LangChain asks for code in artifact blocks.</strong> It used to ask for JSON, where
+models mis-escape source text. The prompt now carries the native engine's format
+instructions. They must be spelled out: only the coder persona describes the
+blocks, and without them every model tried returned no migrations.</p>
+<p><strong>Optional outputs are described as optional.</strong> Both prompts demanded a block for
+every declared output, so a model with nothing to change wrote "no changes" and
+the contract rejected the whole answer. The prompt now lists <code>required: false</code>
+outputs separately and says to leave the block out.</p>
+<p><strong>A second kind, <code>non_empty</code>.</strong> It accepts any value except null, blank text and
+an empty map or list, for reports, specs and packages that are not code. An empty
+optional value counts as absent. <code>fullstack_generation</code> now has a contract on
+every step output and on every input that comes from another step. Workflow
+inputs are still checked by the workflow's own <code>inputs</code> block.</p>
+<p><strong>A third kind, <code>present</code>.</strong> It rejects null, blank text and placeholder objects
+but accepts an empty list or map, for results that can truthfully have no entries:
+the style issues of a clean file, or the disagreements between reviewers who agree.
+An absent value still fails, because it cannot be told apart from a check that
+never ran.</p>
+<p><strong>A fourth kind, <code>label</code>.</strong> It accepts one word, from <code>values</code> when those are listed,
+for a status or pick that a condition, a loop or a vote compares. In live native runs
+a model returned <code>{"status": "APPROVED", "round": 2}</code>. <code>non_empty</code> accepted it, the
+condition compared a map with <code>APPROVED</code>, and an approved review was escalated. A
+word wrapped in a map is now unwrapped, and any other shape is rejected.</p>
+<p><strong>Every shipped workflow is covered.</strong> Live runs of the other workflows reported
+success with an empty root cause, no security findings, and verdicts on a file no
+reviewer had opened. They now have contracts on every handoff, and
+<code>tests/test_workflow_contracts.py</code> fails when a new step leaves one out.</p>
+<p><strong><code>code_artifact</code> checks syntax.</strong> Python files are compiled, never run, and JSON
+files parsed. A file that does not parse is rejected with its path and line. Other
+languages are not checked.</p>
+<p><strong>No-LLM mode checks code only.</strong> <code>AGENTIC_NO_LLM=1</code> tests a workflow's wiring with
+placeholder text, so a report or verdict cannot exist there. <code>non_empty</code>,
+<code>present</code> and <code>label</code> contracts are skipped; <code>code_artifact</code> contracts still apply.</p>
 <h2 id="scope-boundary-and-follow-up">Scope boundary and follow-up<a class="headerlink" href="#scope-boundary-and-follow-up" title="Permanent link">&para;</a></h2>
-<p>This ADR implements typed inline content validation for one artifact kind and
-one production workflow. It does <strong>not</strong> complete ADR-034's path-first design.
+<p>This ADR implements typed inline content validation. It does <strong>not</strong> complete ADR-034's path-first design.
 ADR-034 remains Proposed until authoritative run-scoped paths, persistence,
 security boundaries, and broader workflow migration are implemented and
 verified.</p>
@@ -3092,7 +3148,7 @@ verified.</p>
 <li><code>agentic-workflows-v2/agentic_v2/artifact_contracts.py</code></li>
 <li><code>agentic-workflows-v2/agentic_v2/engine/step.py</code></li>
 <li><code>agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py</code></li>
-<li><code>agentic-workflows-v2/agentic_v2/workflows/definitions/fullstack_generation.yaml</code></li>
+<li><code>agentic-workflows-v2/agentic_v2/workflows/definitions/</code></li>
 </ul>
 
 
@@ -3116,7 +3172,7 @@ verified.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="July 16, 2026 01:30:06 UTC">July 16, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 21, 2026 20:29:27 UTC">December 21, 2026</span>
   </span>
 
     

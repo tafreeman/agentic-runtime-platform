@@ -3063,6 +3063,15 @@ and the canonical return shapes do not change.</p>
   floor that guarantees the <code>think</code> parameter exists.</li>
 </ul>
 <h3 id="open-decision-think-policy">Open decision: <code>think</code> policy<a class="headerlink" href="#open-decision-think-policy" title="Permanent link">&para;</a></h3>
+<blockquote>
+<p><strong>Decided 2026-12-21:</strong> both engines send <code>think=False</code> unless
+<code>OLLAMA_DISABLE_THINKING=0</code>, as NVIDIA NIM requests already do. Reasoning counts
+against <code>num_predict</code>. In live <code>fullstack_generation</code> and <code>plan_tribunal</code> runs on
+<code>beam:cloud</code>, long steps used the limit on reasoning and returned an empty or
+cut-off answer: 3 of 5 replays of one rework step, against 0 of 5 with
+<code>think=False</code>. The hosted models tried with <code>think=False</code> all accepted it, except
+one that does not offer chat at all. The text below is the original position.</p>
+</blockquote>
 <p><code>think</code> defaults to <code>None</code>, which leaves the parameter unset and preserves
 the pre-SDK behaviour (a model only emits <code>thinking</code> if it does so on its
 own). <code>OllamaBackend._resolve_think(model_name)</code> is the seam for a future
@@ -3111,7 +3120,7 @@ backend-level setting unchanged.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="June 22, 2026 13:56:46 UTC">June 22, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 21, 2026 20:29:27 UTC">December 21, 2026</span>
   </span>
 
     
