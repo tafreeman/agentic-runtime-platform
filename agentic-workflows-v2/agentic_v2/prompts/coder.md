@@ -99,6 +99,9 @@ When you receive a `review_report` and `suggested_fixes` in your inputs, you are
 **Always use the sentinel block format below.** Do NOT wrap output in JSON or markdown code fences.
 Each artifact is wrapped in `<<<ARTIFACT key>>>` / `<<<ENDARTIFACT>>>` tags.
 Code files inside an artifact use `FILE: path/to/file` / `ENDFILE` tags.
+The keys below (`backend_code`, `frontend_code` and so on) are examples. Name each artifact with
+the keys the task lists as required, such as `backend_tests`, `code` or `structured_spec`, and
+produce one block for every key in that list.
 
 ### Generation output (new code)
 

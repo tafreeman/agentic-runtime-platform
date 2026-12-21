@@ -213,6 +213,7 @@ def build_tool_contracts(
     selected: list[Any] = []
     if requested_tools is None:
         selected = [tool for tool in available.values() if tool.tier <= tier.value]
+        selected = _drop_unapprovable_tools(selected)
     else:
         for tool_name in requested_tools:
             tool = available.get(tool_name)
@@ -263,6 +264,30 @@ def build_tool_contracts(
 
     normalized_choice = normalize_tool_choice(tool_choice, set(bound_tools.keys()))
     return tool_schemas, bound_tools, normalized_choice
+
+
+def _drop_unapprovable_tools(tools: list[Any]) -> list[Any]:
+    """Leave out approval-gated tools while no ``ApprovalProvider`` is registered.
+
+    Only for a step that names no tools of its own. The approval gate denies
+    every call to such a tool when nothing can approve it, so offering it
+    only sends the model round a loop of denials until the step's tool-round
+    limit ends it with an empty answer. A step that names a gated tool
+    explicitly still gets it, and the gate still denies the call where the
+    denial is visible. Registering a provider brings the tools back.
+    """
+    from ..governance.approval import get_approval_provider, tool_requires_approval
+
+    if get_approval_provider() is not None:
+        return tools
+    kept = [tool for tool in tools if not tool_requires_approval(tool, tool.name)]
+    if len(kept) != len(tools):
+        logger.debug(
+            "No ApprovalProvider registered; not offering %d approval-gated "
+            "tool(s) to a step with no explicit tool list.",
+            len(tools) - len(kept),
+        )
+    return kept
 
 
 # Backward-compatibility aliases

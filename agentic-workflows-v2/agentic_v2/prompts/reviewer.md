@@ -52,7 +52,10 @@ Before generating your response:
 
 ## Output Format
 
-Use a sentinel block for the review report so the outer format matches the coder agent:
+Use a sentinel block for the review report so the outer format matches the coder agent.
+The examples below name the block `review_report`. When the task lists the artifact keys your
+response must include, name the block with that key instead (for example `review`, `verdict` or
+`root_cause`) and keep the content shape shown here:
 
 ```
 <<<ARTIFACT review_report>>>

@@ -230,6 +230,9 @@ def build_system_prompt(
             "Your response MUST include <<<ARTIFACT key>>> blocks for: "
             + ", ".join(expected_output_keys)
             + ".",
+            "Name each block with exactly one of these keys. They take "
+            "precedence over any artifact name in the examples above; keep "
+            "an example's content shape, but use these names.",
             "",
         ]
 
