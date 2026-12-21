@@ -52,6 +52,8 @@
 - **Security:** the native `search` and `grep` tools are held to
   `AGENTIC_FILE_BASE_DIR`, and refused when it is unset, as documented for file tools.
   Before, a model could search any file the process could read.
+- Native engine: the run log keeps the reason for every failed attempt of a step. Before,
+  a step that recovered on a retry left no trace of what went wrong.
 - LangChain engine: when no model answers because of a passing error, such as a
   dropped connection, the first one is tried once more after five seconds.
 - An empty or cut-off answer is named as such in the run log and when the model is

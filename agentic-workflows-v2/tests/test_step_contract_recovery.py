@@ -20,10 +20,13 @@ from agentic_v2.artifact_contracts import (
     output_key_instructions,
     validate_and_normalize_artifacts,
 )
+from agentic_v2.contracts import StepStatus
+from agentic_v2.engine.context import ExecutionContext
 from agentic_v2.engine.prompt_assembly import (
     SENTINEL_OUTPUT_INSTRUCTIONS,
     build_system_prompt,
 )
+from agentic_v2.engine.step import RetryConfig, StepDefinition, StepExecutor
 from agentic_v2.langchain import graph as graph_module
 from agentic_v2.langchain import graph_failover
 from agentic_v2.langchain.config import (
@@ -290,3 +293,23 @@ def test_langchain_coalesce_uses_a_literal_fallback() -> None:
     state["steps"]["scan"] = {"status": "skipped", "outputs": {}}
     expression = "${coalesce(steps.scan.outputs.result, 'not_assessed')}"
     assert resolve_expression(expression, state) == "not_assessed"
+
+
+async def test_native_log_keeps_why_a_recovered_step_was_retried() -> None:
+    answers: list[dict[str, Any]] = [{"backend_code": "I cannot provide it."}]
+
+    async def write_code(_ctx: ExecutionContext) -> dict[str, Any]:
+        return answers.pop() if answers else {"backend_code": _CODE}
+
+    step = StepDefinition(
+        name="developer_rework",
+        func=write_code,
+        retry=RetryConfig(max_retries=1, base_delay_seconds=0),
+        output_contracts={"backend_code": ArtifactContract(kind="code_artifact")},
+    )
+    result = await StepExecutor().execute(step, ExecutionContext())
+
+    assert result.status == StepStatus.SUCCESS
+    (attempt,) = result.metadata["attempt_errors"]
+    assert attempt["attempt"] == 1
+    assert "backend_code" in attempt["error"]

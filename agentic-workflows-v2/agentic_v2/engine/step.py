@@ -531,6 +531,15 @@ class StepExecutor:
         """Handle a step failure: retry if eligible, else run error hooks and fail."""
         result.error = str(error)
         result.error_type = type(error).__name__
+        # Kept when a later attempt succeeds, so the run log says why it took
+        # more than one.
+        result.metadata.setdefault("attempt_errors", []).append(
+            {
+                "attempt": attempt,
+                "error": result.error,
+                "error_type": result.error_type,
+            }
+        )
         if isinstance(error, ArtifactContractError):
             result.output_data = {}
             result.metadata["contract_diagnostics"] = [
