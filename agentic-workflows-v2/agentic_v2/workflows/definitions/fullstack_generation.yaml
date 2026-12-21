@@ -79,6 +79,10 @@ steps:
   - name: design_architecture
     agent: tier3_architect
     description: Design system architecture from requirements
+    # No tools: the spec and stack are in the inputs. Offered read and search
+    # tools, the architect used all its tool rounds and returned no design in
+    # 4 of 15 live runs (2026-12-21).
+    tools: []
     inputs:
       spec: ${inputs.feature_spec}
       stack: ${inputs.tech_stack}
@@ -154,7 +158,12 @@ steps:
   # Phase 3: Integration (depends on parallel phase)
   - name: generate_integration_tests
     agent: tier2_tester
-    description: Generate integration tests
+    description: >-
+      Generate integration tests. Keep them focused: one backend test file and
+      at most one frontend test file, 4 to 8 tests in total, covering the main
+      success path, one validation error and one not-found case for each
+      endpoint group. Return integration_tests as a relative-path-to-source
+      file map. Write the files first; keep any commentary to one short line.
     depends_on: [generate_api, generate_frontend]
     # No tools: the tester hit its tool-round limit and returned no tests.
     tools: []
@@ -306,10 +315,18 @@ steps:
   # Phase 5: Final assembly (always runs; packages reworked code when present)
   - name: assemble_feature
     agent: tier1_assembler
-    description: Assemble final feature package
+    description: >-
+      Assemble the final feature package as a manifest. Do not repeat file
+      contents: the code is already in the workflow outputs. Return package
+      as a JSON object with these keys: files (a list of every relative path
+      from backend, frontend, migrations and tests, each with a one-line
+      purpose), setup (the commands to install and run it), endpoints (method
+      and path for each API route) and notes (open issues from review, if
+      any).
     depends_on: [re_review_code]
-    # The package repeats every generated file. At the TIER_1 default (4096)
-    # the answer was cut off before the package on every live run.
+    # The package used to repeat every generated file and was cut off at
+    # 16384 tokens in 6 of 15 live runs (2026-12-21), so it is now a manifest.
+    # The budget stays large for features with many files.
     model_params:
       max_tokens: 16384
     tools: []
