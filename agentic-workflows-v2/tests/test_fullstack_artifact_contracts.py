@@ -514,8 +514,9 @@ def test_langchain_config_rejects_unbound_contract() -> None:
 def test_generate_api_offers_the_model_no_tools() -> None:
     """The backend must come back inline, so generate_api binds no tools.
 
-    With file_write on offer, a live model wrote the backend through it (a
-    call the headless gate denies) and returned no backend_code artifact.
+    With file_write on offer, a live model wrote the backend through it
+    (a call the headless gate denies) and returned no backend_code
+    artifact.
     """
     from agentic_v2.engine.tool_execution import build_tool_contracts
     from agentic_v2.models.router import ModelTier
@@ -539,12 +540,12 @@ def test_generate_api_offers_the_model_no_tools() -> None:
 def test_fullstack_code_steps_get_a_larger_token_budget() -> None:
     """The code-carrying steps run with 16384 tokens in both engines.
 
-    A reasoning model spends its thinking from the same budget; at the TIER_2
-    default of 8192 the live gate saw an empty backend answer and a cut-off
-    frontend one. The tester and the rework step ran out the same way, and
-    assemble_feature, which repeats every file, was cut off at the TIER_1
-    default of 4096 on every live run. Other steps keep their
-    tier default.
+    A reasoning model spends its thinking from the same budget; at the
+    TIER_2 default of 8192 the live gate saw an empty backend answer and
+    a cut-off frontend one. The tester and the rework step ran out the
+    same way, and assemble_feature, which repeats every file, was cut
+    off at the TIER_1 default of 4096 on every live run. Other steps
+    keep their tier default.
     """
     native = WorkflowLoader().load("fullstack_generation", use_cache=False)
     langchain = {

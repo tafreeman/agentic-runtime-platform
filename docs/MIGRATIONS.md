@@ -4,7 +4,31 @@ Check this page before you upgrade, because it lists the breaking changes since 
 
 ---
 
-## 1. Environment references can no longer read server secrets (2026-12-14)
+## 1. Workflow steps must meet a contract, and file access is held to the base folder (2026-12-21)
+
+### What changed
+
+- Every shipped workflow declares a contract for each step output and for each input that comes from another step. A step whose answer breaks one is asked again and then fails, on both engines. With `AGENTIC_NO_LLM=1` only `code_artifact` contracts apply. See [ADR-052](adr/ADR-052-typed-step-artifact-contracts.md).
+- `POST /api/run` refuses a file outside `AGENTIC_FILE_BASE_DIR`, or any file when it is unset, for the workflows that read a source file: `code_review`, `bug_resolution` and `consensus_review`.
+- The native `search` and `grep` tools are held to `AGENTIC_FILE_BASE_DIR` and refuse to run when it is unset, like the other file tools.
+- Ollama models are asked not to reason before they answer.
+- The `tier0_parser` step returns `source`, `parsed_ast` and `code_metrics` as maps on both engines.
+- `agentic run` saves a log of every step under `runs/`.
+
+### What breaks
+
+- A run that used to report success with an empty or missing step result now fails, and names the output. A source file that does not exist fails the run instead of being reviewed as text.
+- An API or dashboard run that names a file returns 422 unless that file is inside the base folder.
+- A native step that searched files without a base folder gets a refusal from the tool.
+- A custom LangChain workflow that read `parsed_ast` or `code_metrics` as JSON text, or a native one that read `parsed_ast.raw_source`, no longer finds them.
+
+### Replacement
+
+Set `AGENTIC_FILE_BASE_DIR` to the smallest folder that holds the files you review or search, or send the code itself as the input. Read `source` instead of `parsed_ast.raw_source`. Set `OLLAMA_DISABLE_THINKING=0` to let Ollama models reason again, and pass `--no-log` to `agentic run` to save no log.
+
+---
+
+## 2. Environment references can no longer read server secrets (2026-12-14)
 
 ### What changed
 
@@ -28,7 +52,7 @@ Put a model id in a variable named for a model (for example `REVIEW_MODEL`) and 
 
 ---
 
-## 2. Step inputs that read an unknown step are rejected at load time (2026-12-08)
+## 3. Step inputs that read an unknown step are rejected at load time (2026-12-08)
 
 ### What changed
 
@@ -46,7 +70,7 @@ Correct the step name in the reference. To keep an optional value, wrap the refe
 
 ---
 
-## 3. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
+## 4. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
 
 ### What changed
 
@@ -63,7 +87,7 @@ Remove the keyword argument and the import, since the tier's local tail is alway
 
 ---
 
-## 4. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
+## 5. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
 
 ### What changed
 
@@ -79,7 +103,7 @@ Treat those fields as nullable in your consumer code and branch on `status` / `r
 
 ---
 
-## 5. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
+## 6. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
 
 ### What changed
 
@@ -96,7 +120,7 @@ Use groundkit for retrieval and call it from a tool or a workflow step. Remove `
 
 ---
 
-## 6. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
+## 7. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
 
 ### What changed
 
@@ -115,7 +139,7 @@ deployment. See
 
 ---
 
-## 7. `presentation/` system extracted to standalone repo (2026-04-22)
+## 8. `presentation/` system extracted to standalone repo (2026-04-22)
 
 ### What changed
 
@@ -154,7 +178,7 @@ Reversing the extraction would take significant rework, so do not try to re-impo
 
 ---
 
-## 8. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
+## 9. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
 
 ### What changed
 
@@ -193,7 +217,7 @@ If you need to narrow the type of `input_data` inside your implementation, use `
 
 ---
 
-## 9. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
+## 10. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
 
 ### What changed
 

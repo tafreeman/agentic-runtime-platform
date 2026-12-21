@@ -133,7 +133,8 @@ def _load_run_input(input_file: Path | None) -> dict:
 def _save_run_log(raw_result: Any, input_data: dict, adapter: str) -> None:
     """Save the per-step run log where the app keeps its own.
 
-    A run that finished must not fail because its log could not be written.
+    A run that finished must not fail because its log could not be
+    written.
     """
     try:
         path = (

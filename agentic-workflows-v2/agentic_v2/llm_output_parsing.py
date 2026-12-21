@@ -544,8 +544,8 @@ def _report_starts(text: str) -> list[int]:
 def _text_as_report(text: str) -> dict[str, Any]:
     """Keep a prose review as the report's ``summary``.
 
-    The step that acts on the review can then read its findings. Blank text gives a
-    placeholder, which output contracts reject.
+    The step that acts on the review can then read its findings. Blank
+    text gives a placeholder, which output contracts reject.
     """
     summary = text.strip()
     return {"summary": summary} if summary else {"placeholder": True}
