@@ -271,6 +271,33 @@ async def test_terminal_provider_error_does_not_keep_prior_contract_diagnostics(
     assert "metadata" not in updated["steps"]["generate_api"]
 
 
+async def test_rejected_response_logs_why_even_when_the_fallback_errors(
+    monkeypatch,
+    caplog,
+) -> None:
+    # The failure record drops the diagnostics when the last attempt is a
+    # provider error, so the log is the only place the reason survives.
+    monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
+    node, _created = _wire_contract_node(
+        monkeypatch,
+        {
+            "weak": json.dumps({"backend_code": {}}),
+            "provider-error": RuntimeError("model not found"),
+        },
+        candidates=["weak", "provider-error"],
+    )
+
+    with caplog.at_level("WARNING", logger="agentic_v2.langchain.graph_wiring"):
+        updated = await node(initial_state())
+
+    assert updated["steps"]["generate_api"]["status"] == "failed"
+    rejected = [r.getMessage() for r in caplog.records if "rejected" in r.getMessage()]
+    assert rejected == [
+        "Step generate_api response rejected: Artifact contract validation "
+        "failed: backend_code: must contain at least one file"
+    ]
+
+
 async def test_pre_invocation_contract_failure_emits_start_then_complete(
     monkeypatch,
 ) -> None:

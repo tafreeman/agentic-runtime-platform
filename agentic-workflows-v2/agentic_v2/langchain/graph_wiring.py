@@ -547,6 +547,12 @@ def _build_llm_node(
                         contract_diagnostics.extend(
                             item.as_dict() for item in error.diagnostics
                         )
+                        # Logged here because the failure record keeps these
+                        # only when the last attempt was also rejected; a
+                        # fallback that errors (e.g. a 404) would drop them.
+                        logger.warning(
+                            "Step %s response rejected: %s", step.name, error
+                        )
                         return False
                     return True
                 return any(key in parsed for key in declared_keys)

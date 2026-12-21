@@ -223,8 +223,10 @@ steps:
       Rework generated artifacts based on reviewer feedback. Return
       backend_code, frontend_code, migrations and integration_tests as
       relative-path-to-source file maps with the full content of every file
-      you changed; files you leave out keep their generated version, and an
-      artifact you did not change can be omitted. Also return a rework_report.
+      you changed; files you leave out keep their generated version. Leave an
+      artifact you did not change out of your answer completely: no block,
+      no empty map, no null and no "unchanged" note, because any value you
+      write for it must be a real file map. Also return a rework_report.
     depends_on: [review_code]
     # The verdict can come back under either review alias, and models do not
     # always keep the reviewer prompt's upper case. A missing verdict still
@@ -252,7 +254,9 @@ steps:
       migrations: reworked_migrations
       integration_tests: reworked_tests
     # An artifact the rework did not change may be left out (see the
-    # description); apply_rework keeps the generated version.
+    # description); apply_rework keeps the generated version. A value that is
+    # present still has to pass, so an empty or "unchanged" block fails the
+    # whole answer (two LangGraph live runs, 2026-12-21).
     output_contracts:
       backend_code:
         kind: code_artifact
