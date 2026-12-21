@@ -39,12 +39,14 @@ inputs:
       Optional comma-separated absolute paths of repo files that describe the
       current verified state (for example proofs/README.md and the ADR). The
       brief step reads them instead of searching for them.
+    required: false
     default: ""
   focus:
     type: string
     description: >-
       Optional steer for every step (constraints, exclusions). Judges must not
       pick a candidate it excludes.
+    required: false
     default: ""
   min_agreement:
     type: string
@@ -456,6 +458,7 @@ steps:
       the panel reached no approval decision and quote the split; never present
       the winning ruling as a decision. State plainly whether the ruling is
       unanimous.
+    tools: []
     depends_on: [vote_stance]
     when: ${steps.vote_pick.outputs.meets_threshold}
     inputs:
