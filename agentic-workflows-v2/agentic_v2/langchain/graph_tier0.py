@@ -5,14 +5,11 @@ Split out of ``graph_wiring`` (re-exported there); behaviour unchanged.
 
 from __future__ import annotations
 
-import ast as python_ast
-import json
 import logging
-import os
-from pathlib import Path
 from typing import Any
 
 from ..artifact_overlay import overlay_code_artifacts
+from ..engine.code_parsing import parse_code
 from ..engine.consensus import coerce_min_agreement, majority_vote
 from .state import WorkflowState
 
@@ -123,46 +120,7 @@ def _tier0_parse_code(state: WorkflowState) -> dict[str, Any]:
     ctx = dict(state.get("context", {}))
     file_path = ctx.get("file_path") or state.get("inputs", {}).get("code_file", "")
 
-    result: dict[str, Any] = {
-        "parsed_ast": "{}",
-        "code_metrics": "{}",
-    }
-
-    if not file_path:
-        return {
-            "context": {**ctx, **result},
-            "steps": {
-                **state.get("steps", {}),
-                "__current__": {"status": "success", "outputs": result},
-            },
-        }
-
-    p = Path(file_path)
-    # os.path.exists, not Path.exists: inline code longer than a file name
-    # makes stat() raise ENAMETOOLONG, which only the former maps to False.
-    if os.path.exists(file_path) and p.suffix == ".py":
-        try:
-            code = p.read_text(encoding="utf-8")
-            tree = python_ast.parse(code)
-            functions = [
-                n.name
-                for n in python_ast.walk(tree)
-                if isinstance(n, python_ast.FunctionDef | python_ast.AsyncFunctionDef)
-            ]
-            classes = [
-                n.name
-                for n in python_ast.walk(tree)
-                if isinstance(n, python_ast.ClassDef)
-            ]
-            result["parsed_ast"] = json.dumps(
-                {"functions": functions, "classes": classes}
-            )
-            result["code_metrics"] = json.dumps(
-                {"lines": len(code.splitlines()), "functions": len(functions)}
-            )
-        except Exception as e:
-            result["parsed_ast"] = json.dumps({"error": str(e)})
-
+    result = parse_code(str(file_path) if file_path else None)
     return {
         "context": {**ctx, **result},
         "steps": {

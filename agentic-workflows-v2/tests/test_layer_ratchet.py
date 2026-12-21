@@ -68,6 +68,7 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("agents", "settings"),
         ("agents", "tools"),
         ("artifact_contracts", "llm_output_parsing"),
+        ("artifact_contracts", "settings"),
         ("artifact_overlay", "artifact_contracts"),
         ("artifact_overlay", "llm_output_parsing"),
         ("cli", "adapters"),

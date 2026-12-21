@@ -8,6 +8,7 @@ again with the reason (ADR-052, amendment).
 from __future__ import annotations
 
 import logging
+import time
 from collections import deque
 from typing import Any, Callable
 
@@ -20,7 +21,11 @@ except ImportError as _lg_err:  # pragma: no cover
     ) from _lg_err
 
 from .config import StepConfig
-from .graph_io import extract_agent_metadata, extract_agent_response_text
+from .graph_io import (
+    _find_last_ai_message,
+    extract_agent_metadata,
+    extract_agent_response_text,
+)
 from .models import is_retryable_model_error
 from .response_sanitization import sanitize_agent_response_text
 
@@ -34,14 +39,34 @@ logger = logging.getLogger("agentic_v2.langchain.graph_wiring")
 # generation, so this stays below that.
 CONTRACT_REASK_LIMIT = 2
 
+# Wait before the one retry of a passing provider error (dropped connection,
+# overload). Used only when no candidate answered at all.
+PROVIDER_RETRY_DELAY_SECONDS = 5.0
+
 # How much of a rejected answer the run log keeps: enough to see what the model
 # wrote and how it ended, without storing every full answer of a failing step.
 REJECTED_RESPONSE_LOG_CHARS = 4000
+
+# How providers report an answer that hit its token limit (Ollama and OpenAI
+# say "length", Anthropic and Gemini "max_tokens").
+CUT_OFF_REASONS = frozenset({"length", "max_tokens"})
 
 
 def _describe_rejection(diagnostics: list[dict[str, str]]) -> str:
     """Join contract diagnostics into one line (field and reason, no content)."""
     return "; ".join(f"{d['field']} {d['message']}" for d in diagnostics)
+
+
+def _describe_ending(agent_result: dict[str, Any], response_text: str) -> str:
+    """Say how an unusable answer ended: cut off, empty, or "" for neither."""
+    message = _find_last_ai_message(agent_result.get("messages", []))
+    ending = getattr(message, "response_metadata", None) or {}
+    reason = ending.get("done_reason") or ending.get("finish_reason")
+    if str(reason).lower() in CUT_OFF_REASONS:
+        return "the answer was cut off at the token limit"
+    if not response_text.strip():
+        return "the answer was empty"
+    return ""
 
 
 def _shorten(text: str, limit: int = REJECTED_RESPONSE_LOG_CHARS) -> str:
@@ -92,7 +117,8 @@ def _invoke_with_failover(
     Typed contracts set *reject_last_invalid* so unusable content fails closed.
     Then, when no candidate met the contract but one did answer, that model is
     asked again up to :data:`CONTRACT_REASK_LIMIT` times and told what was
-    wrong. *rejection_diagnostics* is the list *response_ok* fills with the
+    wrong. When no candidate answered at all, the first one that failed with a
+    retryable error is tried once more. *rejection_diagnostics* is the list *response_ok* fills with the
     reasons for its latest rejection; each attempt error keeps a copy.
     """
     attempt_errors: list[dict[str, Any]] = []
@@ -104,9 +130,20 @@ def _invoke_with_failover(
     pending = deque((model_id, task_description) for model_id in model_candidates)
     reasks_left = CONTRACT_REASK_LIMIT if reject_last_invalid else 0
     rejected: tuple[str, str] | None = None  # (first rejected model, its reason)
+    unreachable: str | None = None  # first model with a retryable provider error
+    provider_retried = False
     previous_model_id: str | None = None
-    while pending or (rejected is not None and reasks_left > 0):
-        if not pending and rejected is not None:
+    while (
+        pending
+        or (rejected is not None and reasks_left > 0)
+        or (rejected is None and unreachable is not None and not provider_retried)
+    ):
+        if not pending and rejected is None and unreachable is not None:
+            provider_retried = True
+            logger.info("Step %s: trying %s once more", step.name, unreachable)
+            time.sleep(PROVIDER_RETRY_DELAY_SECONDS)
+            pending.append((unreachable, task_description))
+        elif not pending and rejected is not None:
             reasks_left -= 1
             rejected_model, reason = rejected
             pending.append((rejected_model, _reask_prompt(task_description, reason)))
@@ -157,6 +194,9 @@ def _invoke_with_failover(
             if invalid_response and (pending or reject_last_invalid):
                 diagnostics = [dict(item) for item in rejection_diagnostics or []]
                 reason = _describe_rejection(diagnostics) or "no declared output found"
+                ending = _describe_ending(agent_result, response_text)
+                if ending:
+                    reason = f"{ending}; {reason}"
                 if rejected is None or rejected[0] == model_id:
                     rejected = (model_id, reason)
                 attempt_errors.append(
@@ -196,6 +236,8 @@ def _invoke_with_failover(
             }
         except Exception as e:
             retryable = is_retryable_model_error(e)
+            if retryable and unreachable is None:
+                unreachable = model_id
             attempt_errors.append(
                 {
                     "model": model_id,

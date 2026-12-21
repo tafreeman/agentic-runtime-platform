@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 from ..artifact_contracts import (
     ArtifactContract,
     ArtifactContractError,
+    enforced_contracts,
     validate_and_normalize_artifacts,
 )
 from ..contracts import ReviewStatus, StepResult, StepStatus
@@ -410,7 +411,7 @@ class StepExecutor:
         self._normalize_review_report(result)
         result.output_data = validate_and_normalize_artifacts(
             result.output_data,
-            step_def.output_contracts,
+            enforced_contracts(step_def.output_contracts),
         )
         missing = self._missing_tier0_outputs(step_def, result)
         if missing:
@@ -612,7 +613,7 @@ class StepExecutor:
 
         validated_inputs = validate_and_normalize_artifacts(
             mapped_inputs,
-            step_def.input_contracts,
+            enforced_contracts(step_def.input_contracts),
         )
         if validated_inputs != mapped_inputs:
             result.input_data = validated_inputs

@@ -82,45 +82,84 @@ steps:
     outputs:
       parsed_ast: parsed_ast
       code_metrics: code_metrics
+      source: source_code
+    output_contracts:
+      parsed_ast: {kind: non_empty}
+      code_metrics: {kind: non_empty}
+      # Empty when the file does not exist, which must stop the run.
+      source: {kind: non_empty}
 
   - name: style_check
     agent: tier1_linter
     description: Check code style and formatting
     depends_on: [parse_code]
+    # No tools: everything the step needs is in its inputs. Offered tools,
+    # models could use up their rounds on refused shell calls and return
+    # nothing (live runs, 2026-12-21). The same goes for the steps below.
+    tools: []
     inputs:
       ast: ${steps.parse_code.outputs.parsed_ast}
+      code: ${steps.parse_code.outputs.source}
+    input_contracts:
+      ast: {kind: non_empty}
+      code: {kind: non_empty}
     outputs:
       issues: style_issues
+    output_contracts:
+      # A clean file has no issues.
+      issues: {kind: present, aliases: [style_issues]}
 
   - name: complexity_analysis
     agent: tier1_analyzer
     description: Analyze code complexity
     depends_on: [parse_code]
+    tools: []
     inputs:
       metrics: ${steps.parse_code.outputs.code_metrics}
+      code: ${steps.parse_code.outputs.source}
+    input_contracts:
+      metrics: {kind: non_empty}
+      code: {kind: non_empty}
     outputs:
       complexity_report: complexity
+    output_contracts:
+      complexity_report: {kind: non_empty, aliases: [complexity]}
 
   - name: review_code
     agent: tier2_reviewer
     description: Deep code review with suggestions
     depends_on: [style_check, complexity_analysis]
+    tools: []
     inputs:
       ast: ${steps.parse_code.outputs.parsed_ast}
       style_issues: ${steps.style_check.outputs.issues}
       complexity: ${steps.complexity_analysis.outputs.complexity_report}
+      code: ${steps.parse_code.outputs.source}
+    input_contracts:
+      ast: {kind: non_empty}
+      style_issues: {kind: present}
+      complexity: {kind: non_empty}
+      code: {kind: non_empty}
     outputs:
       review: code_review
+    output_contracts:
+      # The reviewer persona calls its report review_report.
+      review: {kind: non_empty, aliases: [code_review, review_report]}
 
   - name: generate_summary
     agent: tier2_summarizer
     description: Generate human-readable review summary
     depends_on: [review_code]
     when: ${inputs.review_depth} != 'quick'
+    tools: []
     inputs:
       review: ${steps.review_code.outputs.review}
+    input_contracts:
+      review: {kind: non_empty}
     outputs:
       summary: review_summary
+    output_contracts:
+      summary: {kind: non_empty, aliases: [review_summary]}
 
 # Workflow outputs
 outputs:

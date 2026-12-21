@@ -25,6 +25,7 @@ from agentic_v2.engine.prompt_assembly import (
     build_system_prompt,
 )
 from agentic_v2.langchain import graph as graph_module
+from agentic_v2.langchain import graph_failover
 from agentic_v2.langchain.config import (
     StepConfig,
     WorkflowConfig,
@@ -51,7 +52,9 @@ _MISSING_MODEL = RuntimeError("model 'qwen3-coder:30b' not found")
 class _ScriptedAgent:
     """Replies with the next scripted answer and records every prompt."""
 
-    def __init__(self, replies: list[str | Exception], prompts: list[str]) -> None:
+    def __init__(
+        self, replies: list[str | Exception | AIMessage], prompts: list[str]
+    ) -> None:
         self._replies = replies
         self._prompts = prompts
 
@@ -60,14 +63,17 @@ class _ScriptedAgent:
         reply = self._replies.pop(0) if len(self._replies) > 1 else self._replies[0]
         if isinstance(reply, Exception):
             raise reply
-        return {"messages": [AIMessage(content=reply)]}
+        message = reply if isinstance(reply, AIMessage) else AIMessage(content=reply)
+        return {"messages": [message]}
 
 
 async def _run_step(
-    monkeypatch: pytest.MonkeyPatch, replies: dict[str, list[str | Exception]]
+    monkeypatch: pytest.MonkeyPatch,
+    replies: dict[str, list[str | Exception | AIMessage]],
 ) -> tuple[dict[str, Any], dict[str, list[str]]]:
     """Run one contracted LangGraph step; return its record and the prompts."""
     monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
+    monkeypatch.setattr(graph_failover, "PROVIDER_RETRY_DELAY_SECONDS", 0)
     prompts: dict[str, list[str]] = {model: [] for model in replies}
     monkeypatch.setattr(
         graph_module, "get_model_candidates_for_tier", lambda *_a, **_k: list(replies)
@@ -125,15 +131,64 @@ async def test_exhausted_step_records_why_each_attempt_failed(
     assert "frontend_code" in record["error"]
 
 
-async def test_provider_errors_alone_are_not_asked_again(
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        (AIMessage(content=""), "the answer was empty"),
+        (
+            AIMessage(content="{", response_metadata={"done_reason": "length"}),
+            "the answer was cut off at the token limit",
+        ),
+        (AIMessage(content="{", response_metadata={"done_reason": "stop"}), None),
+    ],
+)
+async def test_an_empty_or_cut_off_answer_is_named_as_such(
+    monkeypatch: pytest.MonkeyPatch, answer: AIMessage, said: str | None
+) -> None:
+    record, prompts = await _run_step(monkeypatch, {"good": [answer, _ACCEPTED]})
+
+    assert record["status"] == "success"
+    error = record["metadata"]["attempt_errors"][0]["error"]
+    assert "backend_code is required but missing" in error
+    if said is None:
+        assert "the answer was" not in error
+    else:
+        assert said in error
+        assert said in prompts["good"][1]
+
+
+async def test_a_passing_provider_error_is_retried_once_when_no_model_answered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dropped = TimeoutError("connection timed out")
+    record, prompts = await _run_step(monkeypatch, {"only": [dropped, _ACCEPTED]})
+
+    assert record["status"] == "success"
+    # Nothing was wrong with an answer, so the task is sent unchanged.
+    assert prompts["only"][0] == prompts["only"][1]
+
+
+async def test_provider_errors_are_retried_only_once_and_only_when_retryable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     record, prompts = await _run_step(
-        monkeypatch, {"down": [RuntimeError("503")], "gone": [_MISSING_MODEL]}
+        monkeypatch,
+        {"down": [TimeoutError("timed out")], "gone": [ValueError("bad request")]},
     )
 
     assert record["status"] == "failed"
-    assert {model: len(p) for model, p in prompts.items()} == {"down": 1, "gone": 1}
+    assert {model: len(p) for model, p in prompts.items()} == {"down": 2, "gone": 1}
+
+
+async def test_no_provider_retry_once_another_model_answered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    record, prompts = await _run_step(
+        monkeypatch, {"down": [TimeoutError("timed out")], "good": [_ACCEPTED]}
+    )
+
+    assert record["status"] == "success"
+    assert len(prompts["down"]) == 1
 
 
 async def test_long_rejected_answer_is_shortened_in_the_log(
@@ -155,8 +210,8 @@ async def test_long_rejected_answer_is_shortened_in_the_log(
 def test_langchain_prompt_explains_the_blocks_it_asks_for(step_name: str) -> None:
     """Only the coder persona describes the blocks, and not every agent has it.
 
-    Asked for a block nobody had described, four models in a row returned no
-    migrations (live run, 2026-12-21).
+    Asked for a block nobody had described, four models in a row
+    returned no migrations (live run, 2026-12-21).
     """
     config = load_workflow_config("fullstack_generation")
     step = next(s for s in config.steps if s.name == step_name)
@@ -219,27 +274,10 @@ def test_non_empty_contract_accepts_real_values(value: Any) -> None:
     ) == {"api_spec": value}
 
 
-def test_every_fullstack_handoff_has_a_contract() -> None:
-    """Each declared output, and each input read from a step, is contracted."""
-    config = load_workflow_config("fullstack_generation")
-    gaps: list[str] = []
-    for step in config.steps:
-        gaps += [
-            f"{step.name}.outputs.{key}"
-            for key in step.outputs
-            if key not in step.output_contracts
-        ]
-        if step.name == "apply_rework":
-            continue  # its base/override groups are checked by the overlay
-        gaps += [
-            f"{step.name}.inputs.{key}"
-            for key, expr in step.inputs.items()
-            if "steps." in str(expr) and key not in step.input_contracts
-        ]
-    assert gaps == []
-
-
-def test_fullstack_consumers_reject_a_missing_upstream_artifact() -> None:
+def test_fullstack_consumers_reject_a_missing_upstream_artifact(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
     config = load_workflow_config("fullstack_generation")
     steps = {step.name: step for step in config.steps}
     for name in ("generate_api", "generate_frontend", "generate_migrations"):

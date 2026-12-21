@@ -1,53 +1,23 @@
 {
   "failed_steps": [],
   "final_output": {
-    "steps": {
-      "generate_fix": {
-        "outputs": {
-          "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output."
-        },
-        "status": "success"
-      },
-      "generate_verification": {
-        "outputs": {
-          "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output."
-        },
-        "status": "success"
-      },
-      "regression_check": {
-        "outputs": {
-          "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output."
-        },
-        "status": "success"
-      },
-      "root_cause_analysis": {
-        "outputs": {
-          "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output."
-        },
-        "status": "success"
-      },
-      "triage": {
-        "outputs": {
-          "code_metrics": {
-            "chars": 0,
-            "class_count": 0,
-            "function_count": 0,
-            "import_count": 0,
-            "lines": 0
-          },
-          "parsed_ast": {
-            "classes": [],
-            "functions": [],
-            "imports": [],
-            "language": "python",
-            "raw_source": ""
-          }
-        },
-        "status": "success"
-      }
-    }
+    "fix": null,
+    "root_cause": null,
+    "verification_report": null
   },
-  "metadata": {},
+  "metadata": {
+    "execution_profile": {
+      "runtime": "subprocess"
+    },
+    "runtime_artifacts": {
+      "executions": [],
+      "workdirs": []
+    },
+    "unresolved_required_outputs": [
+      "fix",
+      "root_cause"
+    ]
+  },
   "overall_status": "success",
   "steps": [
     {
@@ -55,8 +25,7 @@
       "error": null,
       "error_type": null,
       "input_data": {
-        "bug_report": null,
-        "file_path": null
+        "file_path": "def clamp(value: int, lower: int, upper: int) -> int:\n    # Return value constrained to the inclusive range.\n    if lower > upper:\n        raise TypeError(\"lower must be <= upper\")\n    return max(lower, min(upper, value))\n"
       },
       "is_complete": true,
       "is_failed": false,
@@ -65,19 +34,21 @@
       "model_used": null,
       "output_data": {
         "code_metrics": {
-          "chars": 0,
+          "chars": 222,
           "class_count": 0,
-          "function_count": 0,
+          "function_count": 1,
           "import_count": 0,
-          "lines": 0
+          "lines": 5
         },
         "parsed_ast": {
           "classes": [],
-          "functions": [],
+          "functions": [
+            "clamp"
+          ],
           "imports": [],
-          "language": "python",
-          "raw_source": ""
-        }
+          "language": "python"
+        },
+        "source": "def clamp(value: int, lower: int, upper: int) -> int:\n    # Return value constrained to the inclusive range.\n    if lower > upper:\n        raise TypeError(\"lower must be <= upper\")\n    return max(lower, min(upper, value))\n"
       },
       "retry_count": 0,
       "status": "success",
@@ -89,16 +60,22 @@
       "error": null,
       "error_type": null,
       "input_data": {
-        "affected_components": null,
-        "symptoms": null
+        "affected_components": {
+          "classes": [],
+          "functions": [
+            "clamp"
+          ],
+          "imports": [],
+          "language": "python"
+        },
+        "code": "def clamp(value: int, lower: int, upper: int) -> int:\n    # Return value constrained to the inclusive range.\n    if lower > upper:\n        raise TypeError(\"lower must be <= upper\")\n    return max(lower, min(upper, value))\n",
+        "symptoms": "clamp() raises TypeError when lower > upper instead of returning a sane value."
       },
       "is_complete": true,
       "is_failed": false,
       "is_success": true,
-      "metadata": {
-        "tokens_used": 2227
-      },
-      "model_used": "gemini:gemini-2.5-flash",
+      "metadata": {},
+      "model_used": "anthropic:claude-sonnet-4-6",
       "output_data": {
         "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output."
       },
@@ -112,16 +89,15 @@
       "error": null,
       "error_type": null,
       "input_data": {
-        "file_path": null,
+        "code": "def clamp(value: int, lower: int, upper: int) -> int:\n    # Return value constrained to the inclusive range.\n    if lower > upper:\n        raise TypeError(\"lower must be <= upper\")\n    return max(lower, min(upper, value))\n",
+        "file_path": "def clamp(value: int, lower: int, upper: int) -> int:\n    # Return value constrained to the inclusive range.\n    if lower > upper:\n        raise TypeError(\"lower must be <= upper\")\n    return max(lower, min(upper, value))\n",
         "root_cause": null
       },
       "is_complete": true,
       "is_failed": false,
       "is_success": true,
-      "metadata": {
-        "tokens_used": 2271
-      },
-      "model_used": "gemini:gemini-2.5-flash",
+      "metadata": {},
+      "model_used": "ollama:qwen3-coder:30b",
       "output_data": {
         "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output."
       },
@@ -135,16 +111,22 @@
       "error": null,
       "error_type": null,
       "input_data": {
-        "affected_components": null,
+        "affected_components": {
+          "classes": [],
+          "functions": [
+            "clamp"
+          ],
+          "imports": [],
+          "language": "python"
+        },
+        "code": "def clamp(value: int, lower: int, upper: int) -> int:\n    # Return value constrained to the inclusive range.\n    if lower > upper:\n        raise TypeError(\"lower must be <= upper\")\n    return max(lower, min(upper, value))\n",
         "fix": null
       },
       "is_complete": true,
       "is_failed": false,
       "is_success": true,
-      "metadata": {
-        "tokens_used": 574
-      },
-      "model_used": "gemini:gemini-2.5-flash-lite",
+      "metadata": {},
+      "model_used": "anthropic:claude-haiku-4-5-20251001",
       "output_data": {
         "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output."
       },
@@ -165,10 +147,8 @@
       "is_complete": true,
       "is_failed": false,
       "is_success": true,
-      "metadata": {
-        "tokens_used": 633
-      },
-      "model_used": "gemini:gemini-2.5-flash",
+      "metadata": {},
+      "model_used": "ollama:qwen3-coder:30b",
       "output_data": {
         "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output."
       },

@@ -23,6 +23,9 @@ steps:
       text: ${inputs.input_text}
     outputs:
       result: processed_text
+    output_contracts:
+      # Blank input text gives a blank result.
+      result: {kind: present, required: false}
 
   - name: step2
     agent: tier0_counter
@@ -30,5 +33,9 @@ steps:
     depends_on: [step1]
     inputs:
       text: ${steps.step1.outputs.result}
+    input_contracts:
+      text: {kind: present, required: false}
     outputs:
       count: count_value
+    output_contracts:
+      count: {kind: present}

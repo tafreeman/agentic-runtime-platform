@@ -43,22 +43,36 @@ steps:
   - name: design
     agent: tier3_architect
     description: Design the architecture from the feature specification
+    # No tools: everything the step needs is in its inputs. Offered tools,
+    # models could use up their rounds on refused shell calls and return
+    # nothing (live runs, 2026-12-21). The same goes for the steps below.
+    tools: []
     inputs:
       spec: ${inputs.feature_spec}
     outputs:
       architecture: arch_blueprint
       acceptance_criteria: criteria
+    output_contracts:
+      architecture: {kind: non_empty, aliases: [arch_blueprint]}
+      acceptance_criteria: {kind: non_empty, aliases: [criteria]}
 
   - name: implement
     agent: tier2_coder
     description: Generate initial code from the architecture
     depends_on: [design]
+    tools: []
     inputs:
       architecture: ${steps.design.outputs.architecture}
       criteria: ${steps.design.outputs.acceptance_criteria}
+    input_contracts:
+      architecture: {kind: non_empty}
+      criteria: {kind: non_empty}
     outputs:
       code: generated_code
       tests: generated_tests
+    output_contracts:
+      code: {kind: code_artifact, aliases: [generated_code]}
+      tests: {kind: code_artifact, aliases: [generated_tests]}
 
   # --- Phase 2: Bounded review-rework loop ------------------------------------
   #
@@ -79,6 +93,7 @@ steps:
     loop_until: >-
       ${steps.review_rework_loop.outputs.review_status} in ['APPROVED', 'APPROVED_WITH_NOTES']
     loop_max: ${inputs.max_review_rounds}
+    tools: []
     inputs:
       code: >-
         ${coalesce(
@@ -91,12 +106,27 @@ steps:
           steps.implement.outputs.tests
         )}
       criteria: ${steps.design.outputs.acceptance_criteria}
+    input_contracts:
+      code: {kind: code_artifact}
+      tests: {kind: code_artifact}
+      criteria: {kind: non_empty}
     outputs:
       review_status: status
       review_report: report
       reworked_code: updated_code
       reworked_tests: updated_tests
       iteration_count: rounds_completed
+    output_contracts:
+      # The loop and the escalation both depend on the status.
+      review_status:
+        kind: label
+        values: [APPROVED, APPROVED_WITH_NOTES, NEEDS_FIXES, REJECTED]
+        aliases: [status]
+      review_report: {kind: non_empty}
+      # Left out when the review approves.
+      reworked_code: {kind: code_artifact, required: false, aliases: [updated_code]}
+      reworked_tests: {kind: code_artifact, required: false, aliases: [updated_tests]}
+      iteration_count: {kind: non_empty, required: false}
 
   # --- Phase 3: Final assembly ------------------------------------------------
 
@@ -109,11 +139,17 @@ steps:
     depends_on: [review_rework_loop]
     when: >-
       ${steps.review_rework_loop.outputs.review_status} not in ['APPROVED', 'APPROVED_WITH_NOTES']
+    tools: []
     inputs:
       review_report: ${steps.review_rework_loop.outputs.review_report}
       rounds_used: ${steps.review_rework_loop.outputs.iteration_count}
+    input_contracts:
+      review_report: {kind: non_empty}
+      rounds_used: {kind: non_empty, required: false}
     outputs:
       escalation: escalation_report
+    output_contracts:
+      escalation: {kind: non_empty, aliases: [escalation_report]}
 
   - name: package
     agent: tier1_assembler
@@ -121,6 +157,7 @@ steps:
       Assemble the final deliverable from the best available code,
       whether approved or best-effort after max rounds.
     depends_on: [review_rework_loop, escalation_notice]
+    tools: []
     inputs:
       code: >-
         ${coalesce(
@@ -135,9 +172,18 @@ steps:
       review_report: ${steps.review_rework_loop.outputs.review_report}
       escalation: ${coalesce(steps.escalation_notice.outputs.escalation, 'none')}
       architecture: ${steps.design.outputs.architecture}
+    input_contracts:
+      code: {kind: code_artifact}
+      tests: {kind: code_artifact}
+      review_report: {kind: non_empty}
+      escalation: {kind: non_empty}
+      architecture: {kind: non_empty}
     outputs:
       deliverable: final_package
       review_history: all_reviews
+    output_contracts:
+      deliverable: {kind: non_empty, aliases: [final_package]}
+      review_history: {kind: non_empty, aliases: [all_reviews]}
 
 outputs:
   final_package:

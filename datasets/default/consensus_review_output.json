@@ -1,59 +1,22 @@
 {
   "failed_steps": [],
   "final_output": {
-    "consensus_agreement": 1.0,
-    "consensus_met": true,
-    "consensus_verdict": null,
-    "steps": {
-      "reviewer_a": {
-        "outputs": {
-          "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output.",
-          "review_report": {
-            "overall_status": "NEEDS_FIXES"
-          }
-        },
-        "status": "success"
-      },
-      "reviewer_b": {
-        "outputs": {
-          "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output.",
-          "review_report": {
-            "overall_status": "NEEDS_FIXES"
-          }
-        },
-        "status": "success"
-      },
-      "reviewer_c": {
-        "outputs": {
-          "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output.",
-          "review_report": {
-            "overall_status": "NEEDS_FIXES"
-          }
-        },
-        "status": "success"
-      },
-      "summarize": {
-        "outputs": {
-          "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output."
-        },
-        "status": "success"
-      },
-      "vote": {
-        "outputs": {
-          "agreement": 1.0,
-          "meets_threshold": true,
-          "tied": false,
-          "total_samples": 3,
-          "votes": {
-            "None": 3
-          },
-          "winner": null
-        },
-        "status": "success"
-      }
-    }
+    "agreement": 0.0,
+    "summary": null,
+    "verdict": null
   },
-  "metadata": {},
+  "metadata": {
+    "execution_profile": {
+      "runtime": "subprocess"
+    },
+    "runtime_artifacts": {
+      "executions": [],
+      "workdirs": []
+    },
+    "unresolved_required_outputs": [
+      "verdict"
+    ]
+  },
   "overall_status": "success",
   "steps": [
     {
@@ -61,15 +24,48 @@
       "error": null,
       "error_type": null,
       "input_data": {
-        "code_file": null
+        "file_path": "def clamp(value: int, lower: int, upper: int) -> int:\n    # Return value constrained to the inclusive range.\n    if lower > upper:\n        raise TypeError(\"lower must be <= upper\")\n    return max(lower, min(upper, value))\n"
       },
       "is_complete": true,
       "is_failed": false,
       "is_success": true,
-      "metadata": {
-        "tokens_used": 2108
+      "metadata": {},
+      "model_used": null,
+      "output_data": {
+        "code_metrics": {
+          "chars": 222,
+          "class_count": 0,
+          "function_count": 1,
+          "import_count": 0,
+          "lines": 5
+        },
+        "parsed_ast": {
+          "classes": [],
+          "functions": [
+            "clamp"
+          ],
+          "imports": [],
+          "language": "python"
+        },
+        "source": "def clamp(value: int, lower: int, upper: int) -> int:\n    # Return value constrained to the inclusive range.\n    if lower > upper:\n        raise TypeError(\"lower must be <= upper\")\n    return max(lower, min(upper, value))\n"
       },
-      "model_used": "gemini:gemini-2.5-flash",
+      "retry_count": 0,
+      "status": "success",
+      "step_name": "read_code",
+      "tier": 0
+    },
+    {
+      "agent_role": null,
+      "error": null,
+      "error_type": null,
+      "input_data": {
+        "code": "def clamp(value: int, lower: int, upper: int) -> int:\n    # Return value constrained to the inclusive range.\n    if lower > upper:\n        raise TypeError(\"lower must be <= upper\")\n    return max(lower, min(upper, value))\n"
+      },
+      "is_complete": true,
+      "is_failed": false,
+      "is_success": true,
+      "metadata": {},
+      "model_used": "nvidia:z-ai/glm-5.3-flash",
       "output_data": {
         "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output.",
         "review_report": {
@@ -86,15 +82,13 @@
       "error": null,
       "error_type": null,
       "input_data": {
-        "code_file": null
+        "code": "def clamp(value: int, lower: int, upper: int) -> int:\n    # Return value constrained to the inclusive range.\n    if lower > upper:\n        raise TypeError(\"lower must be <= upper\")\n    return max(lower, min(upper, value))\n"
       },
       "is_complete": true,
       "is_failed": false,
       "is_success": true,
-      "metadata": {
-        "tokens_used": 2108
-      },
-      "model_used": "gemini:gemini-2.5-flash",
+      "metadata": {},
+      "model_used": "anthropic:claude-sonnet-4-6",
       "output_data": {
         "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output.",
         "review_report": {
@@ -111,15 +105,13 @@
       "error": null,
       "error_type": null,
       "input_data": {
-        "code_file": null
+        "code": "def clamp(value: int, lower: int, upper: int) -> int:\n    # Return value constrained to the inclusive range.\n    if lower > upper:\n        raise TypeError(\"lower must be <= upper\")\n    return max(lower, min(upper, value))\n"
       },
       "is_complete": true,
       "is_failed": false,
       "is_success": true,
-      "metadata": {
-        "tokens_used": 2108
-      },
-      "model_used": "gemini:gemini-2.5-flash",
+      "metadata": {},
+      "model_used": "anthropic:claude-sonnet-4-6",
       "output_data": {
         "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output.",
         "review_report": {
@@ -136,11 +128,11 @@
       "error": null,
       "error_type": null,
       "input_data": {
-        "min_agreement": null,
+        "min_agreement": "0.66",
         "samples": [
-          "${steps.reviewer_a.outputs.verdict}",
-          "${steps.reviewer_b.outputs.verdict}",
-          "${steps.reviewer_c.outputs.verdict}"
+          null,
+          null,
+          null
         ]
       },
       "is_complete": true,
@@ -149,13 +141,11 @@
       "metadata": {},
       "model_used": null,
       "output_data": {
-        "agreement": 1.0,
-        "meets_threshold": true,
+        "agreement": 0.0,
+        "meets_threshold": false,
         "tied": false,
         "total_samples": 3,
-        "votes": {
-          "None": 3
-        },
+        "votes": {},
         "winner": null
       },
       "retry_count": 0,
@@ -167,27 +157,22 @@
       "agent_role": null,
       "error": null,
       "error_type": null,
-      "input_data": {
-        "agreement": 1.0,
-        "verdict": null
-      },
+      "input_data": {},
       "is_complete": true,
       "is_failed": false,
-      "is_success": true,
+      "is_success": false,
       "metadata": {
-        "tokens_used": 663
+        "skip_reason": "conditions not met"
       },
-      "model_used": "gemini:gemini-2.5-flash",
-      "output_data": {
-        "raw_response": "[AGENTIC_NO_LLM placeholder] Set AGENTIC_NO_LLM=0 and a provider key to get real output."
-      },
+      "model_used": null,
+      "output_data": {},
       "retry_count": 0,
-      "status": "success",
+      "status": "skipped",
       "step_name": "summarize",
       "tier": 2
     }
   ],
-  "success_rate": 100.0,
+  "success_rate": 83.33333333333334,
   "total_retries": 0,
   "workflow_name": "consensus_review"
 }

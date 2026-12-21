@@ -21,7 +21,7 @@ model or rerun the workflow engine. It scores stable fields in the saved JSON.
 | `golden_cases.json` | Case IDs, workflow names, rubric names, expected steps, live-test inputs, file paths, and thresholds. |
 | `code_review_output.json` | Five-step `code_review` result captured with `AGENTIC_NO_LLM=1`. |
 | `bug_resolution_output.json` | Five-step `bug_resolution` result captured with `resolution_depth="standard"`. |
-| `consensus_review_output.json` | Three parallel reviews, a deterministic vote, and a conditional summary. |
+| `consensus_review_output.json` | One read of the code, three parallel reviews, a deterministic vote, and a conditional summary. |
 | `fullstack_generation_output.json` | Eight-step full-stack generation result, including review and conditional rework. |
 
 The dataset covers four of the six production workflow definitions.

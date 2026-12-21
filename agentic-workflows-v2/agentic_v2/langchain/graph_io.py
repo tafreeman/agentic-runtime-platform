@@ -22,7 +22,11 @@ except ImportError as _lg_err:  # pragma: no cover
         "Install them with: pip install langchain-core langgraph"
     ) from _lg_err
 
-from ..artifact_contracts import CODE_ARTIFACT, output_key_instructions
+from ..artifact_contracts import (
+    CODE_ARTIFACT,
+    json_key_instructions,
+    output_key_instructions,
+)
 from ..engine.llm_output_parsing import (
     parse_json_step_output,
     parse_llm_json_output,
@@ -168,9 +172,8 @@ def build_task_description(step: StepConfig, resolved_inputs: dict[str, Any]) ->
             ]
         )
     elif step.outputs:
-        output_keys = list(step.outputs.keys())
-        task_description += (
-            f"\n\nReturn your result as JSON with these keys: {output_keys}"
+        task_description += "\n\n" + json_key_instructions(
+            step.outputs, step.output_contracts
         )
     return task_description
 
@@ -292,21 +295,24 @@ def parse_step_outputs(
         step_outputs.update(parsed)
 
     if expected_output_keys and warn_on_missing:
-        missing = [
-            key
-            for key in expected_output_keys
-            if key != "raw_response" and key not in step_outputs
-        ]
-        if missing:
-            logger.warning(
-                "Step output parsing found no value for declared outputs %s; "
-                "downstream ${steps.*.outputs.*} references to them will "
-                "resolve to null (raw_response length=%d)",
-                missing,
-                len(normalized),
-            )
+        warn_missing_outputs(step_outputs, expected_output_keys)
 
     return step_outputs
+
+
+def warn_missing_outputs(step_outputs: dict[str, Any], declared: list[str]) -> None:
+    """Warn about declared outputs that an answer gave no value for."""
+    missing = [
+        key for key in declared if key != "raw_response" and key not in step_outputs
+    ]
+    if missing:
+        logger.warning(
+            "Step output parsing found no value for declared outputs %s; "
+            "downstream ${steps.*.outputs.*} references to them will "
+            "resolve to null (raw_response length=%d)",
+            missing,
+            len(step_outputs.get("raw_response") or ""),
+        )
 
 
 def _find_last_ai_message(messages: list[Any]) -> AIMessage | None:

@@ -45,11 +45,19 @@ steps:
   - name: parse_requirements
     agent: tier2_coder
     description: Parse and structure the feature specification
+    # No tools: everything the step needs is in its inputs. Offered tools,
+    # models could use up their rounds on refused shell calls and return
+    # nothing (live runs, 2026-12-21). The same goes for the steps below.
+    tools: []
     inputs:
       spec: ${inputs.feature_spec}
     outputs:
       structured_spec: parsed_spec
       complexity_score: complexity
+    output_contracts:
+      structured_spec: {kind: non_empty, aliases: [parsed_spec]}
+      # No later step reads the score.
+      complexity_score: {kind: non_empty, required: false, aliases: [complexity]}
 
   # --- Phase 2: Conditional fan-out based on review_depth ---------------------
 
@@ -59,10 +67,15 @@ steps:
     description: Perform a fast surface-level review
     depends_on: [parse_requirements]
     when: ${inputs.review_depth} == 'quick'
+    tools: []
     inputs:
       spec: ${steps.parse_requirements.outputs.structured_spec}
+    input_contracts:
+      spec: {kind: non_empty}
     outputs:
       review_summary: quick_summary
+    output_contracts:
+      review_summary: {kind: non_empty, aliases: [quick_summary]}
 
   # Thorough path — runs when review_depth is NOT "quick"
   - name: deep_analysis
@@ -70,21 +83,34 @@ steps:
     description: Perform deep architectural analysis
     depends_on: [parse_requirements]
     when: ${inputs.review_depth} != 'quick'
+    tools: []
     inputs:
       spec: ${steps.parse_requirements.outputs.structured_spec}
+    input_contracts:
+      spec: {kind: non_empty}
     outputs:
       architecture_review: arch_review
       risk_assessment: risks
+    output_contracts:
+      architecture_review: {kind: non_empty, aliases: [arch_review]}
+      # No later step reads the risks.
+      risk_assessment: {kind: non_empty, required: false, aliases: [risks]}
 
   - name: security_scan
     agent: tier3_reviewer
     description: Run security analysis (only for thorough reviews)
     depends_on: [parse_requirements]
     when: ${inputs.review_depth} not in ['quick']
+    tools: []
     inputs:
       spec: ${steps.parse_requirements.outputs.structured_spec}
+    input_contracts:
+      spec: {kind: non_empty}
     outputs:
       security_findings: security_report
+    output_contracts:
+      # An empty list means the scan ran and found nothing.
+      security_findings: {kind: present, aliases: [security_report]}
 
   # --- Phase 3: Environment-specific gates ------------------------------------
 
@@ -98,11 +124,17 @@ steps:
     when: >-
       ${inputs.target_env} == 'production'
       and ${inputs.review_depth} != 'quick'
+    tools: []
     inputs:
       architecture: ${steps.deep_analysis.outputs.architecture_review}
       security: ${steps.security_scan.outputs.security_findings}
+    input_contracts:
+      architecture: {kind: non_empty}
+      security: {kind: present}
     outputs:
       readiness_report: prod_readiness
+    output_contracts:
+      readiness_report: {kind: non_empty, aliases: [prod_readiness]}
 
   # --- Phase 4: Assembly (always runs) ----------------------------------------
   - name: assemble_report
@@ -111,12 +143,19 @@ steps:
       Assemble the final analysis report from whichever path executed.
       Uses coalesce() to pick the first non-null result.
     depends_on: [quick_review, deep_analysis, security_scan, deployment_readiness]
+    tools: []
     inputs:
       summary: ${coalesce(steps.quick_review.outputs.review_summary, steps.deep_analysis.outputs.architecture_review)}
       security: ${coalesce(steps.security_scan.outputs.security_findings, 'not_assessed')}
       prod_ready: ${coalesce(steps.deployment_readiness.outputs.readiness_report, 'not_assessed')}
+    input_contracts:
+      summary: {kind: non_empty}
+      security: {kind: present}
+      prod_ready: {kind: non_empty}
     outputs:
       report: analysis_report
+    output_contracts:
+      report: {kind: non_empty, aliases: [analysis_report]}
 
 outputs:
   analysis_report:

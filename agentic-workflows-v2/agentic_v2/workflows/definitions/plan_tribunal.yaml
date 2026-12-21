@@ -75,6 +75,9 @@ steps:
     outputs:
       candidate_slate: slate
       domain_brief: brief_text
+    output_contracts:
+      candidate_slate: {kind: non_empty, aliases: [slate]}
+      domain_brief: {kind: non_empty, aliases: [brief_text]}
   - name: research_verification
     agent: tier2_researcher
     prompt_file: judges/plan_judge_verification.md
@@ -90,8 +93,13 @@ steps:
       candidate_slate: ${steps.brief.outputs.candidate_slate}
       domain_brief: ${steps.brief.outputs.domain_brief}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      domain_brief: {kind: non_empty}
     outputs:
       findings: findings_verification
+    output_contracts:
+      findings: {kind: non_empty}
 
   - name: extend_slate
     agent: tier2_analyst
@@ -114,8 +122,17 @@ steps:
       findings_governance: ${steps.research_governance.outputs.findings}
       findings_adversary: ${steps.research_adversary.outputs.findings}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      findings_verification: {kind: non_empty}
+      findings_concurrency: {kind: non_empty}
+      findings_pragmatist: {kind: non_empty}
+      findings_governance: {kind: non_empty}
+      findings_adversary: {kind: non_empty}
     outputs:
       extended_slate: extended_slate
+    output_contracts:
+      extended_slate: {kind: non_empty}
 
   - name: verdict_verification
     agent: tier2_reviewer
@@ -133,12 +150,21 @@ steps:
       candidate_slate: ${steps.extend_slate.outputs.extended_slate}
       findings: ${steps.research_verification.outputs.findings}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      findings: {kind: non_empty}
     outputs:
       first_pick: pick_verification
       ranking: ranking_verification
       alternatives: alternatives_verification
       rationale: rationale_verification
       dissent: dissent_verification
+    output_contracts:
+      first_pick: {kind: label}
+      ranking: {kind: non_empty}
+      alternatives: {kind: present}
+      rationale: {kind: non_empty}
+      dissent: {kind: present}
 
   - name: research_concurrency
     agent: tier2_researcher
@@ -155,8 +181,13 @@ steps:
       candidate_slate: ${steps.brief.outputs.candidate_slate}
       domain_brief: ${steps.brief.outputs.domain_brief}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      domain_brief: {kind: non_empty}
     outputs:
       findings: findings_concurrency
+    output_contracts:
+      findings: {kind: non_empty}
 
   - name: verdict_concurrency
     agent: tier2_reviewer
@@ -174,12 +205,21 @@ steps:
       candidate_slate: ${steps.extend_slate.outputs.extended_slate}
       findings: ${steps.research_concurrency.outputs.findings}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      findings: {kind: non_empty}
     outputs:
       first_pick: pick_concurrency
       ranking: ranking_concurrency
       alternatives: alternatives_concurrency
       rationale: rationale_concurrency
       dissent: dissent_concurrency
+    output_contracts:
+      first_pick: {kind: label}
+      ranking: {kind: non_empty}
+      alternatives: {kind: present}
+      rationale: {kind: non_empty}
+      dissent: {kind: present}
 
   - name: research_pragmatist
     agent: tier2_researcher
@@ -196,8 +236,13 @@ steps:
       candidate_slate: ${steps.brief.outputs.candidate_slate}
       domain_brief: ${steps.brief.outputs.domain_brief}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      domain_brief: {kind: non_empty}
     outputs:
       findings: findings_pragmatist
+    output_contracts:
+      findings: {kind: non_empty}
 
   - name: verdict_pragmatist
     agent: tier2_reviewer
@@ -215,12 +260,21 @@ steps:
       candidate_slate: ${steps.extend_slate.outputs.extended_slate}
       findings: ${steps.research_pragmatist.outputs.findings}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      findings: {kind: non_empty}
     outputs:
       first_pick: pick_pragmatist
       ranking: ranking_pragmatist
       alternatives: alternatives_pragmatist
       rationale: rationale_pragmatist
       dissent: dissent_pragmatist
+    output_contracts:
+      first_pick: {kind: label}
+      ranking: {kind: non_empty}
+      alternatives: {kind: present}
+      rationale: {kind: non_empty}
+      dissent: {kind: present}
 
   - name: research_governance
     agent: tier2_researcher
@@ -237,8 +291,13 @@ steps:
       candidate_slate: ${steps.brief.outputs.candidate_slate}
       domain_brief: ${steps.brief.outputs.domain_brief}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      domain_brief: {kind: non_empty}
     outputs:
       findings: findings_governance
+    output_contracts:
+      findings: {kind: non_empty}
 
   - name: verdict_governance
     agent: tier2_reviewer
@@ -256,12 +315,21 @@ steps:
       candidate_slate: ${steps.extend_slate.outputs.extended_slate}
       findings: ${steps.research_governance.outputs.findings}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      findings: {kind: non_empty}
     outputs:
       first_pick: pick_governance
       ranking: ranking_governance
       alternatives: alternatives_governance
       rationale: rationale_governance
       dissent: dissent_governance
+    output_contracts:
+      first_pick: {kind: label}
+      ranking: {kind: non_empty}
+      alternatives: {kind: present}
+      rationale: {kind: non_empty}
+      dissent: {kind: present}
 
   - name: research_adversary
     agent: tier2_researcher
@@ -278,8 +346,13 @@ steps:
       candidate_slate: ${steps.brief.outputs.candidate_slate}
       domain_brief: ${steps.brief.outputs.domain_brief}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      domain_brief: {kind: non_empty}
     outputs:
       findings: findings_adversary
+    output_contracts:
+      findings: {kind: non_empty}
 
   - name: verdict_adversary
     agent: tier2_reviewer
@@ -297,12 +370,21 @@ steps:
       candidate_slate: ${steps.extend_slate.outputs.extended_slate}
       findings: ${steps.research_adversary.outputs.findings}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      findings: {kind: non_empty}
     outputs:
       first_pick: pick_adversary
       ranking: ranking_adversary
       alternatives: alternatives_adversary
       rationale: rationale_adversary
       dissent: dissent_adversary
+    output_contracts:
+      first_pick: {kind: label}
+      ranking: {kind: non_empty}
+      alternatives: {kind: present}
+      rationale: {kind: non_empty}
+      dissent: {kind: present}
 
   - name: vote_pick
     agent: tier0_consensus
@@ -316,11 +398,19 @@ steps:
         - ${steps.verdict_governance.outputs.first_pick}
         - ${steps.verdict_adversary.outputs.first_pick}
       min_agreement: ${inputs.min_agreement}
+    input_contracts:
+      samples: {kind: non_empty}
     outputs:
       winner: first_candidate
       agreement: pick_agreement
       votes: pick_votes
       meets_threshold: pick_met
+    output_contracts:
+      # Empty when no judge named one.
+      winner: {kind: non_empty, required: false}
+      agreement: {kind: present}
+      votes: {kind: present}
+      meets_threshold: {kind: present}
 
   - name: ratify_verification
     agent: tier2_reviewer
@@ -339,9 +429,17 @@ steps:
       findings: ${steps.research_verification.outputs.findings}
       your_rationale: ${steps.verdict_verification.outputs.rationale}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      first_candidate: {kind: non_empty}
+      findings: {kind: non_empty}
+      your_rationale: {kind: non_empty}
     outputs:
       stance: stance_verification
       stance_note: stance_note_verification
+    output_contracts:
+      stance: {kind: label, values: [APPROVE, REVISE, REJECT]}
+      stance_note: {kind: present}
 
   - name: ratify_concurrency
     agent: tier2_reviewer
@@ -360,9 +458,17 @@ steps:
       findings: ${steps.research_concurrency.outputs.findings}
       your_rationale: ${steps.verdict_concurrency.outputs.rationale}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      first_candidate: {kind: non_empty}
+      findings: {kind: non_empty}
+      your_rationale: {kind: non_empty}
     outputs:
       stance: stance_concurrency
       stance_note: stance_note_concurrency
+    output_contracts:
+      stance: {kind: label, values: [APPROVE, REVISE, REJECT]}
+      stance_note: {kind: present}
 
   - name: ratify_pragmatist
     agent: tier2_reviewer
@@ -381,9 +487,17 @@ steps:
       findings: ${steps.research_pragmatist.outputs.findings}
       your_rationale: ${steps.verdict_pragmatist.outputs.rationale}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      first_candidate: {kind: non_empty}
+      findings: {kind: non_empty}
+      your_rationale: {kind: non_empty}
     outputs:
       stance: stance_pragmatist
       stance_note: stance_note_pragmatist
+    output_contracts:
+      stance: {kind: label, values: [APPROVE, REVISE, REJECT]}
+      stance_note: {kind: present}
 
   - name: ratify_governance
     agent: tier2_reviewer
@@ -402,9 +516,17 @@ steps:
       findings: ${steps.research_governance.outputs.findings}
       your_rationale: ${steps.verdict_governance.outputs.rationale}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      first_candidate: {kind: non_empty}
+      findings: {kind: non_empty}
+      your_rationale: {kind: non_empty}
     outputs:
       stance: stance_governance
       stance_note: stance_note_governance
+    output_contracts:
+      stance: {kind: label, values: [APPROVE, REVISE, REJECT]}
+      stance_note: {kind: present}
 
   - name: ratify_adversary
     agent: tier2_reviewer
@@ -423,9 +545,17 @@ steps:
       findings: ${steps.research_adversary.outputs.findings}
       your_rationale: ${steps.verdict_adversary.outputs.rationale}
       focus: ${inputs.focus}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      first_candidate: {kind: non_empty}
+      findings: {kind: non_empty}
+      your_rationale: {kind: non_empty}
     outputs:
       stance: stance_adversary
       stance_note: stance_note_adversary
+    output_contracts:
+      stance: {kind: label, values: [APPROVE, REVISE, REJECT]}
+      stance_note: {kind: present}
 
   - name: vote_stance
     agent: tier0_consensus
@@ -440,11 +570,19 @@ steps:
         - ${steps.ratify_governance.outputs.stance}
         - ${steps.ratify_adversary.outputs.stance}
       min_agreement: ${inputs.min_agreement}
+    input_contracts:
+      samples: {kind: non_empty}
     outputs:
       winner: approval
       agreement: approval_agreement
       votes: approval_votes
       meets_threshold: approval_met
+    output_contracts:
+      # Empty when no judge named one.
+      winner: {kind: non_empty, required: false}
+      agreement: {kind: present}
+      votes: {kind: present}
+      meets_threshold: {kind: present}
 
   - name: synthesis
     agent: tier3_synthesizer
@@ -495,8 +633,44 @@ steps:
       rationale_adversary: ${steps.verdict_adversary.outputs.rationale}
       dissent_adversary: ${steps.verdict_adversary.outputs.dissent}
       stance_note_adversary: ${steps.ratify_adversary.outputs.stance_note}
+    input_contracts:
+      candidate_slate: {kind: non_empty}
+      first_candidate: {kind: non_empty}
+      pick_votes: {kind: non_empty}
+      # The judges can split, so there may be no ruling.
+      approval: {kind: non_empty, required: false}
+      approval_met: {kind: present}
+      approval_agreement: {kind: present}
+      approval_votes: {kind: non_empty}
+      ranking_verification: {kind: non_empty}
+      alternatives_verification: {kind: present}
+      rationale_verification: {kind: non_empty}
+      dissent_verification: {kind: present}
+      stance_note_verification: {kind: present}
+      ranking_concurrency: {kind: non_empty}
+      alternatives_concurrency: {kind: present}
+      rationale_concurrency: {kind: non_empty}
+      dissent_concurrency: {kind: present}
+      stance_note_concurrency: {kind: present}
+      ranking_pragmatist: {kind: non_empty}
+      alternatives_pragmatist: {kind: present}
+      rationale_pragmatist: {kind: non_empty}
+      dissent_pragmatist: {kind: present}
+      stance_note_pragmatist: {kind: present}
+      ranking_governance: {kind: non_empty}
+      alternatives_governance: {kind: present}
+      rationale_governance: {kind: non_empty}
+      dissent_governance: {kind: present}
+      stance_note_governance: {kind: present}
+      ranking_adversary: {kind: non_empty}
+      alternatives_adversary: {kind: present}
+      rationale_adversary: {kind: non_empty}
+      dissent_adversary: {kind: present}
+      stance_note_adversary: {kind: present}
     outputs:
       report: tribunal_report
+    output_contracts:
+      report: {kind: non_empty, aliases: [tribunal_report]}
 
 outputs:
   first_candidate:

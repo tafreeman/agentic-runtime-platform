@@ -35,6 +35,7 @@ except ImportError as _lg_err:  # pragma: no cover
 
 from ..artifact_contracts import (
     ArtifactContractError,
+    enforced_contracts,
     expected_output_keys,
     validate_and_normalize_artifacts,
 )
@@ -59,6 +60,7 @@ from .graph_io import (
     record_step_result,
     resolve_loop_max,
     summarize_media_value,
+    warn_missing_outputs,
 )
 from .graph_tier0 import _TIER0_REGISTRY
 from .graph_topology import (
@@ -152,7 +154,7 @@ def resolve_inputs_into_context(
 
     resolved_inputs = validate_and_normalize_artifacts(
         resolved_inputs,
-        step.input_contracts,
+        enforced_contracts(step.input_contracts),
     )
     ctx.update(resolved_inputs)
 
@@ -220,7 +222,7 @@ def _build_tier0_node(step: StepConfig, trace: TraceAdapter) -> Any:
         try:
             step_outputs = validate_and_normalize_artifacts(
                 step_outputs,
-                step.output_contracts,
+                enforced_contracts(step.output_contracts),
             )
         except ArtifactContractError as error:
             diagnostics = [item.as_dict() for item in error.diagnostics]
@@ -387,11 +389,13 @@ def _build_success_update(
             step.output_contracts,
         )
         or None,
+        # Checked below, once an alias has been moved to its declared name.
+        warn_on_missing=False,
     )
     try:
         step_outputs = validate_and_normalize_artifacts(
             step_outputs,
-            step.output_contracts,
+            enforced_contracts(step.output_contracts),
         )
     except ArtifactContractError as error:
         # response_ok already validated this text for contracted steps, but
@@ -422,6 +426,7 @@ def _build_success_update(
             failure_metadata={"contract_diagnostics": diagnostics},
             lane_crossings=lane_crossings,
         )
+    warn_missing_outputs(step_outputs, list(step.outputs))
 
     # Map outputs to context
     ctx = map_step_outputs_to_context(step, step_outputs, ctx)
@@ -534,9 +539,10 @@ def _build_llm_node(
             for key in expected_output_keys(step.outputs, step.output_contracts)
             if key != "raw_response"
         ]
+        contracts = enforced_contracts(step.output_contracts)
         contract_diagnostics: list[dict[str, str]] = []
         response_ok: Callable[[str], bool] | None = None
-        if declared_keys and (step.output_contracts or not is_agentic_no_llm_enabled()):
+        if declared_keys and (contracts or not is_agentic_no_llm_enabled()):
 
             def response_ok(text: str) -> bool:
                 parsed = parse_step_outputs(
@@ -544,12 +550,12 @@ def _build_llm_node(
                     expected_output_keys=declared_keys,
                     warn_on_missing=False,
                 )
-                if step.output_contracts:
+                if contracts:
                     contract_diagnostics.clear()
                     try:
                         validate_and_normalize_artifacts(
                             parsed,
-                            step.output_contracts,
+                            contracts,
                         )
                     except ArtifactContractError as error:
                         contract_diagnostics.extend(
@@ -578,7 +584,7 @@ def _build_llm_node(
                 model_candidates,
                 _get_agent_for_model,
                 response_ok=response_ok,
-                reject_last_invalid=bool(step.output_contracts),
+                reject_last_invalid=bool(contracts),
                 rejection_diagnostics=contract_diagnostics,
                 invoke_config=invoke_config,
             )

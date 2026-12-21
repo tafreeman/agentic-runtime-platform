@@ -233,7 +233,10 @@ steps:
     output_contracts:
       review_report: {kind: non_empty, aliases: [code_review]}
       # The verdict is also in review_report, and an approval has no fixes.
-      overall_status: {kind: non_empty, required: false}
+      overall_status:
+        kind: label
+        values: [APPROVED, APPROVED_WITH_NOTES, NEEDS_FIXES, REJECTED]
+        required: false
       suggested_fixes: {kind: non_empty, required: false, aliases: [fixes]}
 
   # Phase 4.5: Rework pass (kickback path when review is not approved).
@@ -365,7 +368,10 @@ steps:
     output_contracts:
       review_report: {kind: non_empty, aliases: [code_review]}
       # The verdict is also in review_report, and an approval has no fixes.
-      overall_status: {kind: non_empty, required: false}
+      overall_status:
+        kind: label
+        values: [APPROVED, APPROVED_WITH_NOTES, NEEDS_FIXES, REJECTED]
+        required: false
       suggested_fixes: {kind: non_empty, required: false, aliases: [fixes]}
 
   # Phase 5: Final assembly (always runs; packages reworked code when present)

@@ -75,6 +75,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from agentic_v2.artifact_contracts import check_source_syntax
 from agentic_v2.scoring.criterion_aggregation import (
     CriterionScorer,
     CriterionScoreSummary,
@@ -490,13 +491,20 @@ _PLACEHOLDER_STR_KEYS = ("agent", "description", "note")
 
 
 def _is_placeholder_output(output: object) -> bool:
-    """True when ``output`` has the resolver's full no-model placeholder shape.
+    """True when ``output`` is what a step returns without reaching a model.
 
-    ``status`` alone is not enough: a model may legitimately emit a ``status``
+    Under ``AGENTIC_NO_LLM=1`` that is a fixed answer text. Otherwise it is the
+    resolver's payload, matched on its full shape: ``status`` alone is not enough: a model may legitimately emit a ``status``
     field, so the payload must also carry the resolver's ``agent`` /
     ``description`` / ``note`` strings.
     """
-    if not isinstance(output, dict) or output.get("status") != _PLACEHOLDER_STATUS:
+    from agentic_v2.models.backends import PLACEHOLDER_RESPONSE_TEXT
+
+    if not isinstance(output, dict):
+        return False
+    if output.get("raw_response") == PLACEHOLDER_RESPONSE_TEXT:
+        return True
+    if output.get("status") != _PLACEHOLDER_STATUS:
         return False
     return all(isinstance(output.get(key), str) for key in _PLACEHOLDER_STR_KEYS)
 
@@ -639,27 +647,6 @@ def _is_file_map(value: object) -> bool:
     )
 
 
-def _check_generated_file(path: str, source: str) -> str | None:
-    """Return why ``source`` does not build, or ``None`` when it does.
-
-    Python is compiled (never run) and JSON parsed. Other suffixes need a
-    toolchain this check does not have, so they pass unchecked.
-    """
-    if path.endswith(".py"):
-        try:
-            compile(source, path, "exec", dont_inherit=True)
-        except (SyntaxError, ValueError) as err:
-            line = getattr(err, "lineno", None)
-            where = f"{path}:{line}" if line else path
-            return f"{where}: {getattr(err, 'msg', None) or err}"
-    elif path.endswith(".json"):
-        try:
-            json.loads(source)
-        except json.JSONDecodeError as err:
-            return f"{path}:{err.lineno}: {err.msg}"
-    return None
-
-
 def build_errors(result: dict[str, Any]) -> dict[str, list[str]]:
     """Return, per succeeded step, the generated files that do not build.
 
@@ -683,7 +670,7 @@ def build_errors(result: dict[str, Any]) -> dict[str, list[str]]:
             for path, source in value.items():
                 if not path.endswith(_BUILD_CHECKED_SUFFIXES):
                     continue
-                problem = _check_generated_file(path, source)
+                problem = check_source_syntax(path, source)
                 if problem is None or (path, source) in seen:
                     continue
                 seen.add((path, source))
@@ -973,8 +960,8 @@ async def _score_live_run(
 ) -> tuple[CriterionScoreSummary, list[str], list[str], list[str]] | str:
     """Run and score one live run of a case.
 
-    Returns ``(score, step problems, issue lines, unfinished expected steps)``,
-    or an error message when the run cannot be scored.
+    Returns ``(score, step problems, issue lines, unfinished expected
+    steps)``, or an error message when the run cannot be scored.
     """
     label = f"live run {run_index + 1}/{_LIVE_RUNS_PER_CASE} of '{workflow_name}'"
     try:
@@ -1102,8 +1089,8 @@ def _print_issues(result: dict[str, Any]) -> None:
 def _write_issue_summary(scored: list[dict[str, Any]]) -> None:
     """Append live cases' issues to the GitHub job summary, when there is one.
 
-    A passing live run can still hide denied tools or empty outputs; the job
-    summary puts them on the run page instead of only in the log.
+    A passing live run can still hide denied tools or empty outputs; the
+    job summary puts them on the run page instead of only in the log.
     """
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     with_issues = [r for r in scored if r.get("issues") or r.get("unfinished_steps")]

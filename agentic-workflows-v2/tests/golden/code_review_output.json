@@ -1,124 +1,11 @@
 {
   "failed_steps": [],
   "final_output": {
-    "code_metrics": {
-      "chars": 0,
-      "class_count": 0,
-      "function_count": 0,
-      "import_count": 0,
-      "lines": 0
+    "review": {
+      "findings": [],
+      "overall_status": "APPROVED"
     },
-    "code_review": {
-      "key": "review",
-      "placeholder": true,
-      "reason": "llm_unavailable"
-    },
-    "complexity": {
-      "key": "complexity_report",
-      "placeholder": true,
-      "reason": "llm_unavailable"
-    },
-    "parsed_ast": {
-      "classes": [],
-      "functions": [],
-      "imports": [],
-      "language": "python",
-      "raw_source": ""
-    },
-    "review_summary": {
-      "key": "summary",
-      "placeholder": true,
-      "reason": "llm_unavailable"
-    },
-    "steps": {
-      "complexity_analysis": {
-        "outputs": {
-          "agent": "tier1_analyzer",
-          "complexity_report": {
-            "key": "complexity_report",
-            "placeholder": true,
-            "reason": "llm_unavailable"
-          },
-          "description": "Analyze code complexity",
-          "note": "No LLM backend configured",
-          "reason": "provider_error",
-          "status": "llm_unavailable"
-        },
-        "status": "success"
-      },
-      "generate_summary": {
-        "outputs": {
-          "agent": "tier2_summarizer",
-          "description": "Generate human-readable review summary",
-          "note": "No LLM backend configured",
-          "reason": "provider_error",
-          "status": "llm_unavailable",
-          "summary": {
-            "key": "summary",
-            "placeholder": true,
-            "reason": "llm_unavailable"
-          }
-        },
-        "status": "success"
-      },
-      "parse_code": {
-        "outputs": {
-          "code_metrics": {
-            "chars": 0,
-            "class_count": 0,
-            "function_count": 0,
-            "import_count": 0,
-            "lines": 0
-          },
-          "parsed_ast": {
-            "classes": [],
-            "functions": [],
-            "imports": [],
-            "language": "python",
-            "raw_source": ""
-          }
-        },
-        "status": "success"
-      },
-      "review_code": {
-        "outputs": {
-          "agent": "tier2_reviewer",
-          "description": "Deep code review with suggestions",
-          "note": "No LLM backend configured",
-          "reason": "provider_error",
-          "review": {
-            "key": "review",
-            "placeholder": true,
-            "reason": "llm_unavailable"
-          },
-          "review_report": {
-            "overall_status": "NEEDS_FIXES"
-          },
-          "status": "llm_unavailable"
-        },
-        "status": "success"
-      },
-      "style_check": {
-        "outputs": {
-          "agent": "tier1_linter",
-          "description": "Check code style and formatting",
-          "issues": {
-            "key": "issues",
-            "placeholder": true,
-            "reason": "llm_unavailable"
-          },
-          "note": "No LLM backend configured",
-          "reason": "provider_error",
-          "status": "llm_unavailable"
-        },
-        "status": "success"
-      }
-    },
-    "style_issues": {
-      "key": "issues",
-      "placeholder": true,
-      "reason": "llm_unavailable"
-    }
+    "summary": "Code looks correct."
   },
   "metadata": {},
   "overall_status": "success",
@@ -128,7 +15,7 @@
       "error": null,
       "error_type": null,
       "input_data": {
-        "file_path": null
+        "file_path": "def add(a, b):\n    return a + b\n"
       },
       "is_complete": true,
       "is_failed": false,
@@ -137,19 +24,21 @@
       "model_used": null,
       "output_data": {
         "code_metrics": {
-          "chars": 0,
+          "chars": 32,
           "class_count": 0,
-          "function_count": 0,
+          "function_count": 1,
           "import_count": 0,
-          "lines": 0
+          "lines": 2
         },
         "parsed_ast": {
           "classes": [],
-          "functions": [],
+          "functions": [
+            "add"
+          ],
           "imports": [],
-          "language": "python",
-          "raw_source": ""
-        }
+          "language": "python"
+        },
+        "source": "def add(a, b):\n    return a + b\n"
       },
       "retry_count": 0,
       "status": "success",
@@ -163,28 +52,23 @@
       "input_data": {
         "ast": {
           "classes": [],
-          "functions": [],
+          "functions": [
+            "add"
+          ],
           "imports": [],
-          "language": "python",
-          "raw_source": ""
-        }
+          "language": "python"
+        },
+        "code": "def add(a, b):\n    return a + b\n"
       },
       "is_complete": true,
       "is_failed": false,
       "is_success": true,
-      "metadata": {},
-      "model_used": null,
+      "metadata": {
+        "tokens_used": 518
+      },
+      "model_used": "gemini:gemini-2.5-flash-lite",
       "output_data": {
-        "agent": "tier1_linter",
-        "description": "Check code style and formatting",
-        "issues": {
-          "key": "issues",
-          "placeholder": true,
-          "reason": "llm_unavailable"
-        },
-        "note": "No LLM backend configured",
-        "reason": "provider_error",
-        "status": "llm_unavailable"
+        "issues": []
       },
       "retry_count": 0,
       "status": "success",
@@ -196,30 +80,27 @@
       "error": null,
       "error_type": null,
       "input_data": {
+        "code": "def add(a, b):\n    return a + b\n",
         "metrics": {
-          "chars": 0,
+          "chars": 32,
           "class_count": 0,
-          "function_count": 0,
+          "function_count": 1,
           "import_count": 0,
-          "lines": 0
+          "lines": 2
         }
       },
       "is_complete": true,
       "is_failed": false,
       "is_success": true,
-      "metadata": {},
-      "model_used": null,
+      "metadata": {
+        "tokens_used": 511
+      },
+      "model_used": "nvidia:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
       "output_data": {
-        "agent": "tier1_analyzer",
         "complexity_report": {
-          "key": "complexity_report",
-          "placeholder": true,
-          "reason": "llm_unavailable"
-        },
-        "description": "Analyze code complexity",
-        "note": "No LLM backend configured",
-        "reason": "provider_error",
-        "status": "llm_unavailable"
+          "average": 1,
+          "rank": "A"
+        }
       },
       "retry_count": 0,
       "status": "success",
@@ -233,41 +114,31 @@
       "input_data": {
         "ast": {
           "classes": [],
-          "functions": [],
+          "functions": [
+            "add"
+          ],
           "imports": [],
-          "language": "python",
-          "raw_source": ""
+          "language": "python"
         },
+        "code": "def add(a, b):\n    return a + b\n",
         "complexity": {
-          "key": "complexity_report",
-          "placeholder": true,
-          "reason": "llm_unavailable"
+          "average": 1,
+          "rank": "A"
         },
-        "style_issues": {
-          "key": "issues",
-          "placeholder": true,
-          "reason": "llm_unavailable"
-        }
+        "style_issues": []
       },
       "is_complete": true,
       "is_failed": false,
       "is_success": true,
-      "metadata": {},
-      "model_used": null,
+      "metadata": {
+        "tokens_used": 2411
+      },
+      "model_used": "gemini:gemini-2.5-flash",
       "output_data": {
-        "agent": "tier2_reviewer",
-        "description": "Deep code review with suggestions",
-        "note": "No LLM backend configured",
-        "reason": "provider_error",
         "review": {
-          "key": "review",
-          "placeholder": true,
-          "reason": "llm_unavailable"
-        },
-        "review_report": {
-          "overall_status": "NEEDS_FIXES"
-        },
-        "status": "llm_unavailable"
+          "findings": [],
+          "overall_status": "APPROVED"
+        }
       },
       "retry_count": 0,
       "status": "success",
@@ -280,27 +151,19 @@
       "error_type": null,
       "input_data": {
         "review": {
-          "key": "review",
-          "placeholder": true,
-          "reason": "llm_unavailable"
+          "findings": [],
+          "overall_status": "APPROVED"
         }
       },
       "is_complete": true,
       "is_failed": false,
       "is_success": true,
-      "metadata": {},
-      "model_used": null,
+      "metadata": {
+        "tokens_used": 637
+      },
+      "model_used": "nvidia:z-ai/glm-5.3-flash",
       "output_data": {
-        "agent": "tier2_summarizer",
-        "description": "Generate human-readable review summary",
-        "note": "No LLM backend configured",
-        "reason": "provider_error",
-        "status": "llm_unavailable",
-        "summary": {
-          "key": "summary",
-          "placeholder": true,
-          "reason": "llm_unavailable"
-        }
+        "summary": "Code looks correct."
       },
       "retry_count": 0,
       "status": "success",
