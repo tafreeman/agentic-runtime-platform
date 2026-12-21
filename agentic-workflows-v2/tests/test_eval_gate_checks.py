@@ -220,6 +220,8 @@ async def test_complete_outputs_pass(eval_gate: ModuleType) -> None:
 async def test_langchain_adapter_runs_on_the_langgraph_runner(
     eval_gate: ModuleType,
 ) -> None:
+    # The eval-golden-gate job installs the runtime without the langchain extra.
+    pytest.importorskip("langgraph")
     run = AsyncMock(
         return_value=_result({"step1": {"result": "x"}, "step2": {"count": 3}})
     )
