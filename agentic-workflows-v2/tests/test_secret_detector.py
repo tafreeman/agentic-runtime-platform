@@ -163,3 +163,46 @@ class TestSecretDetectorJsonSafeMasking:
         masked, _ = detector.scan_and_mask_sync(text)
 
         assert masked == "[REDACTED:env_variable]"
+
+
+class TestSecretDetectorCodeReferences:
+    """Code that reads a credential is not the credential.
+
+    Masking it broke a generated file in a live run on 2026-12-21: the mask
+    swallowed an opening parenthesis and the file no longer parsed.
+    """
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            'expected_token = os.getenv("ADMIN_API_TOKEN")',
+            "token = credentials.credentials",
+            "hashed_password=hash_password(user.password),",
+            "authenticate(user, password=form.password)",
+            "token: str = Depends(oauth2_scheme)",
+            "token = secrets.token_urlsafe(32)",
+        ],
+    )
+    def test_code_that_reads_a_credential_is_kept(
+        self, detector: SecretDetector, code: str
+    ) -> None:
+        assert detector.scan_and_mask_sync(code)[0] == code
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            _PW.lower() + " = Super" + "SecretPass123!",
+            "secret: my_app_token_1234abcd",
+            _PW.lower() + " = summer(2024)now",
+            'token = "secrets.token_abc"',
+            _PW.lower() + "='hash_pw(abc)'",
+            "token = eyJhbGciOi" + ".eyJzdWIiOi.SflKxwRJSM",
+            "token = first.last@example.com",
+        ],
+    )
+    def test_literal_values_are_still_masked(
+        self, detector: SecretDetector, text: str
+    ) -> None:
+        masked = detector.scan_and_mask_sync(text)[0]
+        assert "[REDACTED" in masked
+        assert text.split("=" if "=" in text else ":", 1)[1].strip() not in masked
