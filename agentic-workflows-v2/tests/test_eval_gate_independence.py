@@ -32,13 +32,23 @@ def case(gate):
     return gate._load_json(gate._DEFAULT_CASES)[0]
 
 
+_PLACEHOLDER_MARKERS = ("agent", "description", "note", "status")
+
+
+def _without_placeholder_markers(output):
+    """``output`` without the keys that mark the no-model placeholder."""
+    return {k: v for k, v in output.items() if k not in _PLACEHOLDER_MARKERS}
+
+
 def _served(golden):
     """The golden as a live run that reached a model: the committed goldens were
     captured under AGENTIC_NO_LLM=1, so their agent steps hold the
-    ``llm_unavailable`` placeholder the live gate rejects."""
+    ``llm_unavailable`` placeholder the live gate rejects. Dropping the
+    placeholder's marker keys keeps the step's declared outputs, which the live
+    gate requires."""
     steps = [
         (
-            {**step, "output_data": {}}
+            {**step, "output_data": _without_placeholder_markers(step["output_data"])}
             if (step.get("output_data") or {}).get("status") == "llm_unavailable"
             else step
         )
@@ -165,8 +175,9 @@ case = gate._load_json(gate._DEFAULT_CASES)[0]
 golden = gate._load_json(gate._DEFAULT_CASES.parent / case['golden_output_path'])
 # The golden was captured under AGENTIC_NO_LLM=1; clear its placeholder steps so
 # it stands in for a live run that reached a model.
+markers = ('agent', 'description', 'note', 'status')
 golden['steps'] = [
-    {**s, 'output_data': {}}
+    {**s, 'output_data': {k: v for k, v in s['output_data'].items() if k not in markers}}
     if (s.get('output_data') or {}).get('status') == 'llm_unavailable' else s
     for s in golden['steps']
 ]

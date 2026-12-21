@@ -63,11 +63,15 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
+import logging
 import math
 import os
 import statistics
 import sys
+from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -220,10 +224,20 @@ def _completeness_score(
     steps: list[dict[str, Any]],
     condition_skipped: set[Any],
     expected_names: tuple[str, ...],
+    incomplete_steps: frozenset[str] = frozenset(),
 ) -> float:
     """Completeness: fraction of expected steps that completed as "success"
-    or were skipped by their own condition."""
-    succeeded = {s.get("step_name") for s in steps if s.get("status") == "success"}
+    or were skipped by their own condition.
+
+    A step in ``incomplete_steps`` does not count even when it reports
+    success: the live path passes the steps that left a declared output empty
+    or produced code that does not compile.
+    """
+    succeeded = {
+        s.get("step_name")
+        for s in steps
+        if s.get("status") == "success" and s.get("step_name") not in incomplete_steps
+    }
     succeeded |= condition_skipped
     return (
         sum(1 for name in expected_names if name in succeeded) / len(expected_names)
@@ -258,12 +272,18 @@ def _efficiency_score(
     return max(0.0, 1.0 - (total_retries / retry_budget))
 
 
-def derive_criteria(golden: dict[str, Any], case: dict[str, Any]) -> dict[str, float]:
+def derive_criteria(
+    golden: dict[str, Any],
+    case: dict[str, Any],
+    incomplete_steps: frozenset[str] = frozenset(),
+) -> dict[str, float]:
     """Derive ``code`` rubric criterion floats from a golden workflow result.
 
     Pure, deterministic, key-free. Criterion names match ``rubrics/code.yaml``:
     Correctness, Completeness, Code Quality, Efficiency, Security. All values
-    are normalized to ``[0.0, 1.0]``.
+    are normalized to ``[0.0, 1.0]``. ``incomplete_steps`` (live path only)
+    names succeeded steps that Completeness must not count; the mocked path
+    leaves it empty, so its scores are unchanged.
     """
     # Defensive throughout: a golden may be malformed (null/wrong-typed fields).
     # The gate must fail with a clear score, never a traceback.
@@ -303,7 +323,9 @@ def derive_criteria(golden: dict[str, Any], case: dict[str, Any]) -> dict[str, f
         if isinstance(raw_names, (list, tuple))
         else _DEFAULT_EXPECTED_STEPS
     )
-    completeness = _completeness_score(steps, condition_skipped, expected_names)
+    completeness = _completeness_score(
+        steps, condition_skipped, expected_names, incomplete_steps
+    )
 
     code_quality = _code_quality_score(steps)
     efficiency = _efficiency_score(golden, expected_criteria)
@@ -494,6 +516,271 @@ def _placeholder_steps(result: dict[str, Any]) -> list[str]:
     return names
 
 
+# --- Live-run output and issue checks --------------------------------------
+#
+# A live step that ran without error reports SUCCESS even when the model never
+# produced the outputs the workflow wires downstream, or produced code that
+# does not compile. The checks below look at what each run actually returned,
+# so the live gate scores and reports that instead of step structure alone.
+
+# Generated-file suffixes the build check can verify without a toolchain.
+_BUILD_CHECKED_SUFFIXES = (".py", ".json")
+
+# Longest issue line the live report prints, like _STEP_PROBLEM_MAX_CHARS.
+_ISSUE_MAX_CHARS = 300
+
+# Warnings the runtime logs while a live run executes, by logger name and the
+# start of the message template. Matching the template (not the rendered
+# text) keeps the check off the model's own words.
+_APPROVAL_LOGGER = "agentic_v2.governance.approval"
+_RESOLVER_LOGGER = "agentic_v2.engine.agent_resolver"
+_DENIED_TEMPLATE = "Tool %r requires approval but no ApprovalProvider"
+_LOOP_MAXED_TEMPLATE = "Tool loop maxed out for agent"
+_MISSING_KEYS_TEMPLATE = "LLM step '%s' (tier %s) is missing output keys"
+# Index of the ``end`` dict among that warning's arguments.
+_MISSING_KEYS_END_ARG = 8
+
+
+def _clip(text: str) -> str:
+    """Cut ``text`` to :data:`_ISSUE_MAX_CHARS` for the report."""
+    if len(text) > _ISSUE_MAX_CHARS:
+        return text[: _ISSUE_MAX_CHARS - 3] + "..."
+    return text
+
+
+def declared_output_groups(workflow_name: str) -> dict[str, list[tuple[str, ...]]]:
+    """Map each step of ``workflow_name`` to the outputs it must produce.
+
+    A step's ``outputs:`` may name several keys for one context variable
+    (``migrations`` and ``db_migrations`` both feed ``db_migrations``, read
+    downstream through ``coalesce``). Those keys form one group, met when any
+    of them is present. Outputs whose contract says ``required: false`` are
+    left out. Returns ``{}`` when the workflow cannot be loaded, so a case
+    naming an unknown workflow is scored on structure alone.
+    """
+    try:
+        from agentic_v2.workflows.loader import WorkflowLoader, WorkflowLoadError
+    except ImportError:
+        # Only when run_workflow is stubbed without its package (unit tests).
+        return {}
+
+    try:
+        definition = WorkflowLoader().load(workflow_name)
+    except (WorkflowLoadError, OSError, ValueError):
+        return {}
+    groups: dict[str, list[tuple[str, ...]]] = {}
+    for name, step in definition.dag.steps.items():
+        optional = {
+            key
+            for key, contract in step.output_contracts.items()
+            if not contract.required
+        }
+        by_variable: dict[str, list[str]] = {}
+        for key, variable in step.output_mapping.items():
+            by_variable.setdefault(variable, []).append(key)
+        required = [
+            tuple(keys) for keys in by_variable.values() if not set(keys) <= optional
+        ]
+        if required:
+            groups[name] = required
+    return groups
+
+
+def _has_output(output: dict[str, Any], key: str) -> bool:
+    """True when ``output`` carries ``key`` with a value.
+
+    Missing, ``None`` and blank strings are empty. An empty list or dict is a
+    real answer (a linter that found no issues), so it counts.
+    """
+    if key not in output:
+        return False
+    value = output[key]
+    if value is None:
+        return False
+    return not (isinstance(value, str) and not value.strip())
+
+
+def output_gaps(
+    result: dict[str, Any], declared: dict[str, list[tuple[str, ...]]]
+) -> dict[str, list[str]]:
+    """Return, per succeeded step, the declared outputs it left empty.
+
+    Each gap is named by its key group joined with ``/``. Steps that did not
+    succeed are reported by :func:`_step_problems` instead.
+    """
+    gaps: dict[str, list[str]] = {}
+    for step in result.get("steps") or []:
+        if not isinstance(step, dict) or step.get("status") != "success":
+            continue
+        name = step.get("step_name")
+        if not isinstance(name, str) or name not in declared:
+            continue
+        output = step.get("output_data")
+        output = output if isinstance(output, dict) else {}
+        missing = [
+            "/".join(group)
+            for group in declared[name]
+            if not any(_has_output(output, key) for key in group)
+        ]
+        if missing:
+            gaps[name] = missing
+    return gaps
+
+
+def _is_file_map(value: object) -> bool:
+    """True when ``value`` is a non-empty relative-path-to-source map."""
+    return (
+        isinstance(value, dict)
+        and bool(value)
+        and all(
+            isinstance(path, str) and isinstance(source, str) and "." in path
+            for path, source in value.items()
+        )
+    )
+
+
+def _check_generated_file(path: str, source: str) -> str | None:
+    """Return why ``source`` does not build, or ``None`` when it does.
+
+    Python is compiled (never run) and JSON parsed. Other suffixes need a
+    toolchain this check does not have, so they pass unchecked.
+    """
+    if path.endswith(".py"):
+        try:
+            compile(source, path, "exec", dont_inherit=True)
+        except (SyntaxError, ValueError) as err:
+            line = getattr(err, "lineno", None)
+            where = f"{path}:{line}" if line else path
+            return f"{where}: {getattr(err, 'msg', None) or err}"
+    elif path.endswith(".json"):
+        try:
+            json.loads(source)
+        except json.JSONDecodeError as err:
+            return f"{path}:{err.lineno}: {err.msg}"
+    return None
+
+
+def build_errors(result: dict[str, Any]) -> dict[str, list[str]]:
+    """Return, per succeeded step, the generated files that do not build.
+
+    Looks at every output that is a path-to-source file map and checks the
+    files whose suffix is in :data:`_BUILD_CHECKED_SUFFIXES`. A file reported
+    by an earlier step is not reported again for a later one that passes it
+    through unchanged.
+    """
+    errors: dict[str, list[str]] = {}
+    seen: set[tuple[str, str]] = set()
+    for step in result.get("steps") or []:
+        if not isinstance(step, dict) or step.get("status") != "success":
+            continue
+        output = step.get("output_data")
+        if not isinstance(output, dict):
+            continue
+        name = str(step.get("step_name", "<unnamed>"))
+        for key, value in output.items():
+            if not _is_file_map(value):
+                continue
+            for path, source in value.items():
+                if not path.endswith(_BUILD_CHECKED_SUFFIXES):
+                    continue
+                problem = _check_generated_file(path, source)
+                if problem is None or (path, source) in seen:
+                    continue
+                seen.add((path, source))
+                errors.setdefault(name, []).append(f"{key} {problem}")
+    return errors
+
+
+class LiveIssueCollector(logging.Handler):
+    """Collect the runtime warnings that explain a weak live run.
+
+    Counts tool calls the approval gate denied (no ``ApprovalProvider`` is
+    registered in the gate's process), agents whose tool loop hit its round
+    limit, and LLM steps whose answer was cut off at ``max_tokens`` before it
+    produced its declared outputs.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(level=logging.WARNING)
+        self.denied_tools: Counter[str] = Counter()
+        self.loop_maxed: Counter[str] = Counter()
+        self.truncated: Counter[str] = Counter()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        """Count ``record`` when it is one of the warnings above."""
+        template = record.msg
+        args = record.args
+        if not isinstance(template, str) or not isinstance(args, tuple) or not args:
+            return
+        if template.startswith(_DENIED_TEMPLATE):
+            self.denied_tools[str(args[0])] += 1
+        elif template.startswith(_LOOP_MAXED_TEMPLATE):
+            self.loop_maxed[str(args[0])] += 1
+        elif (
+            template.startswith(_MISSING_KEYS_TEMPLATE)
+            and len(args) > _MISSING_KEYS_END_ARG
+        ):
+            end = args[_MISSING_KEYS_END_ARG]
+            if isinstance(end, dict) and "length" in (
+                end.get("done_reason"),
+                end.get("finish_reason"),
+            ):
+                self.truncated[str(args[0])] += 1
+
+    def lines(self) -> list[str]:
+        """Describe what was collected, one report line per kind."""
+
+        def counted(counter: Counter[str]) -> str:
+            return ", ".join(f"{name} x{n}" for name, n in sorted(counter.items()))
+
+        lines: list[str] = []
+        if self.denied_tools:
+            lines.append(
+                "tool calls denied (no ApprovalProvider registered): "
+                + counted(self.denied_tools)
+            )
+        if self.loop_maxed:
+            lines.append("tool loop hit its round limit: " + counted(self.loop_maxed))
+        if self.truncated:
+            lines.append(
+                "answer cut off at max_tokens before its outputs: "
+                + counted(self.truncated)
+            )
+        return [_clip(line) for line in lines]
+
+
+@contextlib.contextmanager
+def _collect_live_issues() -> Iterator[LiveIssueCollector]:
+    """Attach a :class:`LiveIssueCollector` to the runtime loggers it reads."""
+    collector = LiveIssueCollector()
+    loggers = [logging.getLogger(_APPROVAL_LOGGER), logging.getLogger(_RESOLVER_LOGGER)]
+    for logger in loggers:
+        logger.addHandler(collector)
+    try:
+        yield collector
+    finally:
+        for logger in loggers:
+            logger.removeHandler(collector)
+
+
+def _run_issue_lines(
+    run_index: int, gaps: dict[str, list[str]], broken: dict[str, list[str]]
+) -> list[str]:
+    """Describe one live run's output gaps and build errors."""
+    lines = [
+        f"run {run_index + 1}: {step} left declared output(s) empty: "
+        + ", ".join(missing)
+        for step, missing in gaps.items()
+    ]
+    for step, problems in broken.items():
+        lines.extend(
+            f"run {run_index + 1}: {step} generated code that does not build: "
+            + problem
+            for problem in problems
+        )
+    return [_clip(line) for line in lines]
+
+
 async def score_case_live(
     case: dict[str, Any], global_threshold: float
 ) -> dict[str, Any]:
@@ -545,42 +832,32 @@ async def score_case_live(
         scorer = CriterionScorer(load_rubric(rubric_name))
     except (TypeError, ValueError, OSError) as err:
         return _error_result(case_id, threshold, f"invalid rubric: {err}")
+    declared = declared_output_groups(workflow_name)
+    expected_steps = _expected_step_names(case)
     per_run: list[CriterionScoreSummary] = []
     run_problems: list[list[str]] = []
-    for run_index in range(_LIVE_RUNS_PER_CASE):
-        try:
-            live_result = await run_workflow(workflow_name, **live_inputs)
-        except Exception as err:
-            # Deliberately broad: a live model call can fail in arbitrarily
-            # many provider-specific ways (timeouts, rate limits, malformed
-            # responses); the gate must report which run failed rather than
-            # crash the whole dataset scoring loop.
-            return _error_result(
-                case_id,
-                threshold,
-                f"live run {run_index + 1}/{_LIVE_RUNS_PER_CASE} of "
-                f"'{workflow_name}' failed: {err}",
+    run_issues: list[str] = []
+    run_expected_gaps: list[list[str]] = []
+    with _collect_live_issues() as collector:
+        for run_index in range(_LIVE_RUNS_PER_CASE):
+            outcome = await _score_live_run(
+                run_index,
+                run_workflow,
+                workflow_name,
+                live_inputs,
+                case,
+                scorer,
+                declared,
+                expected_steps,
             )
-        try:
-            golden = live_result.model_dump(mode="json")
-            unserved = _placeholder_steps(golden)
-            if unserved:
-                # A step whose model call failed still reports SUCCESS with a
-                # placeholder payload (agent_resolver._build_placeholder_output),
-                # and derive_criteria scores step structure -- so without this
-                # check a run that never reached a model can clear the bar.
-                return _error_result(
-                    case_id,
-                    threshold,
-                    f"live run {run_index + 1}/{_LIVE_RUNS_PER_CASE} of "
-                    f"'{workflow_name}' reached no model: placeholder output "
-                    f"from step(s) {', '.join(unserved)}",
-                )
-            criteria = derive_criteria(golden, case)
-            per_run.append(scorer.score(criteria))
-            run_problems.append(_step_problems(golden))
-        except (AttributeError, TypeError, ValueError, OverflowError) as err:
-            return _error_result(case_id, threshold, f"invalid live result: {err}")
+            if isinstance(outcome, str):
+                return _error_result(case_id, threshold, outcome)
+            summary, problems, issues, expected_gaps = outcome
+            per_run.append(summary)
+            run_problems.append(problems)
+            run_issues.extend(issues)
+            run_expected_gaps.append(expected_gaps)
+    run_issues = collector.lines() + run_issues
 
     # The MEDIAN weighted_score across the _LIVE_RUNS_PER_CASE runs, to damp
     # single-call variance from a live model.
@@ -598,7 +875,11 @@ async def score_case_live(
     median_result = per_run[median_index]
 
     missing = list(median_result.missing_criteria)
-    passed = not missing and median_score >= threshold
+    # An expected step that left a declared output empty, or generated code
+    # that does not build, in the median run fails the case whatever its
+    # score: the structural criteria alone cannot see it.
+    unfinished = run_expected_gaps[median_index]
+    passed = not missing and not unfinished and median_score >= threshold
     return {
         "case_id": case_id,
         "rubric": rubric_name,
@@ -612,7 +893,74 @@ async def score_case_live(
         "live_run_scores": run_scores,
         # The median run's unfinished steps, so a failing report says why.
         "step_problems": [] if passed else run_problems[median_index],
+        "unfinished_steps": unfinished,
+        # Every run's issues, reported pass or fail.
+        "issues": run_issues,
     }
+
+
+def _expected_step_names(case: dict[str, Any]) -> tuple[str, ...]:
+    """Return the case's ``expected_step_names``, or the code_review default."""
+    expected_criteria = case.get("expected_criteria")
+    names = (
+        expected_criteria.get("expected_step_names")
+        if isinstance(expected_criteria, dict)
+        else None
+    )
+    if isinstance(names, (list, tuple)) and all(isinstance(n, str) for n in names):
+        return tuple(names)
+    return _DEFAULT_EXPECTED_STEPS
+
+
+async def _score_live_run(
+    run_index: int,
+    run_workflow: Any,
+    workflow_name: str,
+    live_inputs: dict[str, Any],
+    case: dict[str, Any],
+    scorer: CriterionScorer,
+    declared: dict[str, list[tuple[str, ...]]],
+    expected_steps: tuple[str, ...],
+) -> tuple[CriterionScoreSummary, list[str], list[str], list[str]] | str:
+    """Run and score one live run of a case.
+
+    Returns ``(score, step problems, issue lines, unfinished expected steps)``,
+    or an error message when the run cannot be scored.
+    """
+    label = f"live run {run_index + 1}/{_LIVE_RUNS_PER_CASE} of '{workflow_name}'"
+    try:
+        live_result = await run_workflow(workflow_name, **live_inputs)
+    except Exception as err:
+        # Deliberately broad: a live model call can fail in arbitrarily
+        # many provider-specific ways (timeouts, rate limits, malformed
+        # responses); the gate must report which run failed rather than
+        # crash the whole dataset scoring loop.
+        return f"{label} failed: {err}"
+    try:
+        golden = live_result.model_dump(mode="json")
+        unserved = _placeholder_steps(golden)
+        if unserved:
+            # A step whose model call failed still reports SUCCESS with a
+            # placeholder payload (agent_resolver._build_placeholder_output),
+            # and derive_criteria scores step structure -- so without this
+            # check a run that never reached a model can clear the bar.
+            return (
+                f"{label} reached no model: placeholder output "
+                f"from step(s) {', '.join(unserved)}"
+            )
+        gaps = output_gaps(golden, declared)
+        broken = build_errors(golden)
+        incomplete = frozenset(gaps) | frozenset(broken)
+        criteria = derive_criteria(golden, case, incomplete)
+        unfinished = [name for name in expected_steps if name in incomplete]
+        return (
+            scorer.score(criteria),
+            _step_problems(golden),
+            _run_issue_lines(run_index, gaps, broken),
+            unfinished,
+        )
+    except (AttributeError, TypeError, ValueError, OverflowError) as err:
+        return f"invalid live result: {err}"
 
 
 async def _score_all_live(
@@ -647,6 +995,7 @@ def _report_and_exit(scored: list[dict[str, Any]], global_threshold: float) -> i
             print(f"       live run scores (median reported above): [{formatted}]")
         if result.get("error"):
             print(f"       error: {result['error']}", file=sys.stderr)
+        _print_issues(result)
         if not result["passed"]:
             any_failed = True
             print(f"       criterion_scores: {result.get('criterion_scores', {})}")
@@ -661,6 +1010,7 @@ def _report_and_exit(scored: list[dict[str, Any]], global_threshold: float) -> i
                     file=sys.stderr,
                 )
 
+    _write_issue_summary(scored)
     scores = [r["weighted_score"] for r in scored]
     aggregate = sum(scores) / len(scores) if scores else 0.0
     print(
@@ -678,6 +1028,53 @@ def _report_and_exit(scored: list[dict[str, Any]], global_threshold: float) -> i
 
     print("\nEVAL GATE PASSED.")
     return 0
+
+
+def _print_issues(result: dict[str, Any]) -> None:
+    """Print a live case's unfinished expected steps and run issues."""
+    unfinished = result.get("unfinished_steps") or []
+    if unfinished:
+        print(
+            "       expected step(s) without their outputs or with broken code "
+            f"(median run): {', '.join(unfinished)}"
+        )
+    issues = result.get("issues") or []
+    if issues:
+        print("       issues (all runs):")
+        for issue in issues:
+            print(f"         - {issue}")
+
+
+def _write_issue_summary(scored: list[dict[str, Any]]) -> None:
+    """Append live cases' issues to the GitHub job summary, when there is one.
+
+    A passing live run can still hide denied tools or empty outputs; the job
+    summary puts them on the run page instead of only in the log.
+    """
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    with_issues = [r for r in scored if r.get("issues") or r.get("unfinished_steps")]
+    if not summary_path or not with_issues:
+        return
+    parts = ["### Live eval gate: issues\n"]
+    for result in with_issues:
+        status = "PASS" if result["passed"] else "FAIL"
+        parts.append(
+            f"\n**{result['case_id']}** ({status}, "
+            f"score {result['weighted_score']:.4f})\n\n"
+        )
+        unfinished = result.get("unfinished_steps") or []
+        if unfinished:
+            parts.append(
+                "- expected step(s) without their outputs or with broken code: "
+                + ", ".join(f"`{name}`" for name in unfinished)
+                + "\n"
+            )
+        parts.extend(f"- {issue}\n" for issue in result.get("issues") or [])
+    try:
+        with open(summary_path, "a", encoding="utf-8") as summary:
+            summary.write("".join(parts))
+    except OSError as err:
+        print(f"WARNING: could not write job summary: {err}", file=sys.stderr)
 
 
 def _skip_live(reason: str, *, require_live: bool) -> int:

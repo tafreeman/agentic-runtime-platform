@@ -58,6 +58,10 @@ def eval_gate() -> ModuleType:
     return _load_eval_gate_module()
 
 
+# Outputs test_deterministic's steps declare (step1: result, step2: count).
+_DECLARED_OUTPUTS = {"result": "ok", "count": 1}
+
+
 def _make_workflow_result(
     workflow_name: str,
     *,
@@ -92,7 +96,9 @@ def _make_workflow_result(
                 step_name=name,
                 status=status,
                 input_data={},
-                output_data={},
+                # test_deterministic's step1 declares ``result`` and step2
+                # ``count``; the live gate fails a step that leaves them empty.
+                output_data=dict(_DECLARED_OUTPUTS),
                 start_time=now,
                 end_time=now,
                 retry_count=retry_count,
