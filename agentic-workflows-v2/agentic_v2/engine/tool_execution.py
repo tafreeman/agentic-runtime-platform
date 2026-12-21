@@ -180,6 +180,11 @@ def _is_forced_tool_choice(tool_choice: str | dict[str, Any] | None) -> bool:
     return False
 
 
+# Workflows name tools as the LangChain adapter does. Where the native tool of
+# the same purpose has another name, it is offered instead of being skipped.
+_NATIVE_TOOL_NAMES = {"search_files": "grep", "code_analyze": "code_analysis"}
+
+
 def build_tool_contracts(
     tier: ModelTier,
     requested_tools: list[str] | None,
@@ -216,7 +221,9 @@ def build_tool_contracts(
         selected = _drop_unapprovable_tools(selected)
     else:
         for tool_name in requested_tools:
-            tool = available.get(tool_name)
+            tool = available.get(tool_name) or available.get(
+                _NATIVE_TOOL_NAMES.get(tool_name, "")
+            )
             if tool is None:
                 logger.warning("Unknown tool '%s' requested; skipping.", tool_name)
                 continue
@@ -228,7 +235,8 @@ def build_tool_contracts(
                     tier.value,
                 )
                 continue
-            selected.append(tool)
+            if tool not in selected:
+                selected.append(tool)
 
     selected.sort(key=lambda t: t.name)
 
@@ -269,12 +277,13 @@ def build_tool_contracts(
 def _drop_unapprovable_tools(tools: list[Any]) -> list[Any]:
     """Leave out approval-gated tools while no ``ApprovalProvider`` is registered.
 
-    Only for a step that names no tools of its own. The approval gate denies
-    every call to such a tool when nothing can approve it, so offering it
-    only sends the model round a loop of denials until the step's tool-round
-    limit ends it with an empty answer. A step that names a gated tool
-    explicitly still gets it, and the gate still denies the call where the
-    denial is visible. Registering a provider brings the tools back.
+    Only for a step that names no tools of its own. The approval gate
+    denies every call to such a tool when nothing can approve it, so
+    offering it only sends the model round a loop of denials until the
+    step's tool-round limit ends it with an empty answer. A step that
+    names a gated tool explicitly still gets it, and the gate still
+    denies the call where the denial is visible. Registering a provider
+    brings the tools back.
     """
     from ..governance.approval import get_approval_provider, tool_requires_approval
 

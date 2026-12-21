@@ -1,7 +1,7 @@
 """Approval-gated tools are not offered when nothing can approve them.
 
-Also pins the prompt line that makes the step's required artifact keys win
-over the artifact names in a persona's examples.
+Also pins the prompt line that makes the step's required artifact keys
+win over the artifact names in a persona's examples.
 """
 
 from __future__ import annotations
@@ -80,3 +80,11 @@ def test_required_keys_take_precedence_over_persona_examples() -> None:
 
 def test_no_precedence_line_without_required_keys() -> None:
     assert "take precedence" not in _prompt(None)
+
+
+def test_workflow_tool_names_reach_the_native_tool_of_the_same_purpose() -> None:
+    """``search_files`` and ``code_analyze`` were skipped as unknown."""
+    _schemas, bound, _choice = build_tool_contracts(
+        ModelTier.TIER_2, ["file_read", "search_files", "grep", "code_analyze"]
+    )
+    assert sorted(bound) == ["code_analysis", "file_read", "grep"]
