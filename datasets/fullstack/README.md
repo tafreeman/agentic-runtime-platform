@@ -33,6 +33,9 @@ Remove-Item Env:AGENTIC_NO_LLM -ErrorAction SilentlyContinue
 python scripts/eval_gate.py --cases datasets/fullstack/golden_cases.json --threshold 0.80 --live --adapter langchain
 ```
 
+Add `--log-dir DIR` to save a JSON log of every run, with each step's input,
+output, model and errors. The nightly job uploads them as `live-run-logs`.
+
 `--adapter` picks the engine. `langchain` is the LangGraph engine the server
 and dashboard use for named workflows, so use it to score what a user gets.
 `native` (the default) is the DAG executor. On `langchain` the gate still

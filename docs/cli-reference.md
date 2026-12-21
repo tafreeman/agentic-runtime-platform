@@ -59,6 +59,10 @@ adding it to the package.
 | `--dry-run` | flag | off | Validate and print the execution plan without running steps |
 | `--verbose`, `-v` | flag | off | Print step-level details |
 | `--adapter`, `-a` | text | `langchain` | Use `langchain` or `native` |
+| `--log/--no-log` | flag | on | Save a JSON log of the run under `runs/default/` |
+
+The log holds each step's input, output, model and errors, in the same format
+the app writes for its own runs. The command prints the file's path.
 
 The input option takes the path to a JSON file whose keys match the inputs that
 the workflow declares:

@@ -21,6 +21,14 @@ from agentic_v2.workflows.loader import WorkflowLoader
 
 runner = CliRunner()
 
+
+@pytest.fixture(autouse=True)
+def runs_dir(tmp_path, monkeypatch):
+    """Keep the run logs ``agentic run`` saves out of the repository."""
+    monkeypatch.setattr("agentic_v2.workflows.run_logger.DEFAULT_RUNS_DIR", tmp_path)
+    return tmp_path
+
+
 # A tier-0 workflow that runs without an LLM or any network access.
 DETERMINISTIC_WORKFLOW = "test_deterministic"
 DETERMINISTIC_INPUT = '{"input_text": "hello world"}'

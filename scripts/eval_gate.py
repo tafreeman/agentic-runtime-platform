@@ -801,8 +801,35 @@ def _live_runner(adapter: str) -> Any:
     return run_workflow
 
 
+def _save_live_run_log(
+    log_dir: Path,
+    live_result: Any,
+    case: dict[str, Any],
+    live_inputs: dict[str, Any],
+    run_index: int,
+) -> None:
+    """Save one live run's per-step log, as the app does for its own runs."""
+    from agentic_v2.workflows.run_logger import RunLogger
+
+    try:
+        RunLogger(log_dir).log(
+            live_result,
+            workflow_inputs=live_inputs,
+            extra={
+                "source": "eval_gate",
+                "case_id": case.get("case_id"),
+                "live_run": run_index + 1,
+            },
+        )
+    except (AttributeError, OSError, TypeError, ValueError) as err:
+        print(f"WARNING: live run log not saved: {err}", file=sys.stderr)
+
+
 async def score_case_live(
-    case: dict[str, Any], global_threshold: float, adapter: str = "native"
+    case: dict[str, Any],
+    global_threshold: float,
+    adapter: str = "native",
+    log_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Score a single dataset case by running its workflow against a REAL model.
 
@@ -869,6 +896,7 @@ async def score_case_live(
                 scorer,
                 declared,
                 expected_steps,
+                log_dir,
             )
             if isinstance(outcome, str):
                 return _error_result(case_id, threshold, outcome)
@@ -941,6 +969,7 @@ async def _score_live_run(
     scorer: CriterionScorer,
     declared: dict[str, list[tuple[str, ...]]],
     expected_steps: tuple[str, ...],
+    log_dir: Path | None = None,
 ) -> tuple[CriterionScoreSummary, list[str], list[str], list[str]] | str:
     """Run and score one live run of a case.
 
@@ -956,6 +985,8 @@ async def _score_live_run(
         # responses); the gate must report which run failed rather than
         # crash the whole dataset scoring loop.
         return f"{label} failed: {err}"
+    if log_dir is not None:
+        _save_live_run_log(log_dir, live_result, case, live_inputs, run_index)
     try:
         golden = live_result.model_dump(mode="json")
         unserved = _placeholder_steps(golden)
@@ -984,7 +1015,10 @@ async def _score_live_run(
 
 
 async def _score_all_live(
-    cases: list[dict[str, Any]], threshold: float, adapter: str = "native"
+    cases: list[dict[str, Any]],
+    threshold: float,
+    adapter: str = "native",
+    log_dir: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Score every case in ``cases`` via :func:`score_case_live`, sequentially.
 
@@ -995,7 +1029,7 @@ async def _score_all_live(
     """
     results = []
     for case in cases:
-        results.append(await score_case_live(case, threshold, adapter))
+        results.append(await score_case_live(case, threshold, adapter, log_dir))
     return results
 
 
@@ -1180,6 +1214,15 @@ def main(argv: list[str] | None = None) -> int:
             "that exist to call a real model, so a skip cannot read as a pass."
         ),
     )
+    parser.add_argument(
+        "--log-dir",
+        type=Path,
+        default=None,
+        help=(
+            "With --live: save a JSON log of every run here, with each step's "
+            "input, output, model and errors."
+        ),
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -1245,7 +1288,9 @@ def main(argv: list[str] | None = None) -> int:
             f"on the {args.adapter} engine against a real model (this calls a "
             "real provider and consumes real spend)."
         )
-        scored = asyncio.run(_score_all_live(loaded, args.threshold, args.adapter))
+        scored = asyncio.run(
+            _score_all_live(loaded, args.threshold, args.adapter, args.log_dir)
+        )
         return _report_and_exit(scored, args.threshold)
 
     cases_dir = cases_path.parent

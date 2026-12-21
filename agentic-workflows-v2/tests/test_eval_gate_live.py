@@ -936,3 +936,22 @@ class TestConditionSkippedSteps:
         assert line.startswith("call [failed]: ProviderError x")
         assert line.endswith("...")
         assert len(line) < 400
+
+
+async def test_log_dir_keeps_a_per_step_log_of_every_live_run(
+    eval_gate: ModuleType, tmp_path: Path
+) -> None:
+    result = _make_workflow_result(
+        "test_deterministic",
+        step_statuses=[StepStatus.SUCCESS, StepStatus.FAILED],
+        step_names=["step1", "step2"],
+    )
+    with patch("agentic_v2.workflows.run_workflow", AsyncMock(return_value=result)):
+        await eval_gate.score_case_live(_base_case(), 0.0, log_dir=tmp_path)
+
+    records = [json.loads(p.read_text(encoding="utf-8")) for p in tmp_path.iterdir()]
+    assert sorted(r["extra"]["live_run"] for r in records) == [1, 2, 3]
+    assert all(
+        [step["step_name"] for step in r["steps"]] == ["step1", "step2"]
+        for r in records
+    )

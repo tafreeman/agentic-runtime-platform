@@ -12,7 +12,7 @@ import importlib.util
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -47,9 +47,17 @@ def test_declared_groups_come_from_the_workflow(eval_gate: ModuleType) -> None:
 
 
 def test_aliases_mapping_one_variable_form_one_group(eval_gate: ModuleType) -> None:
-    groups = eval_gate.declared_output_groups("fullstack_generation")
-    # Both keys feed the db_migrations context variable.
-    assert ("migrations", "db_migrations") in groups["generate_migrations"]
+    step = SimpleNamespace(
+        output_mapping={"migrations": "db", "db_migrations": "db", "note": "note"},
+        output_contracts={},
+    )
+    definition = SimpleNamespace(dag=SimpleNamespace(steps={"generate": step}))
+    with patch(
+        "agentic_v2.workflows.loader.WorkflowLoader.load", return_value=definition
+    ):
+        groups = eval_gate.declared_output_groups("any")
+    # Two keys that feed one context variable count as one output.
+    assert groups == {"generate": [("migrations", "db_migrations"), ("note",)]}
 
 
 def test_unknown_workflow_has_no_declared_outputs(eval_gate: ModuleType) -> None:
