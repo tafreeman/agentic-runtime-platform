@@ -4,7 +4,10 @@
 
 - LangChain engine: when every model's answer breaks a step's output contract, the
   first rejected model is asked again with the reason, at most twice. Before, one
-  bad answer failed the step, and the run log named only the last model tried.
+  bad answer failed the step, and the run log named only the last model tried. The
+  log now keeps every attempt, with the start and end of each rejected answer.
+- LangChain engine: steps that return code are asked for artifact blocks, in the
+  native engine's format, instead of JSON.
 - `fullstack_generation` has a contract on every step output and every input that
   comes from another step, using a new `non_empty` kind for values that are not code.
   Prompts no longer demand a block for an optional output.

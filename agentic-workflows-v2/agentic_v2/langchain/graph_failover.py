@@ -34,10 +34,23 @@ logger = logging.getLogger("agentic_v2.langchain.graph_wiring")
 # generation, so this stays below that.
 CONTRACT_REASK_LIMIT = 2
 
+# How much of a rejected answer the run log keeps: enough to see what the model
+# wrote and how it ended, without storing every full answer of a failing step.
+REJECTED_RESPONSE_LOG_CHARS = 4000
+
 
 def _describe_rejection(diagnostics: list[dict[str, str]]) -> str:
     """Join contract diagnostics into one line (field and reason, no content)."""
     return "; ".join(f"{d['field']} {d['message']}" for d in diagnostics)
+
+
+def _shorten(text: str, limit: int = REJECTED_RESPONSE_LOG_CHARS) -> str:
+    """Return *text*, or its start and end when it is longer than *limit*."""
+    if len(text) <= limit:
+        return text
+    half = limit // 2
+    left_out = len(text) - 2 * half
+    return f"{text[:half]}\n[... {left_out} characters left out ...]\n{text[-half:]}"
 
 
 def _reask_prompt(task_description: str, reason: str) -> str:
@@ -155,6 +168,7 @@ def _invoke_with_failover(
                         ),
                         "retryable": bool(pending) or reasks_left > 0,
                         "semantic_invalid": True,
+                        "rejected_response": _shorten(response_text),
                         **(
                             {"contract_diagnostics": diagnostics} if diagnostics else {}
                         ),

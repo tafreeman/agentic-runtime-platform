@@ -71,6 +71,13 @@ Rules:
 # Backward-compatibility alias
 _SENTINEL_OUTPUT_INSTRUCTIONS = SENTINEL_OUTPUT_INSTRUCTIONS
 
+# Persona files show example blocks, whose names are not the step's outputs.
+ARTIFACT_NAME_RULE = (
+    "Name each block with exactly one of these keys. They take "
+    "precedence over any artifact name in the examples above; keep "
+    "an example's content shape, but use these names."
+)
+
 
 # ---------------------------------------------------------------------------
 # Persona prompt loading
@@ -233,9 +240,7 @@ def build_system_prompt(
     if expected_output_keys:
         prompt_parts += [
             output_key_instructions(expected_output_keys, output_contracts or {}),
-            "Name each block with exactly one of these keys. They take "
-            "precedence over any artifact name in the examples above; keep "
-            "an example's content shape, but use these names.",
+            ARTIFACT_NAME_RULE,
             "",
         ]
 

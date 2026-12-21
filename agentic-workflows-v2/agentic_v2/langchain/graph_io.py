@@ -29,6 +29,7 @@ from ..engine.llm_output_parsing import (
     parse_sentinel_output,
     select_json_dict,
 )
+from ..engine.prompt_assembly import ARTIFACT_NAME_RULE, SENTINEL_OUTPUT_INSTRUCTIONS
 from .config import StepConfig
 from .expressions import resolve_expression
 from .state import WorkflowState
@@ -154,11 +155,17 @@ def build_task_description(step: StepConfig, resolved_inputs: dict[str, Any]) ->
         f"suitable tool."
     )
     if any(c.kind == CODE_ARTIFACT for c in step.output_contracts.values()):
-        # Source code goes in artifact blocks, as the coder persona asks and as
-        # the native engine requests it. Inside JSON strings, models mis-escape
-        # quotes and newlines and the generated file no longer parses.
-        task_description += "\n\n" + output_key_instructions(
-            step.outputs, step.output_contracts
+        # Source code goes in artifact blocks, with the native engine's own
+        # wording. Inside JSON strings, models mis-escape quotes and newlines
+        # and the generated file no longer parses. The format is spelled out
+        # because only the coder persona describes it.
+        task_description += "\n\n".join(
+            [
+                "",
+                output_key_instructions(step.outputs, step.output_contracts),
+                ARTIFACT_NAME_RULE,
+                SENTINEL_OUTPUT_INSTRUCTIONS,
+            ]
         )
     elif step.outputs:
         output_keys = list(step.outputs.keys())

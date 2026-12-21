@@ -94,7 +94,13 @@ contract, the LangChain adapter now asks the first model whose answer was
 rejected again, at most twice (`CONTRACT_REASK_LIMIT`), and tells it why the
 answer was rejected. This replaces the "fails over to the next model candidate"
 half of the recovery rule above; the native engine is unchanged. A failed step
-records every attempt and its rejection in `metadata.attempt_errors`.
+records every attempt in `metadata.attempt_errors`, with the reason and the start
+and end of the rejected answer.
+
+**LangChain asks for code in artifact blocks.** It used to ask for JSON, where
+models mis-escape source text. The prompt now carries the native engine's format
+instructions. They must be spelled out: only the coder persona describes the
+blocks, and without them every model tried returned no migrations.
 
 **Optional outputs are described as optional.** Both prompts demanded a block for
 every declared output, so a model with nothing to change wrote "no changes" and

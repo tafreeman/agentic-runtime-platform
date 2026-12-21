@@ -20,7 +20,10 @@ from agentic_v2.artifact_contracts import (
     output_key_instructions,
     validate_and_normalize_artifacts,
 )
-from agentic_v2.engine.prompt_assembly import build_system_prompt
+from agentic_v2.engine.prompt_assembly import (
+    SENTINEL_OUTPUT_INSTRUCTIONS,
+    build_system_prompt,
+)
 from agentic_v2.langchain import graph as graph_module
 from agentic_v2.langchain.config import (
     StepConfig,
@@ -116,6 +119,9 @@ async def test_exhausted_step_records_why_each_attempt_failed(
     attempts = record["metadata"]["attempt_errors"]
     assert [a["model"] for a in attempts][:2] == ["good", "gone"]
     assert attempts[0]["contract_diagnostics"][0]["field"] == "frontend_code"
+    # The log must show what the model wrote, not only that it was rejected.
+    assert attempts[0]["rejected_response"] == _REJECTED
+    assert "rejected_response" not in attempts[1]
     assert "frontend_code" in record["error"]
 
 
@@ -128,6 +134,36 @@ async def test_provider_errors_alone_are_not_asked_again(
 
     assert record["status"] == "failed"
     assert {model: len(p) for model, p in prompts.items()} == {"down": 1, "gone": 1}
+
+
+async def test_long_rejected_answer_is_shortened_in_the_log(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    long_answer = "START" + "x" * 50_000 + "END"
+    record, _ = await _run_step(monkeypatch, {"good": [long_answer]})
+
+    logged = record["metadata"]["attempt_errors"][0]["rejected_response"]
+    assert len(logged) < 10_000
+    assert logged.startswith("START")
+    assert logged.endswith("END")
+
+
+@pytest.mark.parametrize(
+    "step_name",
+    ["generate_migrations", "generate_integration_tests", "developer_rework"],
+)
+def test_langchain_prompt_explains_the_blocks_it_asks_for(step_name: str) -> None:
+    """Only the coder persona describes the blocks, and not every agent has it.
+
+    Asked for a block nobody had described, four models in a row returned no
+    migrations (live run, 2026-12-21).
+    """
+    config = load_workflow_config("fullstack_generation")
+    step = next(s for s in config.steps if s.name == step_name)
+
+    prompt = build_task_description(step, {})
+
+    assert prompt.endswith(SENTINEL_OUTPUT_INSTRUCTIONS)
 
 
 def test_optional_outputs_are_never_demanded_from_the_model() -> None:
