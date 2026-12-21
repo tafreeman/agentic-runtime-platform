@@ -304,7 +304,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e "." -c ci-constraints.txt
           pip install -e "agentic-v2-eval/[dev]" -c ci-constraints.txt
-          pip install -e "agentic-workflows-v2[server]" -c ci-constraints.txt
+          # langchain: the fullstack set runs on the LangGraph engine (below).
+          pip install -e "agentic-workflows-v2[server,langchain]" -c ci-constraints.txt
 
       - name: Run live eval gate (real model, median of 3 runs per case)
         env:
@@ -327,6 +328,8 @@ jobs:
 
       - name: Run live fullstack problem set (real model, median of 3 runs per case)
         # Runs even when the default set failed, so one night reports both.
+        # On the LangGraph engine: the dashboard runs named workflows there, so
+        # this scores what a user gets. The default set above stays native.
         if: ${{ !cancelled() }}
         env:
           # Same keys and rules as the step above.
@@ -338,4 +341,4 @@ jobs:
           OLLAMA_API_KEY: ${{ github.event_name != 'pull_request' && secrets.OLLAMA_API_KEY || '' }}
           REQUIRE_LIVE: ${{ github.event_name != 'pull_request' && '--require-live' || '' }}
         run: |
-          python scripts/eval_gate.py --cases datasets/fullstack/golden_cases.json --threshold 0.80 --live $REQUIRE_LIVE
+          python scripts/eval_gate.py --cases datasets/fullstack/golden_cases.json --threshold 0.80 --live --adapter langchain $REQUIRE_LIVE

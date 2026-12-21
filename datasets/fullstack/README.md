@@ -30,11 +30,18 @@ Live, against a real model. Each case runs three times and the median counts:
 
 ```powershell
 Remove-Item Env:AGENTIC_NO_LLM -ErrorAction SilentlyContinue
-python scripts/eval_gate.py --cases datasets/fullstack/golden_cases.json --threshold 0.80 --live
+python scripts/eval_gate.py --cases datasets/fullstack/golden_cases.json --threshold 0.80 --live --adapter langchain
 ```
 
+`--adapter` picks the engine. `langchain` is the LangGraph engine the server
+and dashboard use for named workflows, so use it to score what a user gets.
+`native` (the default) is the DAG executor. On `langchain` the gate still
+checks outputs and builds, but it doesn't report truncated answers or maxed
+tool loops; those warnings come from the native engine's logs.
+
 Both run in CI. `eval-golden-gate` runs the mocked set on every PR. The
-nightly `eval-live-gate` runs the live set after the default one.
+nightly `eval-live-gate` runs the live set on `langchain` after the default
+one.
 
 ## What fails a live case
 

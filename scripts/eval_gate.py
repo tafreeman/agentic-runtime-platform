@@ -781,14 +781,34 @@ def _run_issue_lines(
     return [_clip(line) for line in lines]
 
 
+_ADAPTERS = ("native", "langchain")
+
+
+def _live_runner(adapter: str) -> Any:
+    """Return the ``run(workflow_name, **inputs)`` coroutine for *adapter*.
+
+    ``native`` is ``agentic_v2.workflows.run_workflow`` (the DAG executor).
+    ``langchain`` is the LangGraph runner the server uses for named YAML
+    workflows, so a run started from the dashboard is scored on the same
+    engine. Both return a ``WorkflowResult``.
+    """
+    if adapter == "langchain":
+        from agentic_v2.langchain import WorkflowRunner as LangChainRunner
+
+        return LangChainRunner().run
+    from agentic_v2.workflows import run_workflow
+
+    return run_workflow
+
+
 async def score_case_live(
-    case: dict[str, Any], global_threshold: float
+    case: dict[str, Any], global_threshold: float, adapter: str = "native"
 ) -> dict[str, Any]:
     """Score a single dataset case by running its workflow against a REAL model.
 
-    Runs ``case['workflow_name']`` with ``case['live_inputs']`` through the
-    platform's existing engine (``agentic_v2.workflows.run_workflow``, backed by
-    ``SmartModelRouter`` / the shared model client) ``_LIVE_RUNS_PER_CASE`` times
+    Runs ``case['workflow_name']`` with ``case['live_inputs']`` on *adapter*
+    (see :func:`_live_runner`; both engines use ``SmartModelRouter`` / the
+    shared model client) ``_LIVE_RUNS_PER_CASE`` times
     and scores the MEDIAN ``weighted_score`` across the runs, to damp
     single-call variance from a live model. Uses the exact same
     :func:`derive_criteria` + :func:`_score_criteria` path as the mocked gate,
@@ -798,7 +818,7 @@ async def score_case_live(
     ``run_workflow``/the model client, gated by :func:`_has_live_provider_credentials`
     at the call site in :func:`main`.
     """
-    from agentic_v2.workflows import run_workflow
+    run_workflow = _live_runner(adapter)
 
     if not isinstance(case, dict):
         return _error_result(
@@ -964,7 +984,7 @@ async def _score_live_run(
 
 
 async def _score_all_live(
-    cases: list[dict[str, Any]], threshold: float
+    cases: list[dict[str, Any]], threshold: float, adapter: str = "native"
 ) -> list[dict[str, Any]]:
     """Score every case in ``cases`` via :func:`score_case_live`, sequentially.
 
@@ -975,7 +995,7 @@ async def _score_all_live(
     """
     results = []
     for case in cases:
-        results.append(await score_case_live(case, threshold))
+        results.append(await score_case_live(case, threshold, adapter))
     return results
 
 
@@ -1142,6 +1162,16 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--adapter",
+        choices=_ADAPTERS,
+        default="native",
+        help=(
+            "With --live: the engine to run each case on. 'native' (default) is "
+            "the DAG executor; 'langchain' is the LangGraph engine the server and "
+            "dashboard use for named workflows."
+        ),
+    )
+    parser.add_argument(
         "--require-live",
         action="store_true",
         help=(
@@ -1212,10 +1242,10 @@ def main(argv: list[str] | None = None) -> int:
 
         print(
             f"--live: running {len(loaded)} case(s) x {_LIVE_RUNS_PER_CASE} "
-            "against a real model (this calls a real provider and consumes "
-            "real spend)."
+            f"on the {args.adapter} engine against a real model (this calls a "
+            "real provider and consumes real spend)."
         )
-        scored = asyncio.run(_score_all_live(loaded, args.threshold))
+        scored = asyncio.run(_score_all_live(loaded, args.threshold, args.adapter))
         return _report_and_exit(scored, args.threshold)
 
     cases_dir = cases_path.parent

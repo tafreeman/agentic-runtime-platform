@@ -209,6 +209,33 @@ async def test_complete_outputs_pass(eval_gate: ModuleType) -> None:
     assert scored["issues"] == []
 
 
+async def test_langchain_adapter_runs_on_the_langgraph_runner(
+    eval_gate: ModuleType,
+) -> None:
+    run = AsyncMock(
+        return_value=_result({"step1": {"result": "x"}, "step2": {"count": 3}})
+    )
+    native = AsyncMock()
+    with (
+        patch("agentic_v2.langchain.WorkflowRunner.run", run),
+        patch("agentic_v2.workflows.run_workflow", native),
+    ):
+        scored = await eval_gate.score_case_live(_case(), 0.0, adapter="langchain")
+    assert scored["passed"] is True
+    assert run.await_count == eval_gate._LIVE_RUNS_PER_CASE
+    native.assert_not_awaited()
+
+
+def test_adapter_flag_defaults_to_native_and_rejects_unknown(
+    eval_gate: ModuleType,
+) -> None:
+    assert eval_gate._live_runner("native").__module__.startswith(
+        "agentic_v2.workflows"
+    )
+    with pytest.raises(SystemExit):
+        eval_gate.main(["--adapter", "nope"])
+
+
 def test_issue_summary_is_written(
     eval_gate: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
