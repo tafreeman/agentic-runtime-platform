@@ -199,6 +199,9 @@ steps:
       frontend: ${coalesce(steps.generate_frontend.outputs.ui_code, steps.generate_frontend.outputs.frontend_code)}
       migrations: ${coalesce(steps.generate_migrations.outputs.migrations, steps.generate_migrations.outputs.db_migrations)}
       tests: ${coalesce(steps.generate_integration_tests.outputs.integration_tests, steps.generate_integration_tests.outputs.e2e_tests)}
+      # The coders' own unit tests, so they are reviewed like the rest.
+      backend_tests: ${coalesce(steps.generate_api.outputs.backend_tests, steps.generate_api.outputs.api_tests)}
+      frontend_tests: ${coalesce(steps.generate_frontend.outputs.ui_tests, steps.generate_frontend.outputs.frontend_tests)}
     input_contracts:
       backend:
         kind: code_artifact
@@ -308,6 +311,8 @@ steps:
       tests: ${coalesce(steps.apply_rework.outputs.tests, steps.generate_integration_tests.outputs.integration_tests, steps.generate_integration_tests.outputs.e2e_tests)}
       previous_review: ${coalesce(steps.review_code.outputs.review_report, steps.review_code.outputs.code_review)}
       rework_report: ${steps.developer_rework.outputs.rework_report}
+      backend_tests: ${coalesce(steps.generate_api.outputs.backend_tests, steps.generate_api.outputs.api_tests)}
+      frontend_tests: ${coalesce(steps.generate_frontend.outputs.ui_tests, steps.generate_frontend.outputs.frontend_tests)}
     input_contracts:
       backend:
         kind: code_artifact
@@ -362,3 +367,7 @@ outputs:
       migrations: ${coalesce(steps.apply_rework.outputs.migrations, steps.generate_migrations.outputs.migrations, steps.generate_migrations.outputs.db_migrations)}
       # The package is a manifest without file contents, so the tests ship here.
       tests: ${coalesce(steps.apply_rework.outputs.tests, steps.generate_integration_tests.outputs.integration_tests, steps.generate_integration_tests.outputs.e2e_tests)}
+      # Unit tests from generate_api and generate_frontend. The rework does
+      # not change them, so they ship as generated.
+      backend_tests: ${coalesce(steps.generate_api.outputs.backend_tests, steps.generate_api.outputs.api_tests)}
+      frontend_tests: ${coalesce(steps.generate_frontend.outputs.ui_tests, steps.generate_frontend.outputs.frontend_tests)}
