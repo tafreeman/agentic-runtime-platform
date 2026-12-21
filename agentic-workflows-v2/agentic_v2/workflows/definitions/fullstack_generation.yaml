@@ -126,6 +126,9 @@ steps:
     # Same doubled budget as generate_api: at 8192 the answer was cut off.
     model_params:
       max_tokens: 16384
+    # No tools, as for generate_api: offered read and search tools, the coder
+    # used all its tool rounds and returned no frontend (live gate, 2026-12-21).
+    tools: []
     inputs:
       components: ${coalesce(steps.design_architecture.outputs.component_tree, steps.design_architecture.outputs.frontend_components)}
       api_spec: ${coalesce(steps.design_architecture.outputs.api_spec, steps.design_architecture.outputs.api_design)}
@@ -153,6 +156,11 @@ steps:
     agent: tier2_tester
     description: Generate integration tests
     depends_on: [generate_api, generate_frontend]
+    # No tools: the tester hit its tool-round limit and returned no tests.
+    tools: []
+    # At 8192 it spent the whole budget thinking and wrote no tests.
+    model_params:
+      max_tokens: 16384
     inputs:
       backend: ${coalesce(steps.generate_api.outputs.backend_code, steps.generate_api.outputs.api_code)}
       frontend: ${coalesce(steps.generate_frontend.outputs.ui_code, steps.generate_frontend.outputs.frontend_code)}
@@ -199,6 +207,10 @@ steps:
       artifact you did not change can be omitted. Also return a rework_report.
     depends_on: [review_code]
     when: ${coalesce(steps.review_code.outputs.review_report.overall_status, steps.review_code.outputs.overall_status)} != 'APPROVED'
+    # It repeats every changed file; at 8192 the answer was cut off mid-file.
+    model_params:
+      max_tokens: 16384
+    tools: []
     inputs:
       backend: ${coalesce(steps.generate_api.outputs.backend_code, steps.generate_api.outputs.api_code)}
       frontend: ${coalesce(steps.generate_frontend.outputs.ui_code, steps.generate_frontend.outputs.frontend_code)}
@@ -216,6 +228,21 @@ steps:
       frontend_code: reworked_frontend
       migrations: reworked_migrations
       integration_tests: reworked_tests
+    # An artifact the rework did not change may be left out (see the
+    # description); apply_rework keeps the generated version.
+    output_contracts:
+      backend_code:
+        kind: code_artifact
+        required: false
+      frontend_code:
+        kind: code_artifact
+        required: false
+      migrations:
+        kind: code_artifact
+        required: false
+      integration_tests:
+        kind: code_artifact
+        required: false
 
   # Phase 4.6: Deterministic merge (no LLM). Reworked files replace originals
   # by path; files the rework left out are kept. `overridden` lists the slots
@@ -273,6 +300,11 @@ steps:
     agent: tier1_assembler
     description: Assemble final feature package
     depends_on: [re_review_code]
+    # The package repeats every generated file. At the TIER_1 default (4096)
+    # the answer was cut off before the package on every live run.
+    model_params:
+      max_tokens: 16384
+    tools: []
     inputs:
       backend: ${coalesce(steps.apply_rework.outputs.backend, steps.generate_api.outputs.backend_code, steps.generate_api.outputs.api_code)}
       frontend: ${coalesce(steps.apply_rework.outputs.frontend, steps.generate_frontend.outputs.ui_code, steps.generate_frontend.outputs.frontend_code)}

@@ -125,6 +125,17 @@ turns a skipped run (no key, or `AGENTIC_NO_LLM` set) into a failure; the
 nightly CI run uses it. The CI schedule and trigger rules are defined in
 `.github/workflows/eval-package-ci.yml`.
 
+The structural score alone let a run pass with steps that "succeeded" and
+returned nothing. So `--live` also checks what the steps produced. A case
+fails when an expected step in the median run leaves a declared output empty,
+or generates a `.py` file that does not compile or a `.json` file that does
+not parse. Outputs a step's `output_contracts` mark `required: false` are not
+counted. Each case also lists, pass or fail, tool calls the approval gate
+denied, tool loops that hit their round limit, and answers cut off at
+`max_tokens`. In CI the same list goes to the job summary.
+
+More fullstack cases live in `../fullstack/`.
+
 The committed results here were captured under `AGENTIC_NO_LLM=1`, so
 `code_review_output.json` holds placeholder agent output. Replayed through
 `--live` it fails by design.
