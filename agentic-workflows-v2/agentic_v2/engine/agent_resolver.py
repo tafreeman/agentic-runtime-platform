@@ -207,30 +207,14 @@ async def _noop_step(_ctx: ExecutionContext) -> dict[str, Any]:
     return {}
 
 
-def _resolve_sample_item(ctx: ExecutionContext, item: Any) -> Any:
-    """Resolve a single ``samples`` entry, expanding ``${...}`` expressions.
-
-    List-valued step inputs are stored unresolved by the engine (only scalar
-    ``${...}`` strings are resolved during input preparation), so the consensus
-    step resolves each entry itself against the live context.
-    """
-    if isinstance(item, str):
-        expr = item.strip()
-        if expr.startswith("${") and expr.endswith("}"):
-            from .expressions import ExpressionEvaluator
-
-            return ExpressionEvaluator(ctx).resolve_variable(expr[2:-1].strip())
-    return item
-
-
 async def _gather_consensus_samples(ctx: ExecutionContext) -> list[Any]:
-    """Read and resolve the ``samples`` input for the consensus aggregator."""
+    """Read the ``samples`` input for the consensus aggregator."""
     raw_samples = await ctx.get("samples")
     if raw_samples is None:
         return []
     if not isinstance(raw_samples, (list, tuple)):
         raw_samples = [raw_samples]
-    return [_resolve_sample_item(ctx, item) for item in raw_samples]
+    return list(raw_samples)
 
 
 def _coerce_min_agreement(raw: Any) -> float:
@@ -250,8 +234,7 @@ async def _consensus_step(ctx: ExecutionContext) -> dict[str, Any]:
     """Tier-0: majority-vote over ``samples`` and expose the winner for gating.
 
     Reads from the child context:
-    - ``samples`` (required): a list of candidate values to vote on.  Entries
-      that are ``${...}`` expressions are resolved against the live context.
+    - ``samples`` (required): a list of candidate values to vote on.
     - ``min_agreement`` (optional, default ``0.0``): threshold for
       ``meets_threshold``.  A present-but-unparseable or out-of-range value is a
       configuration error and fails the step closed (see
@@ -281,15 +264,9 @@ async def _consensus_step(ctx: ExecutionContext) -> dict[str, Any]:
 
 
 async def _gather_artifact_slots(ctx: ExecutionContext, name: str) -> dict[str, Any]:
-    """Read a ``{slot: artifact}`` mapping input, resolving ``${...}`` values.
-
-    Mapping-valued step inputs are stored unresolved, like ``samples``, so
-    each slot is resolved here against the live context.
-    """
+    """Read a ``{slot: artifact}`` mapping input."""
     raw = await ctx.get(name)
-    if not isinstance(raw, dict):
-        return {}
-    return {slot: _resolve_sample_item(ctx, value) for slot, value in raw.items()}
+    return dict(raw) if isinstance(raw, dict) else {}
 
 
 async def _overlay_step(ctx: ExecutionContext) -> dict[str, Any]:
@@ -391,7 +368,7 @@ def _build_placeholder_output(
             placeholder_output[key] = {
                 "placeholder": True,
                 "key": key,
-                "reason": "llm_unavailable",
+                "reason": LLM_UNAVAILABLE_STATUS,
             }
 
     return placeholder_output

@@ -896,17 +896,35 @@ class StepExecutor:
 
     @staticmethod
     def _resolve_input_mapping_value(ctx: ExecutionContext, mapping_value: Any) -> Any:
-        """Resolve input mapping value from context or expression."""
-        if not isinstance(mapping_value, str):
-            return mapping_value
+        """Resolve input mapping value from context or expression.
 
-        expr = mapping_value.strip()
-        if expr.startswith("${") and expr.endswith("}"):
-            from .expressions import ExpressionEvaluator
+        A top-level plain string names a context variable. Inside a map or
+        list only ``${...}`` strings resolve; any other value is literal, as it
+        is on the LangChain engine.
+        """
+        if isinstance(mapping_value, str) and not _is_expression(mapping_value):
+            return ctx.get_sync(mapping_value)
+        return _resolve_expressions(ctx, mapping_value)
 
-            return ExpressionEvaluator(ctx).resolve_variable(expr[2:-1].strip())
 
-        return ctx.get_sync(mapping_value)
+def _is_expression(value: str) -> bool:
+    """Whether the whole string is one ``${...}`` expression."""
+    text = value.strip()
+    return text.startswith("${") and text.endswith("}")
+
+
+def _resolve_expressions(ctx: ExecutionContext, value: Any) -> Any:
+    """Resolve every ``${...}`` string in ``value``, at any depth."""
+    if isinstance(value, dict):
+        return {key: _resolve_expressions(ctx, item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_resolve_expressions(ctx, item) for item in value]
+    if not isinstance(value, str) or not _is_expression(value):
+        return value
+
+    from .expressions import ExpressionEvaluator
+
+    return ExpressionEvaluator(ctx).resolve_variable(value.strip()[2:-1].strip())
 
 
 # Convenience function for simple step execution
