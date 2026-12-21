@@ -10,6 +10,10 @@ Install it from the repository root:
 python -m pip install -e .
 ```
 
+The base install is small. Add extras for the parts that need more: `llm` for
+the Anthropic and OpenAI clients, `langchain` for the repository analyzer, and
+`media` for local image and audio work, as in `pip install -e ".[llm,media]"`.
+
 ## Package areas
 
 | Directory | Purpose |

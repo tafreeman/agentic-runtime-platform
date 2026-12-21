@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased - Slimmer `agentic-tools` base install
+
+- `anthropic`, `openai`, `langchain-core` and `numpy` moved out of the base
+  dependencies into the `llm`, `langchain` and `media` extras. To keep the old set,
+  run `pip install -e ".[llm,langchain,media]"`. The `dev` extra of
+  `agentic-workflows-v2` already asks for all three.
+- The root `agentic-tools` package is marked `Private :: Do Not Upload`.
+
 ## Unreleased - LangChain engine: every tool gated, web results checked
 
 - `AGENTIC_REQUIRE_TOOL_APPROVAL` and `AGENTIC_APPROVAL_REQUIRED_TOOLS` now apply

@@ -53,11 +53,6 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
-    { name = "anthropic" },
-    { name = "langchain-core" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "openai" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
@@ -66,9 +61,21 @@ dependencies = [
 dev = [
     { name = "pytest" },
 ]
+langchain = [
+    { name = "langchain-core" },
+]
+llm = [
+    { name = "anthropic" },
+    { name = "openai" },
+]
+media = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
 
 [package.dev-dependencies]
 dev = [
+    { name = "agentic-tools", extra = ["langchain", "llm", "media"] },
     { name = "black" },
     { name = "mypy" },
     { name = "pre-commit" },
@@ -83,18 +90,19 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.14.4" },
-    { name = "anthropic", specifier = ">=2.3.0,<3" },
-    { name = "langchain-core", specifier = ">=1.8.4,<2" },
-    { name = "numpy", specifier = ">=2.4.6,<3" },
-    { name = "openai", specifier = ">=3.58.0,<4" },
+    { name = "anthropic", marker = "extra == 'llm'", specifier = ">=2.3.0,<3" },
+    { name = "langchain-core", marker = "extra == 'langchain'", specifier = ">=1.8.4,<2" },
+    { name = "numpy", marker = "extra == 'media'", specifier = ">=2.4.6,<3" },
+    { name = "openai", marker = "extra == 'llm'", specifier = ">=3.58.0,<4" },
     { name = "pydantic", specifier = ">=2.14.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.2.0" },
     { name = "pyyaml", specifier = ">=6.0.4" },
 ]
-provides-extras = ["dev"]
+provides-extras = ["llm", "langchain", "media", "dev"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "agentic-tools", extras = ["langchain", "llm", "media"] },
     { name = "black", specifier = ">=26.10.0" },
     { name = "mypy", specifier = ">=2.4.1" },
     { name = "pre-commit", specifier = ">=4.7.0" },
@@ -117,6 +125,7 @@ dependencies = [
 
 [package.optional-dependencies]
 dev = [
+    { name = "agentic-tools", extra = ["langchain", "llm", "media"] },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -128,6 +137,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "agentic-tools", editable = "." },
+    { name = "agentic-tools", extras = ["langchain", "llm", "media"], marker = "extra == 'dev'", editable = "." },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.21.0" },
@@ -166,6 +176,7 @@ claude = [
     { name = "claude-agent-sdk" },
 ]
 dev = [
+    { name = "agentic-tools", extra = ["langchain", "llm", "media"] },
     { name = "black" },
     { name = "fakeredis", extra = ["lua"] },
     { name = "hypothesis" },
@@ -236,6 +247,7 @@ tracing = [
 requires-dist = [
     { name = "agentic-evalkit", marker = "extra == 'eval'", specifier = ">=0.4.1,<0.5.0" },
     { name = "agentic-tools", editable = "." },
+    { name = "agentic-tools", extras = ["langchain", "llm", "media"], marker = "extra == 'dev'", editable = "." },
     { name = "aiofiles", specifier = ">=23.0,<26" },
     { name = "aiohttp", specifier = ">=3.14.3,<4" },
     { name = "aiosqlite", marker = "extra == 'sqlite'", specifier = ">=0.19,<1" },
