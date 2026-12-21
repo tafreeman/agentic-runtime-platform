@@ -1,0 +1,132 @@
+[
+  {
+    "case_id": "fullstack_todo_toggle_v1",
+    "description": "fullstack_generation: CRUD with a partial update and a boolean default. The mocked gate scores the shared no-LLM golden in ../default (the DAG shape does not depend on the spec); --live runs the spec against a real model and checks declared outputs and that generated .py/.json files build. Code Quality derives to 0.0 for this workflow (no parse_code step), so 0.80 is the ceiling; see ../default/README.md.",
+    "rubric": "code",
+    "workflow_name": "fullstack_generation",
+    "golden_output_path": "../default/fullstack_generation_output.json",
+    "live_inputs": {
+      "feature_spec": "Add a todo list: one todos table (id, title, done boolean default false), GET /todos, POST /todos and PATCH /todos/{id} that flips done, and one React component that lists todos with a checkbox per row. No auth, pagination or styling.",
+      "tech_stack": "react-fastapi-sqlite"
+    },
+    "expected_criteria": {
+      "success_rate_expected": 100.0,
+      "expected_step_names": [
+        "design_architecture",
+        "generate_api",
+        "generate_frontend",
+        "generate_migrations",
+        "generate_integration_tests",
+        "review_code",
+        "developer_rework",
+        "assemble_feature"
+      ],
+      "max_retries": 0
+    },
+    "threshold": 0.8
+  },
+  {
+    "case_id": "fullstack_url_shortener_v1",
+    "description": "fullstack_generation: Input validation, generated keys, a redirect and a 404 path. The mocked gate scores the shared no-LLM golden in ../default (the DAG shape does not depend on the spec); --live runs the spec against a real model and checks declared outputs and that generated .py/.json files build. Code Quality derives to 0.0 for this workflow (no parse_code step), so 0.80 is the ceiling; see ../default/README.md.",
+    "rubric": "code",
+    "workflow_name": "fullstack_generation",
+    "golden_output_path": "../default/fullstack_generation_output.json",
+    "live_inputs": {
+      "feature_spec": "Add a URL shortener: one links table (code primary key, url), POST /links that validates the url starts with http:// or https:// and returns a 6-character code, GET /{code} that redirects with 307 or returns 404, and one React form that submits a url and shows the short link. No auth, analytics or styling.",
+      "tech_stack": "react-fastapi-postgres"
+    },
+    "expected_criteria": {
+      "success_rate_expected": 100.0,
+      "expected_step_names": [
+        "design_architecture",
+        "generate_api",
+        "generate_frontend",
+        "generate_migrations",
+        "generate_integration_tests",
+        "review_code",
+        "developer_rework",
+        "assemble_feature"
+      ],
+      "max_retries": 0
+    },
+    "threshold": 0.8
+  },
+  {
+    "case_id": "fullstack_inventory_stock_v1",
+    "description": "fullstack_generation: A business rule enforced server-side with a specific error status, and a non-React frontend. The mocked gate scores the shared no-LLM golden in ../default (the DAG shape does not depend on the spec); --live runs the spec against a real model and checks declared outputs and that generated .py/.json files build. Code Quality derives to 0.0 for this workflow (no parse_code step), so 0.80 is the ceiling; see ../default/README.md.",
+    "rubric": "code",
+    "workflow_name": "fullstack_generation",
+    "golden_output_path": "../default/fullstack_generation_output.json",
+    "live_inputs": {
+      "feature_spec": "Add stock counts: one items table (id, name, quantity integer default 0), GET /items, POST /items and POST /items/{id}/adjust with a signed delta that returns 409 if quantity would go below zero, and one Vue component with + and - buttons per item. No auth or styling.",
+      "tech_stack": "vue-fastapi-postgres"
+    },
+    "expected_criteria": {
+      "success_rate_expected": 100.0,
+      "expected_step_names": [
+        "design_architecture",
+        "generate_api",
+        "generate_frontend",
+        "generate_migrations",
+        "generate_integration_tests",
+        "review_code",
+        "developer_rework",
+        "assemble_feature"
+      ],
+      "max_retries": 0
+    },
+    "threshold": 0.8
+  },
+  {
+    "case_id": "fullstack_contact_form_v1",
+    "description": "fullstack_generation: A Node backend (package.json must parse), validation errors surfaced in the UI, ordering. The mocked gate scores the shared no-LLM golden in ../default (the DAG shape does not depend on the spec); --live runs the spec against a real model and checks declared outputs and that generated .py/.json files build. Code Quality derives to 0.0 for this workflow (no parse_code step), so 0.80 is the ceiling; see ../default/README.md.",
+    "rubric": "code",
+    "workflow_name": "fullstack_generation",
+    "golden_output_path": "../default/fullstack_generation_output.json",
+    "live_inputs": {
+      "feature_spec": "Add a contact form: one messages table (id, email, body, created_at), POST /messages that returns 422 when email has no @ or body is empty, GET /messages newest first, and one React form that shows the server's validation error. No auth, email sending or styling.",
+      "tech_stack": "react-express-postgres"
+    },
+    "expected_criteria": {
+      "success_rate_expected": 100.0,
+      "expected_step_names": [
+        "design_architecture",
+        "generate_api",
+        "generate_frontend",
+        "generate_migrations",
+        "generate_integration_tests",
+        "review_code",
+        "developer_rework",
+        "assemble_feature"
+      ],
+      "max_retries": 0
+    },
+    "threshold": 0.8
+  },
+  {
+    "case_id": "fullstack_tagged_bookmarks_v1",
+    "description": "fullstack_generation: A one-to-many relation, a join-backed filter query and a migration with two tables. The mocked gate scores the shared no-LLM golden in ../default (the DAG shape does not depend on the spec); --live runs the spec against a real model and checks declared outputs and that generated .py/.json files build. Code Quality derives to 0.0 for this workflow (no parse_code step), so 0.80 is the ceiling; see ../default/README.md.",
+    "rubric": "code",
+    "workflow_name": "fullstack_generation",
+    "golden_output_path": "../default/fullstack_generation_output.json",
+    "live_inputs": {
+      "feature_spec": "Add bookmarks with tags: bookmarks (id, url, title) and bookmark_tags (bookmark_id, tag) tables, POST /bookmarks with a list of tags, GET /bookmarks?tag=x that filters by one tag, and one React component with a tag filter input. No auth, pagination or styling.",
+      "tech_stack": "react-fastapi-postgres"
+    },
+    "expected_criteria": {
+      "success_rate_expected": 100.0,
+      "expected_step_names": [
+        "design_architecture",
+        "generate_api",
+        "generate_frontend",
+        "generate_migrations",
+        "generate_integration_tests",
+        "review_code",
+        "developer_rework",
+        "assemble_feature"
+      ],
+      "max_retries": 0
+    },
+    "threshold": 0.8
+  }
+]

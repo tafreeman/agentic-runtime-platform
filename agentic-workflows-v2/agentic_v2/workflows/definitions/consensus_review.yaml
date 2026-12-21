@@ -23,30 +23,61 @@ inputs:
 
 # DAG steps
 steps:
+  # --- Read the code once, so all reviewers judge the same text. Given only a
+  # path, reviewers without file access voted on a file they never saw.
+  - name: read_code
+    agent: tier0_parser
+    description: Read the code under review.
+    inputs:
+      file_path: ${inputs.code_file}
+    outputs:
+      source: source_code
+    output_contracts:
+      # Empty when the file does not exist, which must stop the run.
+      source: {kind: non_empty}
+
   # --- Ensemble: three independent reviewers, same prompt, run in parallel ---
   - name: reviewer_a
     agent: tier2_reviewer
-    description: Independent reviewer A — emit a single-word verdict.
+    description: Independent reviewer A — judge the code in one word, APPROVED, NEEDS_FIXES or REJECTED.
+    depends_on: [read_code]
+    tools: []
     inputs:
-      code_file: ${inputs.code_file}
+      code: ${steps.read_code.outputs.source}
+    input_contracts:
+      code: {kind: non_empty}
     outputs:
       verdict: verdict_a
+    output_contracts:
+      verdict: {kind: label, values: [APPROVED, NEEDS_FIXES, REJECTED], aliases: [verdict_a]}
 
   - name: reviewer_b
     agent: tier2_reviewer
-    description: Independent reviewer B — emit a single-word verdict.
+    description: Independent reviewer B — judge the code in one word, APPROVED, NEEDS_FIXES or REJECTED.
+    depends_on: [read_code]
+    tools: []
     inputs:
-      code_file: ${inputs.code_file}
+      code: ${steps.read_code.outputs.source}
+    input_contracts:
+      code: {kind: non_empty}
     outputs:
       verdict: verdict_b
+    output_contracts:
+      verdict: {kind: label, values: [APPROVED, NEEDS_FIXES, REJECTED], aliases: [verdict_b]}
 
   - name: reviewer_c
     agent: tier2_reviewer
-    description: Independent reviewer C — emit a single-word verdict.
+    description: Independent reviewer C — judge the code in one word, APPROVED, NEEDS_FIXES or REJECTED.
+    depends_on: [read_code]
+    tools: []
     inputs:
-      code_file: ${inputs.code_file}
+      code: ${steps.read_code.outputs.source}
+    input_contracts:
+      code: {kind: non_empty}
     outputs:
       verdict: verdict_c
+    output_contracts:
+      verdict: {kind: label, values: [APPROVED, NEEDS_FIXES, REJECTED], aliases: [verdict_c]}
 
   # --- Aggregate: deterministic majority vote over the three verdicts ---
   - name: vote
@@ -59,22 +90,35 @@ steps:
         - ${steps.reviewer_b.outputs.verdict}
         - ${steps.reviewer_c.outputs.verdict}
       min_agreement: ${inputs.min_agreement}
+    input_contracts:
+      samples: {kind: non_empty}
     outputs:
       winner: consensus_verdict
       agreement: consensus_agreement
       meets_threshold: consensus_met
+    output_contracts:
+      # Empty when no reviewer gave a verdict.
+      winner: {kind: non_empty, required: false}
+      agreement: {kind: present}
+      meets_threshold: {kind: present}
 
   # --- Gate: only summarize when the vote cleared the agreement threshold ---
   - name: summarize
     agent: tier2_summarizer
-    description: Summarize the agreed verdict (skipped when agreement too low).
+    description: State the agreed verdict and how strongly the reviewers agreed.
     depends_on: [vote]
     when: ${steps.vote.outputs.meets_threshold}
+    tools: []
     inputs:
       verdict: ${steps.vote.outputs.winner}
       agreement: ${steps.vote.outputs.agreement}
+    input_contracts:
+      verdict: {kind: non_empty}
+      agreement: {kind: present}
     outputs:
       summary: review_summary
+    output_contracts:
+      summary: {kind: non_empty, aliases: [review_summary]}
 
 # Workflow outputs
 outputs:

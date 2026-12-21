@@ -66,6 +66,14 @@ Re-back `OllamaBackend` on `ollama.AsyncClient`:
 
 ### Open decision: `think` policy
 
+> **Decided 2026-12-21:** both engines send `think=False` unless
+> `OLLAMA_DISABLE_THINKING=0`, as NVIDIA NIM requests already do. Reasoning counts
+> against `num_predict`. In live `fullstack_generation` and `plan_tribunal` runs on
+> `beam:cloud`, long steps used the limit on reasoning and returned an empty or
+> cut-off answer: 3 of 5 replays of one rework step, against 0 of 5 with
+> `think=False`. The hosted models tried with `think=False` all accepted it, except
+> one that does not offer chat at all. The text below is the original position.
+
 `think` defaults to `None`, which leaves the parameter unset and preserves
 the pre-SDK behaviour (a model only emits `thinking` if it does so on its
 own). `OllamaBackend._resolve_think(model_name)` is the seam for a future

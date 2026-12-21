@@ -32,14 +32,25 @@ def case(gate):
     return gate._load_json(gate._DEFAULT_CASES)[0]
 
 
-def _served(golden):
-    """The golden as a live run that reached a model: the committed goldens were
-    captured under AGENTIC_NO_LLM=1, so their agent steps hold the
-    ``llm_unavailable`` placeholder the live gate rejects."""
+def _served(gate, golden):
+    """The golden as a live run that reached a model.
+
+    The committed goldens were captured under AGENTIC_NO_LLM=1, so their
+    agent steps hold placeholder text the live gate rejects. Those steps
+    get an answer for each output they declare, which the live gate
+    requires.
+    """
+    declared = gate.declared_output_groups(golden["workflow_name"])
+    unserved = gate._placeholder_steps(golden)
     steps = [
         (
-            {**step, "output_data": {}}
-            if (step.get("output_data") or {}).get("status") == "llm_unavailable"
+            {
+                **step,
+                "output_data": {
+                    group[0]: "a real answer" for group in declared[step["step_name"]]
+                },
+            }
+            if step["step_name"] in unserved
             else step
         )
         for step in golden["steps"]
@@ -163,11 +174,14 @@ assert gate.main([]) == 0
 assert gate.main(['--threshold', '.99']) == 1
 case = gate._load_json(gate._DEFAULT_CASES)[0]
 golden = gate._load_json(gate._DEFAULT_CASES.parent / case['golden_output_path'])
-# The golden was captured under AGENTIC_NO_LLM=1; clear its placeholder steps so
+# The golden was captured under AGENTIC_NO_LLM=1; answer its placeholder steps so
 # it stands in for a live run that reached a model.
+declared = gate.declared_output_groups(case['workflow_name'])
+unserved = gate._placeholder_steps(golden)
+assert unserved
 golden['steps'] = [
-    {**s, 'output_data': {}}
-    if (s.get('output_data') or {}).get('status') == 'llm_unavailable' else s
+    {**s, 'output_data': {g[0]: 'a real answer' for g in declared[s['step_name']]}}
+    if s['step_name'] in unserved else s
     for s in golden['steps']
 ]
 workflows = ModuleType('agentic_v2.workflows')
@@ -198,7 +212,7 @@ def test_null_case_threshold_uses_global(gate, case):
     result = gate.score_case(case, gate._DEFAULT_CASES.parent, 0.9)
     assert result["passed"] and result["threshold"] == 0.9
     golden = _served(
-        gate._load_json(gate._DEFAULT_CASES.parent / case["golden_output_path"])
+        gate, gate._load_json(gate._DEFAULT_CASES.parent / case["golden_output_path"])
     )
     mocked = SimpleNamespace(model_dump=lambda **kwargs: golden)
     with patch("agentic_v2.workflows.run_workflow", AsyncMock(return_value=mocked)):

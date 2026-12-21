@@ -21,7 +21,7 @@ model or rerun the workflow engine. It scores stable fields in the saved JSON.
 | `golden_cases.json` | Case IDs, workflow names, rubric names, expected steps, live-test inputs, file paths, and thresholds. |
 | `code_review_output.json` | Five-step `code_review` result captured with `AGENTIC_NO_LLM=1`. |
 | `bug_resolution_output.json` | Five-step `bug_resolution` result captured with `resolution_depth="standard"`. |
-| `consensus_review_output.json` | Three parallel reviews, a deterministic vote, and a conditional summary. |
+| `consensus_review_output.json` | One read of the code, three parallel reviews, a deterministic vote, and a conditional summary. |
 | `fullstack_generation_output.json` | Eight-step full-stack generation result, including review and conditional rework. |
 
 The dataset covers four of the six production workflow definitions.
@@ -124,6 +124,17 @@ structural score cannot tell a placeholder from a real reply. `--require-live`
 turns a skipped run (no key, or `AGENTIC_NO_LLM` set) into a failure; the
 nightly CI run uses it. The CI schedule and trigger rules are defined in
 `.github/workflows/eval-package-ci.yml`.
+
+The structural score alone let a run pass with steps that "succeeded" and
+returned nothing. So `--live` also checks what the steps produced. A case
+fails when an expected step in the median run leaves a declared output empty,
+or generates a `.py` file that does not compile or a `.json` file that does
+not parse. Outputs a step's `output_contracts` mark `required: false` are not
+counted. Each case also lists, pass or fail, tool calls the approval gate
+denied, tool loops that hit their round limit, and answers cut off at
+`max_tokens`. In CI the same list goes to the job summary.
+
+More fullstack cases live in `../fullstack/`.
 
 The committed results here were captured under `AGENTIC_NO_LLM=1`, so
 `code_review_output.json` holds placeholder agent output. Replayed through

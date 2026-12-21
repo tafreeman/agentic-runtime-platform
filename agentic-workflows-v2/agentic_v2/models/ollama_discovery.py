@@ -36,6 +36,7 @@ DEFAULT_LOCAL_HOST = "http://localhost:11434"
 CLOUD_HOST = "https://ollama.com"
 ENV_BASE_URL = "OLLAMA_BASE_URL"
 ENV_API_KEY = "OLLAMA_API_KEY"
+ENV_DISABLE_THINKING = "OLLAMA_DISABLE_THINKING"
 
 _TAGS_PATH = "/api/tags"
 _PS_PATH = "/api/ps"
@@ -45,6 +46,22 @@ _MODEL_PREFIX = "ollama:"
 # or ``gpt-oss:120b-cloud``); used only as a fallback when the authoritative
 # ``remote_host``/``remote_model`` markers are absent.
 _CLOUD_SUFFIXES = (":cloud", "-cloud")
+_FALSEY_ENV_VALUES = frozenset({"0", "false", "no", "off"})
+
+
+def ollama_think_setting() -> bool | None:
+    """Return the ``think`` value to send with an Ollama request.
+
+    ``False`` by default: a reasoning model's hidden reasoning counts against
+    the same token limit as its answer, so on a long step it can end with an
+    empty or cut-off answer. ``OLLAMA_DISABLE_THINKING`` set to
+    ``0``/``false``/``no``/``off`` returns ``None``, which leaves the choice to
+    the model. The NVIDIA counterpart is ``NVIDIA_DISABLE_THINKING``.
+    """
+    raw = os.environ.get(ENV_DISABLE_THINKING)
+    if raw is not None and raw.strip().lower() in _FALSEY_ENV_VALUES:
+        return None
+    return False
 
 
 @dataclass(frozen=True)

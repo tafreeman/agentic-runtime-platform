@@ -16,15 +16,22 @@ if TYPE_CHECKING:
 from ..artifact_contracts import (
     ArtifactContract,
     ArtifactContractError,
+    describe_rejection,
+    enforced_contracts,
     validate_and_normalize_artifacts,
 )
 from ..contracts import ReviewStatus, StepResult, StepStatus
 from ..models import ModelTier
 from .context import ExecutionContext
+from .llm_placeholder import LLM_UNAVAILABLE_STATUS
 
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
+
+# Where a retry finds why the step's previous answer broke its contract. Kept in
+# the child context's metadata, so it never becomes a workflow variable.
+REJECTED_ANSWER_KEY = "rejected_answer"
 
 
 class RetryStrategy(str, Enum):
@@ -393,6 +400,13 @@ class StepExecutor:
                 # Raised while unwinding from the deadline's cancellation.
                 # Timeouts do not retry, whatever the function raised.
                 return await self._handle_timeout(step_def, ctx, result)
+            if (
+                isinstance(e, ArtifactContractError)
+                and result.output_data.get("status") != LLM_UNAVAILABLE_STATUS
+            ):
+                child_ctx.metadata[REJECTED_ANSWER_KEY] = describe_rejection(
+                    item.as_dict() for item in e.diagnostics
+                )
             return await self._handle_exception(step_def, ctx, result, e, attempt)
 
     async def _handle_success(
@@ -410,7 +424,7 @@ class StepExecutor:
         self._normalize_review_report(result)
         result.output_data = validate_and_normalize_artifacts(
             result.output_data,
-            step_def.output_contracts,
+            enforced_contracts(step_def.output_contracts),
         )
         missing = self._missing_tier0_outputs(step_def, result)
         if missing:
@@ -530,6 +544,15 @@ class StepExecutor:
         """Handle a step failure: retry if eligible, else run error hooks and fail."""
         result.error = str(error)
         result.error_type = type(error).__name__
+        # Kept when a later attempt succeeds, so the run log says why it took
+        # more than one.
+        result.metadata.setdefault("attempt_errors", []).append(
+            {
+                "attempt": attempt,
+                "error": result.error,
+                "error_type": result.error_type,
+            }
+        )
         if isinstance(error, ArtifactContractError):
             result.output_data = {}
             result.metadata["contract_diagnostics"] = [
@@ -612,7 +635,7 @@ class StepExecutor:
 
         validated_inputs = validate_and_normalize_artifacts(
             mapped_inputs,
-            step_def.input_contracts,
+            enforced_contracts(step_def.input_contracts),
         )
         if validated_inputs != mapped_inputs:
             result.input_data = validated_inputs
@@ -896,17 +919,35 @@ class StepExecutor:
 
     @staticmethod
     def _resolve_input_mapping_value(ctx: ExecutionContext, mapping_value: Any) -> Any:
-        """Resolve input mapping value from context or expression."""
-        if not isinstance(mapping_value, str):
-            return mapping_value
+        """Resolve input mapping value from context or expression.
 
-        expr = mapping_value.strip()
-        if expr.startswith("${") and expr.endswith("}"):
-            from .expressions import ExpressionEvaluator
+        A top-level plain string names a context variable. Inside a map or
+        list only ``${...}`` strings resolve; any other value is literal, as it
+        is on the LangChain engine.
+        """
+        if isinstance(mapping_value, str) and not _is_expression(mapping_value):
+            return ctx.get_sync(mapping_value)
+        return _resolve_expressions(ctx, mapping_value)
 
-            return ExpressionEvaluator(ctx).resolve_variable(expr[2:-1].strip())
 
-        return ctx.get_sync(mapping_value)
+def _is_expression(value: str) -> bool:
+    """Whether the whole string is one ``${...}`` expression."""
+    text = value.strip()
+    return text.startswith("${") and text.endswith("}")
+
+
+def _resolve_expressions(ctx: ExecutionContext, value: Any) -> Any:
+    """Resolve every ``${...}`` string in ``value``, at any depth."""
+    if isinstance(value, dict):
+        return {key: _resolve_expressions(ctx, item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_resolve_expressions(ctx, item) for item in value]
+    if not isinstance(value, str) or not _is_expression(value):
+        return value
+
+    from .expressions import ExpressionEvaluator
+
+    return ExpressionEvaluator(ctx).resolve_variable(value.strip()[2:-1].strip())
 
 
 # Convenience function for simple step execution

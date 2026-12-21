@@ -37,6 +37,33 @@ _BACKEND = {
 }
 
 
+_OTHER_STEP_OUTPUTS = {
+    "design_architecture": {
+        "api_spec": {"paths": ["/todos"]},
+        "db_schema": {"tables": ["todos"]},
+        "component_tree": {"root": "App"},
+    },
+    "generate_frontend": {
+        "frontend_code": {"src/App.tsx": "export const App = () => null;"},
+        "frontend_tests": {"src/App.test.tsx": "test('ok', () => {});"},
+    },
+    "generate_migrations": {"db_migrations": {"001.sql": "CREATE TABLE todos();"}},
+    "generate_integration_tests": {
+        "integration_tests": {"tests/test_e2e.py": "def test_e2e(): ..."}
+    },
+    "review_code": {"review_report": {"overall_status": "NEEDS_FIXES"}},
+}
+
+
+def _state_with_backend(outputs: dict[str, object]) -> dict:
+    """Return run state where every step but generate_api answered well."""
+    state = initial_state()
+    for name, step_outputs in _OTHER_STEP_OUTPUTS.items():
+        state["steps"][name] = {"status": "success", "outputs": step_outputs}
+    state["steps"]["generate_api"] = {"status": "success", "outputs": outputs}
+    return state
+
+
 def _code_contract(*, aliases: tuple[str, ...] = ()) -> ArtifactContract:
     return ArtifactContract(kind="code_artifact", aliases=aliases)
 
@@ -66,14 +93,13 @@ def test_fullstack_yaml_declares_canonical_outputs_and_contracts() -> None:
 def test_captured_backend_shape_reaches_every_real_yaml_consumer() -> None:
     config = load_workflow_config("fullstack_generation")
     native = WorkflowLoader().load("fullstack_generation")
-    state = initial_state()
-    state["steps"]["generate_api"] = {
-        "status": "success",
-        "outputs": {
+    state = _state_with_backend(
+        {
             "api_code": _CAPTURED_PLACEHOLDER,
             "backend_code": _BACKEND,
-        },
-    }
+            "backend_tests": _BACKEND,
+        }
+    )
 
     consumers = {
         "generate_integration_tests",
@@ -100,14 +126,13 @@ def test_captured_backend_shape_reaches_every_real_yaml_consumer() -> None:
 
 def test_all_real_yaml_consumers_reject_invalid_backend() -> None:
     config = load_workflow_config("fullstack_generation")
-    state = initial_state()
-    state["steps"]["generate_api"] = {
-        "status": "success",
-        "outputs": {
+    state = _state_with_backend(
+        {
             "backend_code": _CAPTURED_PLACEHOLDER,
             "api_code": _CAPTURED_PLACEHOLDER,
-        },
-    }
+            "backend_tests": _BACKEND,
+        }
+    )
 
     rejected: set[str] = set()
     consumers = {
@@ -121,7 +146,8 @@ def test_all_real_yaml_consumers_reject_invalid_backend() -> None:
             continue
         try:
             resolve_inputs_into_context(step, state)
-        except ArtifactContractError:
+        except ArtifactContractError as error:
+            assert {item.field for item in error.diagnostics} == {"backend"}
             rejected.add(step.name)
 
     assert rejected == consumers
@@ -130,11 +156,7 @@ def test_all_real_yaml_consumers_reject_invalid_backend() -> None:
 def test_real_yaml_consumers_accept_legacy_checkpoint_when_canonical_missing() -> None:
     config = load_workflow_config("fullstack_generation")
     review = next(step for step in config.steps if step.name == "review_code")
-    state = initial_state()
-    state["steps"]["generate_api"] = {
-        "status": "success",
-        "outputs": {"api_code": _BACKEND},
-    }
+    state = _state_with_backend({"api_code": _BACKEND, "api_tests": _BACKEND})
 
     _ctx, resolved = resolve_inputs_into_context(review, state)
 
@@ -247,12 +269,15 @@ async def test_langchain_contract_rejects_invalid_last_candidate(
     assert updated["steps"]["generate_api"]["status"] == "failed"
     assert "backend_code" not in updated["context"]
     assert len(updated["steps"]["generate_api"]["outputs"]) == 0
-    diagnostics = updated["steps"]["generate_api"]["metadata"]["contract_diagnostics"]
-    assert diagnostics[0]["field"] == "backend_code"
+    metadata = updated["steps"]["generate_api"]["metadata"]
+    # Both candidates once, then the first rejected model asked again.
+    assert metadata["attempted_models"] == ["weak", "also-weak", "weak", "weak"]
+    fields = [a["contract_diagnostics"][0]["field"] for a in metadata["attempt_errors"]]
+    assert fields == ["api_code", "backend_code", "api_code", "api_code"]
     assert trace.completions[-1]["attempt_errors"][-1]["retryable"] is False
 
 
-async def test_terminal_provider_error_does_not_keep_prior_contract_diagnostics(
+async def test_provider_error_does_not_hide_the_contract_rejection(
     monkeypatch,
 ) -> None:
     monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
@@ -267,8 +292,13 @@ async def test_terminal_provider_error_does_not_keep_prior_contract_diagnostics(
 
     updated = await node(initial_state())
 
-    assert updated["steps"]["generate_api"]["status"] == "failed"
-    assert "metadata" not in updated["steps"]["generate_api"]
+    record = updated["steps"]["generate_api"]
+    assert record["status"] == "failed"
+    attempts = record["metadata"]["attempt_errors"]
+    assert attempts[0]["contract_diagnostics"][0]["field"] == "api_code"
+    # Diagnostics stay on the attempt they belong to.
+    assert attempts[1]["error"] == "provider unavailable"
+    assert "contract_diagnostics" not in attempts[1]
 
 
 async def test_pre_invocation_contract_failure_emits_start_then_complete(
@@ -484,8 +514,9 @@ def test_langchain_config_rejects_unbound_contract() -> None:
 def test_generate_api_offers_the_model_no_tools() -> None:
     """The backend must come back inline, so generate_api binds no tools.
 
-    With file_write on offer, a live model wrote the backend through it (a
-    call the headless gate denies) and returned no backend_code artifact.
+    With file_write on offer, a live model wrote the backend through it
+    (a call the headless gate denies) and returned no backend_code
+    artifact.
     """
     from agentic_v2.engine.tool_execution import build_tool_contracts
     from agentic_v2.models.router import ModelTier
@@ -506,25 +537,35 @@ def test_generate_api_offers_the_model_no_tools() -> None:
         assert bound == {}
 
 
-def test_fullstack_code_steps_get_a_doubled_token_budget() -> None:
-    """generate_api and generate_frontend run with 16384 tokens in both engines.
+def test_fullstack_code_steps_get_a_larger_token_budget() -> None:
+    """The code-carrying steps run with 16384 tokens in both engines.
 
-    A reasoning model spends its thinking from the same budget; at the TIER_2
-    default of 8192 the live gate saw an empty backend answer and a cut-off
-    frontend one. Other steps keep their tier default.
+    A reasoning model spends its thinking from the same budget; at the
+    TIER_2 default of 8192 the live gate saw an empty backend answer and
+    a cut-off frontend one. The tester and the rework step ran out the
+    same way, and assemble_feature, which repeats every file, was cut
+    off at the TIER_1 default of 4096 on every live run. Other steps
+    keep their tier default.
     """
     native = WorkflowLoader().load("fullstack_generation", use_cache=False)
     langchain = {
         step.name: step for step in load_workflow_config("fullstack_generation").steps
     }
 
-    for name in ("generate_api", "generate_frontend"):
+    doubled = {
+        "generate_api",
+        "generate_frontend",
+        "generate_integration_tests",
+        "developer_rework",
+        "assemble_feature",
+    }
+    for name in doubled:
         assert native.dag.steps[name].metadata["max_tokens"] == 16384
         params = langchain[name].model_params
         assert params is not None
         assert params.max_tokens == 16384
 
-    others = set(native.dag.steps) - {"generate_api", "generate_frontend"}
+    others = set(native.dag.steps) - doubled
     assert others
     for name in others:
         assert native.dag.steps[name].metadata.get("max_tokens") is None

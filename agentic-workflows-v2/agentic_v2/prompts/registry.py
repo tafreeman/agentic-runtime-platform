@@ -196,10 +196,10 @@ class PromptRegistry:
 #: whenever the underlying Markdown content changes.
 PROMPT_VERSIONS: dict[str, str] = {
     "architect": "v1",
-    "coder": "v1",
+    "coder": "v2",
     "orchestrator": "v1",
     "planner": "v1",
-    "reviewer": "v1",
+    "reviewer": "v2",
     "tester": "v1",
     "validator": "v1",
 }

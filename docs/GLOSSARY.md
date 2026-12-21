@@ -99,7 +99,9 @@ See [Workflow authoring](WORKFLOW_AUTHORING.md).
 Optional validation attached to a step input or output. The current
 `code_artifact` contract accepts source code as a non-empty relative-path map
 or as complete `FILE`/`ENDFILE` blocks. It rejects unsafe paths, empty content,
-and placeholder-only output.
+placeholder-only output, and Python or JSON files that do not parse. The
+`non_empty` contract accepts any value with content, `present` also accepts an
+empty list or map, and `label` accepts one word from a declared list.
 
 See `agentic_v2/artifact_contracts.py`.
 

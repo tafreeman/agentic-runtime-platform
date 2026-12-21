@@ -46,9 +46,9 @@ criteria. The inventory and review steps use only read-only tools (`file_read`,
 `AGENTIC_FILE_BASE_DIR` to the directory you want reviewed, because the file
 tools refuse every read without it and also refuse paths outside it.
 
-Run it with the default `langchain` adapter, because the native adapter has no
-`file_list`, `search_files` or `code_analyze` tool, so every review step would
-have only `file_read` and could not discover files under `app_path`.
+Run it with the default `langchain` adapter. The native adapter has no `file_list`
+tool, so its review steps find files under `app_path` only by searching their
+contents.
 
 - **Pattern:** Evidence baseline → six-way fan-out → challenge → score → roadmap
 - **Steps:** `inventory_app` → (`architecture_lens` ‖ `product_ux_lens` ‖
@@ -181,15 +181,16 @@ combines the outputs from whichever branches ran.
 
 ## `consensus_review`
 
-Three tier-2 reviewers answer the same prompt in parallel, and a deterministic
-tier-0 agent then selects the majority verdict without calling a model. The
+A tier-0 step reads the code, three tier-2 reviewers judge it in parallel, and a
+deterministic tier-0 agent then selects the majority verdict without calling a model. The
 final summary runs only when the vote meets the `min_agreement` threshold,
 which defaults to `0.66`, so a split vote skips the summary.
 
 - **Pattern:** Ensemble with majority vote
-- **Steps:** (`reviewer_a` ‖ `reviewer_b` ‖ `reviewer_c`) → `vote` →
+- **Steps:** `read_code` → (`reviewer_a` ‖ `reviewer_b` ‖ `reviewer_c`) → `vote` →
   `summarize` (gated on `meets_threshold`)
-- **Agents:** `tier0_consensus`, `tier2_reviewer`, `tier2_summarizer`
+- **Agents:** `tier0_consensus`, `tier0_parser`, `tier2_reviewer`,
+  `tier2_summarizer`
 - **Inputs:** `code_file`, `min_agreement`
 - **Outputs:** `verdict`, `agreement`, `summary` (optional)
 - **Use it for:** requiring agreement from several independent reviews before
@@ -224,8 +225,8 @@ ruling is reported with `approval_met` false, never as a decision.
   `VERIFICATION`, `CONCURRENCY`, `PRAGMATIST`, `GOVERNANCE`, `ADVERSARY`);
   an unset variable uses normal tier routing
 - **Adapter:** run it with the default langchain adapter. The native adapter
-  ignores `model_override` and lacks the `search_files` and `web_search` tools
-  the research steps use
+  ignores `model_override` and lacks the `file_list` and `web_search` tools, so
+  its research steps cannot search the web
 - **Use it for:** a multi-perspective, evidence-backed ranking of competing
   plans before committing to one
 

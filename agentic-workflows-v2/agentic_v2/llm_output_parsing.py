@@ -541,8 +541,22 @@ def _report_starts(text: str) -> list[int]:
     return starts
 
 
+def _text_as_report(text: str) -> dict[str, Any]:
+    """Keep a prose review as the report's ``summary``.
+
+    The step that acts on the review can then read its findings. Blank
+    text gives a placeholder, which output contracts reject.
+    """
+    summary = text.strip()
+    return {"summary": summary} if summary else {"placeholder": True}
+
+
 def _review_report_from_raw_text(raw_text: str) -> dict[str, Any]:
-    """Build a review_report by salvaging status from free-form raw text."""
+    """Build a review_report from free-form text.
+
+    ``overall_status`` is set only when the text states one; the caller
+    supplies the default.
+    """
     from .contracts import ReviewStatus
 
     status_match = re.search(
@@ -563,9 +577,12 @@ def _review_report_from_raw_text(raw_text: str) -> dict[str, Any]:
             "APPROVED" if approved_match.group(1).lower() == "true" else "NEEDS_FIXES"
         )
     else:
-        raw_status = None  # normalize() defaults to NEEDS_FIXES
+        raw_status = None
 
-    return {"overall_status": ReviewStatus.normalize(raw_status).value}
+    report = _text_as_report(raw_text)
+    if raw_status is not None:
+        report["overall_status"] = ReviewStatus.normalize(raw_status).value
+    return report
 
 
 def _finalize_review_report_status(parsed: dict[str, Any], rr: dict[str, Any]) -> None:
@@ -892,12 +909,16 @@ def _fallback_status(
     """Return a wrapped or full report's own status, else one from raw text.
 
     The raw-text salvage takes the first ``overall_status`` in the reply,
-    which may be a preliminary one stated before the report.
+    which may be a preliminary one stated before the report. A reply with no
+    full report keeps its text beside that status.
     """
     status = report.get("overall_status")
     if rank >= _FULL_REPORT and isinstance(status, str) and status.strip():
         return {"overall_status": status.strip().upper().replace(" ", "_")}
-    return _salvage_review_report_from_text(response)
+    salvaged = _salvage_review_report_from_text(response)
+    if rank >= _FULL_REPORT:
+        return salvaged
+    return {**_text_as_report(response), **salvaged}
 
 
 def _salvage_review_report_from_text(response: str) -> dict[str, Any]:

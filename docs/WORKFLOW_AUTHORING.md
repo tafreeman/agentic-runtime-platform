@@ -223,14 +223,35 @@ steps:
 The `code_artifact` contract accepts either a non-empty mapping of safe relative
 file paths to non-blank source strings, or one or more complete `FILE`/`ENDFILE`
 blocks. It rejects absolute or traversal paths, empty content, placeholders,
-refusals, and prose that only refers to code elsewhere.
+refusals, and prose that only refers to code elsewhere. It also rejects a Python
+or JSON file that does not parse.
 
 - Use one canonical name in `outputs`. A contract alias is not requested from
   the model; it is promoted only when the canonical value is absent or
   invalid and the alias validates on its own.
 - Put the canonical expression first in downstream `coalesce()` calls. The
   contract, not `coalesce()`, decides whether content is usable.
-- Contracts are optional. `code_artifact` is the only supported kind.
+- Contracts are optional. Without one, an LLM step that leaves out a declared
+  output still counts as a success, and later steps receive null.
+- Use `kind: non_empty` for a value that is not code, such as a report or a spec.
+  It rejects null, blank text, and an empty map or list.
+- Use `kind: present` for a result that can truthfully be empty, such as a list of
+  findings. It accepts an empty list or map but rejects a missing value.
+- Use `kind: label` for a word that a `when`, a `loop_until` or a vote compares, such
+  as a status. List the allowed words in `values`; without a list, any one word or id
+  passes. Case is ignored, and `{"status": "APPROVED"}` is reduced to `APPROVED`.
+- Add a contract to every output and every input that comes from another step.
+  `tests/test_workflow_contracts.py` checks this for the shipped workflows.
+- Give a step the content it needs as an input, not a file path, and set `tools: []`
+  when its inputs are complete. A `tier0_parser` step returns a file's `source`.
+- Set `required: false` on an output the model may leave out. The prompt then
+  tells the model to omit the block instead of writing "no changes", which a
+  `code_artifact` contract would reject.
+
+When an answer breaks its contract, both engines ask again and tell the model what
+was wrong. The native engine uses the step's retry budget. The LangChain engine tries
+the other model candidates, then asks the first rejected model again, at most twice.
+If no answer passes, the step fails. The run log records why each attempt was rejected.
 
 This inline content contract does not implement the run-scoped path
 materialization proposed in

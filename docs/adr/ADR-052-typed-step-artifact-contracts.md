@@ -2,6 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-07-14
+**Amended:** 2026-12-21 (see [Amendment](#amendment-2026-12-21))
 **Related:** ADR-001 (dual execution engines), ADR-014 (wire-format
 discipline), ADR-034 (path-first workflow I/O proposal)
 
@@ -82,10 +83,65 @@ fullstack run; it is useful smoke evidence, not a generated application.
   checkpoint migration, tool permissions, and event payloads are a larger
   architecture change.
 
+## Amendment, 2026-12-21
+
+Live runs showed three gaps in the decision above.
+
+**LangChain asks again before it gives up.** With one working model and a
+fallback that did not exist, a single rejected answer failed the step, while the
+native engine retried and passed on the same input. When no candidate meets the
+contract, the LangChain adapter now asks the first model whose answer was
+rejected again, at most twice (`CONTRACT_REASK_LIMIT`), and tells it why the
+answer was rejected. This replaces the "fails over to the next model candidate"
+half of the recovery rule above. The native engine keeps its retry budget, and its
+retries now carry the reason too; before, they repeated the same request. Both
+engines record every failed attempt and its reason in `metadata.attempt_errors`; the
+LangChain engine also keeps the start and end of the rejected answer.
+
+**LangChain asks for code in artifact blocks.** It used to ask for JSON, where
+models mis-escape source text. The prompt now carries the native engine's format
+instructions. They must be spelled out: only the coder persona describes the
+blocks, and without them every model tried returned no migrations.
+
+**Optional outputs are described as optional.** Both prompts demanded a block for
+every declared output, so a model with nothing to change wrote "no changes" and
+the contract rejected the whole answer. The prompt now lists `required: false`
+outputs separately and says to leave the block out.
+
+**A second kind, `non_empty`.** It accepts any value except null, blank text and
+an empty map or list, for reports, specs and packages that are not code. An empty
+optional value counts as absent. `fullstack_generation` now has a contract on
+every step output and on every input that comes from another step. Workflow
+inputs are still checked by the workflow's own `inputs` block.
+
+**A third kind, `present`.** It rejects null, blank text and placeholder objects
+but accepts an empty list or map, for results that can truthfully have no entries:
+the style issues of a clean file, or the disagreements between reviewers who agree.
+An absent value still fails, because it cannot be told apart from a check that
+never ran.
+
+**A fourth kind, `label`.** It accepts one word, from `values` when those are listed,
+for a status or pick that a condition, a loop or a vote compares. In live native runs
+a model returned `{"status": "APPROVED", "round": 2}`. `non_empty` accepted it, the
+condition compared a map with `APPROVED`, and an approved review was escalated. A
+word wrapped in a map is now unwrapped, and any other shape is rejected.
+
+**Every shipped workflow is covered.** Live runs of the other workflows reported
+success with an empty root cause, no security findings, and verdicts on a file no
+reviewer had opened. They now have contracts on every handoff, and
+`tests/test_workflow_contracts.py` fails when a new step leaves one out.
+
+**`code_artifact` checks syntax.** Python files are compiled, never run, and JSON
+files parsed. A file that does not parse is rejected with its path and line. Other
+languages are not checked.
+
+**No-LLM mode checks code only.** `AGENTIC_NO_LLM=1` tests a workflow's wiring with
+placeholder text, so a report or verdict cannot exist there. `non_empty`,
+`present` and `label` contracts are skipped; `code_artifact` contracts still apply.
+
 ## Scope boundary and follow-up
 
-This ADR implements typed inline content validation for one artifact kind and
-one production workflow. It does **not** complete ADR-034's path-first design.
+This ADR implements typed inline content validation. It does **not** complete ADR-034's path-first design.
 ADR-034 remains Proposed until authoritative run-scoped paths, persistence,
 security boundaries, and broader workflow migration are implemented and
 verified.
@@ -95,4 +151,4 @@ Implementation references:
 - `agentic-workflows-v2/agentic_v2/artifact_contracts.py`
 - `agentic-workflows-v2/agentic_v2/engine/step.py`
 - `agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py`
-- `agentic-workflows-v2/agentic_v2/workflows/definitions/fullstack_generation.yaml`
+- `agentic-workflows-v2/agentic_v2/workflows/definitions/`

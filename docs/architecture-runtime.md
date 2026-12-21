@@ -277,7 +277,7 @@ Reviewing a workflow's YAML allowlist is enough to review what its agents can do
 | `git_ops.py` | Git status, diff, log; writes denied by default |
 | `http_ops.py` | Outbound HTTP; blocks private IP ranges; enforces a timeout |
 | `memory_ops.py` | Read and write the active memory store |
-| `search_ops.py` | Code and text search |
+| `search_ops.py` | Code and text search; paths contained under `AGENTIC_FILE_BASE_DIR` |
 | `shell_ops.py` | Shell commands; denied by default; `AGENTIC_SHELL_ALLOWED_COMMANDS` allowlist |
 | `transform.py` | Data transformation helpers |
 | `verify_fact.py` | Fact verification |

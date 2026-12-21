@@ -37,9 +37,11 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 
 from ..adapters.workflows import execute_workflow, load_workflow
+from ..core.tenant import DEFAULT_TENANT_ID
 from ..devex.cli import devex_app
 from ..install_hints import LANGCHAIN_INSTALL_HINT, SERVER_INSTALL_HINT
 from ..integrations.otel import create_trace_adapter, shutdown_tracing
+from ..workflows.run_logger import RunLogger
 from .display import (
     _list_adapters,
     _list_agents,
@@ -128,11 +130,35 @@ def _load_run_input(input_file: Path | None) -> dict:
     return json.loads(input_file.read_text())
 
 
+def _save_run_log(raw_result: Any, input_data: dict, adapter: str) -> None:
+    """Save the per-step run log where the app keeps its own.
+
+    A run that finished must not fail because its log could not be
+    written.
+    """
+    try:
+        path = (
+            RunLogger()
+            .for_tenant(DEFAULT_TENANT_ID)
+            .log(
+                raw_result,
+                workflow_inputs=input_data,
+                extra={"source": "cli", "adapter": adapter},
+            )
+        )
+    except OSError as e:
+        console.print(f"[yellow]Run log not saved:[/yellow] {escape(str(e))}")
+        return
+    console.print(f"[dim]Run log: {escape(str(path))}[/dim]")
+
+
 def _execute_run(
     adapter: str,
     workflow_name: str,
     workflow_def: Any,
     input_data: dict,
+    *,
+    save_log: bool = True,
 ) -> Any:
     """Execute the workflow under a progress spinner and return the result."""
     with Progress(
@@ -149,6 +175,8 @@ def _execute_run(
             workflow_name, raw_result, time.perf_counter() - start_time
         )
         progress.update(task, completed=True)
+    if save_log:
+        _save_run_log(raw_result, input_data, adapter)
     return result
 
 
@@ -218,6 +246,11 @@ def run(
         "-a",
         help="Execution adapter: 'langchain' (default for named YAML workflows) or 'native' (dependency-light DAG/Pipeline path)",
     ),
+    log: bool = typer.Option(
+        True,
+        "--log/--no-log",
+        help="Save a log of every step's input, output and errors under runs/",
+    ),
 ):
     """Execute a workflow from a YAML definition.
 
@@ -258,7 +291,9 @@ def run(
             console.print("\n[yellow]Dry run - skipping execution[/yellow]")
             return
 
-        result = _execute_run(adapter, workflow_name, workflow_def, input_data)
+        result = _execute_run(
+            adapter, workflow_name, workflow_def, input_data, save_log=log
+        )
 
         # Display results
         _show_results(result, verbose)

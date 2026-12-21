@@ -5,8 +5,8 @@ across environments and does not require API keys.
 
 To update the golden file after an intentional workflow change:
     1. Delete tests/golden/code_review_output.json
-    2. Run: pytest tests/test_golden_workflow.py --update-golden
-    3. Commit the updated golden file
+    2. Run: pytest tests/test_golden_workflow.py (writes the file and skips)
+    3. Run it again to confirm it passes, review the diff and commit it
 
 Note: When deep_research.yaml is created, add a parametrize entry here
 and add tests/golden/deep_research_output.json.
@@ -16,9 +16,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
 
 import pytest
+
+from agentic_v2.contracts import StepStatus
+from agentic_v2.models.backends import MockBackend
+from agentic_v2.models.client import get_client
 
 GOLDEN_DIR = Path(__file__).parent / "golden"
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -48,31 +51,31 @@ def _strip_volatile(obj: object) -> object:
     return obj
 
 
-MOCK_AGENT_RESPONSE = {
-    "findings": [{"severity": "low", "message": "No issues found", "line": 1}],
-    "summary": "Code looks correct.",
-    "status": "approved",
+# One answer per model step, chosen by the step description in its prompt. The
+# keys are the ones each step declares: its contract rejects anything less.
+_ANSWERS = {
+    "Check code style and formatting": {"issues": []},
+    "Analyze code complexity": {"complexity_report": {"average": 1, "rank": "A"}},
+    "Deep code review with suggestions": {
+        "review": {"overall_status": "APPROVED", "findings": []}
+    },
+    "Generate human-readable review summary": {"summary": "Code looks correct."},
 }
 
 
-def _deterministic_run(input_data, ctx=None):
-    """Mock agent.run() that returns a fixed response regardless of input."""
-    return MOCK_AGENT_RESPONSE
-
-
 @pytest.fixture
-def mock_all_agents():
-    """Patch BaseAgent.run to return deterministic output."""
-    with patch(
-        "agentic_v2.agents.base.BaseAgent.run",
-        new_callable=AsyncMock,
-        side_effect=_deterministic_run,
-    ) as mock:
-        yield mock
+def scripted_model() -> MockBackend:
+    """Answer every model call from ``_ANSWERS``, with no provider."""
+    backend = MockBackend(
+        default_response="unexpected prompt",
+        responses={text: json.dumps(answer) for text, answer in _ANSWERS.items()},
+    )
+    get_client(auto_configure=False).set_backend(backend)
+    return backend
 
 
 @pytest.mark.asyncio
-async def test_code_review_golden_output(mock_all_agents):
+async def test_code_review_golden_output(scripted_model: MockBackend) -> None:
     """code_review workflow output must match the committed golden file."""
     from agentic_v2.adapters.registry import get_registry
     from agentic_v2.engine.context import ExecutionContext
@@ -87,7 +90,8 @@ async def test_code_review_golden_output(mock_all_agents):
     engine = get_registry().get_adapter("native")
     ctx = ExecutionContext(run_id="golden-test-run")
 
-    result = await engine.execute(workflow, ctx=ctx, input_data=input_data)
+    result = await engine.execute(workflow, ctx=ctx, workflow_inputs=input_data)
+    assert result.overall_status is StepStatus.SUCCESS
 
     result_dict = _strip_volatile(result.model_dump(mode="json"))
 
@@ -97,7 +101,9 @@ async def test_code_review_golden_output(mock_all_agents):
         # First run: write the golden file (requires manual review before committing)
         GOLDEN_DIR.mkdir(parents=True, exist_ok=True)
         golden_path.write_text(
-            json.dumps(result_dict, indent=2, sort_keys=True), encoding="utf-8"
+            json.dumps(result_dict, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+            newline="\n",
         )
         pytest.skip(
             f"Golden file created at {golden_path}. "

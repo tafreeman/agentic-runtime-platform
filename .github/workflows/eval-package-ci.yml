@@ -231,11 +231,17 @@ jobs:
         run: |
           python scripts/eval_gate.py --cases datasets/default/golden_cases.json --threshold 0.80
 
+      - name: Score fullstack problem set and enforce threshold
+        env:
+          AGENTIC_NO_LLM: "1"
+        run: |
+          python scripts/eval_gate.py --cases datasets/fullstack/golden_cases.json --threshold 0.80
+
       - name: Verify runtime gate independence and mocked live behavior
         env:
           AGENTIC_NO_LLM: "1"
         run: |
-          python -m pytest agentic-workflows-v2/tests/test_eval_gate_independence.py agentic-workflows-v2/tests/test_eval_gate_live.py -q --no-cov
+          python -m pytest agentic-workflows-v2/tests/test_eval_gate_independence.py agentic-workflows-v2/tests/test_eval_gate_live.py agentic-workflows-v2/tests/test_eval_gate_checks.py -q --no-cov
 
   eval-live-gate:
     # Real-model eval-live-gate: runs scripts/eval_gate.py --live, which
@@ -298,7 +304,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e "." -c ci-constraints.txt
           pip install -e "agentic-v2-eval/[dev]" -c ci-constraints.txt
-          pip install -e "agentic-workflows-v2[server]" -c ci-constraints.txt
+          # langchain: the fullstack set runs on the LangGraph engine (below).
+          pip install -e "agentic-workflows-v2[server,langchain]" -c ci-constraints.txt
 
       - name: Run live eval gate (real model, median of 3 runs per case)
         env:
@@ -317,4 +324,32 @@ jobs:
           OLLAMA_API_KEY: ${{ github.event_name != 'pull_request' && secrets.OLLAMA_API_KEY || '' }}
           REQUIRE_LIVE: ${{ github.event_name != 'pull_request' && '--require-live' || '' }}
         run: |
-          python scripts/eval_gate.py --cases datasets/default/golden_cases.json --threshold 0.80 --live $REQUIRE_LIVE
+          python scripts/eval_gate.py --cases datasets/default/golden_cases.json --threshold 0.80 --live --log-dir live-run-logs $REQUIRE_LIVE
+
+      - name: Run live fullstack problem set (real model, median of 3 runs per case)
+        # Runs even when the default set failed, so one night reports both.
+        # On the LangGraph engine: the dashboard runs named workflows there, so
+        # this scores what a user gets. The default set above stays native.
+        if: ${{ !cancelled() }}
+        env:
+          # Same keys and rules as the step above.
+          ANTHROPIC_API_KEY: ${{ github.event_name != 'pull_request' && secrets.ANTHROPIC_API_KEY || '' }}
+          OPENAI_API_KEY: ${{ github.event_name != 'pull_request' && secrets.OPENAI_API_KEY || '' }}
+          GEMINI_API_KEY: ${{ github.event_name != 'pull_request' && secrets.GEMINI_API_KEY || '' }}
+          AZURE_OPENAI_API_KEY: ${{ github.event_name != 'pull_request' && secrets.AZURE_OPENAI_API_KEY || '' }}
+          AZURE_FOUNDRY_API_KEY: ${{ github.event_name != 'pull_request' && secrets.AZURE_FOUNDRY_API_KEY || '' }}
+          OLLAMA_API_KEY: ${{ github.event_name != 'pull_request' && secrets.OLLAMA_API_KEY || '' }}
+          REQUIRE_LIVE: ${{ github.event_name != 'pull_request' && '--require-live' || '' }}
+        run: |
+          python scripts/eval_gate.py --cases datasets/fullstack/golden_cases.json --threshold 0.80 --live --adapter langchain --log-dir live-run-logs $REQUIRE_LIVE
+
+      - name: Keep the per-step log of every live run
+        # The report above gives scores; these say what each step received,
+        # returned and why an answer was rejected.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: live-run-logs
+          path: live-run-logs/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -86,49 +86,88 @@ steps:
     outputs:
       parsed_ast: affected_components
       code_metrics: code_metrics
+      source: source_code
+    output_contracts:
+      parsed_ast: {kind: non_empty}
+      code_metrics: {kind: non_empty}
+      # Empty when the file does not exist, which must stop the run.
+      source: {kind: non_empty}
 
   - name: root_cause_analysis
     agent: tier2_reviewer
     description: Identify root cause by correlating symptoms with code structure
     depends_on: [triage]
+    # No tools: everything the step needs is in its inputs. Offered tools,
+    # models could use up their rounds on refused shell calls and return
+    # nothing (live runs, 2026-12-21). The same goes for the steps below.
+    tools: []
     inputs:
       symptoms: ${inputs.bug_report}
       affected_components: ${steps.triage.outputs.parsed_ast}
+      code: ${steps.triage.outputs.source}
+    input_contracts:
+      affected_components: {kind: non_empty}
+      code: {kind: non_empty}
     outputs:
       root_cause: root_cause_report
+    output_contracts:
+      root_cause: {kind: non_empty, aliases: [root_cause_report]}
 
   - name: generate_fix
     agent: tier2_reviewer
     description: Generate a code fix that addresses the root cause
     depends_on: [root_cause_analysis]
+    tools: []
     inputs:
       root_cause: ${steps.root_cause_analysis.outputs.root_cause}
       file_path: ${inputs.code_file}
+      code: ${steps.triage.outputs.source}
+    input_contracts:
+      root_cause: {kind: non_empty}
+      code: {kind: non_empty}
     outputs:
       fix: proposed_fix
+    output_contracts:
+      fix: {kind: non_empty, aliases: [proposed_fix]}
 
   - name: regression_check
     agent: tier1_analyzer
     description: Analyse the proposed fix for potential regressions
     depends_on: [generate_fix]
     when: ${inputs.resolution_depth} != 'quick'
+    tools: []
     inputs:
       fix: ${steps.generate_fix.outputs.fix}
       affected_components: ${steps.triage.outputs.parsed_ast}
+      code: ${steps.triage.outputs.source}
+    input_contracts:
+      fix: {kind: non_empty}
+      affected_components: {kind: non_empty}
+      code: {kind: non_empty}
     outputs:
       regression_risks: regression_risks
+    output_contracts:
+      # A safe fix has no risks to list.
+      regression_risks: {kind: present}
 
   - name: generate_verification
     agent: tier2_summarizer
     description: Generate test cases and a verification plan for the fix
     depends_on: [generate_fix, regression_check]
     when: ${inputs.resolution_depth} != 'quick'
+    tools: []
     inputs:
       root_cause: ${steps.root_cause_analysis.outputs.root_cause}
       fix: ${steps.generate_fix.outputs.fix}
       regression_risks: ${steps.regression_check.outputs.regression_risks}
+    input_contracts:
+      root_cause: {kind: non_empty}
+      fix: {kind: non_empty}
+      regression_risks: {kind: present}
     outputs:
       verification_report: verification_report
+    output_contracts:
+      verification_report: {kind: non_empty}
 
 # Workflow outputs
 outputs:

@@ -7,10 +7,10 @@
     "source": "file:architect.md"
   },
   "coder": {
-    "content_sha256": "163f7b3ac64c8efce97802f6df9759e8f78a17e0c4803f5d0d9546ce31f59f4a",
-    "declared_version": "v1",
-    "qualified_version": "v1@163f7b3a",
-    "short_hash": "163f7b3a",
+    "content_sha256": "2ec8889fe435ab6c63c22539c8d1798b7b32aff08272341bb33c11924a2f84a8",
+    "declared_version": "v2",
+    "qualified_version": "v2@2ec8889f",
+    "short_hash": "2ec8889f",
     "source": "file:coder.md"
   },
   "judge": {
@@ -35,10 +35,10 @@
     "source": "file:planner.md"
   },
   "reviewer": {
-    "content_sha256": "f15556901329215b30e01da8324976a8755621c2700b0d2358a5fb8fdd5ebd02",
-    "declared_version": "v1",
-    "qualified_version": "v1@f1555690",
-    "short_hash": "f1555690",
+    "content_sha256": "3771a2009d8460840a61ba087734568dc14cca7b30aab534a807db77afd2f539",
+    "declared_version": "v2",
+    "qualified_version": "v2@3771a200",
+    "short_hash": "3771a200",
     "source": "file:reviewer.md"
   },
   "tester": {

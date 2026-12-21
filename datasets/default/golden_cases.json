@@ -48,7 +48,7 @@
   },
   {
     "case_id": "consensus_review_no_llm_v1",
-    "description": "consensus_review workflow output captured under AGENTIC_NO_LLM=1; three parallel reviewers, a tier-0 deterministic majority-vote aggregator, and a step-output-gated (not inputs-gated) summarize step -- all 5 steps succeed, no retries, no LLM output expected. NOTE: this workflow has no 'parse_code'-named step, so eval_gate.py's derive_criteria() derives Code Quality = 0.0 by design (see bug_resolution_no_llm_v1's note); the threshold below is this case's achievable ceiling (1.0 on every other criterion), not a loosened bar.",
+    "description": "consensus_review workflow output captured under AGENTIC_NO_LLM=1; a tier-0 step that reads the code, three parallel reviewers, a tier-0 deterministic majority-vote aggregator, and a step-output-gated (not inputs-gated) summarize step -- the first 5 steps succeed and summarize is skipped, because placeholder answers hold no verdict to agree on; no retries, no LLM output expected. NOTE: this workflow has no 'parse_code'-named step, so eval_gate.py's derive_criteria() derives Code Quality = 0.0 by design (see bug_resolution_no_llm_v1's note); the threshold below is this case's achievable ceiling (1.0 on every other criterion), not a loosened bar.",
     "rubric": "code",
     "workflow_name": "consensus_review",
     "golden_output_path": "consensus_review_output.json",
@@ -59,6 +59,7 @@
     "expected_criteria": {
       "success_rate_expected": 100.0,
       "expected_step_names": [
+        "read_code",
         "reviewer_a",
         "reviewer_b",
         "reviewer_c",

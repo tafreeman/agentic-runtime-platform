@@ -25,6 +25,7 @@ from typing import Any
 
 import pytest
 
+from agentic_v2.artifact_contracts import validate_non_empty
 from agentic_v2.engine.llm_output_parsing import (
     _repair_json_object,
     parse_llm_json_output,
@@ -316,9 +317,36 @@ def test_prose_artifact_status_is_read_from_the_artifact(parse: Any) -> None:
 
 @both_engines
 def test_unrecoverable_text_still_defaults_to_needs_fixes(parse: Any) -> None:
-    report = parse("The reviewer wrote prose only {and a stray brace.")["review_report"]
+    text = "The reviewer wrote prose only {and a stray brace."
+    report = parse(text)["review_report"]
 
-    assert report == {"overall_status": "NEEDS_FIXES"}
+    assert report == {"overall_status": "NEEDS_FIXES", "summary": text}
+
+
+@both_engines
+def test_prose_report_keeps_its_findings_for_the_rework_step(parse: Any) -> None:
+    """Only the status used to survive, so rework was told to fix nothing."""
+    finding = "POST /links accepts javascript: URLs. Reject them."
+    text = (
+        f"<<<ARTIFACT review_report>>>\n{finding}\n<<<ENDARTIFACT>>>\n"
+        "<<<ARTIFACT overall_status>>>\nNEEDS_FIXES\n<<<ENDARTIFACT>>>"
+    )
+
+    report = parse(text)["review_report"]
+
+    assert report == {"overall_status": "NEEDS_FIXES", "summary": finding}
+
+
+@both_engines
+def test_stated_verdict_beats_the_default_for_a_prose_report(parse: Any) -> None:
+    text = (
+        "<<<ARTIFACT review_report>>>\nClean and well tested.\n<<<ENDARTIFACT>>>\n"
+        "<<<ARTIFACT overall_status>>>\nAPPROVED\n<<<ENDARTIFACT>>>"
+    )
+
+    report = parse(text)["review_report"]
+
+    assert report["overall_status"] == "APPROVED"
 
 
 def test_native_parser_reads_fence_after_braced_prose() -> None:
@@ -829,3 +857,12 @@ def test_unfenced_preliminary_status_before_a_damaged_report(
 
     assert report["overall_status"] == "NEEDS_FIXES"
     assert report["quality_score"] == 5
+
+
+@both_engines
+def test_empty_answer_is_not_accepted_as_a_review(parse: Any) -> None:
+    """The default verdict still gates ``when``, but no contract accepts it."""
+    report = parse("")["review_report"]
+
+    assert report["overall_status"] == "NEEDS_FIXES"
+    assert validate_non_empty("review_report", report)

@@ -42,6 +42,40 @@ def test_code_artifact_accepts_file_map_or_complete_sentinel(value: object) -> N
     assert normalized["backend_code"] == value
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        'export const F = () => <input placeholder="Filter by tag" />;',
+        "const F = ({ placeholder, v }) => <input {...{ v, placeholder }} />;",
+        "interface Props { placeholder?: string }",
+        "input::placeholder { color: grey; }",
+    ],
+)
+def test_the_input_placeholder_attribute_is_code(source: str) -> None:
+    normalized = validate_and_normalize_artifacts(
+        {"frontend_code": {"src/F.tsx": source}},
+        {"frontend_code": ArtifactContract(kind="code_artifact")},
+    )
+    assert normalized["frontend_code"] == {"src/F.tsx": source}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "// placeholder for the real component",
+        "// This is a placeholder, replace it later",
+        "// Placeholder: component goes here",
+        "/* placeholder */",
+    ],
+)
+def test_a_stand_in_for_a_file_is_still_rejected(source: str) -> None:
+    with pytest.raises(ArtifactContractError):
+        validate_and_normalize_artifacts(
+            {"frontend_code": {"src/F.tsx": source}},
+            {"frontend_code": ArtifactContract(kind="code_artifact")},
+        )
+
+
 def test_long_source_with_incidental_prose_is_not_placeholder() -> None:
     # Real generated code may legitimately contain refusal-regex phrases in
     # comments; only short, prose-sized sources are scanned for placeholders.

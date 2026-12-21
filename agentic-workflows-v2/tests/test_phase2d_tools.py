@@ -436,7 +436,14 @@ async def test_ast_dump_tool():
 # ============================================================================
 
 
+@pytest.fixture
+def temp_file_base(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Search is held to a folder, as every file tool is."""
+    monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", tempfile.gettempdir())
+
+
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("temp_file_base")
 async def test_search_tool_regex():
     """Test SearchTool with regex mode."""
     tool = SearchTool()
@@ -456,6 +463,7 @@ async def test_search_tool_regex():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("temp_file_base")
 async def test_search_tool_fuzzy():
     """Test SearchTool with fuzzy mode."""
     tool = SearchTool()
@@ -474,6 +482,7 @@ async def test_search_tool_fuzzy():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("temp_file_base")
 async def test_search_tool_semantic():
     """Test SearchTool with semantic mode."""
     tool = SearchTool()
@@ -494,16 +503,20 @@ async def test_search_tool_semantic():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("temp_file_base")
 async def test_search_tool_nonexistent_path():
     """Test SearchTool with non-existent path."""
     tool = SearchTool()
-    result = await tool.execute(pattern="test", path="/nonexistent/path")
+    result = await tool.execute(
+        pattern="test", path=str(Path(tempfile.gettempdir()) / "no-such-file")
+    )
 
     assert not result.success
     assert "does not exist" in result.error.lower()
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("temp_file_base")
 async def test_search_tool_invalid_mode():
     """Test SearchTool with invalid mode."""
     tool = SearchTool()
@@ -522,6 +535,7 @@ async def test_search_tool_invalid_mode():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("temp_file_base")
 async def test_grep_tool():
     """Test GrepTool convenience wrapper."""
     tool = GrepTool()

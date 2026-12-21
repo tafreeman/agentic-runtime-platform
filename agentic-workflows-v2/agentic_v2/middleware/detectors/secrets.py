@@ -59,7 +59,31 @@ _CODE_REFERENCE_RE = re.compile(
     r"^(?:os\.environ|os\.getenv|getenv\(|process\.env\b|import\.meta\.env\b"
     r"|settings\.|config\.|self\.(?:settings|config)\.)"
 )
+# An unquoted attribute named after the credential it holds, such as
+# ``credentials.credentials`` or ``form.password``. Only the whole value counts.
+_CREDENTIAL_ATTRIBUTE_RE = re.compile(
+    r"^(?:[A-Za-z_]\w{0,39}\.){1,4}"
+    r"(?:\w{0,30}_)?(?:password|passwd|secret|token|credentials?|api_key)$"
+)
+# A call whose name can only be code: dotted or snake_case, or one of the
+# FastAPI/Pydantic field helpers. ``summer(2024)`` is still a password.
+_CODE_CALL_RE = re.compile(
+    r"^(?:(?=\w*[._])[A-Za-z_]\w{0,39}(?:\.[A-Za-z_]\w{0,39}){0,4}"
+    r"|Depends|Header|Field|Column|Query|Form|Body|Cookie|Security|mapped_column)\("
+)
 _VALUE_EDGE_CHARS = "\"'`,;)"
+_QUOTES = ('"', "'", "`")
+
+
+def is_code_reference(value: str) -> bool:
+    """True when *value* is code that reads a credential, not the credential."""
+    if value[:1] in _QUOTES:
+        return False  # A quoted value is a literal, whatever it looks like.
+    cleaned = value.strip(_VALUE_EDGE_CHARS)
+    return any(
+        pattern.match(cleaned)
+        for pattern in (_CODE_REFERENCE_RE, _CODE_CALL_RE, _CREDENTIAL_ATTRIBUTE_RE)
+    )
 
 
 def is_placeholder_value(value: str) -> bool:
@@ -83,7 +107,9 @@ class SecretDetector:
     # userinfo and accept more schemes (ADR-061).
     # 1.2.0: placeholder and code-reference values are skipped for
     # connection_string and generic_api_key; bearer_token needs a real token.
-    version: str = "1.2.0"
+    # 1.3.0: env_secret skips code that reads a credential (a lookup, a call or
+    # a credential attribute): masking it broke generated source files.
+    version: str = "1.3.0"
 
     ENTROPY_THRESHOLD: float = 4.5
     MIN_ENTROPY_LENGTH: int = 20
@@ -132,7 +158,7 @@ class SecretDetector:
         ),
         SecretPattern.from_raw(
             "env_secret",
-            r"(?i)(?:password|secret|token|credential)\s*[=:]\s*\S{8,}",
+            r"(?i)(?:password|secret|token|credential)\s*[=:]\s*(?P<value>\S{8,})",
             Severity.MEDIUM,
             FindingCategory.ENV_VARIABLE,
         ),
@@ -191,8 +217,9 @@ class SecretDetector:
     def mask_high_entropy(self, text: str) -> str:
         """Mask only the high-entropy spans, as ``scan_and_mask`` does.
 
-        Used on the inbound path, where a REDACTED classification must not
-        pass an opaque token through. Named-pattern spans are left alone.
+        Used on the inbound path, where a REDACTED classification must
+        not pass an opaque token through. Named-pattern spans are left
+        alone.
         """
         spans = [
             (start, end, finding.category.value)
@@ -216,6 +243,10 @@ class SecretDetector:
         for secret_pattern in self.PATTERNS:
             for match in secret_pattern.pattern.finditer(text):
                 if secret_pattern.name in _PLACEHOLDER_AWARE and is_placeholder_value(
+                    match.group("value")
+                ):
+                    continue
+                if secret_pattern.name == "env_secret" and is_code_reference(
                     match.group("value")
                 ):
                     continue

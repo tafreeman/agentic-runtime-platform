@@ -316,6 +316,7 @@ class SmartRouterProvider:
                 # physical call (rate-limit headers, cooldown, permanent
                 # marking all happen here).
                 self.router._classify_and_record_error(current_model, exc)
+                logger.warning("Model %s failed: %s", current_model, exc)
                 self._report_attempt(
                     ProviderAttempt(
                         model=current_model,
@@ -438,6 +439,7 @@ class SmartRouterProvider:
                     yield chunk
         except Exception as exc:
             self.router._classify_and_record_error(model, exc)
+            logger.warning("Model %s failed: %s", model, exc)
             self._report_attempt(
                 ProviderAttempt(
                     model=model,

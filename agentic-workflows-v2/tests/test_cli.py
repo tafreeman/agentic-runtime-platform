@@ -9,14 +9,23 @@ Covers:
 
 # ADR-008 cleanup: fixed 2 broken tests (see docs/adr/ADR-008-testing-approach-overhaul.md)
 
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import pytest
 from typer.testing import CliRunner
 
 from agentic_v2.cli.main import app
 
 runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def runs_dir(tmp_path, monkeypatch):
+    """Keep the run logs ``agentic run`` saves out of the repository."""
+    monkeypatch.setattr("agentic_v2.workflows.run_logger.DEFAULT_RUNS_DIR", tmp_path)
+    return tmp_path
 
 
 class TestCLIHelp:
@@ -232,3 +241,32 @@ class TestCLIEdgeCases:
             assert (
                 "invalid" in result.stdout.lower() or "error" in result.stdout.lower()
             )
+
+
+class TestRunLog:
+    """``agentic run`` saves the same per-step log the app does."""
+
+    @staticmethod
+    def _run(tmp_path, *extra):
+        inputs = tmp_path / "input.json"
+        inputs.write_text('{"input_text": "hello world"}', encoding="utf-8")
+        args = ["run", "test_deterministic", "--input", str(inputs), *extra]
+        return runner.invoke(app, args)
+
+    @pytest.mark.parametrize("adapter", ["native", "langchain"])
+    def test_every_step_is_logged(self, tmp_path, runs_dir, adapter):
+        result = self._run(tmp_path, "--adapter", adapter)
+
+        assert result.exit_code == 0, result.stdout
+        (path,) = (runs_dir / "default").glob("*.json")
+        record = json.loads(path.read_text(encoding="utf-8"))
+        assert record["extra"] == {"source": "cli", "adapter": adapter}
+        assert record["inputs"] == {"input_text": "hello world"}
+        assert len(record["steps"]) == record["step_count"] == 2
+        assert all(step["output"] for step in record["steps"])
+
+    def test_no_log_saves_nothing(self, tmp_path, runs_dir):
+        result = self._run(tmp_path, "--no-log")
+
+        assert result.exit_code == 0, result.stdout
+        assert not list(runs_dir.rglob("*_test_deterministic_*.json"))

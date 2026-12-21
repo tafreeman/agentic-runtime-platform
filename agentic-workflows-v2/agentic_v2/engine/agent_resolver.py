@@ -29,16 +29,16 @@ Key constants:
 
 from __future__ import annotations
 
-import ast
 import contextlib
 import logging
-import os
-from pathlib import Path
+from collections.abc import Mapping
 from typing import Any
 
+from ..artifact_contracts import ArtifactContract, reask_note
 from ..artifact_overlay import overlay_code_artifacts
 from ..integrations.otel import get_tracer as _get_tracer
 from ..models.router import ModelTier
+from .code_parsing import parse_code
 from .consensus import coerce_min_agreement, majority_vote
 from .context import ExecutionContext
 from .integrity_step import run_integrity_audit
@@ -55,7 +55,7 @@ from .prompt_assembly import (
     build_system_prompt,
     load_agent_system_prompt,
 )
-from .step import StepDefinition, StepFunction
+from .step import REJECTED_ANSWER_KEY, StepDefinition, StepFunction
 from .tool_execution import (
     MAX_TOOL_CALLS_PER_ROUND,
     MAX_TOOL_RESULT_CHARS,
@@ -129,7 +129,7 @@ async def _count_text_step(ctx: ExecutionContext) -> dict[str, Any]:
 
 
 async def _parse_code_step(ctx: ExecutionContext) -> dict[str, Any]:
-    """Tier-0: Parse a code file and return basic structure info."""
+    """Tier-0: Read a code file and return its source and structure."""
     file_path = None
     # Try multiple ways to get the file path from context
     for key in ("file_path", "code_file"):
@@ -148,56 +148,7 @@ async def _parse_code_step(ctx: ExecutionContext) -> dict[str, Any]:
         except Exception as exc:
             logger.debug("Could not retrieve all_variables from context: %s", exc)
 
-    source = ""
-    if file_path:
-        p = Path(file_path)
-        # os.path.exists, not Path.exists: inline code longer than a file name
-        # makes stat() raise ENAMETOOLONG, which only the former maps to False.
-        if os.path.exists(file_path):
-            source = p.read_text(encoding="utf-8", errors="replace")
-        else:
-            source = str(file_path)  # Might be inline code
-
-    # Basic AST analysis for Python files
-    parsed_ast: dict[str, Any] = {"raw_source": source[:500]}
-    metrics: dict[str, Any] = {"lines": len(source.splitlines()), "chars": len(source)}
-
-    try:
-        tree = ast.parse(source)
-        functions = [
-            n.name
-            for n in ast.walk(tree)
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-        ]
-        classes = [n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]
-        imports = [
-            n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)
-        ] + [
-            alias.name
-            for n in ast.walk(tree)
-            if isinstance(n, ast.Import)
-            for alias in n.names
-        ]
-        parsed_ast.update(
-            {
-                "language": "python",
-                "functions": functions,
-                "classes": classes,
-                "imports": imports,
-            }
-        )
-        metrics.update(
-            {
-                "function_count": len(functions),
-                "class_count": len(classes),
-                "import_count": len(imports),
-            }
-        )
-    except SyntaxError:
-        parsed_ast["language"] = "unknown"
-        parsed_ast["parse_error"] = "Could not parse as Python"
-
-    return {"parsed_ast": parsed_ast, "code_metrics": metrics}
+    return parse_code(str(file_path) if file_path else None)
 
 
 async def _noop_step(_ctx: ExecutionContext) -> dict[str, Any]:
@@ -205,30 +156,14 @@ async def _noop_step(_ctx: ExecutionContext) -> dict[str, Any]:
     return {}
 
 
-def _resolve_sample_item(ctx: ExecutionContext, item: Any) -> Any:
-    """Resolve a single ``samples`` entry, expanding ``${...}`` expressions.
-
-    List-valued step inputs are stored unresolved by the engine (only scalar
-    ``${...}`` strings are resolved during input preparation), so the consensus
-    step resolves each entry itself against the live context.
-    """
-    if isinstance(item, str):
-        expr = item.strip()
-        if expr.startswith("${") and expr.endswith("}"):
-            from .expressions import ExpressionEvaluator
-
-            return ExpressionEvaluator(ctx).resolve_variable(expr[2:-1].strip())
-    return item
-
-
 async def _gather_consensus_samples(ctx: ExecutionContext) -> list[Any]:
-    """Read and resolve the ``samples`` input for the consensus aggregator."""
+    """Read the ``samples`` input for the consensus aggregator."""
     raw_samples = await ctx.get("samples")
     if raw_samples is None:
         return []
     if not isinstance(raw_samples, (list, tuple)):
         raw_samples = [raw_samples]
-    return [_resolve_sample_item(ctx, item) for item in raw_samples]
+    return list(raw_samples)
 
 
 def _coerce_min_agreement(raw: Any) -> float:
@@ -248,8 +183,7 @@ async def _consensus_step(ctx: ExecutionContext) -> dict[str, Any]:
     """Tier-0: majority-vote over ``samples`` and expose the winner for gating.
 
     Reads from the child context:
-    - ``samples`` (required): a list of candidate values to vote on.  Entries
-      that are ``${...}`` expressions are resolved against the live context.
+    - ``samples`` (required): a list of candidate values to vote on.
     - ``min_agreement`` (optional, default ``0.0``): threshold for
       ``meets_threshold``.  A present-but-unparseable or out-of-range value is a
       configuration error and fails the step closed (see
@@ -279,15 +213,9 @@ async def _consensus_step(ctx: ExecutionContext) -> dict[str, Any]:
 
 
 async def _gather_artifact_slots(ctx: ExecutionContext, name: str) -> dict[str, Any]:
-    """Read a ``{slot: artifact}`` mapping input, resolving ``${...}`` values.
-
-    Mapping-valued step inputs are stored unresolved, like ``samples``, so
-    each slot is resolved here against the live context.
-    """
+    """Read a ``{slot: artifact}`` mapping input."""
     raw = await ctx.get(name)
-    if not isinstance(raw, dict):
-        return {}
-    return {slot: _resolve_sample_item(ctx, value) for slot, value in raw.items()}
+    return dict(raw) if isinstance(raw, dict) else {}
 
 
 async def _overlay_step(ctx: ExecutionContext) -> dict[str, Any]:
@@ -389,7 +317,7 @@ def _build_placeholder_output(
             placeholder_output[key] = {
                 "placeholder": True,
                 "key": key,
-                "reason": "llm_unavailable",
+                "reason": LLM_UNAVAILABLE_STATUS,
             }
 
     return placeholder_output
@@ -460,10 +388,9 @@ async def _run_ek_tool_loop(
 def _completion_end_info(chat_response: dict[str, Any]) -> dict[str, Any]:
     """Summarize how one chat completion ended, for diagnostics only.
 
-    Reads the backend's ``finish_reason`` plus, when present, the raw Ollama
-    ``done_reason`` / ``eval_count`` (the Ollama backend always reports
-    ``finish_reason="stop"``, so ``done_reason`` is the only truncation signal
-    there) and the size of any separate ``thinking`` channel, which spends the
+    Reads the backend's ``finish_reason`` (``"length"`` when the answer was cut
+    off) plus, when present, the raw Ollama ``done_reason`` / ``eval_count``
+    and the size of any separate ``thinking`` channel, which spends the
     same ``num_predict`` budget as the visible answer. Never returns content.
     """
     raw = chat_response.get("_raw_ollama")
@@ -489,10 +416,10 @@ def _log_missing_output_keys(
 ) -> None:
     """Warn when an LLM step's answer lacks declared output keys.
 
-    Logs the shape of the answer (length, artifact sentinel counts, keys that
-    did parse, how the completion ended) so a live run shows whether the
-    answer was cut off, used another format, or never produced the keys. The
-    answer's content is never logged.
+    Logs the shape of the answer (length, artifact sentinel counts, keys
+    that did parse, how the completion ended) so a live run shows
+    whether the answer was cut off, used another format, or never
+    produced the keys. The answer's content is never logged.
     """
     if not expected_output_keys:
         return
@@ -623,6 +550,7 @@ async def _execute_llm_step(
     persona_prompt: str | None,
     tool_choice: str | dict[str, Any] = "auto",
     max_tokens_override: int | None = None,
+    output_contracts: Mapping[str, ArtifactContract] | None = None,
 ) -> dict[str, Any]:
     """Assemble the prompt, run the owning tool loop, and parse the output."""
     # Gather available context as step input
@@ -641,7 +569,11 @@ async def _execute_llm_step(
         expected_output_keys=expected_output_keys,
         bound_tool_names=list(bound_tools.keys()),
         persona_prompt=persona_prompt,
+        output_contracts=output_contracts,
     )
+
+    if rejected := ctx.metadata.get(REJECTED_ANSWER_KEY):
+        prompt = f"{prompt}\n{reask_note(rejected)}"
 
     # Try to get a model client from the service container
     try:
@@ -715,6 +647,7 @@ def _make_llm_step(
     tool_path: str | None = None,
     tool_choice: str | dict[str, Any] = "auto",
     max_tokens: int | None = None,
+    output_contracts: Mapping[str, ArtifactContract] | None = None,
 ) -> StepFunction:
     """Create an async step function that calls an LLM for its output.
 
@@ -766,6 +699,7 @@ def _make_llm_step(
                 tool_choice=tool_choice,
                 persona_prompt=persona_prompt,
                 max_tokens_override=max_tokens,
+                output_contracts=output_contracts,
             )
 
     _llm_step.__qualname__ = f"llm_step[{agent_name}]"
@@ -838,6 +772,7 @@ def resolve_agent(step_def: StepDefinition) -> StepDefinition:
             tool_path=step_def.metadata.get("tool_path"),
             tool_choice=step_def.metadata.get("tool_choice", "auto"),
             max_tokens=step_def.metadata.get("max_tokens"),
+            output_contracts=step_def.output_contracts,
         )
         logger.debug(
             "Resolved step '%s' -> LLM agent %s (tier %s)",

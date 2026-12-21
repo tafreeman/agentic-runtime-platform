@@ -1,11 +1,15 @@
 """Multi-model failover invocation for LangChain graph nodes.
 
-Split out of ``graph_wiring`` (re-exported there); behaviour unchanged.
+Split out of ``graph_wiring`` (re-exported there).  When no candidate meets the
+step's output contract, the first model whose answer was rejected is asked
+again with the reason (ADR-052, amendment).
 """
 
 from __future__ import annotations
 
 import logging
+import time
+from collections import deque
 from typing import Any, Callable
 
 try:
@@ -16,14 +20,58 @@ except ImportError as _lg_err:  # pragma: no cover
         "Install them with: pip install langchain-core langgraph"
     ) from _lg_err
 
+from ..artifact_contracts import describe_rejection, reask_note
 from .config import StepConfig
-from .graph_io import extract_agent_metadata, extract_agent_response_text
+from .graph_io import (
+    _find_last_ai_message,
+    extract_agent_metadata,
+    extract_agent_response_text,
+)
 from .models import is_retryable_model_error
 from .response_sanitization import sanitize_agent_response_text
 
 # Logger name kept identical to the pre-split module so existing log
 # filters and ``caplog`` targets keep matching.
 logger = logging.getLogger("agentic_v2.langchain.graph_wiring")
+
+
+# How often a rejected answer is asked for again once no candidate has met the
+# step's contract. The native engine allows 3 retries; each try can cost a full
+# generation, so this stays below that.
+CONTRACT_REASK_LIMIT = 2
+
+# Wait before the one retry of a passing provider error (dropped connection,
+# overload). Used only when no candidate answered at all.
+PROVIDER_RETRY_DELAY_SECONDS = 5.0
+
+# How much of a rejected answer the run log keeps: enough to see what the model
+# wrote and how it ended, without storing every full answer of a failing step.
+REJECTED_RESPONSE_LOG_CHARS = 4000
+
+# How providers report an answer that hit its token limit (Ollama and OpenAI
+# say "length", Anthropic and Gemini "max_tokens").
+CUT_OFF_REASONS = frozenset({"length", "max_tokens"})
+
+
+def _describe_ending(agent_result: dict[str, Any], response_text: str) -> str:
+    """Say how an unusable answer ended: cut off, empty, or "" for neither."""
+    message = _find_last_ai_message(agent_result.get("messages", []))
+    ending = getattr(message, "response_metadata", None) or {}
+    reason = ending.get("done_reason") or ending.get("finish_reason")
+    if str(reason).lower() in CUT_OFF_REASONS:
+        return "the answer was cut off at the token limit"
+    if not response_text.strip():
+        return "the answer was empty"
+    return ""
+
+
+def _shorten(text: str, limit: int = REJECTED_RESPONSE_LOG_CHARS) -> str:
+    """Return *text*, or its start and end when it is longer than *limit*."""
+    if len(text) <= limit:
+        return text
+    half = limit // 2
+    left_out = len(text) - 2 * half
+    return f"{text[:half]}\n[... {left_out} characters left out ...]\n{text[-half:]}"
 
 
 def _invoke_with_failover(
@@ -34,6 +82,7 @@ def _invoke_with_failover(
     response_ok: Callable[[str], bool] | None = None,
     *,
     reject_last_invalid: bool = False,
+    rejection_diagnostics: list[dict[str, str]] | None = None,
     invoke_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Invoke the agent across candidate models, returning the attempt outcome.
@@ -52,6 +101,11 @@ def _invoke_with_failover(
     bound tools apply. The LAST candidate's response is normally returned
     as-is, preserving the historical raw_response-plus-warning behavior.
     Typed contracts set *reject_last_invalid* so unusable content fails closed.
+    Then, when no candidate met the contract but one did answer, that model is
+    asked again up to :data:`CONTRACT_REASK_LIMIT` times and told what was
+    wrong. When no candidate answered at all, the first one that failed with a
+    retryable error is tried once more. *rejection_diagnostics* is the list *response_ok* fills with the
+    reasons for its latest rejection; each attempt error keeps a copy.
     """
     attempt_errors: list[dict[str, Any]] = []
     attempted_models: list[str] = []
@@ -59,9 +113,29 @@ def _invoke_with_failover(
 
     from ..models.model_registry import cost_lane_for, cost_lane_rank
 
-    last_index = len(model_candidates) - 1
+    pending = deque((model_id, task_description) for model_id in model_candidates)
+    reasks_left = CONTRACT_REASK_LIMIT if reject_last_invalid else 0
+    rejected: tuple[str, str] | None = None  # (first rejected model, its reason)
+    unreachable: str | None = None  # first model with a retryable provider error
+    provider_retried = False
     previous_model_id: str | None = None
-    for index, model_id in enumerate(model_candidates):
+    while (
+        pending
+        or (rejected is not None and reasks_left > 0)
+        or (rejected is None and unreachable is not None and not provider_retried)
+    ):
+        if not pending and rejected is None and unreachable is not None:
+            provider_retried = True
+            logger.info("Step %s: trying %s once more", step.name, unreachable)
+            time.sleep(PROVIDER_RETRY_DELAY_SECONDS)
+            pending.append((unreachable, task_description))
+        elif not pending and rejected is not None:
+            reasks_left -= 1
+            rejected_model, reason = rejected
+            pending.append(
+                (rejected_model, f"{task_description}\n\n{reask_note(reason)}")
+            )
+        model_id, prompt = pending.popleft()
         attempted_models.append(model_id)
         if previous_model_id is not None:
             from_lane = cost_lane_for(previous_model_id)
@@ -89,12 +163,12 @@ def _invoke_with_failover(
             agent = get_agent_for_model(model_id)
             if invoke_config is not None:
                 agent_result = agent.invoke(
-                    {"messages": [HumanMessage(content=task_description)]},
+                    {"messages": [HumanMessage(content=prompt)]},
                     config=invoke_config,
                 )
             else:
                 agent_result = agent.invoke(
-                    {"messages": [HumanMessage(content=task_description)]}
+                    {"messages": [HumanMessage(content=prompt)]}
                 )
             # Masked before anything else reads it: the output check, the
             # parsed step outputs, context, traces and the recorded message
@@ -105,25 +179,37 @@ def _invoke_with_failover(
             invalid_response = response_ok is not None and not response_ok(
                 response_text
             )
-            if invalid_response and (index < last_index or reject_last_invalid):
+            if invalid_response and (pending or reject_last_invalid):
+                diagnostics = [dict(item) for item in rejection_diagnostics or []]
+                reason = describe_rejection(diagnostics) or "no declared output found"
+                ending = _describe_ending(agent_result, response_text)
+                if ending:
+                    reason = f"{ending}; {reason}"
+                if rejected is None or rejected[0] == model_id:
+                    rejected = (model_id, reason)
                 attempt_errors.append(
                     {
                         "model": model_id,
                         "error": (
-                            "response failed the step's declared output requirements"
+                            "response failed the step's declared output "
+                            f"requirements: {reason}"
                         ),
-                        "retryable": index < last_index,
+                        "retryable": bool(pending) or reasks_left > 0,
                         "semantic_invalid": True,
+                        "rejected_response": _shorten(response_text),
+                        **(
+                            {"contract_diagnostics": diagnostics} if diagnostics else {}
+                        ),
                     }
                 )
                 logger.warning(
                     "Step %s response from %s failed declared output "
-                    "requirements; failing over "
-                    "(%d/%d candidates tried)",
+                    "requirements (attempt %d, %d candidate(s)): %s",
                     step.name,
                     model_id,
-                    index + 1,
+                    len(attempted_models),
                     len(model_candidates),
+                    reason,
                 )
                 continue
             metadata = extract_agent_metadata(agent_result)
@@ -138,6 +224,8 @@ def _invoke_with_failover(
             }
         except Exception as e:
             retryable = is_retryable_model_error(e)
+            if retryable and unreachable is None:
+                unreachable = model_id
             attempt_errors.append(
                 {
                     "model": model_id,
