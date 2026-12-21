@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased - `agentic validate --strict` and read-only CI token
+
+- `agentic validate --strict` exits 1 on warnings, such as an input that names an
+  undeclared step output. Without the flag the behaviour is unchanged.
+- The CI and eval-package workflows now default their token to `contents: read`.
+
 ## Unreleased - LangChain engine: every tool gated, web results checked
 
 - `AGENTIC_REQUIRE_TOOL_APPROVAL` and `AGENTIC_APPROVAL_REQUIRED_TOOLS` now apply

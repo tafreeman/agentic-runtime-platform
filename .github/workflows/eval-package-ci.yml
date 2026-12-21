@@ -49,6 +49,9 @@ defaults:
   run:
     working-directory: agentic-v2-eval
 
+permissions:
+  contents: read
+
 jobs:
   changes:
     # PR-only path classification for the package jobs below. Fail OPEN: any
