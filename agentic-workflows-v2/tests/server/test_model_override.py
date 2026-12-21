@@ -69,7 +69,7 @@ def _patch_run_route_happy_path(
     monkeypatch.setattr(
         workflows,
         "load_workflow_config",
-        lambda _name: SimpleNamespace(name="wf", inputs={}),
+        lambda _name: SimpleNamespace(name="wf", inputs={}, steps=[]),
     )
     monkeypatch.setattr(workflows, "audit_request_event", _noop_audit)
     monkeypatch.setattr(workflows, "tenant_dataset_dir", lambda _tenant_id: tmp_path)

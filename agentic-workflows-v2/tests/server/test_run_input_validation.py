@@ -337,3 +337,64 @@ async def test_dataset_resolution_still_enforces_required_inputs(
     assert exc_info.value.status_code == 422
     assert "feature_spec" in exc_info.value.detail
     assert background_tasks.tasks == []
+
+
+# ---------------------------------------------------------------------------
+# Files named by an API caller
+# ---------------------------------------------------------------------------
+
+
+class TestCodeFileStaysInsideTheBaseDir:
+    """The parser hands the whole file to the model and the run record."""
+
+    @pytest.fixture()
+    def run_code_review(self, monkeypatch: pytest.MonkeyPatch) -> Any:
+        def _run(code_file: str, base: Path | None) -> None:
+            settings = SimpleNamespace(agentic_file_base_dir=base and str(base))
+            monkeypatch.setattr(workflows, "get_settings", lambda: settings)
+            workflows._reject_files_outside_base(
+                load_workflow_config("code_review"), {"code_file": code_file}
+            )
+
+        return _run
+
+    def test_file_is_refused_without_a_base_dir(
+        self, run_code_review: Any, tmp_path: Path
+    ) -> None:
+        source = tmp_path / "private.py"
+        source.write_text("x = 1\n", encoding="utf-8")
+        with pytest.raises(HTTPException) as error:
+            run_code_review(str(source), None)
+        assert error.value.status_code == 422
+        assert str(source) not in error.value.detail
+
+    def test_only_files_inside_the_base_dir_are_accepted(
+        self, run_code_review: Any, tmp_path: Path
+    ) -> None:
+        base = tmp_path / "repo"
+        base.mkdir()
+        (base / "a.py").write_text("x = 1\n", encoding="utf-8")
+        outside = tmp_path / "b.py"
+        outside.write_text("x = 1\n", encoding="utf-8")
+        run_code_review(str(base / "a.py"), base)
+        for path in (outside, base / ".." / "b.py"):
+            with pytest.raises(HTTPException):
+                run_code_review(str(path), base)
+
+    @pytest.mark.parametrize("code", ["def f():\n    return 1\n", "no/such.py"])
+    def test_inline_code_and_missing_files_reach_the_run(
+        self, run_code_review: Any, code: str
+    ) -> None:
+        run_code_review(code, None)
+
+    def test_the_run_endpoint_applies_the_rule(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        settings = SimpleNamespace(agentic_file_base_dir=None)
+        monkeypatch.setattr(workflows, "get_settings", lambda: settings)
+        response = client.post(
+            "/api/run",
+            json={"workflow": "code_review", "input_data": {"code_file": __file__}},
+        )
+        assert response.status_code == 422
+        assert "AGENTIC_FILE_BASE_DIR" in response.text
