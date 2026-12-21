@@ -12,8 +12,8 @@ description: >-
   The approval is reported with its agreement and ``approval_met`` flag, so a
   split ruling is never presented as a decision. Run it with the default
   langchain adapter: the native adapter ignores ``model_override`` and has no
-  ``search_files`` or ``web_search`` tool, so the research steps would have only
-  ``file_read`` and ``http_get``.
+  ``file_list`` or ``web_search`` tool, so the research steps can read and search
+  files and fetch a known URL, but not search the web.
 version: "1.0"
 
 # Per-role models come from TRIBUNAL_MODEL_<ROLE> env vars through
