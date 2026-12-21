@@ -181,15 +181,16 @@ combines the outputs from whichever branches ran.
 
 ## `consensus_review`
 
-Three tier-2 reviewers answer the same prompt in parallel, and a deterministic
-tier-0 agent then selects the majority verdict without calling a model. The
+A tier-0 step reads the code, three tier-2 reviewers judge it in parallel, and a
+deterministic tier-0 agent then selects the majority verdict without calling a model. The
 final summary runs only when the vote meets the `min_agreement` threshold,
 which defaults to `0.66`, so a split vote skips the summary.
 
 - **Pattern:** Ensemble with majority vote
-- **Steps:** (`reviewer_a` ‖ `reviewer_b` ‖ `reviewer_c`) → `vote` →
+- **Steps:** `read_code` → (`reviewer_a` ‖ `reviewer_b` ‖ `reviewer_c`) → `vote` →
   `summarize` (gated on `meets_threshold`)
-- **Agents:** `tier0_consensus`, `tier2_reviewer`, `tier2_summarizer`
+- **Agents:** `tier0_consensus`, `tier0_parser`, `tier2_reviewer`,
+  `tier2_summarizer`
 - **Inputs:** `code_file`, `min_agreement`
 - **Outputs:** `verdict`, `agreement`, `summary` (optional)
 - **Use it for:** requiring agreement from several independent reviews before

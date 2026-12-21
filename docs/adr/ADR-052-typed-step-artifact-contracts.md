@@ -113,10 +113,34 @@ optional value counts as absent. `fullstack_generation` now has a contract on
 every step output and on every input that comes from another step. Workflow
 inputs are still checked by the workflow's own `inputs` block.
 
+**A third kind, `present`.** It rejects null, blank text and placeholder objects
+but accepts an empty list or map, for results that can truthfully have no entries:
+the style issues of a clean file, or the disagreements between reviewers who agree.
+An absent value still fails, because it cannot be told apart from a check that
+never ran.
+
+**A fourth kind, `label`.** It accepts one word, from `values` when those are listed,
+for a status or pick that a condition, a loop or a vote compares. In live native runs
+a model returned `{"status": "APPROVED", "round": 2}`. `non_empty` accepted it, the
+condition compared a map with `APPROVED`, and an approved review was escalated. A
+word wrapped in a map is now unwrapped, and any other shape is rejected.
+
+**Every shipped workflow is covered.** Live runs of the other workflows reported
+success with an empty root cause, no security findings, and verdicts on a file no
+reviewer had opened. They now have contracts on every handoff, and
+`tests/test_workflow_contracts.py` fails when a new step leaves one out.
+
+**`code_artifact` checks syntax.** Python files are compiled, never run, and JSON
+files parsed. A file that does not parse is rejected with its path and line. Other
+languages are not checked.
+
+**No-LLM mode checks code only.** `AGENTIC_NO_LLM=1` tests a workflow's wiring with
+placeholder text, so a report or verdict cannot exist there. `non_empty`,
+`present` and `label` contracts are skipped; `code_artifact` contracts still apply.
+
 ## Scope boundary and follow-up
 
-This ADR implements typed inline content validation for one artifact kind and
-one production workflow. It does **not** complete ADR-034's path-first design.
+This ADR implements typed inline content validation. It does **not** complete ADR-034's path-first design.
 ADR-034 remains Proposed until authoritative run-scoped paths, persistence,
 security boundaries, and broader workflow migration are implemented and
 verified.
@@ -126,4 +150,4 @@ Implementation references:
 - `agentic-workflows-v2/agentic_v2/artifact_contracts.py`
 - `agentic-workflows-v2/agentic_v2/engine/step.py`
 - `agentic-workflows-v2/agentic_v2/langchain/graph_wiring.py`
-- `agentic-workflows-v2/agentic_v2/workflows/definitions/fullstack_generation.yaml`
+- `agentic-workflows-v2/agentic_v2/workflows/definitions/`

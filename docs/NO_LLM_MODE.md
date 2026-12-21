@@ -64,6 +64,8 @@ Placeholder mode does not test:
 - structured JSON or Pydantic output from a model;
 - tool calls selected by a model;
 - token-by-token streaming;
+- `non_empty` and `present` step contracts, which are skipped because placeholder
+  text holds no report or verdict (`code_artifact` contracts still apply);
 - content quality or evaluation quality;
 - latency, retry, fallback, or cost behavior; or
 - provider SDK request and response compatibility.
