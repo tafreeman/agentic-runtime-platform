@@ -74,6 +74,10 @@ inputs:
       backend: fastapi
       database: postgresql
 
+# Every value one step hands to another has a contract, checked where it is
+# produced and again where it is read (ADR-052). code_artifact is a file map;
+# non_empty is any other value that must be present. An output has one name;
+# older names are read as aliases but never asked for.
 steps:
   # Phase 1: Architecture (no dependencies - runs first)
   - name: design_architecture
@@ -88,11 +92,12 @@ steps:
       stack: ${inputs.tech_stack}
     outputs:
       api_spec: api_design
-      api_design: api_design
       db_schema: database_schema
-      database_schema: database_schema
       component_tree: frontend_components
-      frontend_components: frontend_components
+    output_contracts:
+      api_spec: {kind: non_empty, aliases: [api_design]}
+      db_schema: {kind: non_empty, aliases: [database_schema]}
+      component_tree: {kind: non_empty, aliases: [frontend_components]}
 
   # Phase 2: Parallel development (depends on architecture)
   - name: generate_api
@@ -110,6 +115,9 @@ steps:
     inputs:
       api_spec: ${coalesce(steps.design_architecture.outputs.api_spec, steps.design_architecture.outputs.api_design)}
       db_schema: ${coalesce(steps.design_architecture.outputs.db_schema, steps.design_architecture.outputs.database_schema)}
+    input_contracts:
+      api_spec: {kind: non_empty}
+      db_schema: {kind: non_empty}
     outputs:
       backend_code: backend_code
       backend_tests: backend_tests
@@ -125,7 +133,7 @@ steps:
 
   - name: generate_frontend
     agent: tier2_coder
-    description: Generate frontend components
+    description: Generate frontend components. Return frontend_code and frontend_tests as non-empty relative-path-to-source file maps.
     depends_on: [design_architecture]
     # Same doubled budget as generate_api: at 8192 the answer was cut off.
     model_params:
@@ -136,24 +144,31 @@ steps:
     inputs:
       components: ${coalesce(steps.design_architecture.outputs.component_tree, steps.design_architecture.outputs.frontend_components)}
       api_spec: ${coalesce(steps.design_architecture.outputs.api_spec, steps.design_architecture.outputs.api_design)}
+    input_contracts:
+      components: {kind: non_empty}
+      api_spec: {kind: non_empty}
     outputs:
-      ui_code: frontend_code
       frontend_code: frontend_code
-      ui_tests: frontend_tests
       frontend_tests: frontend_tests
+    output_contracts:
+      frontend_code: {kind: code_artifact, aliases: [ui_code]}
+      frontend_tests: {kind: code_artifact, aliases: [ui_tests]}
 
   - name: generate_migrations
     agent: tier1_generator
-    description: Generate database migrations
+    description: Generate database migrations. Return db_migrations as a non-empty relative-path-to-source file map.
     depends_on: [design_architecture]
     # No tools, as for generate_api: offered file_write and shell, the model
     # spent all 8 tool rounds on denied calls and returned no migrations.
     tools: []
     inputs:
       schema: ${coalesce(steps.design_architecture.outputs.db_schema, steps.design_architecture.outputs.database_schema)}
+    input_contracts:
+      schema: {kind: non_empty}
     outputs:
-      migrations: db_migrations
       db_migrations: db_migrations
+    output_contracts:
+      db_migrations: {kind: code_artifact, aliases: [migrations]}
 
   # Phase 3: Integration (depends on parallel phase)
   - name: generate_integration_tests
@@ -178,12 +193,14 @@ steps:
       api_spec: ${coalesce(steps.design_architecture.outputs.api_spec, steps.design_architecture.outputs.api_design)}
       db_schema: ${coalesce(steps.design_architecture.outputs.db_schema, steps.design_architecture.outputs.database_schema)}
     input_contracts:
-      backend:
-        kind: code_artifact
-        required: true
+      backend: {kind: code_artifact}
+      frontend: {kind: code_artifact}
+      api_spec: {kind: non_empty}
+      db_schema: {kind: non_empty}
     outputs:
       integration_tests: e2e_tests
-      e2e_tests: e2e_tests
+    output_contracts:
+      integration_tests: {kind: code_artifact, aliases: [e2e_tests]}
 
   # Phase 4: Review (depends on all code)
   - name: review_code
@@ -203,15 +220,21 @@ steps:
       backend_tests: ${coalesce(steps.generate_api.outputs.backend_tests, steps.generate_api.outputs.api_tests)}
       frontend_tests: ${coalesce(steps.generate_frontend.outputs.ui_tests, steps.generate_frontend.outputs.frontend_tests)}
     input_contracts:
-      backend:
-        kind: code_artifact
-        required: true
+      backend: {kind: code_artifact}
+      frontend: {kind: code_artifact}
+      migrations: {kind: code_artifact}
+      tests: {kind: code_artifact}
+      backend_tests: {kind: code_artifact}
+      frontend_tests: {kind: code_artifact}
     outputs:
       review_report: code_review
-      code_review: code_review
       overall_status: overall_status
       suggested_fixes: fixes
-      fixes: fixes
+    output_contracts:
+      review_report: {kind: non_empty, aliases: [code_review]}
+      # The verdict is also in review_report, and an approval has no fixes.
+      overall_status: {kind: non_empty, required: false}
+      suggested_fixes: {kind: non_empty, required: false, aliases: [fixes]}
 
   # Phase 4.5: Rework pass (kickback path when review is not approved).
   # The steps after review_code form a single-dependency chain. On both
@@ -223,8 +246,10 @@ steps:
       Rework generated artifacts based on reviewer feedback. Return
       backend_code, frontend_code, migrations and integration_tests as
       relative-path-to-source file maps with the full content of every file
-      you changed; files you leave out keep their generated version, and an
-      artifact you did not change can be omitted. Also return a rework_report.
+      you changed; files you leave out keep their generated version. When you
+      changed nothing in an artifact, leave that artifact out completely: no
+      block for it, and no "unchanged" or "no changes" note in its place.
+      Always return a rework_report that says what you changed.
     depends_on: [review_code]
     # The verdict can come back under either review alias, and models do not
     # always keep the reviewer prompt's upper case. A missing verdict still
@@ -242,9 +267,12 @@ steps:
       review_report: ${coalesce(steps.review_code.outputs.review_report, steps.review_code.outputs.code_review)}
       suggested_fixes: ${coalesce(steps.review_code.outputs.suggested_fixes, steps.review_code.outputs.fixes)}
     input_contracts:
-      backend:
-        kind: code_artifact
-        required: true
+      backend: {kind: code_artifact}
+      frontend: {kind: code_artifact}
+      migrations: {kind: code_artifact}
+      tests: {kind: code_artifact}
+      review_report: {kind: non_empty}
+      suggested_fixes: {kind: non_empty, required: false}
     outputs:
       rework_report: rework_report
       backend_code: reworked_backend
@@ -254,6 +282,7 @@ steps:
     # An artifact the rework did not change may be left out (see the
     # description); apply_rework keeps the generated version.
     output_contracts:
+      rework_report: {kind: non_empty}
       backend_code:
         kind: code_artifact
         required: false
@@ -292,6 +321,13 @@ steps:
       migrations: final_migrations
       tests: final_tests
       overridden: overridden_artifacts
+    output_contracts:
+      backend: {kind: code_artifact}
+      frontend: {kind: code_artifact}
+      migrations: {kind: code_artifact}
+      tests: {kind: code_artifact}
+      # Empty when the rework changed no code.
+      overridden: {kind: non_empty, required: false}
 
   # Phase 4.7: One bounded re-review, only when the rework changed code, so
   # the final verdict describes the code that ships.
@@ -314,15 +350,23 @@ steps:
       backend_tests: ${coalesce(steps.generate_api.outputs.backend_tests, steps.generate_api.outputs.api_tests)}
       frontend_tests: ${coalesce(steps.generate_frontend.outputs.ui_tests, steps.generate_frontend.outputs.frontend_tests)}
     input_contracts:
-      backend:
-        kind: code_artifact
-        required: true
+      backend: {kind: code_artifact}
+      frontend: {kind: code_artifact}
+      migrations: {kind: code_artifact}
+      tests: {kind: code_artifact}
+      backend_tests: {kind: code_artifact}
+      frontend_tests: {kind: code_artifact}
+      previous_review: {kind: non_empty}
+      rework_report: {kind: non_empty}
     outputs:
       review_report: code_review
-      code_review: code_review
       overall_status: overall_status
       suggested_fixes: fixes
-      fixes: fixes
+    output_contracts:
+      review_report: {kind: non_empty, aliases: [code_review]}
+      # The verdict is also in review_report, and an approval has no fixes.
+      overall_status: {kind: non_empty, required: false}
+      suggested_fixes: {kind: non_empty, required: false, aliases: [fixes]}
 
   # Phase 5: Final assembly (always runs; packages reworked code when present)
   - name: assemble_feature
@@ -348,11 +392,14 @@ steps:
       migrations: ${coalesce(steps.apply_rework.outputs.migrations, steps.generate_migrations.outputs.migrations, steps.generate_migrations.outputs.db_migrations)}
       tests: ${coalesce(steps.apply_rework.outputs.tests, steps.generate_integration_tests.outputs.integration_tests, steps.generate_integration_tests.outputs.e2e_tests)}
     input_contracts:
-      backend:
-        kind: code_artifact
-        required: true
+      backend: {kind: code_artifact}
+      frontend: {kind: code_artifact}
+      migrations: {kind: code_artifact}
+      tests: {kind: code_artifact}
     outputs:
       package: feature_package
+    output_contracts:
+      package: {kind: non_empty, aliases: [feature_package]}
 
 outputs:
   feature_package:

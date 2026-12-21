@@ -33,9 +33,11 @@ import ast
 import contextlib
 import logging
 import os
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from ..artifact_contracts import ArtifactContract
 from ..artifact_overlay import overlay_code_artifacts
 from ..integrations.otel import get_tracer as _get_tracer
 from ..models.router import ModelTier
@@ -623,6 +625,7 @@ async def _execute_llm_step(
     persona_prompt: str | None,
     tool_choice: str | dict[str, Any] = "auto",
     max_tokens_override: int | None = None,
+    output_contracts: Mapping[str, ArtifactContract] | None = None,
 ) -> dict[str, Any]:
     """Assemble the prompt, run the owning tool loop, and parse the output."""
     # Gather available context as step input
@@ -641,6 +644,7 @@ async def _execute_llm_step(
         expected_output_keys=expected_output_keys,
         bound_tool_names=list(bound_tools.keys()),
         persona_prompt=persona_prompt,
+        output_contracts=output_contracts,
     )
 
     # Try to get a model client from the service container
@@ -715,6 +719,7 @@ def _make_llm_step(
     tool_path: str | None = None,
     tool_choice: str | dict[str, Any] = "auto",
     max_tokens: int | None = None,
+    output_contracts: Mapping[str, ArtifactContract] | None = None,
 ) -> StepFunction:
     """Create an async step function that calls an LLM for its output.
 
@@ -766,6 +771,7 @@ def _make_llm_step(
                 tool_choice=tool_choice,
                 persona_prompt=persona_prompt,
                 max_tokens_override=max_tokens,
+                output_contracts=output_contracts,
             )
 
     _llm_step.__qualname__ = f"llm_step[{agent_name}]"
@@ -838,6 +844,7 @@ def resolve_agent(step_def: StepDefinition) -> StepDefinition:
             tool_path=step_def.metadata.get("tool_path"),
             tool_choice=step_def.metadata.get("tool_choice", "auto"),
             max_tokens=step_def.metadata.get("max_tokens"),
+            output_contracts=step_def.output_contracts,
         )
         logger.debug(
             "Resolved step '%s' -> LLM agent %s (tier %s)",

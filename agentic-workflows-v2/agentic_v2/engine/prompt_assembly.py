@@ -20,9 +20,11 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from ..artifact_contracts import ArtifactContract, output_key_instructions
 from ..prompts.registry import PROMPTS_DIR, default_registry
 from .tool_execution import parameter_spec_to_json_schema
 
@@ -185,6 +187,7 @@ def build_system_prompt(
     expected_output_keys: list[str] | None,
     bound_tool_names: list[str],
     persona_prompt: str | None,
+    output_contracts: Mapping[str, ArtifactContract] | None = None,
 ) -> str:
     """Compose the complete prompt string for a single LLM step invocation.
 
@@ -204,6 +207,8 @@ def build_system_prompt(
             or ``None`` if unconstrained.
         bound_tool_names: Names of tools available to this step (may be empty).
         persona_prompt: Pre-loaded Markdown persona text, or ``None``.
+        output_contracts: The step's output contracts. Keys whose contract is
+            ``required: false`` are listed as optional, not demanded.
 
     Returns:
         Fully assembled prompt string ready to pass as the ``user`` message.
@@ -227,9 +232,7 @@ def build_system_prompt(
     # 3. Required artifact keys
     if expected_output_keys:
         prompt_parts += [
-            "Your response MUST include <<<ARTIFACT key>>> blocks for: "
-            + ", ".join(expected_output_keys)
-            + ".",
+            output_key_instructions(expected_output_keys, output_contracts or {}),
             "Name each block with exactly one of these keys. They take "
             "precedence over any artifact name in the examples above; keep "
             "an example's content shape, but use these names.",

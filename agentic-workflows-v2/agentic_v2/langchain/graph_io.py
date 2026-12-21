@@ -22,6 +22,7 @@ except ImportError as _lg_err:  # pragma: no cover
         "Install them with: pip install langchain-core langgraph"
     ) from _lg_err
 
+from ..artifact_contracts import CODE_ARTIFACT, output_key_instructions
 from ..engine.llm_output_parsing import (
     parse_json_step_output,
     parse_llm_json_output,
@@ -152,7 +153,14 @@ def build_task_description(step: StepConfig, resolved_inputs: dict[str, Any]) ->
         f"apply, answer without tools rather than declining for lack of a "
         f"suitable tool."
     )
-    if step.outputs:
+    if any(c.kind == CODE_ARTIFACT for c in step.output_contracts.values()):
+        # Source code goes in artifact blocks, as the coder persona asks and as
+        # the native engine requests it. Inside JSON strings, models mis-escape
+        # quotes and newlines and the generated file no longer parses.
+        task_description += "\n\n" + output_key_instructions(
+            step.outputs, step.output_contracts
+        )
+    elif step.outputs:
         output_keys = list(step.outputs.keys())
         task_description += (
             f"\n\nReturn your result as JSON with these keys: {output_keys}"

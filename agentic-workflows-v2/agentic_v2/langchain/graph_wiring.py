@@ -319,6 +319,14 @@ def _build_failure_update(
             **(failure_metadata or {}),
             "lane_crossings": lane_crossings,
         }
+    if attempted_models:
+        # Every attempt, not only the last: a dead fallback model must not hide
+        # why the working model's answer was rejected.
+        failure_metadata = {
+            **(failure_metadata or {}),
+            "attempted_models": attempted_models,
+            "attempt_errors": attempt_errors,
+        }
     steps = record_step_result(
         state,
         step.name,
@@ -571,6 +579,7 @@ def _build_llm_node(
                 _get_agent_for_model,
                 response_ok=response_ok,
                 reject_last_invalid=bool(step.output_contracts),
+                rejection_diagnostics=contract_diagnostics,
                 invoke_config=invoke_config,
             )
 

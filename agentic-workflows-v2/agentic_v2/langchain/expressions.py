@@ -25,6 +25,7 @@ to the workflow run rather than being swallowed.
 
 from __future__ import annotations
 
+import ast
 import logging
 import re
 from typing import Any
@@ -38,6 +39,8 @@ _VAR_PATTERN = re.compile(r"\$\{([^}]+)\}")
 
 # coalesce(...) pattern inside an expression
 _COALESCE_PATTERN = re.compile(r"^coalesce\((.+)\)$", re.DOTALL)
+# One argument: a quoted literal (which may hold commas) or a dotted path.
+_COALESCE_ARG_PATTERN = re.compile(r"""\s*(?:'[^']*'|"[^"]*"|[^,'"]+)""")
 
 
 class ConditionEvaluationError(RuntimeError):
@@ -139,13 +142,22 @@ def _resolve_coalesce_or_path(inner: str, state: dict[str, Any]) -> Any:
     """Resolve a coalesce(...) call or a simple dotted path."""
     coal_match = _COALESCE_PATTERN.match(inner)
     if coal_match:
-        args = [a.strip() for a in coal_match.group(1).split(",")]
-        for arg in args:
-            val = _resolve_path(arg, state)
+        for arg in _COALESCE_ARG_PATTERN.findall(coal_match.group(1)):
+            val = _resolve_coalesce_arg(arg.strip(), state)
             if val is not None:
                 return val
         return None
     return _resolve_path(inner, state)
+
+
+def _resolve_coalesce_arg(arg: str, state: dict[str, Any]) -> Any:
+    """Resolve one ``coalesce()`` argument: a quoted literal or a path."""
+    if arg[:1] in {"'", '"'}:
+        try:
+            return ast.literal_eval(arg)
+        except (ValueError, SyntaxError):
+            return None
+    return _resolve_path(arg, state)
 
 
 def _resolve_path(path: str, state: dict[str, Any]) -> Any:

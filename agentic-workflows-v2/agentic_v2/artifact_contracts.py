@@ -7,7 +7,7 @@ Artifact contracts are opt-in.  Workflows without ``input_contracts`` or
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
@@ -15,7 +15,8 @@ from typing import Any
 from .llm_output_parsing import FILE_BLOCK_RE
 
 CODE_ARTIFACT = "code_artifact"
-_SUPPORTED_KINDS = frozenset({CODE_ARTIFACT})
+NON_EMPTY = "non_empty"
+_SUPPORTED_KINDS = frozenset({CODE_ARTIFACT, NON_EMPTY})
 _PLACEHOLDER_KEYS = frozenset(
     {"description", "error", "message", "note", "placeholder", "status"}
 )
@@ -182,10 +183,11 @@ def _diagnostic(
     field_name: str,
     code: str,
     message: str,
+    kind: str = CODE_ARTIFACT,
 ) -> ContractDiagnostic:
     return ContractDiagnostic(
         field=field_name,
-        kind=CODE_ARTIFACT,
+        kind=kind,
         code=code,
         message=message,
     )
@@ -351,6 +353,32 @@ def validate_code_artifact(
     ]
 
 
+def validate_non_empty(field_name: str, value: Any) -> list[ContractDiagnostic]:
+    """Validate that a value of any shape is present and carries content.
+
+    For handoffs that are not code: a design, a review verdict, a package
+    manifest. Only structure is checked. ``0`` and ``False`` are real values.
+    """
+    if value is None:
+        return [
+            _diagnostic(field_name, "missing", "is required but missing", NON_EMPTY)
+        ]
+    if isinstance(value, str) and not value.strip():
+        return [_diagnostic(field_name, "empty", "must not be blank", NON_EMPTY)]
+    if isinstance(value, (Mapping, list, tuple)) and not value:
+        return [_diagnostic(field_name, "empty", "must not be empty", NON_EMPTY)]
+    if isinstance(value, Mapping) and value.get("placeholder") is True:
+        return [
+            _diagnostic(
+                field_name,
+                "placeholder_object",
+                "is a placeholder, not a result",
+                NON_EMPTY,
+            )
+        ]
+    return []
+
+
 def _validate_value(
     field_name: str,
     value: Any,
@@ -358,6 +386,8 @@ def _validate_value(
 ) -> list[ContractDiagnostic]:
     if contract.kind == CODE_ARTIFACT:
         return validate_code_artifact(field_name, value)
+    if contract.kind == NON_EMPTY:
+        return validate_non_empty(field_name, value)
     raise AssertionError(f"Unsupported artifact contract kind: {contract.kind}")
 
 
@@ -393,12 +423,20 @@ def validate_and_normalize_artifacts(
         if selected is not None:
             normalized[field_name] = values[selected]
             continue
-        if contract.required or present_candidates:
+        # An empty optional value means the same as an absent one. Optional code
+        # is stricter: whatever is there would ship, so it must still be code.
+        validate_optional = present_candidates and contract.kind != NON_EMPTY
+        if contract.required or validate_optional:
             if candidate_diagnostics:
                 all_diagnostics.extend(candidate_diagnostics)
             else:
                 all_diagnostics.append(
-                    _diagnostic(field_name, "missing", "is required but missing")
+                    _diagnostic(
+                        field_name,
+                        "missing",
+                        "is required but missing",
+                        contract.kind,
+                    )
                 )
 
     if all_diagnostics:
@@ -407,6 +445,37 @@ def validate_and_normalize_artifacts(
         for alias in contract.aliases:
             normalized.pop(alias, None)
     return normalized
+
+
+def output_key_instructions(
+    output_keys: Iterable[str],
+    contracts: Mapping[str, ArtifactContract],
+) -> str:
+    """Tell the model which artifact blocks to write and which it may leave out.
+
+    Demanding a block for an output whose contract is ``required: false``
+    makes the model fill it with a note such as "no changes", which the
+    contract then rejects together with the rest of the answer.
+    """
+    keys = list(output_keys)
+    optional = [key for key in keys if key in contracts and not contracts[key].required]
+    required = [key for key in keys if key not in optional]
+    lines: list[str] = []
+    if required:
+        lines.append(
+            "Your response MUST include <<<ARTIFACT key>>> blocks for: "
+            + ", ".join(required)
+            + "."
+        )
+    if optional:
+        lines.append(
+            "Optional blocks: "
+            + ", ".join(optional)
+            + ". Write one only when it has real content. Otherwise leave the "
+            "block out completely: no empty block, and no note such as "
+            "'unchanged' or 'no changes'."
+        )
+    return "\n".join(lines)
 
 
 def expected_output_keys(
