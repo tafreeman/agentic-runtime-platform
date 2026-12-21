@@ -7,7 +7,10 @@ import re
 from pathlib import Path
 from typing import Any
 
+from ...settings import get_settings
+from ...utils.path_safety import is_within_base
 from ..base import BaseTool, ToolResult
+from .file_ops import _validate_path
 
 logger = logging.getLogger(__name__)
 
@@ -118,9 +121,12 @@ async def _run_search(
     logic WITHOUT calling ``SearchTool().execute`` — post-ADR-047 that would
     re-enter the structural approval gate (a latent double-consult if
     ``SearchTool`` is ever gated).
+
+    Held to ``AGENTIC_FILE_BASE_DIR`` like every other file tool, and refused
+    when that is unset: a match returns the line it was found on.
     """
     try:
-        search_path = Path(path)
+        search_path = _validate_path(path)
         if not search_path.exists():
             return ToolResult(success=False, error=f"Path does not exist: {path}")
 
@@ -136,7 +142,9 @@ async def _run_search(
             files = list(search_path.glob(file_pattern))
 
         # Filter to actual files
-        files = [f for f in files if f.is_file()]
+        # A link, or a pattern such as ``../*``, can still lead out of the folder.
+        base_dir = get_settings().agentic_file_base_dir or ""
+        files = [f for f in files if f.is_file() and is_within_base(f, base_dir)]
 
         # Search each file
         for file_path in files:

@@ -189,8 +189,8 @@ def test_shell_run_child_does_not_inherit_secrets(
 
 
 @pytest.mark.asyncio
-async def test_grep_case_sensitive_true_is_honoured(tmp_path: Path) -> None:
-    f = tmp_path / "t.txt"
+async def test_grep_case_sensitive_true_is_honoured(file_base: Path) -> None:
+    f = file_base / "t.txt"
     f.write_text("Token\ntoken\nTOKEN\n", encoding="utf-8")
 
     sensitive = await GrepTool().execute(
@@ -203,11 +203,56 @@ async def test_grep_case_sensitive_true_is_honoured(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_search_regex_default_stays_case_insensitive(tmp_path: Path) -> None:
-    f = tmp_path / "t.txt"
+async def test_search_regex_default_stays_case_insensitive(
+    file_base: Path,
+) -> None:
+    f = file_base / "t.txt"
     f.write_text("Token\ntoken\n", encoding="utf-8")
     result = await SearchTool().execute(pattern="TOKEN", path=str(f), mode="regex")
     assert len(result.data["matches"]) == 2
+
+
+# ---------------------------------------------------------------------------
+# Search containment
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("tool", [GrepTool(), SearchTool()], ids=["grep", "search"])
+async def test_search_fails_closed_without_a_base(
+    tool: GrepTool | SearchTool, tmp_path: Path, no_file_base: None
+) -> None:
+    (tmp_path / "t.txt").write_text("needle\n", encoding="utf-8")
+    result = await tool.execute(pattern="needle", path=str(tmp_path))
+    assert not result.success
+    assert "AGENTIC_FILE_BASE_DIR" in (result.error or "")
+
+
+@pytest.mark.parametrize("tool", [GrepTool(), SearchTool()], ids=["grep", "search"])
+async def test_search_refuses_a_path_outside_the_base(
+    tool: GrepTool | SearchTool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path / "base"
+    base.mkdir()
+    (tmp_path / "outside.txt").write_text("needle\n", encoding="utf-8")
+    monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(base))
+    for path in (tmp_path / "outside.txt", tmp_path, base / ".." / "outside.txt"):
+        result = await tool.execute(pattern="needle", path=str(path))
+        assert not result.success
+        assert not result.data
+
+
+async def test_search_pattern_cannot_lead_out_of_the_base(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "inside.txt").write_text("needle\n", encoding="utf-8")
+    (tmp_path / "outside.txt").write_text("needle\n", encoding="utf-8")
+    monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(base))
+    result = await SearchTool().execute(
+        pattern="needle", path=str(base), file_pattern="../*"
+    )
+    assert "outside" not in str(result.data)
 
 
 # ---------------------------------------------------------------------------
