@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased - Workflow handoffs: contracts enforced, answers asked for again
+
+- LangChain engine: when every model's answer breaks a step's output contract, the
+  first rejected model is asked again with the reason, at most twice. Before, one
+  bad answer failed the step, and the run log named only the last model tried.
+- `fullstack_generation` has a contract on every step output and every input that
+  comes from another step, using a new `non_empty` kind for values that are not code.
+  Prompts no longer demand a block for an optional output.
+- Native engine: `${...}` inside a map or list input is resolved. Before,
+  `app_improvement_review` sent its challenger and scorer the expression text
+  instead of the reviewers' findings.
+- LangChain engine: a quoted literal in `coalesce()` is used as the fallback value.
+  Before, it resolved to null.
+- Consensus steps: a reviewer that returns no verdict abstains and lowers the
+  agreement. Before, missing verdicts counted as votes, so three of them made a
+  unanimous result.
+- `agentic run` saves a log of every step under `runs/`, as the app does; `--no-log`
+  turns it off. `scripts/eval_gate.py --live --log-dir DIR` saves one for each live
+  run, and the nightly gate uploads them.
+
 ## Unreleased - LangChain engine: every tool gated, web results checked
 
 - `AGENTIC_REQUIRE_TOOL_APPROVAL` and `AGENTIC_APPROVAL_REQUIRED_TOOLS` now apply

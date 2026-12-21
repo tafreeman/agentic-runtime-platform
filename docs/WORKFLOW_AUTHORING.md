@@ -230,7 +230,18 @@ refusals, and prose that only refers to code elsewhere.
   invalid and the alias validates on its own.
 - Put the canonical expression first in downstream `coalesce()` calls. The
   contract, not `coalesce()`, decides whether content is usable.
-- Contracts are optional. `code_artifact` is the only supported kind.
+- Contracts are optional. Without one, an LLM step that leaves out a declared
+  output still counts as a success, and later steps receive null.
+- Use `kind: non_empty` for a value that is not code, such as a report or a spec.
+  It rejects null, blank text, and an empty map or list.
+- Set `required: false` on an output the model may leave out. The prompt then
+  tells the model to omit the block instead of writing "no changes", which a
+  `code_artifact` contract would reject.
+
+When an answer breaks its contract, both engines ask again. The native engine
+uses the step's retry budget. The LangChain engine tries the other model
+candidates, then asks the first rejected model again, at most twice, with the
+reason. If no answer passes, the step fails and the run log records every attempt.
 
 This inline content contract does not implement the run-scoped path
 materialization proposed in

@@ -2,6 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-07-14
+**Amended:** 2026-12-21 (see [Amendment](#amendment-2026-12-21))
 **Related:** ADR-001 (dual execution engines), ADR-014 (wire-format
 discipline), ADR-034 (path-first workflow I/O proposal)
 
@@ -81,6 +82,30 @@ fullstack run; it is useful smoke evidence, not a generated application.
 - **Implement ADR-034 path materialization now.** Deferred. Run-scoped storage,
   checkpoint migration, tool permissions, and event payloads are a larger
   architecture change.
+
+## Amendment, 2026-12-21
+
+Live runs showed three gaps in the decision above.
+
+**LangChain asks again before it gives up.** With one working model and a
+fallback that did not exist, a single rejected answer failed the step, while the
+native engine retried and passed on the same input. When no candidate meets the
+contract, the LangChain adapter now asks the first model whose answer was
+rejected again, at most twice (`CONTRACT_REASK_LIMIT`), and tells it why the
+answer was rejected. This replaces the "fails over to the next model candidate"
+half of the recovery rule above; the native engine is unchanged. A failed step
+records every attempt and its rejection in `metadata.attempt_errors`.
+
+**Optional outputs are described as optional.** Both prompts demanded a block for
+every declared output, so a model with nothing to change wrote "no changes" and
+the contract rejected the whole answer. The prompt now lists `required: false`
+outputs separately and says to leave the block out.
+
+**A second kind, `non_empty`.** It accepts any value except null, blank text and
+an empty map or list, for reports, specs and packages that are not code. An empty
+optional value counts as absent. `fullstack_generation` now has a contract on
+every step output and on every input that comes from another step. Workflow
+inputs are still checked by the workflow's own `inputs` block.
 
 ## Scope boundary and follow-up
 

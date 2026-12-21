@@ -1,6 +1,8 @@
 """Multi-model failover invocation for LangChain graph nodes.
 
-Split out of ``graph_wiring`` (re-exported there); behaviour unchanged.
+Split out of ``graph_wiring`` (re-exported there).  When no candidate meets the
+step's output contract, the first model whose answer was rejected is asked
+again with the reason (ADR-052, amendment).
 """
 
 from __future__ import annotations
