@@ -1259,6 +1259,21 @@ class TestBuildOllamaModelRouting:
     def _clean_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("OLLAMA_API_KEY", raising=False)
         monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+        monkeypatch.delenv("OLLAMA_DISABLE_THINKING", raising=False)
+
+    @pytest.mark.parametrize(("setting", "sent"), [(None, False), ("0", None)])
+    def test_reasoning_is_off_unless_the_setting_allows_it(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        setting: str | None,
+        sent: bool | None,
+    ) -> None:
+        """Hidden reasoning can use up the token limit and leave no answer."""
+        from agentic_v2.langchain.model_builders import build_ollama_model
+
+        if setting is not None:
+            monkeypatch.setenv("OLLAMA_DISABLE_THINKING", setting)
+        assert build_ollama_model("qwen3:8b", 0.0).reasoning is sent
 
     def _patch_local_names(
         self, monkeypatch: pytest.MonkeyPatch, names: frozenset[str]

@@ -142,6 +142,24 @@ async def test_attempt_callback_reports_each_physical_attempt_in_order() -> None
     assert all(not a.streaming for a in attempts)
 
 
+async def test_a_failed_model_call_is_logged_with_its_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Without this, a run only said that no provider was configured."""
+    backend = _FakeBackend(
+        [
+            RuntimeError("Ollama API error: too many concurrent requests"),
+            {"content": "recovered", "tool_calls": None},
+        ]
+    )
+    provider = SmartRouterProvider(_router_with(_CHAIN), backend, _TIER)
+
+    with caplog.at_level("WARNING"):
+        await provider.complete(_MESSAGES)
+
+    assert f"Model {_CHAIN[0]} failed: Ollama API error: too many" in caplog.text
+
+
 async def test_attempt_callback_reports_single_success_once() -> None:
     router = _router_with(("openai:gpt-4o-mini",))
     backend = _FakeBackend([{"content": "hi", "tool_calls": None}])

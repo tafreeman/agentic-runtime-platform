@@ -200,7 +200,7 @@ async def test_complete_chat_normalises_tool_calls_to_dicts() -> None:
 @pytest.mark.unit
 async def test_complete_chat_forwards_think_opt_in() -> None:
     """When the backend is configured with ``think=True`` the parameter must be
-    forwarded to the SDK ``chat`` call; the default leaves it ``None``."""
+    forwarded to the SDK ``chat`` call unchanged."""
     response = ollama.ChatResponse(
         model="qwen3:8b",
         done=True,
@@ -217,6 +217,85 @@ async def test_complete_chat_forwards_think_opt_in() -> None:
     )
 
     assert stub.calls[0]["think"] is True
+
+
+@pytest.mark.parametrize(
+    ("arguments", "sent"),
+    [
+        ('{"path": "a.py"}', {"path": "a.py"}),
+        ({"path": "a.py"}, {"path": "a.py"}),
+        ("not json", {}),
+        (None, {}),
+    ],
+)
+async def test_a_turn_after_a_tool_call_is_accepted_by_the_sdk(
+    arguments: Any, sent: dict[str, str]
+) -> None:
+    """Live, no native step on Ollama got past its first tool call."""
+    history = [
+        {"role": "user", "content": "read a.py"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "1",
+                    "type": "function",
+                    "function": {"name": "file_read", "arguments": arguments},
+                }
+            ],
+        },
+        {"role": "tool", "tool_call_id": "1", "name": "file_read", "content": "x = 1"},
+    ]
+    backend = OllamaBackend()
+    stub = _StubAsyncClient(
+        _raw_chat_response(content="done", thinking="", model="qwen3:8b")
+    )
+    backend._client = stub  # type: ignore[assignment]
+
+    await backend.complete_chat(model="ollama:qwen3:8b", messages=history)
+
+    messages = [ollama.Message(**m) for m in stub.calls[0]["messages"]]
+    assert messages[1].tool_calls[0].function.arguments == sent
+    assert [m.role for m in messages] == ["user", "assistant", "tool"]
+    assert history[1]["tool_calls"][0]["function"]["arguments"] == arguments
+
+
+@pytest.mark.parametrize(
+    ("setting", "sent"), [(None, False), ("1", False), ("0", None), ("off", None)]
+)
+async def test_reasoning_is_off_unless_the_setting_allows_it(
+    monkeypatch: pytest.MonkeyPatch, setting: str | None, sent: bool | None
+) -> None:
+    monkeypatch.delenv("OLLAMA_DISABLE_THINKING", raising=False)
+    if setting is not None:
+        monkeypatch.setenv("OLLAMA_DISABLE_THINKING", setting)
+    backend = OllamaBackend()
+    stub = _StubAsyncClient(
+        _raw_chat_response(content="ok", thinking="", model="qwen3:8b")
+    )
+    backend._client = stub  # type: ignore[assignment]
+
+    await backend.complete_chat(model="ollama:qwen3:8b", messages=[])
+
+    assert stub.calls[0]["think"] is sent
+
+
+@pytest.mark.parametrize(
+    ("done_reason", "finish_reason"),
+    [("length", "length"), ("stop", "stop"), (None, "stop")],
+)
+async def test_a_cut_off_answer_is_reported_as_length(
+    done_reason: str | None, finish_reason: str
+) -> None:
+    backend = OllamaBackend()
+    response = _raw_chat_response(content="half an ans", thinking="", model="qwen3:8b")
+    response.done_reason = done_reason
+    backend._client = _StubAsyncClient(response)  # type: ignore[assignment]
+
+    result = await backend.complete_chat(model="ollama:qwen3:8b", messages=[])
+
+    assert result["finish_reason"] == finish_reason
 
 
 @pytest.mark.unit

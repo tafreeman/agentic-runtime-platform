@@ -21,9 +21,11 @@ call time.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -41,6 +43,16 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 
+def _arguments_map(arguments: Any) -> dict[str, Any]:
+    """Return tool-call arguments as a map, or an empty one when they are not."""
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except json.JSONDecodeError:
+            return {}
+    return dict(arguments) if isinstance(arguments, Mapping) else {}
+
+
 @dataclass
 class OllamaBackend(LLMBackend):
     """Backend for Ollama local models, backed by the official ``ollama`` client.
@@ -55,10 +67,10 @@ class OllamaBackend(LLMBackend):
     preserved; only the transport is swapped.
 
     ``base_url`` honours ``OLLAMA_BASE_URL`` (matching the LangChain Ollama
-    builder), falling back to the local default. ``think`` opts reasoning
-    models into a separated chain-of-thought channel; ``None`` (the default)
-    leaves the parameter unset, preserving the pre-SDK behaviour where a
-    model only emits ``thinking`` if it does so on its own.
+    builder), falling back to the local default. ``think`` set to ``True`` or
+    ``False`` is sent as is; ``None`` (the default) uses
+    :func:`~agentic_v2.models.ollama_discovery.ollama_think_setting`, which
+    turns reasoning off unless ``OLLAMA_DISABLE_THINKING=0``.
     """
 
     base_url: str = field(
@@ -119,7 +131,11 @@ class OllamaBackend(LLMBackend):
         degrading gracefully for models that reject the parameter. See
         ADR-036 (open decision: think policy).
         """
-        return self.think
+        if self.think is not None:
+            return self.think
+        from .ollama_discovery import ollama_think_setting
+
+        return ollama_think_setting()
 
     @staticmethod
     def _tool_calls_to_dicts(message: Any) -> list[dict[str, Any]] | None:
@@ -134,6 +150,37 @@ class OllamaBackend(LLMBackend):
         if not tool_calls:
             return None
         return [tool_call.model_dump() for tool_call in tool_calls]
+
+    @staticmethod
+    def _to_ollama_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Return *messages* with the arguments of earlier tool calls as maps.
+
+        The engine keeps them as JSON text, the OpenAI form. The SDK
+        accepts only a map, so every turn after a tool call was refused.
+        """
+        converted: list[dict[str, Any]] = []
+        for message in messages:
+            calls = message.get("tool_calls")
+            if not calls:
+                converted.append(message)
+                continue
+            converted.append(
+                {
+                    **message,
+                    "tool_calls": [
+                        {
+                            "function": {
+                                "name": call["function"]["name"],
+                                "arguments": _arguments_map(
+                                    call["function"].get("arguments")
+                                ),
+                            }
+                        }
+                        for call in calls
+                    ],
+                }
+            )
+        return converted
 
     async def complete(
         self,
@@ -190,7 +237,7 @@ class OllamaBackend(LLMBackend):
         try:
             response = await client.chat(
                 model=model_name,
-                messages=messages,
+                messages=self._to_ollama_messages(messages),
                 tools=tools or None,
                 think=self._resolve_think(model_name),
                 options={"num_predict": max_tokens, "temperature": temperature},
@@ -203,7 +250,8 @@ class OllamaBackend(LLMBackend):
             "content": message.content or "",
             "thinking": getattr(message, "thinking", None) or "",
             "tool_calls": self._tool_calls_to_dicts(message),
-            "finish_reason": "stop",
+            # "length" means the answer was cut off at ``num_predict``.
+            "finish_reason": "length" if response.done_reason == "length" else "stop",
             "model": model_name,
             "_raw_ollama": response.model_dump(),
         }

@@ -780,6 +780,9 @@ def build_ollama_model(model_name: str, temperature: float) -> Any:
     cloud-catalog models are listed by discovery but 404 at execution time.
     Without an API key, behavior is unchanged.
 
+    Reasoning is requested off unless ``OLLAMA_DISABLE_THINKING=0`` (see
+    :func:`agentic_v2.models.ollama_discovery.ollama_think_setting`).
+
     Parameters
     ----------
     model_name:
@@ -810,6 +813,7 @@ def build_ollama_model(model_name: str, temperature: float) -> Any:
         ENV_API_KEY,
         ENV_BASE_URL,
         is_served_locally,
+        ollama_think_setting,
     )
 
     base_url = os.environ.get(ENV_BASE_URL, DEFAULT_LOCAL_HOST)
@@ -825,6 +829,7 @@ def build_ollama_model(model_name: str, temperature: float) -> Any:
         model=model_name,
         base_url=base_url,
         temperature=temperature,
+        reasoning=ollama_think_setting(),
         client_kwargs=client_kwargs,
         async_client_kwargs=client_kwargs,
     )
