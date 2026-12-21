@@ -177,6 +177,10 @@ steps:
     agent: tier3_reviewer
     description: Review all generated code
     depends_on: [generate_api, generate_frontend, generate_migrations, generate_integration_tests]
+    # No tools: the code under review is in the inputs. Offered read and
+    # search tools, the reviewer sometimes used all its tool rounds and
+    # returned no verdict (live gate, 2026-12-21).
+    tools: []
     inputs:
       backend: ${coalesce(steps.generate_api.outputs.backend_code, steps.generate_api.outputs.api_code)}
       frontend: ${coalesce(steps.generate_frontend.outputs.ui_code, steps.generate_frontend.outputs.frontend_code)}
@@ -276,6 +280,10 @@ steps:
     agent: tier3_reviewer
     description: Re-review the reworked code against the first review's findings
     depends_on: [apply_rework]
+    # No tools: the code under review is in the inputs. Offered read and
+    # search tools, the reviewer sometimes used all its tool rounds and
+    # returned no verdict (live gate, 2026-12-21).
+    tools: []
     when: ${steps.apply_rework.outputs.overridden}
     inputs:
       backend: ${coalesce(steps.apply_rework.outputs.backend, steps.generate_api.outputs.backend_code, steps.generate_api.outputs.api_code)}
