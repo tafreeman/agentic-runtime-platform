@@ -93,9 +93,10 @@ native engine retried and passed on the same input. When no candidate meets the
 contract, the LangChain adapter now asks the first model whose answer was
 rejected again, at most twice (`CONTRACT_REASK_LIMIT`), and tells it why the
 answer was rejected. This replaces the "fails over to the next model candidate"
-half of the recovery rule above; the native engine is unchanged. A failed step
-records every attempt in `metadata.attempt_errors`, with the reason and the start
-and end of the rejected answer.
+half of the recovery rule above. The native engine keeps its retry budget, and its
+retries now carry the reason too; before, they repeated the same request. Both
+engines record every failed attempt and its reason in `metadata.attempt_errors`; the
+LangChain engine also keeps the start and end of the rejected answer.
 
 **LangChain asks for code in artifact blocks.** It used to ask for JSON, where
 models mis-escape source text. The prompt now carries the native engine's format

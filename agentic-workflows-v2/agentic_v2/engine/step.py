@@ -16,16 +16,22 @@ if TYPE_CHECKING:
 from ..artifact_contracts import (
     ArtifactContract,
     ArtifactContractError,
+    describe_rejection,
     enforced_contracts,
     validate_and_normalize_artifacts,
 )
 from ..contracts import ReviewStatus, StepResult, StepStatus
 from ..models import ModelTier
 from .context import ExecutionContext
+from .llm_placeholder import LLM_UNAVAILABLE_STATUS
 
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
+
+# Where a retry finds why the step's previous answer broke its contract. Kept in
+# the child context's metadata, so it never becomes a workflow variable.
+REJECTED_ANSWER_KEY = "rejected_answer"
 
 
 class RetryStrategy(str, Enum):
@@ -394,6 +400,13 @@ class StepExecutor:
                 # Raised while unwinding from the deadline's cancellation.
                 # Timeouts do not retry, whatever the function raised.
                 return await self._handle_timeout(step_def, ctx, result)
+            if (
+                isinstance(e, ArtifactContractError)
+                and result.output_data.get("status") != LLM_UNAVAILABLE_STATUS
+            ):
+                child_ctx.metadata[REJECTED_ANSWER_KEY] = describe_rejection(
+                    item.as_dict() for item in e.diagnostics
+                )
             return await self._handle_exception(step_def, ctx, result, e, attempt)
 
     async def _handle_success(

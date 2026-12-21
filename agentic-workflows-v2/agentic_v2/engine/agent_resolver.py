@@ -34,7 +34,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-from ..artifact_contracts import ArtifactContract
+from ..artifact_contracts import ArtifactContract, reask_note
 from ..artifact_overlay import overlay_code_artifacts
 from ..integrations.otel import get_tracer as _get_tracer
 from ..models.router import ModelTier
@@ -55,7 +55,7 @@ from .prompt_assembly import (
     build_system_prompt,
     load_agent_system_prompt,
 )
-from .step import StepDefinition, StepFunction
+from .step import REJECTED_ANSWER_KEY, StepDefinition, StepFunction
 from .tool_execution import (
     MAX_TOOL_CALLS_PER_ROUND,
     MAX_TOOL_RESULT_CHARS,
@@ -571,6 +571,9 @@ async def _execute_llm_step(
         persona_prompt=persona_prompt,
         output_contracts=output_contracts,
     )
+
+    if rejected := ctx.metadata.get(REJECTED_ANSWER_KEY):
+        prompt = f"{prompt}\n{reask_note(rejected)}"
 
     # Try to get a model client from the service container
     try:

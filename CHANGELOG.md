@@ -52,6 +52,8 @@
 - **Security:** the native `search` and `grep` tools are held to
   `AGENTIC_FILE_BASE_DIR`, and refused when it is unset, as documented for file tools.
   Before, a model could search any file the process could read.
+- Native engine: a step asked again after a rejected answer is told what was wrong, as
+  on the LangChain engine. Before, it got the same request and no reason.
 - Native engine: the run log keeps the reason for every failed attempt of a step. Before,
   a step that recovered on a retry left no trace of what went wrong.
 - LangChain engine: when no model answers because of a passing error, such as a

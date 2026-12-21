@@ -248,10 +248,10 @@ or JSON file that does not parse.
   tells the model to omit the block instead of writing "no changes", which a
   `code_artifact` contract would reject.
 
-When an answer breaks its contract, both engines ask again. The native engine
-uses the step's retry budget. The LangChain engine tries the other model
-candidates, then asks the first rejected model again, at most twice, with the
-reason. If no answer passes, the step fails and the run log records every attempt.
+When an answer breaks its contract, both engines ask again and tell the model what
+was wrong. The native engine uses the step's retry budget. The LangChain engine tries
+the other model candidates, then asks the first rejected model again, at most twice.
+If no answer passes, the step fails. The run log records why each attempt was rejected.
 
 This inline content contract does not implement the run-scoped path
 materialization proposed in

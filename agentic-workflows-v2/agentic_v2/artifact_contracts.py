@@ -96,6 +96,20 @@ class ArtifactContractError(ValueError):
         super().__init__(f"Artifact contract validation failed: {summary}")
 
 
+def describe_rejection(diagnostics: Iterable[Mapping[str, str]]) -> str:
+    """Join contract diagnostics into one line (field and reason, no content)."""
+    return "; ".join(f"{item['field']} {item['message']}" for item in diagnostics)
+
+
+def reask_note(reason: str) -> str:
+    """Tell a model why its previous answer was rejected, on either engine."""
+    return (
+        f"Your previous answer to this task was rejected: {reason}. Return the "
+        "complete answer again with that corrected. Leave an optional block out "
+        "completely when you have no content for it."
+    )
+
+
 class ArtifactContractConfigError(ValueError):
     """Raised when a workflow declares an invalid artifact contract."""
 

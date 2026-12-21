@@ -20,7 +20,8 @@ from agentic_v2.artifact_contracts import (
     output_key_instructions,
     validate_and_normalize_artifacts,
 )
-from agentic_v2.contracts import StepStatus
+from agentic_v2.contracts import StepResult, StepStatus
+from agentic_v2.engine import agent_resolver
 from agentic_v2.engine.context import ExecutionContext
 from agentic_v2.engine.prompt_assembly import (
     SENTINEL_OUTPUT_INSTRUCTIONS,
@@ -313,3 +314,52 @@ async def test_native_log_keeps_why_a_recovered_step_was_retried() -> None:
     (attempt,) = result.metadata["attempt_errors"]
     assert attempt["attempt"] == 1
     assert "backend_code" in attempt["error"]
+
+
+async def _run_native_step(
+    monkeypatch: pytest.MonkeyPatch, replies: list[str | Exception]
+) -> tuple[StepResult, list[str]]:
+    """Run one native code step against scripted answers; return its prompts."""
+    prompts: list[str] = []
+
+    async def answer(**call: Any) -> tuple[str, str, int, int]:
+        prompts.append(call["messages"][0]["content"])
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply, "beam:cloud", 10, 0
+
+    monkeypatch.setattr(agent_resolver, "_run_native_tool_loop", answer)
+    step = agent_resolver.resolve_agent(
+        StepDefinition(
+            name="developer_rework",
+            description="Fix the review findings.",
+            retry=RetryConfig(max_retries=1, base_delay_seconds=0),
+            output_mapping={"backend_code": "backend_code"},
+            output_contracts={"backend_code": ArtifactContract(kind="code_artifact")},
+            metadata={"agent": "tier2_coder", "tools": [], "tool_path": "native"},
+        )
+    )
+    return await StepExecutor().execute(step, ExecutionContext()), prompts
+
+
+async def test_native_tells_the_model_why_its_answer_was_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    refused = json.dumps({"backend_code": "I cannot provide it."})
+    result, prompts = await _run_native_step(monkeypatch, [refused, _ACCEPTED])
+
+    assert result.status == StepStatus.SUCCESS
+    assert "was rejected" not in prompts[0]
+    assert "Your previous answer to this task was rejected: backend_code" in prompts[1]
+
+
+async def test_native_does_not_blame_the_model_for_a_failed_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result, prompts = await _run_native_step(
+        monkeypatch, [ConnectionError("connection reset"), _ACCEPTED]
+    )
+
+    assert result.status == StepStatus.SUCCESS
+    assert "was rejected" not in prompts[1]

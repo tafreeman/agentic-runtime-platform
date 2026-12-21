@@ -20,6 +20,7 @@ except ImportError as _lg_err:  # pragma: no cover
         "Install them with: pip install langchain-core langgraph"
     ) from _lg_err
 
+from ..artifact_contracts import describe_rejection, reask_note
 from .config import StepConfig
 from .graph_io import (
     _find_last_ai_message,
@@ -52,11 +53,6 @@ REJECTED_RESPONSE_LOG_CHARS = 4000
 CUT_OFF_REASONS = frozenset({"length", "max_tokens"})
 
 
-def _describe_rejection(diagnostics: list[dict[str, str]]) -> str:
-    """Join contract diagnostics into one line (field and reason, no content)."""
-    return "; ".join(f"{d['field']} {d['message']}" for d in diagnostics)
-
-
 def _describe_ending(agent_result: dict[str, Any], response_text: str) -> str:
     """Say how an unusable answer ended: cut off, empty, or "" for neither."""
     message = _find_last_ai_message(agent_result.get("messages", []))
@@ -76,16 +72,6 @@ def _shorten(text: str, limit: int = REJECTED_RESPONSE_LOG_CHARS) -> str:
     half = limit // 2
     left_out = len(text) - 2 * half
     return f"{text[:half]}\n[... {left_out} characters left out ...]\n{text[-half:]}"
-
-
-def _reask_prompt(task_description: str, reason: str) -> str:
-    """Return the task with the reason its previous answer was rejected."""
-    return (
-        f"{task_description}\n\n"
-        f"Your previous answer to this task was rejected: {reason}. Return the "
-        "complete answer again with that corrected. Leave an optional block out "
-        "completely when you have no content for it."
-    )
 
 
 def _invoke_with_failover(
@@ -146,7 +132,9 @@ def _invoke_with_failover(
         elif not pending and rejected is not None:
             reasks_left -= 1
             rejected_model, reason = rejected
-            pending.append((rejected_model, _reask_prompt(task_description, reason)))
+            pending.append(
+                (rejected_model, f"{task_description}\n\n{reask_note(reason)}")
+            )
         model_id, prompt = pending.popleft()
         attempted_models.append(model_id)
         if previous_model_id is not None:
@@ -193,7 +181,7 @@ def _invoke_with_failover(
             )
             if invalid_response and (pending or reject_last_invalid):
                 diagnostics = [dict(item) for item in rejection_diagnostics or []]
-                reason = _describe_rejection(diagnostics) or "no declared output found"
+                reason = describe_rejection(diagnostics) or "no declared output found"
                 ending = _describe_ending(agent_result, response_text)
                 if ending:
                     reason = f"{ending}; {reason}"
