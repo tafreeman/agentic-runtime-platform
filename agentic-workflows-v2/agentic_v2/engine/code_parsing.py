@@ -10,7 +10,7 @@ import ast
 import logging
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -19,23 +19,66 @@ logger = logging.getLogger(__name__)
 # file cannot fill a model's whole context window.
 MAX_SOURCE_CHARS = 60_000
 
-# One line that ends in a file suffix and has none of the characters that only
-# code has. ``def f(): pass`` and ``x = 1`` are inline code, not missing files.
-_PATH_RE = re.compile(r"^[^\n\r=;{}\"'<>|*?]+\.[A-Za-z0-9]{1,8}$")
+# A relative path has none of the characters that only code has, and no spaces
+# unless it ends in a file suffix.
+_RELATIVE_PATH_RE = re.compile(
+    r"^(?:[^\s=;{}\"<>|*?`]+|[^=;{}\"<>|*?`]+\.[A-Za-z0-9]{1,8})$"
+)
+
+# ``src/my-app.py`` also parses as Python: names, divided and subtracted.
+_PATH_LIKE_NODES = (
+    ast.Expr,
+    ast.Name,
+    ast.Attribute,
+    ast.BinOp,
+    ast.UnaryOp,
+    ast.Constant,
+    ast.operator,
+    ast.unaryop,
+    ast.expr_context,
+)
+
+
+def _is_python_code(text: str) -> bool:
+    """Return True when *text* is Python that cannot also be a path."""
+    try:
+        body = ast.parse(text).body
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return False
+    return not all(
+        isinstance(node, _PATH_LIKE_NODES)
+        for statement in body
+        for node in ast.walk(statement)
+    )
+
+
+def file_path_in(code_file: str) -> str | None:
+    """Return the path *code_file* holds, or ``None`` when it is inline code.
+
+    Decided from the text alone. The server can then check a path before
+    anything touches the disk, and text taken for code is never opened
+    as a file.
+    """
+    text = code_file.strip()
+    if not text or not text.isprintable() or _is_python_code(text):
+        return None  # A line break is not printable, so code of two lines ends here.
+    if PureWindowsPath(text).anchor or _RELATIVE_PATH_RE.match(text):
+        return text
+    return None
 
 
 def _read_source(code_file: str) -> tuple[str, str | None]:
     """Return ``(source, error)`` for a file path or inline code."""
-    # os.path.exists, not Path.exists: inline code longer than a file name
-    # makes stat() raise ENAMETOOLONG, which only the former maps to False.
-    if os.path.exists(code_file):
-        path = Path(code_file)
-        if path.is_dir():
-            return "", f"Not a file: {code_file}"
-        return path.read_text(encoding="utf-8", errors="replace"), None
-    if _PATH_RE.match(code_file.strip()):
-        return "", f"File not found: {code_file}"
-    return code_file, None
+    path = file_path_in(code_file)
+    if path is None:
+        return code_file, None
+    # os.path.exists, not Path.exists: a path longer than a file name makes
+    # stat() raise ENAMETOOLONG, which only the former maps to False.
+    if not os.path.exists(path):
+        return "", f"File not found: {path}"
+    if os.path.isdir(path):
+        return "", f"Not a file: {path}"
+    return Path(path).read_text(encoding="utf-8", errors="replace"), None
 
 
 def parse_code(code_file: str | None) -> dict[str, Any]:

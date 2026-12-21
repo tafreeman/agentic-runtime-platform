@@ -57,6 +57,9 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         AGENTIC_NO_LLM: '1',
+        // The specs name files such as sample.py; the server refuses any path
+        // outside this folder.
+        AGENTIC_FILE_BASE_DIR: path.resolve(__dirname, '..'),
       },
       stdout: 'pipe',
       stderr: 'pipe',

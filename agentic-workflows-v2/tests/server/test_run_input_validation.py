@@ -381,11 +381,42 @@ class TestCodeFileStaysInsideTheBaseDir:
             with pytest.raises(HTTPException):
                 run_code_review(str(path), base)
 
-    @pytest.mark.parametrize("code", ["def f():\n    return 1\n", "no/such.py"])
-    def test_inline_code_and_missing_files_reach_the_run(
-        self, run_code_review: Any, code: str
-    ) -> None:
+    @pytest.mark.parametrize("code", ["def f():\n    return 1\n", "import os.path"])
+    def test_inline_code_reaches_the_run(self, run_code_review: Any, code: str) -> None:
         run_code_review(code, None)
+
+    def test_the_answer_does_not_say_whether_a_file_exists(
+        self, run_code_review: Any, tmp_path: Path
+    ) -> None:
+        base = tmp_path / "repo"
+        base.mkdir()
+        present = tmp_path / "present.py"
+        present.write_text("x = 1\n", encoding="utf-8")
+        answers = []
+        for path in (present, tmp_path / "missing.py"):
+            with pytest.raises(HTTPException) as error:
+                run_code_review(str(path), base)
+            answers.append((error.value.status_code, error.value.detail))
+        assert answers[0] == answers[1]
+
+    def test_a_missing_file_inside_the_base_dir_reaches_the_run(
+        self, run_code_review: Any, tmp_path: Path
+    ) -> None:
+        run_code_review(str(tmp_path / "missing.py"), tmp_path)
+
+    def test_only_inputs_the_parser_reads_are_checked(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        settings = SimpleNamespace(agentic_file_base_dir=None)
+        monkeypatch.setattr(workflows, "get_settings", lambda: settings)
+        workflow = load_workflow_config("code_review")
+        inputs = {"code_file": "import os.path", "review_depth": "quick"}
+        workflows._reject_files_outside_base(workflow, inputs)
+        # The parser reads this name from the context even when undeclared.
+        with pytest.raises(HTTPException):
+            workflows._reject_files_outside_base(
+                workflow, {**inputs, "file_path": "secret.txt"}
+            )
 
     def test_the_run_endpoint_applies_the_rule(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch

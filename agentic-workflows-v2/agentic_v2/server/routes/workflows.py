@@ -24,7 +24,7 @@ Pure result helpers live in :mod:`~agentic_v2.server.result_normalization`.
 from __future__ import annotations
 
 import logging
-import os
+import re
 import uuid
 from typing import Annotated, Any, Optional
 
@@ -33,6 +33,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from ...contracts import StepStatus
 from ...core.errors import NoProviderConfiguredError
 from ...core.tenant import TenantContext, get_tenant_context, tenant_dataset_dir
+from ...engine.code_parsing import file_path_in
 from ...langchain.config import (
     get_workflow_path,
     load_workflow_config,
@@ -473,20 +474,30 @@ def _resolve_run_model_pack(
     return model_pack, model_pack_source
 
 
+# Names the parser looks up itself, whatever its step declares.
+_PARSER_INPUT_NAMES = frozenset({"file_path", "code_file"})
+_INPUT_REFERENCE_RE = re.compile(r"\binputs\.(\w+)")
+
+
 def _reject_files_outside_base(workflow_def: Any, inputs: dict[str, Any]) -> None:
     """Refuse an input that names a file the file tools could not read.
 
     A ``tier0_parser`` step hands the whole file to the model and the run
     record, so an API caller is held to ``AGENTIC_FILE_BASE_DIR`` like every
     file tool. Inline code and files the server wrote itself are unaffected.
+    The disk is not consulted, so the answer never says whether a file exists.
     """
-    if not any(step.agent == "tier0_parser" for step in workflow_def.steps):
+    parsers = [step for step in workflow_def.steps if step.agent == "tier0_parser"]
+    if not parsers:
         return
+    names = _PARSER_INPUT_NAMES.union(
+        *(_INPUT_REFERENCE_RE.findall(str(step.inputs)) for step in parsers)
+    )
     base_dir = get_settings().agentic_file_base_dir
-    for name, value in inputs.items():
-        if not isinstance(value, str) or not os.path.exists(value):
-            continue
-        if base_dir and is_within_base(value, base_dir):
+    for name in sorted(names & inputs.keys()):
+        value = inputs[name]
+        path = file_path_in(str(value)) if value else None
+        if path is None or (base_dir and is_within_base(path, base_dir)):
             continue
         raise HTTPException(
             status_code=422,
