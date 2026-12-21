@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..core.errors import ConfigurationError
+from .llm_placeholder import is_unavailable_value
 
 __all__ = [
     "ConsensusResult",
@@ -152,7 +153,9 @@ def majority_vote(
     Each sample is optionally passed through ``extract`` (e.g. to pull the final
     answer out of a chain-of-thought response), then canonicalized via ``key``
     (default :func:`canonical_key`) into a bucket.  The bucket with the most
-    votes wins; ties break toward the first-seen bucket.
+    votes wins; ties break toward the first-seen bucket.  A ``None`` sample or
+    a model-unavailable marker is an abstention: it is never a vote, but it stays
+    in the total, so a missing answer lowers the agreement.
 
     Args:
         samples: Candidate answers to vote on.  Not mutated.
@@ -174,16 +177,18 @@ def majority_vote(
     first_seen: dict[str, Any] = {}
     for raw in raw_samples:
         candidate = extract(raw) if extract is not None else raw
+        if candidate is None or is_unavailable_value(candidate):
+            continue  # no answer: abstains, but still counts in the total
         bucket = key_fn(candidate)
         votes[bucket] = votes.get(bucket, 0) + 1
         first_seen.setdefault(bucket, raw)
 
     total = len(raw_samples)
-    if total == 0:
+    if not votes:
         return ConsensusResult(
             winner=None,
             votes={},
-            total_samples=0,
+            total_samples=total,
             agreement=0.0,
             tied=False,
             meets_threshold=min_agreement <= 0.0,

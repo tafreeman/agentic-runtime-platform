@@ -6,6 +6,7 @@ import itertools
 
 import pytest
 
+from agentic_v2.engine.agent_resolver import _build_placeholder_output
 from agentic_v2.engine.consensus import (
     ConsensusResult,
     canonical_key,
@@ -201,3 +202,30 @@ class TestSelfConsistency:
 
         with pytest.raises(KeyError):
             await self_consistency(generate, n=2, return_exceptions=False)
+
+
+class TestAbstentions:
+    """A reviewer that returns no verdict abstains; it does not vote."""
+
+    def test_missing_answer_lowers_agreement_without_forcing_a_tie(self) -> None:
+        result = majority_vote(["approve", None, "approve"], min_agreement=0.7)
+        assert result.winner == "approve"
+        assert result.votes == {"approve": 2}
+        assert result.total_samples == 3
+        assert result.agreement == pytest.approx(2 / 3)
+        assert not result.meets_threshold
+
+    def test_all_missing_answers_reach_no_agreement(self) -> None:
+        result = majority_vote([None, None, None], min_agreement=0.5)
+        assert result.winner is None
+        assert result.agreement == 0.0
+        assert result.total_samples == 3
+        assert not result.meets_threshold
+
+    def test_model_unavailable_markers_are_not_votes(self) -> None:
+        placeholder = _build_placeholder_output(
+            "reviewer", "review", ["verdict"], RuntimeError("down")
+        )
+        result = majority_vote([placeholder["verdict"]] * 3, min_agreement=0.5)
+        assert result.votes == {}
+        assert not result.meets_threshold

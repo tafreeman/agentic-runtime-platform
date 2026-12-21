@@ -42,6 +42,15 @@ def is_llm_unavailable_placeholder(output: Any) -> bool:
     return all(isinstance(output.get(key), str) for key in _PLACEHOLDER_STR_KEYS)
 
 
+def is_unavailable_value(value: Any) -> bool:
+    """Return True for the marker that stands in for one missing output value."""
+    return (
+        isinstance(value, dict)
+        and value.get("placeholder") is True
+        and value.get("reason") == LLM_UNAVAILABLE_STATUS
+    )
+
+
 def classify_failure(error: BaseException) -> str:
     """Return the placeholder ``reason`` for an exception from an LLM call."""
     from ..models.sanitization_dispatch import PromptBlockedError
