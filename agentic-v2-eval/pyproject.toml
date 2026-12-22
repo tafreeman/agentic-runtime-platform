@@ -19,6 +19,7 @@ agentic-tools = { workspace = true }
 
 [project.optional-dependencies]
 dev = [
+    "agentic-tools[langchain,llm,media]",
     "pytest>=7.0",
     "pytest-cov>=4.0",
     "pytest-asyncio>=0.21.0",
