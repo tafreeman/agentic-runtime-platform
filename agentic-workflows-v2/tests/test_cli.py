@@ -124,6 +124,33 @@ class TestCLIValidate:
         assert "Steps:" in result.stdout
         assert "Inputs:" in result.stdout
 
+    def test_validate_strict_fails_on_undeclared_output(self, tmp_path):
+        """--strict turns an unresolved output reference into a failure."""
+        workflow = tmp_path / "typo.yaml"
+        workflow.write_text(
+            """
+name: typo
+steps:
+  - name: parse
+    agent: tier0_parser
+    description: Parse the input
+    outputs:
+      tree: parsed_tree
+  - name: review
+    agent: tier2_reviewer
+    description: Review the tree
+    depends_on: [parse]
+    inputs:
+      tree: ${steps.parse.outputs.tre}
+""",
+            encoding="utf-8",
+        )
+
+        result = runner.invoke(app, ["validate", str(workflow), "--strict"])
+
+        assert result.exit_code == 1
+        assert "tre" in result.stdout
+
     def test_validate_nonexistent(self):
         """Validate nonexistent workflow fails."""
         result = runner.invoke(app, ["validate", "nonexistent_workflow"])

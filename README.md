@@ -235,7 +235,7 @@ The [five-minute demo](docs/DEMO.md) walks through a run in the dashboard.
 |---|---|
 | `agentic run WORKFLOW --input FILE` | Run a built-in workflow by name, or a YAML file by path. Add `--adapter native`, `--output result.json`, `--dry-run`, or `--verbose`. |
 | `agentic compare WORKFLOW --input FILE` | Run the same workflow on several engines and compare status, step count, and time. |
-| `agentic validate WORKFLOW` | Check a workflow without running it. Needs the `langchain` extra. |
+| `agentic validate WORKFLOW` | Check a workflow without running it. Add `--strict` to fail on warnings, for use in CI. Needs the `langchain` extra. |
 | `agentic list workflows` | List workflows. Also accepts `agents`, `tools`, or `adapters`. |
 | `agentic serve` | Start the API server. It also serves the dashboard if you built it (`ui/dist`). Needs the `server` extra. |
 | `agentic resume NAME` | Load a saved run checkpoint and report which tracked files changed since. |
@@ -403,6 +403,7 @@ to hit:
 
 ## Project status
 
+- `main` is well ahead of the last tag, `v0.3.0`.
 - Active development. Package versions: `agentic-workflows-v2` 0.1.0,
   `agentic-tools` 0.1.0, `agentic-v2-eval` 0.3.0. The next platform release
   is planned as `v0.4.0-rc.1` (see [`release-manifest.toml`](release-manifest.toml)

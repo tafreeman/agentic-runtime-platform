@@ -561,6 +561,11 @@ def validate(
         "-v",
         help="Show detailed validation info",
     ),
+    strict: bool = typer.Option(
+        False,
+        "--strict",
+        help="Fail on warnings too, such as a reference to an undeclared output.",
+    ),
 ):
     """Validate a workflow definition without executing it.
 
@@ -581,9 +586,9 @@ def validate(
     else:
         lint_violations = lint_workflow_by_name(workflow)
 
-    lint_errors = [v for v in lint_violations if v.severity != "warning"]
+    lint_errors = [v for v in lint_violations if strict or v.severity != "warning"]
     for v in lint_violations:
-        if v.severity == "warning":
+        if v not in lint_errors:
             console.print(f"  [yellow]![/yellow]  {escape(str(v))}")
     if lint_errors:
         for v in lint_errors:
