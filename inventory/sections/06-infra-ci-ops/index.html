@@ -3564,11 +3564,6 @@
 <td>Codecov, non-blocking (<code>fail_ci_if_error: false</code>)</td>
 </tr>
 <tr>
-<td>SonarQube</td>
-<td><code>sonar-project.properties</code></td>
-<td>Project key <code>agentic-runtime-platform</code>; Python <code>coverage.xml</code>; UI lcov at <code>agentic-workflows-v2/ui/coverage/lcov.sonar.info</code>; SCM disabled. No workflow in <code>.github/</code> references Sonar, so scans run outside CI (unverified; the memory notes a self-hosted server)</td>
-</tr>
-<tr>
 <td>Load evidence</td>
 <td><code>load/</code>, <code>.github/workflows/load-report-pages.yml</code></td>
 <td>Load report built from <code>load/results/*.json</code> and published with the docs site</td>
@@ -3835,36 +3830,30 @@
 </tr>
 <tr>
 <td>9</td>
-<td><code>sonar-project.properties</code></td>
-<td>No <code>.github/</code> reference</td>
-<td>No CI consumer</td>
-</tr>
-<tr>
-<td>10</td>
 <td><code>agenticv2</code> branch</td>
 <td>Named in 7+ workflow triggers; no local or remote-tracking branch matched in the user checkout</td>
 <td>Remote existence (unverified)</td>
 </tr>
 <tr>
-<td>11</td>
+<td>10</td>
 <td>Unreferenced scripts</td>
 <td><code>find-dangling-references.py</code>, <code>fix-trailing-whitespace.py</code>, <code>setup_env_loading.ps1</code>, <code>run-tests.ps1</code>, <code>run-bounded-rereview.ps1</code>, <code>restart-dev.ps1</code>, <code>test_sentinel_e2e.py</code></td>
 <td>No caller found by grep</td>
 </tr>
 <tr>
-<td>12</td>
+<td>11</td>
 <td>Orphan pair</td>
 <td><code>generate-sample-trace.py</code> and <code>score-trace.py</code> only reference each other</td>
 <td>Orphan</td>
 </tr>
 <tr>
-<td>13</td>
+<td>12</td>
 <td>Coverage gate source</td>
 <td><code>ci.yml</code> <code>test-coverage</code> runs with <code>--cov=agentic_v2</code>; whole-repo report is visibility only</td>
 <td>By design</td>
 </tr>
 <tr>
-<td>14</td>
+<td>13</td>
 <td>Unverified</td>
 <td>Required-check settings; devcontainer job steps; <code>codeql</code> and <code>dependency-audit</code> blocking status; <code>deploy.yml</code> PR behaviour; whether the nightly <code>eval-live-gate</code>-style schedules run as described</td>
 <td>(unverified)</td>
@@ -3893,7 +3882,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 15, 2026 00:57:08 UTC">October 15, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 25, 2026 18:33:21 UTC">December 25, 2026</span>
   </span>
 
     

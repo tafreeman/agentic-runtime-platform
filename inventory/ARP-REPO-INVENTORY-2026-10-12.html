@@ -1136,8 +1136,8 @@ uv run --no-project --with markdown python scripts/inventory/render_html.py
 </tr>
 <tr>
 <td>Quality/security</td>
-<td>pre-commit (black, isort, ruff, docformatter, detect-secrets), CodeQL, SonarQube, SBOM, dependency review</td>
-<td><code>.pre-commit-config.yaml</code>, <code>.secrets.baseline</code>, <code>sonar-project.properties</code>, <code>docs/SUPPLY_CHAIN.md</code></td>
+<td>pre-commit (black, isort, ruff, docformatter, detect-secrets), CodeQL, SBOM, dependency review</td>
+<td><code>.pre-commit-config.yaml</code>, <code>.secrets.baseline</code>, <code>docs/SUPPLY_CHAIN.md</code></td>
 </tr>
 <tr>
 <td>Docs</td>
@@ -10475,11 +10475,6 @@ uv run --no-project --with markdown python scripts/inventory/render_html.py
 <td>Codecov, non-blocking (<code>fail_ci_if_error: false</code>)</td>
 </tr>
 <tr>
-<td>SonarQube</td>
-<td><code>sonar-project.properties</code></td>
-<td>Project key <code>agentic-runtime-platform</code>; Python <code>coverage.xml</code>; UI lcov at <code>agentic-workflows-v2/ui/coverage/lcov.sonar.info</code>; SCM disabled. No workflow in <code>.github/</code> references Sonar, so scans run outside CI (unverified; the memory notes a self-hosted server)</td>
-</tr>
-<tr>
 <td>Load evidence</td>
 <td><code>load/</code>, <code>.github/workflows/load-report-pages.yml</code></td>
 <td>Load report built from <code>load/results/*.json</code> and published with the docs site</td>
@@ -10746,36 +10741,30 @@ uv run --no-project --with markdown python scripts/inventory/render_html.py
 </tr>
 <tr>
 <td>9</td>
-<td><code>sonar-project.properties</code></td>
-<td>No <code>.github/</code> reference</td>
-<td>No CI consumer</td>
-</tr>
-<tr>
-<td>10</td>
 <td><code>agenticv2</code> branch</td>
 <td>Named in 7+ workflow triggers; no local or remote-tracking branch matched in the user checkout</td>
 <td>Remote existence (unverified)</td>
 </tr>
 <tr>
-<td>11</td>
+<td>10</td>
 <td>Unreferenced scripts</td>
 <td><code>find-dangling-references.py</code>, <code>fix-trailing-whitespace.py</code>, <code>setup_env_loading.ps1</code>, <code>run-tests.ps1</code>, <code>run-bounded-rereview.ps1</code>, <code>restart-dev.ps1</code>, <code>test_sentinel_e2e.py</code></td>
 <td>No caller found by grep</td>
 </tr>
 <tr>
-<td>12</td>
+<td>11</td>
 <td>Orphan pair</td>
 <td><code>generate-sample-trace.py</code> and <code>score-trace.py</code> only reference each other</td>
 <td><span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-el-danger-soft text-el-danger text-xs font-medium whitespace-nowrap">✕ Orphan</span></td>
 </tr>
 <tr>
-<td>13</td>
+<td>12</td>
 <td>Coverage gate source</td>
 <td><code>ci.yml</code> <code>test-coverage</code> runs with <code>--cov=agentic_v2</code>; whole-repo report is visibility only</td>
 <td>By design</td>
 </tr>
 <tr>
-<td>14</td>
+<td>13</td>
 <td>Unverified</td>
 <td>Required-check settings; devcontainer job steps; <code>codeql</code> and <code>dependency-audit</code> blocking status; <code>deploy.yml</code> PR behaviour; whether the nightly <code>eval-live-gate</code>-style schedules run as described</td>
 <td>(unverified)</td>
@@ -11029,15 +11018,6 @@ uv run --no-project --with markdown python scripts/inventory/render_html.py
 <td>5.8 KB</td>
 <td>Docs site config</td>
 <td>Builds <code>site/</code></td>
-<td><span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-el-plum-soft text-el-plum text-xs font-medium whitespace-nowrap">◇ Config</span></td>
-<td>Keep</td>
-</tr>
-<tr>
-<td><code>sonar-project.properties</code></td>
-<td>1</td>
-<td>1 KB</td>
-<td>SonarQube project config</td>
-<td>Static analysis</td>
 <td><span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-el-plum-soft text-el-plum text-xs font-medium whitespace-nowrap">◇ Config</span></td>
 <td>Keep</td>
 </tr>

@@ -320,13 +320,6 @@
       "status": "tracked"
     },
     {
-      "name": "sonar-project.properties",
-      "kb": 1.0,
-      "tracked": 1,
-      "untracked": 0,
-      "status": "tracked"
-    },
-    {
       "name": "tests/",
       "kb": 23.2,
       "tracked": 2,
