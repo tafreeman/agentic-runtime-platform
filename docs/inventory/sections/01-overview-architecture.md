@@ -231,7 +231,7 @@ Versions are declared constraints (pyproject / package.json), not installed vers
 | Task runner | `just` (PowerShell shell) | `justfile`: `setup`, `test`, `docs`, `relock` |
 | Containers | Docker, Compose, devcontainer | `Dockerfile`, `Dockerfile.ui`, `docker-compose.yml`, `.devcontainer/` |
 | CI | GitHub Actions, 18 workflow files: ci, codeql, dependabot-auto-merge, dependabot-relock, dependency-audit, dependency-drift-check, dependency-review, deploy, devcontainer-validate, docs, eval-package-ci, infra-deploy, lean-proofs, load-report-pages, nightly, sbom, upstream-compatibility, windows-workflows-ci | `.github/workflows/` (`meta_inventory.json` `ci`) |
-| Quality/security | pre-commit (black, isort, ruff, docformatter, detect-secrets), CodeQL, SonarQube, SBOM, dependency review | `.pre-commit-config.yaml`, `.secrets.baseline`, `sonar-project.properties`, `docs/SUPPLY_CHAIN.md` |
+| Quality/security | pre-commit (black, isort, ruff, docformatter, detect-secrets), CodeQL, SBOM, dependency review | `.pre-commit-config.yaml`, `.secrets.baseline`, `docs/SUPPLY_CHAIN.md` |
 | Docs | MkDocs | `mkdocs.yml`, `docs/` |
 | Load | k6 + Docker | `load/`, `docs/load-report.md`, `docs/flagship.md` |
 | IaC | `infra/` deployed via `infra-deploy.yml` | contents not inspected |

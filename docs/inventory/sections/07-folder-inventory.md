@@ -34,7 +34,6 @@ Committed rows show origin/main sizes. Local-only rows show live-checkout sizes.
 | `justfile` | 1 | 3.7 KB | Task runner recipes (`setup`, `test`, `docs`) | Canonical local commands | Active | Keep |
 | `package.json`, `package-lock.json` | 1 each | under 3 KB | Root npm stub whose `npm test` fails on purpose | Only satisfies the root `node_modules` requirement | Stub | Keep (workspace rule), or document as intentional |
 | `mkdocs.yml` | 1 | 5.8 KB | Docs site config | Builds `site/` | Config | Keep |
-| `sonar-project.properties` | 1 | 1 KB | SonarQube project config | Static analysis | Config | Keep |
 | `release-manifest.toml` | 1 | 1 KB | Release manifest | Read by `verify_release_artifacts.py` | Config | Keep |
 | `eval_pipeline.png` | 1 | 27 KB | Image of the eval pipeline | No tracked file references it (`git grep` is empty; only a local Playwright log mentions it) | Unused | Confirm with the owner, then reference it from docs or remove it |
 | `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `README.md`, `LICENSE`, `CLAUDE.md`, `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `AI_EVIDENCE_STANDARD.md` | 1 each | 1 KB to 74 KB | Root documentation and agent context | Contributor, security and agent guidance | Active | Keep |
