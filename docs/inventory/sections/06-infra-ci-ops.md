@@ -132,7 +132,6 @@ Resources in `main.bicep`: Log Analytics workspace (line 82), Application Insigh
 | Prometheus metrics | `agentic-workflows-v2/agentic_v2/server/app.py` 179 | `AGENTIC_METRICS=1` requires `opentelemetry-exporter-prometheus` |
 | Azure telemetry | `infra/azure/main.bicep` | Log Analytics and Application Insights (reference only) |
 | Coverage upload | `ci.yml` `test-coverage` | Codecov, non-blocking (`fail_ci_if_error: false`) |
-| SonarQube | `sonar-project.properties` | Project key `agentic-runtime-platform`; Python `coverage.xml`; UI lcov at `agentic-workflows-v2/ui/coverage/lcov.sonar.info`; SCM disabled. No workflow in `.github/` references Sonar, so scans run outside CI (unverified; the memory notes a self-hosted server) |
 | Load evidence | `load/`, `.github/workflows/load-report-pages.yml` | Load report built from `load/results/*.json` and published with the docs site |
 
 ### 6.6 Formal methods (`proofs/`)
@@ -201,9 +200,8 @@ Resources in `main.bicep`: Log Analytics workspace (line 82), Application Insigh
 | 6 | Node version | `.nvmrc` 20; `ci.yml` Node 22; `Dockerfile.ui` Node 26.11 | Three-way inconsistency |
 | 7 | pydocstyle | Pre-commit hook commented out (`.pre-commit-config.yaml` 79-82); `ci.yml` runs pydocstyle | Intent unverified |
 | 8 | Ruff version | Root dev group `ruff>=0.16.10`; pre-commit pins v0.16.5 | Minor drift |
-| 9 | `sonar-project.properties` | No `.github/` reference | No CI consumer |
-| 10 | `agenticv2` branch | Named in 7+ workflow triggers; no local or remote-tracking branch matched in the user checkout | Remote existence (unverified) |
-| 11 | Unreferenced scripts | `find-dangling-references.py`, `fix-trailing-whitespace.py`, `setup_env_loading.ps1`, `run-tests.ps1`, `run-bounded-rereview.ps1`, `restart-dev.ps1`, `test_sentinel_e2e.py` | No caller found by grep |
-| 12 | Orphan pair | `generate-sample-trace.py` and `score-trace.py` only reference each other | Orphan |
-| 13 | Coverage gate source | `ci.yml` `test-coverage` runs with `--cov=agentic_v2`; whole-repo report is visibility only | By design |
-| 14 | Unverified | Required-check settings; devcontainer job steps; `codeql` and `dependency-audit` blocking status; `deploy.yml` PR behaviour; whether the nightly `eval-live-gate`-style schedules run as described | (unverified) |
+| 9 | `agenticv2` branch | Named in 7+ workflow triggers; no local or remote-tracking branch matched in the user checkout | Remote existence (unverified) |
+| 10 | Unreferenced scripts | `find-dangling-references.py`, `fix-trailing-whitespace.py`, `setup_env_loading.ps1`, `run-tests.ps1`, `run-bounded-rereview.ps1`, `restart-dev.ps1`, `test_sentinel_e2e.py` | No caller found by grep |
+| 11 | Orphan pair | `generate-sample-trace.py` and `score-trace.py` only reference each other | Orphan |
+| 12 | Coverage gate source | `ci.yml` `test-coverage` runs with `--cov=agentic_v2`; whole-repo report is visibility only | By design |
+| 13 | Unverified | Required-check settings; devcontainer job steps; `codeql` and `dependency-audit` blocking status; `deploy.yml` PR behaviour; whether the nightly `eval-live-gate`-style schedules run as described | (unverified) |

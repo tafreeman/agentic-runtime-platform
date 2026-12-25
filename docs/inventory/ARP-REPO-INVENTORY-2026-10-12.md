@@ -339,7 +339,7 @@ Versions are declared constraints (pyproject / package.json), not installed vers
 | Task runner | `just` (PowerShell shell) | `justfile`: `setup`, `test`, `docs`, `relock` |
 | Containers | Docker, Compose, devcontainer | `Dockerfile`, `Dockerfile.ui`, `docker-compose.yml`, `.devcontainer/` |
 | CI | GitHub Actions, 18 workflow files: ci, codeql, dependabot-auto-merge, dependabot-relock, dependency-audit, dependency-drift-check, dependency-review, deploy, devcontainer-validate, docs, eval-package-ci, infra-deploy, lean-proofs, load-report-pages, nightly, sbom, upstream-compatibility, windows-workflows-ci | `.github/workflows/` (`meta_inventory.json` `ci`) |
-| Quality/security | pre-commit (black, isort, ruff, docformatter, detect-secrets), CodeQL, SonarQube, SBOM, dependency review | `.pre-commit-config.yaml`, `.secrets.baseline`, `sonar-project.properties`, `docs/SUPPLY_CHAIN.md` |
+| Quality/security | pre-commit (black, isort, ruff, docformatter, detect-secrets), CodeQL, SBOM, dependency review | `.pre-commit-config.yaml`, `.secrets.baseline`, `docs/SUPPLY_CHAIN.md` |
 | Docs | MkDocs | `mkdocs.yml`, `docs/` |
 | Load | k6 + Docker | `load/`, `docs/load-report.md`, `docs/flagship.md` |
 | IaC | `infra/` deployed via `infra-deploy.yml` | contents not inspected |
@@ -2448,7 +2448,6 @@ Resources in `main.bicep`: Log Analytics workspace (line 82), Application Insigh
 | Prometheus metrics | `agentic-workflows-v2/agentic_v2/server/app.py` 179 | `AGENTIC_METRICS=1` requires `opentelemetry-exporter-prometheus` |
 | Azure telemetry | `infra/azure/main.bicep` | Log Analytics and Application Insights (reference only) |
 | Coverage upload | `ci.yml` `test-coverage` | Codecov, non-blocking (`fail_ci_if_error: false`) |
-| SonarQube | `sonar-project.properties` | Project key `agentic-runtime-platform`; Python `coverage.xml`; UI lcov at `agentic-workflows-v2/ui/coverage/lcov.sonar.info`; SCM disabled. No workflow in `.github/` references Sonar, so scans run outside CI (unverified; the memory notes a self-hosted server) |
 | Load evidence | `load/`, `.github/workflows/load-report-pages.yml` | Load report built from `load/results/*.json` and published with the docs site |
 
 ### 6.6 Formal methods (`proofs/`)
@@ -2517,12 +2516,11 @@ Resources in `main.bicep`: Log Analytics workspace (line 82), Application Insigh
 | 6 | Node version | `.nvmrc` 20; `ci.yml` Node 22; `Dockerfile.ui` Node 26.11 | Three-way inconsistency |
 | 7 | pydocstyle | Pre-commit hook commented out (`.pre-commit-config.yaml` 79-82); `ci.yml` runs pydocstyle | Intent unverified |
 | 8 | Ruff version | Root dev group `ruff>=0.16.10`; pre-commit pins v0.16.5 | Minor drift |
-| 9 | `sonar-project.properties` | No `.github/` reference | No CI consumer |
-| 10 | `agenticv2` branch | Named in 7+ workflow triggers; no local or remote-tracking branch matched in the user checkout | Remote existence (unverified) |
-| 11 | Unreferenced scripts | `find-dangling-references.py`, `fix-trailing-whitespace.py`, `setup_env_loading.ps1`, `run-tests.ps1`, `run-bounded-rereview.ps1`, `restart-dev.ps1`, `test_sentinel_e2e.py` | No caller found by grep |
-| 12 | Orphan pair | `generate-sample-trace.py` and `score-trace.py` only reference each other | Orphan |
-| 13 | Coverage gate source | `ci.yml` `test-coverage` runs with `--cov=agentic_v2`; whole-repo report is visibility only | By design |
-| 14 | Unverified | Required-check settings; devcontainer job steps; `codeql` and `dependency-audit` blocking status; `deploy.yml` PR behaviour; whether the nightly `eval-live-gate`-style schedules run as described | (unverified) |
+| 9 | `agenticv2` branch | Named in 7+ workflow triggers; no local or remote-tracking branch matched in the user checkout | Remote existence (unverified) |
+| 10 | Unreferenced scripts | `find-dangling-references.py`, `fix-trailing-whitespace.py`, `setup_env_loading.ps1`, `run-tests.ps1`, `run-bounded-rereview.ps1`, `restart-dev.ps1`, `test_sentinel_e2e.py` | No caller found by grep |
+| 11 | Orphan pair | `generate-sample-trace.py` and `score-trace.py` only reference each other | Orphan |
+| 12 | Coverage gate source | `ci.yml` `test-coverage` runs with `--cov=agentic_v2`; whole-repo report is visibility only | By design |
+| 13 | Unverified | Required-check settings; devcontainer job steps; `codeql` and `dependency-audit` blocking status; `deploy.yml` PR behaviour; whether the nightly `eval-live-gate`-style schedules run as described | (unverified) |
 
 ## 7. Folder-by-folder inventory
 
@@ -2560,7 +2558,6 @@ Committed rows show origin/main sizes. Local-only rows show live-checkout sizes.
 | `justfile` | 1 | 3.7 KB | Task runner recipes (`setup`, `test`, `docs`) | Canonical local commands | Active | Keep |
 | `package.json`, `package-lock.json` | 1 each | under 3 KB | Root npm stub whose `npm test` fails on purpose | Only satisfies the root `node_modules` requirement | Stub | Keep (workspace rule), or document as intentional |
 | `mkdocs.yml` | 1 | 5.8 KB | Docs site config | Builds `site/` | Config | Keep |
-| `sonar-project.properties` | 1 | 1 KB | SonarQube project config | Static analysis | Config | Keep |
 | `release-manifest.toml` | 1 | 1 KB | Release manifest | Read by `verify_release_artifacts.py` | Config | Keep |
 | `eval_pipeline.png` | 1 | 27 KB | Image of the eval pipeline | No tracked file references it (`git grep` is empty; only a local Playwright log mentions it) | Unused | Confirm with the owner, then reference it from docs or remove it |
 | `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `README.md`, `LICENSE`, `CLAUDE.md`, `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `AI_EVIDENCE_STANDARD.md` | 1 each | 1 KB to 74 KB | Root documentation and agent context | Contributor, security and agent guidance | Active | Keep |

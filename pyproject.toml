@@ -90,6 +90,5 @@ ignore = [
 ]
 
 [tool.coverage.run]
-# Emit repo-relative file paths so SonarQube can map coverage onto indexed
-# sources (the scanner runs in a container; absolute Windows paths won't map).
+# Emit repo-relative file paths so reports carry no machine-specific prefixes.
 relative_files = true
