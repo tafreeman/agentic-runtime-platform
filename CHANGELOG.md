@@ -1,11 +1,5 @@
 # Changelog
 
-## Unreleased - CI: flag pull requests that weaken a check
-
-- A PR that lowers a coverage floor, adds a test skip or edits a workflow gets the
-  `weakens-checks` label and needs a `Check change reason:` line in its
-  description. A missing line warns until 2027-01-11 (UTC), then fails.
-
 ## Unreleased - Slimmer `agentic-tools` base install
 
 - `anthropic`, `openai`, `langchain-core` and `numpy` moved out of the base
