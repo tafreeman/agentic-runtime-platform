@@ -408,9 +408,9 @@ to hit:
   `agentic-runtime-tools` 0.1.0, `agentic-v2-eval` 0.3.0. The next platform
   release is planned as `v0.4.0-rc.1` (see [`release-manifest.toml`](release-manifest.toml)
   and the [changelog](CHANGELOG.md)).
-- CI enforces an 84% coverage floor (lines and branches) on the core
-  runtime. Optional provider and plugin modules sit outside that number and
-  have their own tests. See
+- CI enforces an 84% coverage floor (lines and branches) on the runtime.
+  Only the modules that need the ExecutionKit or Claude extra sit outside
+  that number. See
   [CI runs](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/ci.yml)
   for current test results.
 - Design decisions are written down as ADRs (architecture decision records)

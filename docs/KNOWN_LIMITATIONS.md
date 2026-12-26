@@ -31,12 +31,12 @@ Other endpoint payloads remain manually maintained.
 
 ### 1.2 The 84% coverage gate scopes out optional provider/plugin surfaces
 
-The 84% gate (`fail_under = 84` in `[tool.coverage.report]`, enforced by a `coverage report --fail-under=84` step) measures the core runtime only. By design, `[tool.coverage.run] omit` in `agentic-workflows-v2/pyproject.toml` leaves specific optional provider and plugin files out of the gated number. These are three **LangChain adapter** modules (`agentic_v2/langchain/agents.py`, `model_builders.py`, `tools.py`), the per-provider **model backends and client glue** (`agentic_v2/models/backends_*.py`, the ExecutionKit bridge modules), MCP integrations (`agentic_v2/integrations/mcp/*`), `workflows/runner.py`, the concrete agent implementations, and CLI/prompt scaffolding. Other modules in those packages, including the smart router, are inside the gated figure.
+The 84% gate (`fail_under = 84` in `[tool.coverage.report]`, enforced by a `coverage report --fail-under=84` step) measures the whole runtime package except the modules that need an extra the coverage job does not install: about 700 of 28,700 statements. `[tool.coverage.run] omit` in `agentic-workflows-v2/pyproject.toml` lists them. They are the three ExecutionKit bridge modules, `agentic_v2/models/backends_claude.py`, and the Claude agent implementations in `agentic_v2/agents/implementations/`.
 
-- **Why:** These surfaces need external services or extras and are exercised by their own targeted suites. Folding them into the gated percentage would make the number reflect provider availability rather than core-code health.
-- **Surface:** The coverage badge reflects core coverage, not whole-repo coverage. The omitted files are tested but sit outside the gated figure. For example, `agentic_v2/langchain/tools.py` (the LangChain adapter's own approval-gate re-implementation, see §4.3) and `agentic_v2/models/backends_base.py` / `backends_cloud.py` / `backends_local.py` (per-provider format translation) are listed by name in the `omit` array.
+- **Why:** Without its extra, an omitted module cannot be imported, so it would count as uncovered whatever its tests do.
+- **Surface:** The coverage badge does not include the omitted files. The `EK step-delegation (approval-gate) tests` job installs both extras and runs their tests, without measuring coverage.
 - **Status:** Intentional. CI publishes a separate ungated `whole-repo-coverage` artifact across the runtime, eval package, and shared tools for visibility.
-- **Upstream fix:** Decide whether any optional surface should move from visibility-only reporting into a blocking gate (not yet scheduled).
+- **Upstream fix:** Measure the omitted modules in the job that runs their tests (not yet scheduled).
 
 ---
 

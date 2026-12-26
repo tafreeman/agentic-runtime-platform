@@ -176,6 +176,33 @@ async def test_a_server_that_logs_a_lot_is_not_blocked(
         assert (await manager.connect(_stdio())).is_initialized
 
 
+async def test_a_server_that_will_not_stop_is_killed(
+    manager: McpConnectionManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(stdio_mod, "SIGINT_TIMEOUT_SEC", 0.1)
+    monkeypatch.setattr(stdio_mod, "SIGTERM_TIMEOUT_SEC", 0.1)
+    client = await manager.connect(_stdio("--stubborn"))
+    process = client.transport._process
+    pending = asyncio.create_task(client.request("no/answer"))
+    await manager.disconnect("local")
+    assert process.returncode not in (None, 0)
+    assert manager.get_connection("local") is None
+    with pytest.raises(McpProtocolError):
+        await pending
+    with pytest.raises(RuntimeError, match="closed"):
+        await client.request("tools/list")
+
+
+async def test_a_command_that_does_not_exist_fails_to_connect(
+    manager: McpConnectionManager,
+) -> None:
+    config = _stdio()
+    config.stdio.command = "no-such-program"
+    with pytest.raises(ConnectionError, match="Failed to spawn"):
+        await manager.connect(config)
+    assert manager.get_connection_state("local") == McpConnectionState.FAILED
+
+
 async def test_a_tool_call_may_outlast_the_default_request_timeout(
     monkeypatch: pytest.MonkeyPatch, mock_transport: Any
 ) -> None:
