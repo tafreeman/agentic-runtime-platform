@@ -488,6 +488,8 @@ def _is_discarded_override_number(value: Any, *, minimum_exclusive: bool) -> boo
         return True
     try:
         number = float(value)
+    except OverflowError:
+        return True
     except (ValueError, TypeError):
         # Non-numeric values keep their existing per-consumer degradation
         # paths (_safe_int/_safe_float, the system_tops fallback).

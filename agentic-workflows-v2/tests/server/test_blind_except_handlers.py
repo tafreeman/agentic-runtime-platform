@@ -322,3 +322,12 @@ def test_rescore_definition_load_logs_traceback(caplog, monkeypatch) -> None:
 
     assert runs._load_workflow_definition_optional("wf") is None
     assert _traced(caplog)
+
+
+def test_hardware_override_too_large_for_float_is_discarded() -> None:
+    """``float(10**400)`` overflows; the sanitizer must drop it, not raise."""
+    from agentic_v2.server.routes import model_finder
+
+    field = model_finder._GT_ZERO_OVERRIDE_FIELDS[0]
+
+    assert field not in model_finder._sanitize_hardware_override({field: 10**400})
