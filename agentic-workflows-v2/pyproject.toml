@@ -199,7 +199,6 @@ omit = [
     "agentic_v2/models/backends_base.py",
     "agentic_v2/models/backends_cloud.py",
     "agentic_v2/models/backends_local.py",
-    "agentic_v2/models/llm.py",
     "agentic_v2/prompts/*",
     "agentic_v2/workflows/runner.py",
 ]

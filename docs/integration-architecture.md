@@ -20,10 +20,8 @@ agentic-workflows-v2/ui
 ```
 
 In this diagram, dependencies point downward or sideways. `agentic-workflows-v2`
-has no runtime import of `agentic-v2-eval`. The one source-level reference is in
-`agentic_v2/models/llm.py`, which imports
-`agentic_v2_eval.interfaces.LLMClientProtocol`. That module is an adapter that
-nothing else imports, and it is omitted from coverage.
+does not import `agentic-v2-eval`, and a test in each
+package keeps it that way.
 `devex/workspace_test_runner.py` also names the evaluation package. The
 evaluation package does not import the runtime. The UI has no Python imports,
 and it talks to the server over HTTP and WebSocket only.
@@ -84,7 +82,6 @@ three places.
 
 | Location | Imports | Notes |
 |---|---|---|
-| `agentic_v2/models/llm.py` | `tools.llm.llm_client.LLMClient`, aliased `LegacyClient` | Nothing else in the runtime imports this module, so neither `ModelRouter` nor `SmartModelRouter` goes through it. Their provider backends are the runtime's own (`models/backends_*.py`). Credentials resolve through `SecretProvider` in `models/secrets.py`. |
 | `agentic_v2/langchain/model_builders.py` | `tools.llm.llm_client.LLMClient` | Lazy and error-guarded. It backs the legacy `local:` provider path, so the runtime works without the shared package unless a `local:` model is requested. `onnx:<folder>` ids use the runtime's own `OnnxBackend`. |
 | `agentic_v2/server/datasets.py` | `BENCHMARK_DEFINITIONS` from `tools.agents.benchmarks.datasets`; `load_benchmark` from `tools.agents.benchmarks.loader` | Source of the repository datasets listed at `GET /api/eval/datasets`. `scoring/dataset_matching.py` uses heuristics to match a workflow to a dataset. |
 
