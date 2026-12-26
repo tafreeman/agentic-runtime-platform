@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openRunsHistory } from './runs-history';
 
 /**
  * Runs list surface — "browsing past runs" (/runs → RunsPage).
@@ -28,7 +29,7 @@ test.describe('runs list', () => {
     page,
     request,
   }) => {
-    await page.goto('/runs');
+    const populated = await openRunsHistory(page, request);
 
     // Page chrome renders immediately, independent of the async history fetch:
     // the "Runs" h1 and the stats scoreline (its static "Total runs" label).
@@ -43,24 +44,12 @@ test.describe('runs list', () => {
       page.getByLabel('Search runs by workflow name or run ID'),
     ).toBeVisible();
 
-    // Ground the row assertions in the real payload — the same query the page
-    // issues. GET /api/runs is proxied to the backend via Vite (5173 → 8010).
-    const res = await request.get(RUNS_ENDPOINT);
-    expect(res.ok(), `GET ${RUNS_ENDPOINT} -> ${res.status()}`).toBe(true);
-    const runs = (await res.json()) as Array<{ status: string }>;
-    expect(Array.isArray(runs), 'GET /api/runs must return an array').toBe(true);
-
     // Every rendered run has one inspect button, name "Inspect run <runId>".
     // This is the robust list anchor (empty OR populated).
     const rows = page.getByRole('button', { name: /^Inspect run / });
 
-    if (runs.length === 0) {
-      // Empty history: the table body shows its "no runs yet" placeholder.
-      await expect(page.getByText(/no runs yet/i)).toBeVisible({
-        timeout: 30_000,
-      });
-      return;
-    }
+    // Empty history: the helper has already seen the "no runs yet" placeholder.
+    if (!populated) return;
 
     // Populated: the list renders exactly the fetched history. listRuns issues
     // the same GET /api/runs?limit=50 and does no client-side reshaping, and
@@ -70,7 +59,6 @@ test.describe('runs list', () => {
     // against a fresh fetch on every poll rather than a one-off snapshot.
     const currentRuns = async () =>
       (await (await request.get(RUNS_ENDPOINT)).json()) as Array<{ status: string }>;
-    await expect(rows.first()).toBeVisible({ timeout: 30_000 });
     await expect
       .poll(async () => (await rows.count()) === (await currentRuns()).length, {
         timeout: 30_000,
@@ -106,27 +94,9 @@ test.describe('runs list', () => {
     page,
     request,
   }) => {
-    await page.goto('/runs');
-
-    // Ground truth: the same history query the page issues.
-    const res = await request.get(RUNS_ENDPOINT);
-    expect(res.ok(), `GET ${RUNS_ENDPOINT} -> ${res.status()}`).toBe(true);
-    const runs = (await res.json()) as unknown[];
-    expect(Array.isArray(runs), 'GET /api/runs must return an array').toBe(true);
-
-    const rows = page.getByRole('button', { name: /^Inspect run / });
-
-    if (runs.length === 0) {
-      // Empty history: nothing to open — assert the placeholder and stop, so
-      // the test stays green on a fresh, run-free checkout.
-      await expect(page.getByText(/no runs yet/i)).toBeVisible({
-        timeout: 30_000,
-      });
-      return;
-    }
-
-    // Populated: rows land (deterministic no_llm history already on disk).
-    await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+    // Empty history: nothing to open, and the helper has seen the placeholder,
+    // so the test stays green on a fresh, run-free checkout.
+    if (!(await openRunsHistory(page, request))) return;
 
     // Each row carries a deep-link (↗, aria-label="Open run <shortId>") to
     // the standalone detail route; its stopPropagation keeps the click from

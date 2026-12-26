@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openRunsHistory } from './runs-history';
 
 /**
  * Run detail surface — "inspecting one run" (/runs/:filename → RunDetailPage).
@@ -46,25 +47,15 @@ test.describe('run detail', () => {
     page,
     request,
   }) => {
-    await page.goto('/runs');
+    // Fresh, run-free checkout: nothing to open, stop after the placeholder.
+    const populated = await openRunsHistory(page, request);
     await expect(page.getByRole('heading', { name: /^runs$/i })).toBeVisible();
-
-    // Ground emptiness in the same history query the page issues (useRuns →
-    // listRuns defaults to limit=50). Proxied 5173 → 8010 by Vite.
-    const listRes = await request.get('/api/runs?limit=50');
-    expect(listRes.ok(), `GET /api/runs?limit=50 -> ${listRes.status()}`).toBe(true);
-    const history = (await listRes.json()) as unknown[];
-    expect(Array.isArray(history), 'GET /api/runs must return an array').toBe(true);
+    if (!populated) return;
 
     // Each populated row carries a deep-link (↗, aria-label "Open run
     // <shortId>") to the standalone /runs/:filename route.
     const openLinks = page.getByRole('link', { name: /^Open run / });
-    if (history.length === 0) {
-      // Fresh, run-free checkout: nothing to open — assert the placeholder, stop.
-      await expect(page.getByText(/no runs yet/i)).toBeVisible({ timeout: 30_000 });
-      return;
-    }
-    await expect(openLinks.first()).toBeVisible({ timeout: 30_000 });
+    await expect(openLinks.first()).toBeVisible();
 
     // Derive the run's storage filename from the deep-link's href (…/runs/<file>)
     // rather than hardcoding the generated, volatile value. The filename already
