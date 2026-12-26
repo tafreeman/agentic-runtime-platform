@@ -3478,14 +3478,13 @@ only the ones that match the code you changed.</p>
 from <code>agentic-workflows-v2/</code>:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nb">cd</span><span class="w"> </span>agentic-workflows-v2
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>python<span class="w"> </span>-m<span class="w"> </span>ruff<span class="w"> </span>check<span class="w"> </span>agentic_v2/<span class="w"> </span>tests/
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>python<span class="w"> </span>-m<span class="w"> </span>mypy<span class="w"> </span>agentic_v2/engine<span class="w"> </span>agentic_v2/contracts<span class="w"> </span>agentic_v2/tools/builtin<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span>agentic_v2/security<span class="w"> </span>agentic_v2/governance<span class="w"> </span>--config-file<span class="w"> </span>pyproject.toml<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">  </span>--follow-imports<span class="o">=</span>skip<span class="w"> </span>--disallow-untyped-defs<span class="w"> </span>--warn-return-any<span class="w"> </span>--no-incremental
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>-q<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not integration and not slow"</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">  </span>--cov<span class="o">=</span>agentic_v2<span class="w"> </span>--cov-report<span class="o">=</span>term-missing
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>python<span class="w"> </span>-m<span class="w"> </span>coverage<span class="w"> </span>report<span class="w"> </span>--fail-under<span class="o">=</span><span class="m">84</span>
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="nb">cd</span><span class="w"> </span>..
-</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>python<span class="w"> </span>agentic-workflows-v2/scripts/check_suppression_ratchet.py
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>python<span class="w"> </span>-m<span class="w"> </span>mypy<span class="w"> </span>--config-file<span class="w"> </span>pyproject.toml<span class="w"> </span>--follow-imports<span class="o">=</span>skip<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span>--disallow-untyped-defs<span class="w"> </span>--warn-return-any<span class="w"> </span>--no-incremental
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>-q<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not integration and not slow"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span>--cov<span class="o">=</span>agentic_v2<span class="w"> </span>--cov-report<span class="o">=</span>term-missing
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>python<span class="w"> </span>-m<span class="w"> </span>coverage<span class="w"> </span>report<span class="w"> </span>--fail-under<span class="o">=</span><span class="m">84</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="nb">cd</span><span class="w"> </span>..
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>python<span class="w"> </span>agentic-workflows-v2/scripts/check_suppression_ratchet.py
 </span></code></pre></div>
 <ul>
 <li>CI also fails when <code>ruff check --fix</code> would still change a file, so run it
@@ -3494,9 +3493,10 @@ from <code>agentic-workflows-v2/</code>:</p>
   step, with <code>precision = 2</code>, so 83.93% fails. New code should aim for 84% on
   its changed lines.</li>
 <li>Use these exact <code>mypy</code> flags. A plain <code>mypy</code> run does not reproduce the
-  gate: <code>--follow-imports=skip</code> makes everything outside <code>engine</code> and
-  <code>contracts</code> <code>Any</code>, so returning its attributes raises <code>no-any-return</code> only
-  with the CI flags.</li>
+  gate: <code>--follow-imports=skip</code> makes everything outside the checked packages
+  <code>Any</code>, so returning its attributes raises <code>no-any-return</code> only with the CI
+  flags. The checked packages are <code>files</code> under <code>[tool.mypy]</code> in
+  <code>agentic-workflows-v2/pyproject.toml</code>.</li>
 <li>CI also runs <code>pydocstyle</code> on <code>core/</code> and <code>contracts/</code>:</li>
 </ul>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pydocstyle<span class="w"> </span>--convention<span class="o">=</span>google<span class="w"> </span>--add-ignore<span class="o">=</span>D100,D104<span class="w"> </span>agentic-workflows-v2/agentic_v2/core/
@@ -3632,7 +3632,7 @@ include:</p>
 </tr>
 <tr>
 <td>Mypy</td>
-<td>Strict settings for <code>agentic_v2/engine</code>, <code>agentic_v2/contracts</code>, and <code>agentic-v2-eval</code> source</td>
+<td>Strict settings for the packages in <code>files</code> under <code>[tool.mypy]</code>, and <code>agentic-v2-eval</code> source</td>
 </tr>
 <tr>
 <td>Wire-format drift</td>
@@ -3811,7 +3811,7 @@ reviewing the existing provider path.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 19:33:31 UTC">December 26, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 21:23:05 UTC">December 26, 2026</span>
   </span>
 
     
