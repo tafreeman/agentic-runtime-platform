@@ -8,6 +8,7 @@ available.  If they are not installed, registration is silently skipped.
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from ...langchain.dependencies import (
     is_missing_langchain_dependency_error,
@@ -35,7 +36,7 @@ except AdapterError:
     logger.debug("langchain adapter registration skipped (already registered?)")
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     if name == "LangChainEngine" and _IMPORT_ERROR is not None:
         raise _IMPORT_ERROR
     raise AttributeError(name)

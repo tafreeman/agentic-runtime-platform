@@ -100,7 +100,7 @@ def lint_workflow_dict(doc: dict[str, Any]) -> list[LintViolation]:
         return violations
 
     step_names: set[str] = {
-        s.get("name") for s in steps if isinstance(s, dict) and "name" in s
+        s["name"] for s in steps if isinstance(s, dict) and "name" in s
     }
 
     for step in steps:

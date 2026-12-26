@@ -39,6 +39,10 @@ class AdapterRegistry:
     _instance: AdapterRegistry | None = None
     _lock = threading.Lock()
 
+    # Set in __new__: adapter name -> (engine class, constructor kwargs, instance).
+    _adapters: dict[str, tuple[type, dict[str, Any], Any]]
+    _instance_lock: threading.Lock
+
     @classmethod
     def reset_for_tests(cls) -> None:
         """Reset the singleton for test isolation.

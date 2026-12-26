@@ -175,7 +175,8 @@ class LangChainEngine:
             kwargs["on_update"] = on_update
         if workflow_inputs is not None:
             kwargs["workflow_inputs"] = workflow_inputs
-        return await self.runner.run(workflow, ctx=ctx, **kwargs)
+        result: WorkflowResult = await self.runner.run(workflow, ctx=ctx, **kwargs)
+        return result
 
     async def stream(
         self,
