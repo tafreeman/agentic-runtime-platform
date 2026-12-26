@@ -2603,10 +2603,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#12-the-80-coverage-gate-scopes-out-optional-providerplugin-surfaces" class="md-nav__link">
+  <a href="#12-the-84-coverage-gate-scopes-out-optional-providerplugin-surfaces" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1.2 The 80% coverage gate scopes out optional provider/plugin surfaces
+        1.2 The 84% coverage gate scopes out optional provider/plugin surfaces
       
     </span>
   </a>
@@ -3274,10 +3274,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#12-the-80-coverage-gate-scopes-out-optional-providerplugin-surfaces" class="md-nav__link">
+  <a href="#12-the-84-coverage-gate-scopes-out-optional-providerplugin-surfaces" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1.2 The 80% coverage gate scopes out optional provider/plugin surfaces
+        1.2 The 84% coverage gate scopes out optional provider/plugin surfaces
       
     </span>
   </a>
@@ -3582,8 +3582,8 @@ Other endpoint payloads remain manually maintained.</p>
 <li><strong>Status:</strong> Partially resolved. The remaining manual boundary is recorded in <a href="../adr/ADR-014-pydantic-wire-format/">ADR-014</a>.</li>
 <li><strong>Upstream fix:</strong> Extend gate coverage to the remaining endpoint payloads (not yet scheduled).</li>
 </ul>
-<h3 id="12-the-80-coverage-gate-scopes-out-optional-providerplugin-surfaces">1.2 The 80% coverage gate scopes out optional provider/plugin surfaces<a class="headerlink" href="#12-the-80-coverage-gate-scopes-out-optional-providerplugin-surfaces" title="Permanent link">&para;</a></h3>
-<p>The 80% gate (<code>fail_under = 80</code> in <code>[tool.coverage.report]</code>, enforced by a <code>coverage report --fail-under=80</code> step) measures the core runtime only. By design, <code>[tool.coverage.run] omit</code> in <code>agentic-workflows-v2/pyproject.toml</code> leaves specific optional provider and plugin files out of the gated number. These are three <strong>LangChain adapter</strong> modules (<code>agentic_v2/langchain/agents.py</code>, <code>model_builders.py</code>, <code>tools.py</code>), the per-provider <strong>model backends and client glue</strong> (<code>agentic_v2/models/backends_*.py</code>, <code>client.py</code>, <code>llm.py</code>, the ExecutionKit bridge modules), MCP integrations (<code>agentic_v2/integrations/mcp/*</code>), <code>workflows/runner.py</code>, the concrete agent implementations, and CLI/prompt scaffolding. Other modules in those packages, including the smart router, are inside the gated figure.</p>
+<h3 id="12-the-84-coverage-gate-scopes-out-optional-providerplugin-surfaces">1.2 The 84% coverage gate scopes out optional provider/plugin surfaces<a class="headerlink" href="#12-the-84-coverage-gate-scopes-out-optional-providerplugin-surfaces" title="Permanent link">&para;</a></h3>
+<p>The 84% gate (<code>fail_under = 84</code> in <code>[tool.coverage.report]</code>, enforced by a <code>coverage report --fail-under=84</code> step) measures the core runtime only. By design, <code>[tool.coverage.run] omit</code> in <code>agentic-workflows-v2/pyproject.toml</code> leaves specific optional provider and plugin files out of the gated number. These are three <strong>LangChain adapter</strong> modules (<code>agentic_v2/langchain/agents.py</code>, <code>model_builders.py</code>, <code>tools.py</code>), the per-provider <strong>model backends and client glue</strong> (<code>agentic_v2/models/backends_*.py</code>, <code>client.py</code>, <code>llm.py</code>, the ExecutionKit bridge modules), MCP integrations (<code>agentic_v2/integrations/mcp/*</code>), <code>workflows/runner.py</code>, the concrete agent implementations, and CLI/prompt scaffolding. Other modules in those packages, including the smart router, are inside the gated figure.</p>
 <ul>
 <li><strong>Why:</strong> These surfaces need external services or extras and are exercised by their own targeted suites. Folding them into the gated percentage would make the number reflect provider availability rather than core-code health.</li>
 <li><strong>Surface:</strong> The coverage badge reflects core coverage, not whole-repo coverage. The omitted files are tested but sit outside the gated figure. For example, <code>agentic_v2/langchain/tools.py</code> (the LangChain adapter's own approval-gate re-implementation, see §4.3) and <code>agentic_v2/models/backends_base.py</code> / <code>backends_cloud.py</code> / <code>backends_local.py</code> (per-provider format translation) are listed by name in the <code>omit</code> array.</li>
@@ -3766,7 +3766,7 @@ exist.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 15:40:06 UTC">December 26, 2026</span>
   </span>
 
     
