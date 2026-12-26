@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+import json
+import sys
+import threading
+import types
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
@@ -84,107 +88,188 @@ class TestRemoteProviderGating:
         with pytest.raises(RuntimeError, match="Remote provider disabled"):
             LLMClient.generate_text(model_name, "hello")
 
-    @pytest.mark.parametrize(
-        "model_name",
-        [
-            "gh:gpt-4o-mini",
-            "ollama:llama3",
-        ],
-    )
-    def test_allowed_providers_bypass_gate(
-        self, model_name: str, monkeypatch: pytest.MonkeyPatch
-    ):
-        """gh: and ollama: are allowed without the env flag — they reach the provider call."""
-        monkeypatch.delenv("PROMPTEVAL_ALLOW_REMOTE", raising=False)
-        monkeypatch.setenv("PROMPTS_CACHE_ENABLED", "0")
-        # Mock the provider adapter so we don't make real calls
-        mock_fn = MagicMock(return_value="mocked response")
-        adapter_path = (
-            "tools.llm.provider_adapters.call_github_models"
-            if model_name.startswith("gh:")
-            else "tools.llm.provider_adapters.call_ollama"
-        )
-        with patch(adapter_path, mock_fn):
-            result = LLMClient.generate_text(model_name, "hello")
-        assert result == "mocked response"
+
+# (model name given to the client, adapter it must reach, model id the adapter gets)
+ROUTES = [
+    ("gh:gpt-4o-mini", "call_github_models", "gh:gpt-4o-mini"),
+    ("openai:gpt-4o", "call_openai", "gpt-4o"),
+    ("gemini:gemini-1.5-pro", "call_gemini", "gemini-1.5-pro"),
+    ("claude:claude-3-haiku", "call_claude", "claude-3-haiku"),
+    ("gpt-4o-mini", "call_openai", "gpt-4o-mini"),
+    ("gemini-1.5-pro", "call_gemini", "gemini-1.5-pro"),
+    ("claude-3-haiku", "call_claude", "claude-3-haiku"),
+    ("azure-foundry:phi4mini", "call_azure_foundry", "azure-foundry:phi4mini"),
+    ("azure-openai:gpt-4o", "call_azure_openai", "azure-openai:gpt-4o"),
+]
 
 
+@pytest.fixture
+def remote_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PROMPTEVAL_ALLOW_REMOTE", "1")
+    monkeypatch.setenv("PROMPTS_CACHE_ENABLED", "0")
+
+
+def _fake_adapter(name: str):
+    """Stand in for one provider SDK and answer with the request it received."""
+
+    def adapter(model, prompt, system_instruction, **_options):
+        return f"{name}|{model}|{prompt}|{system_instruction}"
+
+    return adapter
+
+
+@pytest.mark.usefixtures("remote_enabled")
 class TestGenerateTextRouting:
-    """Verify routing dispatches to the right provider adapter."""
+    """The reply comes from the right provider, asked for the right thing."""
 
-    def _make_call(
-        self, model_name: str, adapter_path: str, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(("model_name", "adapter", "model_id"), ROUTES)
+    def test_returns_the_providers_reply(
+        self,
+        model_name: str,
+        adapter: str,
+        model_id: str,
+        monkeypatch: pytest.MonkeyPatch,
     ):
-        monkeypatch.setenv("PROMPTEVAL_ALLOW_REMOTE", "1")
-        monkeypatch.setenv("PROMPTS_CACHE_ENABLED", "0")
-        mock_fn = MagicMock(return_value="ok")
-        with patch(adapter_path, mock_fn):
-            result = LLMClient.generate_text(model_name, "prompt")
-        assert result == "ok"
-        return mock_fn
-
-    def test_routes_gh_to_github_models(self, monkeypatch: pytest.MonkeyPatch):
-        mock = self._make_call(
-            "gh:gpt-4o-mini",
-            "tools.llm.provider_adapters.call_github_models",
-            monkeypatch,
+        monkeypatch.setattr(
+            f"tools.llm.provider_adapters.{adapter}", _fake_adapter(adapter)
         )
-        mock.assert_called_once()
 
-    def test_routes_gemini_prefix_to_gemini(self, monkeypatch: pytest.MonkeyPatch):
-        mock = self._make_call(
-            "gemini:gemini-1.5-pro",
-            "tools.llm.provider_adapters.call_gemini",
-            monkeypatch,
-        )
-        mock.assert_called_once()
+        result = LLMClient.generate_text(model_name, "question", "be brief")
 
-    def test_routes_claude_prefix_to_claude(self, monkeypatch: pytest.MonkeyPatch):
-        mock = self._make_call(
-            "claude:claude-3-haiku",
-            "tools.llm.provider_adapters.call_claude",
-            monkeypatch,
-        )
-        mock.assert_called_once()
+        assert result == f"{adapter}|{model_id}|question|be brief"
 
-    def test_routes_openai_prefix_to_openai(self, monkeypatch: pytest.MonkeyPatch):
-        mock = self._make_call(
-            "openai:gpt-4o",
-            "tools.llm.provider_adapters.call_openai",
-            monkeypatch,
-        )
-        mock.assert_called_once()
-
-    def test_routes_bare_gpt_to_openai(self, monkeypatch: pytest.MonkeyPatch):
-        mock = self._make_call(
-            "gpt-4o-mini",
-            "tools.llm.provider_adapters.call_openai",
-            monkeypatch,
-        )
-        mock.assert_called_once()
-
-    def test_unknown_model_raises_llm_client_error(
-        self, monkeypatch: pytest.MonkeyPatch
-    ):
-        monkeypatch.setenv("PROMPTEVAL_ALLOW_REMOTE", "1")
-        monkeypatch.setenv("PROMPTS_CACHE_ENABLED", "0")
+    def test_unknown_model_raises_llm_client_error(self):
         with pytest.raises(LLMClientError, match="Unknown model"):
             LLMClient.generate_text("totally-unknown-model-xyz", "prompt")
 
-    def test_provider_exception_wrapped_as_llm_client_error(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(("model_name", "adapter", "model_id"), ROUTES)
+    def test_provider_failure_is_reported_with_its_cause(
+        self,
+        model_name: str,
+        adapter: str,
+        model_id: str,
+        monkeypatch: pytest.MonkeyPatch,
     ):
-        monkeypatch.setenv("PROMPTEVAL_ALLOW_REMOTE", "1")
-        monkeypatch.setenv("PROMPTS_CACHE_ENABLED", "0")
-        with (
-            patch(
-                "tools.llm.provider_adapters.call_github_models",
-                side_effect=ConnectionError("network down"),
-            ),
-            pytest.raises(LLMClientError) as exc_info,
-        ):
-            LLMClient.generate_text("gh:gpt-4o-mini", "prompt")
-        assert isinstance(exc_info.value.original_error, ConnectionError)
+        failure = ConnectionError("network down")
+
+        def fail(*_args, **_options):
+            raise failure
+
+        monkeypatch.setattr(f"tools.llm.provider_adapters.{adapter}", fail)
+
+        with pytest.raises(LLMClientError, match="network down") as exc_info:
+            LLMClient.generate_text(model_name, "prompt")
+
+        assert exc_info.value.original_error is failure
+        assert exc_info.value.model == model_name
+
+
+class _OllamaStub(BaseHTTPRequestHandler):
+    status = 200
+
+    def do_POST(self):
+        sent = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        reply = {"response": f"{sent['model']} heard {sent['prompt']}"}
+        body = json.dumps(reply if self.status == 200 else {"error": "boom"})
+        self.send_response(self.status)
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def log_message(self, *_args):
+        pass
+
+
+@pytest.fixture
+def ollama(monkeypatch: pytest.MonkeyPatch):
+    """A local HTTP server in Ollama's place, so the real adapter runs."""
+    server = HTTPServer(("127.0.0.1", 0), type("Stub", (_OllamaStub,), {}))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("OLLAMA_HOST", f"http://127.0.0.1:{server.server_port}")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setenv("PROMPTS_CACHE_ENABLED", "0")
+    monkeypatch.delenv("PROMPTEVAL_ALLOW_REMOTE", raising=False)
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+class TestOllamaOverHttp:
+    """Ollama is allowed without the remote flag."""
+
+    def test_returns_the_servers_reply(self, ollama: HTTPServer):
+        result = LLMClient.generate_text("ollama:llama3", "hi", "be brief")
+
+        assert result == "llama3 heard System: be brief\n\nUser: hi"
+
+    def test_server_error_is_reported(self, ollama: HTTPServer):
+        ollama.RequestHandlerClass.status = 500
+
+        with pytest.raises(LLMClientError, match=r"Ollama API error \(500\).*boom"):
+            LLMClient.generate_text("ollama:llama3", "hi")
+
+
+@pytest.fixture
+def cache(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Provide the optional ``cache`` module the client looks for."""
+    stored: dict[str, str] = {}
+    module = types.ModuleType("cache")
+    module.get_cached_response = lambda model, prompt, system, **_: stored.get(prompt)
+    module.cache_response = lambda model, prompt, result, system, **_: (
+        stored.__setitem__(prompt, result)
+    )
+    monkeypatch.setitem(sys.modules, "cache", module)
+    monkeypatch.setenv("PROMPTS_CACHE_ENABLED", "1")
+    return stored
+
+
+class TestResponseCache:
+    def test_a_repeat_is_answered_from_the_cache(
+        self, cache: dict[str, str], monkeypatch: pytest.MonkeyPatch
+    ):
+        replies = iter(["first", "second"])
+        monkeypatch.setattr(
+            "tools.llm.provider_adapters.call_github_models",
+            lambda *_: next(replies),
+        )
+
+        assert LLMClient.generate_text("gh:m", "q") == "first"
+        assert LLMClient.generate_text("gh:m", "q") == "first"
+
+    def test_a_failed_call_is_not_cached(
+        self, cache: dict[str, str], monkeypatch: pytest.MonkeyPatch
+    ):
+        def fail(*_):
+            raise ConnectionError("network down")
+
+        monkeypatch.setattr("tools.llm.provider_adapters.call_github_models", fail)
+
+        with pytest.raises(LLMClientError):
+            LLMClient.generate_text("gh:m", "q")
+
+        assert cache == {}
+
+    def test_an_empty_reply_is_not_cached(
+        self, cache: dict[str, str], monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(
+            "tools.llm.provider_adapters.call_github_models", lambda *_: ""
+        )
+
+        assert LLMClient.generate_text("gh:m", "q") == ""
+        assert cache == {}
+
+    def test_a_failed_cache_write_still_returns_the_reply(
+        self, cache: dict[str, str], monkeypatch: pytest.MonkeyPatch
+    ):
+        def disk_full(*_args, **_options):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(sys.modules["cache"], "cache_response", disk_full)
+        monkeypatch.setattr(
+            "tools.llm.provider_adapters.call_github_models", lambda *_: "reply"
+        )
+
+        assert LLMClient.generate_text("gh:m", "q") == "reply"
 
 
 class TestStrictWeightVerification:
