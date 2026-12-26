@@ -18,6 +18,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -28,22 +30,61 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: "20"
+          package-manager-cache: false
 
-      - name: Install Python packages
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e "." -c ci-constraints.txt
-          pip install -e "agentic-workflows-v2/[dev]" -c ci-constraints.txt
-          pip install -e "agentic-v2-eval/[dev]" -c ci-constraints.txt
-
-      - name: Install cyclonedx-bom
-        run: pip install cyclonedx-bom
+      # The SBOM comes from uv.lock, not from an installed environment: an
+      # environment inventory also lists the dev tools and the SBOM generator,
+      # and depends on what the resolver picked on the day.
+      - name: Install uv
+        run: python -m pip install uv==0.11.2
 
       - name: Create SBOM output directory
         run: mkdir -p sbom
 
+      # --all-extras keeps every optional runtime backend; --no-extra dev and
+      # --no-dev keep test and lint tools out. --locked refuses a stale lockfile.
+      - name: Export the locked runtime requirements
+        run: |
+          uv export --locked --no-dev --no-emit-workspace --all-packages \
+            --all-extras --no-extra dev \
+            --format requirements.txt -o sbom/requirements.txt
+
       - name: Generate Python SBOM
-        run: cyclonedx-py environment --output-format XML --output-file sbom/python-sbom.xml
+        run: |
+          uvx --from cyclonedx-bom==7.3.1 cyclonedx-py requirements sbom/requirements.txt \
+            --pyproject pyproject.toml --mc-type application \
+            --output-format JSON --output-file sbom/python-sbom.json
+
+      - name: Verify the SBOM lists the locked runtime dependencies
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          import sys
+
+          bom = json.load(open("sbom/python-sbom.json", encoding="utf-8"))
+          root = bom.get("metadata", {}).get("component") or {}
+          listed = {
+              (re.sub(r"[-_.]+", "-", c["name"]).lower(), c.get("version"))
+              for c in bom.get("components", [])
+          }
+          locked = set()
+          for line in open("sbom/requirements.txt", encoding="utf-8"):
+              match = re.match(r"([A-Za-z0-9][\w.-]*)(?:\[[^\]]*\])?==([^\s;\\]+)", line)
+              if match:
+                  locked.add((re.sub(r"[-_.]+", "-", match[1]).lower(), match[2]))
+          names = {name for name, _ in listed}
+          problems = []
+          if root.get("name") != "agentic-tools":
+              problems.append(f"root component is {root.get('name')!r}")
+          if not locked or listed != locked:
+              problems.append(f"not the locked set: missing {sorted(locked - listed)[:10]}, extra {sorted(listed - locked)[:10]}")
+          problems += [f"missing runtime dependency {n}" for n in ("fastapi", "pydantic", "pyyaml", "executionkit", "agentic-evalkit") if n not in names]
+          problems += [f"development tool present: {n}" for n in ("pytest", "ruff", "mypy", "cyclonedx-bom") if n in names]
+          if problems:
+              sys.exit("SBOM does not describe the locked runtime set:\n  - " + "\n  - ".join(problems))
+          print(f"SBOM OK: {len(listed)} locked runtime components")
+          PY
 
       - name: Install Node UI dependencies
         working-directory: agentic-workflows-v2/ui
@@ -53,6 +94,7 @@ jobs:
         working-directory: agentic-workflows-v2/ui
         run: |
           npx --yes @cyclonedx/cyclonedx-npm \
+            --omit dev \
             --output-format XML \
             --output-file ../../sbom/node-sbom.xml \
           || {
