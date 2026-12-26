@@ -417,6 +417,28 @@ def test_validate_without_expected_criteria_accepts_any_names():
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    "bad_item",
+    [
+        {"name": "correctness", "evidence": "e"},
+        {"name": "other", "score": 4, "evidence": "e"},
+    ],
+    ids=["no score", "wrong criterion"],
+)
+def test_invalid_swapped_reply_is_rejected_like_the_first_one(bad_item):
+    """A malformed swapped reply must not crash or count as consistent."""
+    good = {"criteria": [{"name": "correctness", "score": 4, "evidence": "e"}]}
+    replies = iter([good, {"criteria": [bad_item]}])
+    judge = LLMJudge(response_provider=lambda **_: next(replies))
+
+    with pytest.raises(ValueError, match="swapped"):
+        judge.evaluate(
+            candidate_output="a",
+            criteria=[{"name": "correctness", "definition": "d"}],
+            pairwise_reference_output="b",
+        )
+
+
 def test_swapped_consistency_when_within_delta():
     """Scores within max_delta are consistent."""
     forward = {"criteria": [{"name": "c1", "score": 4}]}
