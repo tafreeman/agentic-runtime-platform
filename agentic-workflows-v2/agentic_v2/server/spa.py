@@ -32,13 +32,12 @@ def _mount_spa(app: FastAPI) -> None:
     # SPA fallback: serve index.html for all non-API, non-asset routes
     index_html = UI_DIST_DIR / "index.html"
 
-    @app.get("/{path:path}")
-    async def spa_fallback(request: Request, path: str):
+    @app.get("/{path:path}", response_model=None)
+    async def spa_fallback(request: Request, path: str) -> FileResponse:
         # Serve real files from dist/, but prevent directory traversal. Resolve
         # the candidate and confirm it stays within the dist tree using
-        # os.path.commonpath — a sanitizer pattern CodeQL recognizes for
-        # py/path-injection (the prior `in .parents` check was equivalent but
-        # not recognized as a barrier).
+        # os.path.commonpath. The startswith test repeats that in the one form
+        # CodeQL treats as a barrier for py/path-injection.
         if path:
             base = os.path.realpath(UI_DIST_DIR_RESOLVED)
             candidate = os.path.realpath(os.path.join(base, path))
@@ -50,7 +49,7 @@ def _mount_spa(app: FastAPI) -> None:
                 within = os.path.commonpath([base, candidate]) == base
             except ValueError:
                 within = False
-            if within and os.path.isfile(candidate):
+            if within and candidate.startswith(base) and os.path.isfile(candidate):
                 return FileResponse(candidate)
         return FileResponse(index_html)
 

@@ -1,10 +1,10 @@
 """Path safety helpers for validating repository-local file paths.
 
 Containment is decided with ``os.path.commonpath`` over fully realpath-ed
-operands. That is deliberate: it is the barrier pattern CodeQL recognizes for
-``py/path-injection``. ``Path.is_relative_to`` (and the ``in .parents`` check
-before it) are equivalent in behavior but are not treated as sanitizers, which
-is why alerts kept firing at every call site that reached this module.
+operands. ``ensure_within_base`` then repeats the test with ``startswith``,
+because that is the only form CodeQL treats as a barrier for
+``py/path-injection``. On its own ``startswith`` would accept ``/base-other``
+for ``/base``, so it never replaces the first test.
 
 The check is inlined in both public helpers rather than shared through a third
 function so each one carries the barrier in the same frame as the value it
@@ -59,6 +59,6 @@ def ensure_within_base(path: str | Path, base_dir: str | Path) -> Path:
     except ValueError:
         within = False
 
-    if not within:
+    if not within or not resolved_path.startswith(resolved_base):
         raise ValueError(f"Path escapes base directory: {path}")
     return Path(resolved_path)

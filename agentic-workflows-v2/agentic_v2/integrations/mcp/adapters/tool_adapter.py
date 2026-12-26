@@ -246,7 +246,8 @@ class McpToolAdapter:
         block_type = block.get("type")
 
         if block_type == "text":
-            return block.get("text", "")
+            text: str = block.get("text", "")
+            return text
 
         if block_type == "image":
             # Image blocks have data URL

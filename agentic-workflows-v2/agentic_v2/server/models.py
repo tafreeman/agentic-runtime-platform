@@ -171,7 +171,7 @@ class WorkflowRunRequest(BaseModel):
 
     @field_validator("adapter", mode="before")
     @classmethod
-    def _normalize_adapter(cls, v: Any) -> str:
+    def _normalize_adapter(cls, v: Any) -> Any:
         if v is None:
             return "langchain"
         if isinstance(v, str) and v.strip().lower() == "default":

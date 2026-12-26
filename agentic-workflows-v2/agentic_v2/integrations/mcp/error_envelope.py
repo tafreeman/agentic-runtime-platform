@@ -241,11 +241,13 @@ class ToolResultEnvelope(BaseModel):
 
     def with_text(self, text: str) -> ToolResultEnvelope:
         """Return a copy of this envelope with replaced text (immutable update)."""
-        return self.model_copy(update={"text": text})
+        copy: ToolResultEnvelope = self.model_copy(update={"text": text})
+        return copy
 
     def to_mcp_result(self) -> dict[str, Any]:
         """Serialize to the MCP ``tools/call`` result shape (alias keys)."""
-        return self.model_dump(by_alias=True, exclude_none=True)
+        dumped: dict[str, Any] = self.model_dump(by_alias=True, exclude_none=True)
+        return dumped
 
 
 def format_model_error_text(

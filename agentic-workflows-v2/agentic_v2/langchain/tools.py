@@ -626,7 +626,7 @@ def http_get(url: str) -> str:
     """
     try:
         resp = _http_get_with_redirect_guard(url, timeout=15)
-        text = resp.text
+        text: str = resp.text
         if len(text) > 12000:
             text = text[:12000] + "\n... (truncated)"
         return text

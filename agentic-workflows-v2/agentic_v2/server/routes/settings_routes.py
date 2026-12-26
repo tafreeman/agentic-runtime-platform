@@ -30,6 +30,7 @@ from ...ui_settings import (
     KNOWN_MODEL_CAPABILITIES,
     ModelPack,
     ModelPackRef,
+    ProviderConfig,
     ProviderType,
     UiSettings,
     api_key_env_binding_error,
@@ -146,7 +147,7 @@ def _is_ip_literal_host(url: str) -> bool:
     return True
 
 
-def _provider_probe_endpoint(provider) -> str | None:
+def _provider_probe_endpoint(provider: ProviderConfig) -> str | None:
     """Return the safe discovery endpoint for a configured provider."""
     if not provider.base_url:
         return None
@@ -542,7 +543,7 @@ async def version_model_pack(
     now = datetime.now(UTC)
     values = request.model_dump(exclude_unset=True)
     try:
-        pack = previous.model_copy(
+        edited = previous.model_copy(
             update={
                 **values,
                 "version": previous.version + 1,
@@ -551,7 +552,7 @@ async def version_model_pack(
                 "source": "explicit",
             }
         )
-        pack = ModelPack.model_validate(pack.model_dump())
+        pack: ModelPack = ModelPack.model_validate(edited.model_dump())
         updated = _updated(settings, model_packs=[*settings.model_packs, pack])
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -576,7 +577,7 @@ async def duplicate_model_pack(
     if latest_model_pack(request.new_id, settings) is not None:
         raise HTTPException(status_code=409, detail="Model pack ID already exists")
     now = datetime.now(UTC)
-    duplicate = ModelPack.model_validate(
+    duplicate: ModelPack = ModelPack.model_validate(
         {
             **source.model_dump(),
             "id": request.new_id,
@@ -685,6 +686,12 @@ async def clear_model_pack_binding(workflow_name: str) -> ModelPackListResponse:
     return _pack_list_response(updated)
 
 
+def _dict_at(source: dict[str, Any], key: str) -> dict[str, Any]:
+    """Return ``source[key]`` when it is a dict, else an empty one."""
+    value = source.get(key)
+    return value if isinstance(value, dict) else {}
+
+
 def _recent_pack_run_ids(ref: ModelPackRef) -> list[str]:
     run_ids: list[str] = []
     for path in run_logger.list_runs()[-50:]:
@@ -692,9 +699,7 @@ def _recent_pack_run_ids(ref: ModelPackRef) -> list[str]:
             record = run_logger.load_run(path)
         except (OSError, ValueError):
             continue
-        extra = record.get("extra") if isinstance(record.get("extra"), dict) else {}
-        routing = extra.get("routing") if isinstance(extra.get("routing"), dict) else {}
-        pack = routing.get("pack") if isinstance(routing.get("pack"), dict) else {}
+        pack = _dict_at(_dict_at(_dict_at(record, "extra"), "routing"), "pack")
         if pack.get("id") == ref.id and pack.get("version") == ref.version:
             run_ids.append(str(record.get("run_id") or path.stem))
     return run_ids[-10:]
@@ -744,7 +749,7 @@ async def archive_model_pack(
             status_code=409,
             detail="Remove global activation and workflow bindings before archiving.",
         )
-    archived = pack.model_copy(
+    archived: ModelPack = pack.model_copy(
         update={"archived": True, "updated_at": datetime.now(UTC)}
     )
     packs = [
@@ -775,12 +780,14 @@ async def export_model_pack(
 )
 async def import_model_pack(request: ModelPackImportRequest) -> ModelPack:
     pack_request = request.pack.model_copy(update={"source": "imported"})
-    return await create_model_pack(pack_request)
+    imported: ModelPack = await create_model_pack(pack_request)
+    return imported
 
 
 def _updated(settings: UiSettings, **fields: Any) -> UiSettings:
     """Return *settings* with *fields* replaced, re-validated as a whole."""
-    return UiSettings.model_validate({**settings.model_dump(), **fields})
+    updated: UiSettings = UiSettings.model_validate({**settings.model_dump(), **fields})
+    return updated
 
 
 def _save_or_503(settings: UiSettings) -> None:

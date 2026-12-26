@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -73,12 +74,13 @@ async def list_runs(
     request: Request,
     workflow: str | None = None,
     limit: int = 50,
-    tenant: Annotated[TenantContext, Depends(get_tenant_context)] = None,
-):
+    *,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> list[dict[str, Any]]:
     """List past workflow runs with summary data."""
     tenant_logger = _tenant_run_logger(tenant)
     paths = tenant_logger.list_runs(workflow_name=workflow)
-    results = []
+    results: list[dict[str, Any]] = []
     # Reverse iterate, take at most limit valid runs
     for p in reversed(paths):
         if len(results) >= limit:
@@ -93,12 +95,10 @@ async def list_runs(
             ):
                 continue
 
-            extra = record.get("extra") if isinstance(record.get("extra"), dict) else {}
-            evaluation = (
-                extra.get("evaluation")
-                if isinstance(extra.get("evaluation"), dict)
-                else {}
-            )
+            extra = record.get("extra")
+            evaluation = extra.get("evaluation") if isinstance(extra, dict) else None
+            if not isinstance(evaluation, dict):
+                evaluation = {}
             results.append(
                 {
                     "filename": p.name,
@@ -140,8 +140,9 @@ async def list_runs(
 @router.get("/runs/summary", response_model=RunsSummaryResponse)
 async def runs_summary(
     workflow: str | None = None,
-    tenant: Annotated[TenantContext, Depends(get_tenant_context)] = None,
-):
+    *,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> dict[str, Any]:
     """Aggregate stats across runs."""
     return _tenant_run_logger(tenant).summary(workflow_name=workflow)
 
@@ -242,12 +243,16 @@ def _infer_missing_models(run_data: dict[str, Any], filename: str) -> None:
         )
 
 
-@router.get("/runs/{filename}", responses={404: {"description": "Run not found"}})
+@router.get(
+    "/runs/{filename}",
+    response_model=None,
+    responses={404: {"description": "Run not found"}},
+)
 async def get_run(
     request: Request,
     filename: str,
-    tenant: Annotated[TenantContext, Depends(get_tenant_context)] = None,
-):
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> dict[str, Any]:
     """Get full run detail including all step data.
 
     Step records are revalidated through :class:`StepResultRecord` so the HTTP
@@ -284,8 +289,8 @@ async def get_run(
 async def get_run_evaluation(
     request: Request,
     filename: str,
-    tenant: Annotated[TenantContext, Depends(get_tenant_context)] = None,
-):
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> RunEvaluationDetailResponse:
     """Get full rubric evaluation detail for a scored workflow run."""
     tenant_logger = _tenant_run_logger(tenant)
     run_data = tenant_logger.load_run(_resolve_run_or_404(filename, tenant))
@@ -363,8 +368,9 @@ async def evaluate_run(
     request: Request,
     filename: str,
     body: RunReEvaluationRequest | None = None,
-    tenant: Annotated[TenantContext, Depends(get_tenant_context)] = None,
-):
+    *,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> RunEvaluationDetailResponse:
     """Score a previously-completed run by replaying its captured log.
 
     Rebuilds a :class:`WorkflowResult` from the on-disk run record and pushes
@@ -555,7 +561,7 @@ async def compare_runs(
     request: Request,
     body: EvalComparisonRequest,
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
-):
+) -> EvalComparisonResponse:
     """Score two completed runs under one rubric and return the head-to-head.
 
     Both candidates are re-scored by replaying their captured run logs —
@@ -637,11 +643,11 @@ def _is_terminal_stream_event(event: dict[str, Any]) -> bool:
     return event_type == "workflow_end" and not event.get("evaluation_enabled")
 
 
-@router.get("/runs/{run_id}/stream")
+@router.get("/runs/{run_id}/stream", response_model=None)
 async def stream_run_events(
     run_id: str,
-    tenant: Annotated[TenantContext, Depends(get_tenant_context)] = None,
-):
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> StreamingResponse:
     """SSE stream of execution events for a running workflow.
 
     Requires the same authenticated tenant context as every other run-history
@@ -661,7 +667,7 @@ async def stream_run_events(
     ):
         raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
 
-    async def event_generator():
+    async def event_generator() -> AsyncIterator[str]:
         queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         websocket.manager.register_sse_listener(run_id, queue)
         try:

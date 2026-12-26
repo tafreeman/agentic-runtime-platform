@@ -35,6 +35,7 @@ from ...core.errors import NoProviderConfiguredError
 from ...core.tenant import TenantContext, get_tenant_context, tenant_dataset_dir
 from ...engine.code_parsing import file_path_in
 from ...langchain.config import (
+    WorkflowConfig,
     get_workflow_path,
     load_workflow_config,
     load_workflow_document,
@@ -93,7 +94,7 @@ async def _sanitize_inputs(
     from ..middleware import _fail_open_enabled
 
     sanitizer_not_configured = object()
-    sanitization = getattr(app_state, "sanitization", sanitizer_not_configured)
+    sanitization: Any = getattr(app_state, "sanitization", sanitizer_not_configured)
     if sanitization is sanitizer_not_configured:
         return
     if sanitization is None:
@@ -135,7 +136,7 @@ def _require_langchain_runtime() -> None:
     _ = WorkflowRunner
 
 
-def _compile_workflow_for_validation(config) -> None:
+def _compile_workflow_for_validation(config: WorkflowConfig) -> None:
     """Validate workflow graph topology without executing it."""
     try:
         from ...langchain.graph import compile_workflow
@@ -155,7 +156,7 @@ def _workflow_editor_response(
     path: str,
     document: dict[str, Any],
     yaml_text: str,
-):
+) -> WorkflowEditorResponse:
     config = validate_workflow_document(document, expected_name=name)
     return WorkflowEditorResponse(
         name=config.name,
@@ -167,14 +168,14 @@ def _workflow_editor_response(
 
 
 @router.get("/workflows", response_model=ListWorkflowsResponse)
-async def list_workflows():
+async def list_workflows() -> ListWorkflowsResponse:
     """List available workflows."""
     workflows = lc_list_workflows()
     return ListWorkflowsResponse(workflows=workflows)
 
 
-@router.get("/adapters")
-async def list_adapters():
+@router.get("/adapters", response_model=None)
+async def list_adapters() -> dict[str, Any]:
     """List available execution engine adapters.
 
     Returns:
@@ -217,11 +218,12 @@ def _dag_edge(dep: str, step: Any) -> dict[str, Any]:
 
 @router.get(
     "/workflows/{name}/dag",
+    response_model=None,
     responses={
         404: {"description": "Not Found"},
     },
 )
-async def get_workflow_dag(name: str):
+async def get_workflow_dag(name: str) -> dict[str, Any]:
     """Return the DAG structure for visualization."""
     try:
         wf = load_workflow_config(name)
@@ -270,11 +272,12 @@ async def get_workflow_dag(name: str):
 
 @router.get(
     "/workflows/{name}/capabilities",
+    response_model=None,
     responses={
         404: {"description": "Not Found"},
     },
 )
-async def get_workflow_capabilities(name: str):
+async def get_workflow_capabilities(name: str) -> dict[str, Any]:
     """Return workflow capability declarations (inputs/outputs)."""
     try:
         wf = load_workflow_config(name)
@@ -295,7 +298,7 @@ async def get_workflow_capabilities(name: str):
         422: {"description": "Unprocessable Entity"},
     },
 )
-async def get_workflow_editor(name: str):
+async def get_workflow_editor(name: str) -> WorkflowEditorResponse:
     """Return the raw YAML workflow document for editor clients."""
     try:
         path, document, yaml_text = load_workflow_document(name)
@@ -314,7 +317,9 @@ async def get_workflow_editor(name: str):
         503: {"description": "Service Unavailable"},
     },
 )
-async def save_workflow_editor(name: str, request: WorkflowEditorRequest):
+async def save_workflow_editor(
+    name: str, request: WorkflowEditorRequest
+) -> WorkflowEditorResponse:
     """Validate and persist a workflow document.
 
     Clears both the YAML config cache and the LangChain runner's
@@ -323,6 +328,8 @@ async def save_workflow_editor(name: str, request: WorkflowEditorRequest):
     graphs freeze their model candidates and topology at compile time).
     """
     try:
+        if request.document is None:
+            raise ValueError("Workflow document must be a mapping.")
         path, persisted_document, _config, yaml_text = save_workflow_document(
             name, request.document
         )
@@ -351,7 +358,9 @@ async def save_workflow_editor(name: str, request: WorkflowEditorRequest):
         501: {"description": "Not Implemented"},
     },
 )
-async def validate_workflow_editor(request: WorkflowEditorRequest):
+async def validate_workflow_editor(
+    request: WorkflowEditorRequest,
+) -> WorkflowValidationResponse:
     """Validate a workflow document without persisting it."""
     document = request.document
     try:
@@ -399,7 +408,7 @@ def _check_run_adapter(request: WorkflowRunRequest) -> str:
     return adapter_name
 
 
-def _load_run_workflow(name: str):
+def _load_run_workflow(name: str) -> WorkflowConfig:
     """Load the workflow definition for a run, mapping loader errors to HTTP."""
     try:
         # Name check only (must_exist=False): its ValueError message holds
@@ -567,7 +576,7 @@ async def run_workflow(
     background_tasks: BackgroundTasks,
     http_request: Request,
     tenant: Annotated[TenantContext | None, Depends(get_tenant_context)] = None,
-):
+) -> WorkflowRunResponse:
     """Execute a workflow asynchronously."""
     # Sanitize inputs
     await _sanitize_inputs(request, http_request.app.state)

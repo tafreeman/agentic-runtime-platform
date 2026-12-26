@@ -314,7 +314,7 @@ def _resolve_local_dataset(dataset_ref: str, tenant_id: str | None = None) -> Pa
     """
     for option in list_local_datasets(tenant_id):
         if option["id"] == dataset_ref:
-            option_path = (_WORKSPACE_ROOT / option["id"]).resolve()
+            option_path: Path = (_WORKSPACE_ROOT / option["id"]).resolve()
             if (
                 option_path.exists()
                 and option_path.is_file()

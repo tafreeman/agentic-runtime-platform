@@ -112,7 +112,7 @@ class McpServerConfig(BaseModel):
 
     @field_validator("stdio", "websocket", "sse")
     @classmethod
-    def validate_transport_config(cls, v: Any, info) -> Any:
+    def validate_transport_config(cls, v: Any) -> Any:
         """Ensure at least one transport config is provided."""
         return v
 

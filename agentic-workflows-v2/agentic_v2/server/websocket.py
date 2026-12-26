@@ -205,7 +205,7 @@ class ConnectionManager:
             )
             return False
 
-    async def connect(self, websocket: WebSocket, run_id: str):
+    async def connect(self, websocket: WebSocket, run_id: str) -> None:
         """Accept a WebSocket connection and associate it with a run.
 
         Args:
@@ -217,7 +217,7 @@ class ConnectionManager:
             self.connections[run_id] = []
         self.connections[run_id].append(websocket)
 
-    def disconnect(self, websocket: WebSocket, run_id: str):
+    def disconnect(self, websocket: WebSocket, run_id: str) -> None:
         """Remove a WebSocket from the run's connection list.
 
         Args:
@@ -276,7 +276,7 @@ class ConnectionManager:
             )
             self._replay_store = InMemoryReplayStore(max_events=self._max_buffer_size)
 
-    async def replay(self, websocket: WebSocket, run_id: str):
+    async def replay(self, websocket: WebSocket, run_id: str) -> None:
         """Send all buffered events to a newly connected client.
 
         Tries the durable :attr:`_replay_store` first (which may have events
@@ -311,7 +311,7 @@ class ConnectionManager:
                 logger.debug("Replay interrupted for run %s: %s", run_id, exc)
                 break
 
-    async def broadcast(self, run_id: str, message: dict[str, Any]):
+    async def broadcast(self, run_id: str, message: dict[str, Any]) -> None:
         """Broadcast an event to all WebSocket clients and SSE listeners for a run.
 
         The event is first appended to the run's replay buffer (evicting
@@ -548,7 +548,7 @@ manager = ConnectionManager()
 
 
 @router.websocket("/ws/execution/{run_id}")
-async def websocket_endpoint(websocket: WebSocket, run_id: str):
+async def websocket_endpoint(websocket: WebSocket, run_id: str) -> None:
     """WebSocket endpoint for real-time execution streaming.
 
     On connect:

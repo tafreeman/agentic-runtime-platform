@@ -49,7 +49,7 @@ class McpResourceAdapter:
         logger.info(f"Listing MCP resources (server: {server_name or 'all'})")
 
         try:
-            all_resources = []
+            all_resources: list[dict[str, Any]] = []
 
             # Get connections
             connections = self.connection_manager.list_connections()
@@ -78,7 +78,7 @@ class McpResourceAdapter:
         if server_name and name != server_name:
             return False
         # Skip if not connected
-        return state.value == "connected"
+        return bool(state.value == "connected")
 
     async def _collect_server_resources(
         self,
@@ -140,9 +140,10 @@ class McpResourceAdapter:
                 server_name = parts[0]
             else:
                 # Fallback: try to find which server has this resource
-                server_name = await self._find_resource_server(uri)
-                if not server_name:
+                found = await self._find_resource_server(uri)
+                if not found:
                     return f"Error: Could not determine server for resource: {uri}"
+                server_name = found
 
             # Get client
             client = self.connection_manager.get_connection(server_name)

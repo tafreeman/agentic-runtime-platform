@@ -246,7 +246,7 @@ async def test_evaluation_routes_cover_redirects_filters_and_path_endpoints(
         ),
     )
 
-    filtered = await evaluation_routes.list_evaluation_datasets("wf", tenant)
+    filtered = await evaluation_routes.list_evaluation_datasets("wf", tenant=tenant)
     assert [dataset.id for dataset in filtered.local] == ["good.json"]
     assert [dataset.id for dataset in filtered.repository] == ["repo.json"]
 
@@ -529,7 +529,7 @@ async def test_workflow_editor_and_evaluation_helper_error_paths(monkeypatch):
         lambda _name: (_ for _ in ()).throw(RuntimeError("missing workflow")),
     )
     with pytest.raises(HTTPException) as exc_info:
-        await evaluation_routes.list_evaluation_datasets("wf", tenant)
+        await evaluation_routes.list_evaluation_datasets("wf", tenant=tenant)
     assert exc_info.value.status_code == 404
 
     monkeypatch.setattr(

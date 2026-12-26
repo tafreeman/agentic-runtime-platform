@@ -56,7 +56,8 @@ class ToolDiscovery:
         # Check cache
         if server_name in self._cache:
             logger.debug(f"Using cached tools for {server_name}")
-            return self._cache[server_name]
+            cached: list[McpToolDescriptor] = self._cache[server_name]
+            return cached
 
         # Fetch from server
         logger.info(f"Fetching tools from {server_name}")

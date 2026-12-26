@@ -49,7 +49,7 @@ def expand_variables(
     env_vars = env_vars or dict(os.environ)  # env-pass: subprocess env
     input_values = input_values or {}
 
-    def replacer(match: re.Match) -> str:
+    def replacer(match: re.Match[str]) -> str:
         var_name = match.group(1)
         original = match.group(0)
 
@@ -91,7 +91,7 @@ def expand_dict_variables(
     Returns:
         Dictionary with expanded values
     """
-    result = {}
+    result: dict[str, Any] = {}
 
     for key, value in data.items():
         if isinstance(value, str):

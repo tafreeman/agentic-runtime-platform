@@ -28,7 +28,7 @@ from __future__ import annotations
 import ast
 import logging
 import re
-from typing import Any
+from typing import Any, Mapping
 
 from ..engine.expressions import ExpressionError, evaluate_safe_expression
 
@@ -55,7 +55,7 @@ class ConditionEvaluationError(RuntimeError):
     """
 
 
-def evaluate_condition(expr: str | None, state: dict[str, Any]) -> bool:
+def evaluate_condition(expr: str | None, state: Mapping[str, Any]) -> bool:
     """Evaluate a YAML condition expression against workflow state.
 
     Supports:
@@ -109,7 +109,7 @@ def evaluate_condition(expr: str | None, state: dict[str, Any]) -> bool:
         ) from exc
 
 
-def resolve_expression(expr: Any, state: dict[str, Any]) -> Any:
+def resolve_expression(expr: Any, state: Mapping[str, Any]) -> Any:
     """Resolve a ``${...}`` expression to its value.
 
     Handles:
@@ -138,7 +138,7 @@ def resolve_expression(expr: Any, state: dict[str, Any]) -> Any:
 # ---------------------------------------------------------------------------
 
 
-def _resolve_coalesce_or_path(inner: str, state: dict[str, Any]) -> Any:
+def _resolve_coalesce_or_path(inner: str, state: Mapping[str, Any]) -> Any:
     """Resolve a coalesce(...) call or a simple dotted path."""
     coal_match = _COALESCE_PATTERN.match(inner)
     if coal_match:
@@ -150,7 +150,7 @@ def _resolve_coalesce_or_path(inner: str, state: dict[str, Any]) -> Any:
     return _resolve_path(inner, state)
 
 
-def _resolve_coalesce_arg(arg: str, state: dict[str, Any]) -> Any:
+def _resolve_coalesce_arg(arg: str, state: Mapping[str, Any]) -> Any:
     """Resolve one ``coalesce()`` argument: a quoted literal or a path."""
     if arg[:1] in {"'", '"'}:
         try:
@@ -160,7 +160,7 @@ def _resolve_coalesce_arg(arg: str, state: dict[str, Any]) -> Any:
     return _resolve_path(arg, state)
 
 
-def _resolve_path(path: str, state: dict[str, Any]) -> Any:
+def _resolve_path(path: str, state: Mapping[str, Any]) -> Any:
     """Walk a dotted path like ``steps.parse_code.outputs.ast``."""
     parts = path.split(".")
     current: Any = state

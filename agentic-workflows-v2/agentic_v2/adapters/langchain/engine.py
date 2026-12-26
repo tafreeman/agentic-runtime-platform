@@ -121,15 +121,18 @@ class LangChainEngine:
         edits. A per-call directory affects loading only; tracing and
         checkpoints remain attached to the injected runner.
         """
-        return self.runner.load_workflow(workflow_name, definitions_dir=definitions_dir)
+        config: WorkflowConfig = self.runner.load_workflow(
+            workflow_name, definitions_dir=definitions_dir
+        )
+        return config
 
     def _execution_workflow(
         self, workflow: Any, definitions_dir: Path | None
     ) -> str | Path | WorkflowConfig:
-        workflow = self._validate_workflow(workflow)
-        if definitions_dir is not None and not isinstance(workflow, WorkflowConfig):
-            return self.load_workflow(str(workflow), definitions_dir=definitions_dir)
-        return workflow
+        checked = self._validate_workflow(workflow)
+        if definitions_dir is not None and not isinstance(checked, WorkflowConfig):
+            return self.load_workflow(str(checked), definitions_dir=definitions_dir)
+        return checked
 
     async def execute(
         self,

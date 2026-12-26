@@ -270,7 +270,7 @@ async def _chat_event_stream(
 @router.post("/chat", responses={503: {"description": "Service Unavailable"}})
 async def chat_stream(
     request: ChatRequest,
-    tenant: Annotated[TenantContext, Depends(get_tenant_context)] = None,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> StreamingResponse:
     """Stream a chat completion from an explicit model or capability tier.
 
