@@ -20,8 +20,8 @@ The runtime and evaluation packages depend on the root `agentic-tools` package
 through the workspace configuration. Do not introduce another cross-package
 import or an editable sibling-repository dependency without first reviewing
 [Architecture](docs/ARCHITECTURE.md) and the relevant architecture decision
-records (ADRs). The `agentic_v2/models/llm.py` import from `agentic_v2_eval` is a
-known legacy exception, so do not add more like it.
+records (ADRs).
+A test in each package fails if it imports the other.
 
 Package-specific notes are in
 [`agentic-workflows-v2/CONTRIBUTING.md`](agentic-workflows-v2/CONTRIBUTING.md).
