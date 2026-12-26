@@ -367,6 +367,7 @@ python_version = "3.11"
 files = [
     "agentic_v2/*.py",
     "agentic_v2/adapters",
+    "agentic_v2/agents",
     "agentic_v2/cli",
     "agentic_v2/config",
     "agentic_v2/contracts",
@@ -377,8 +378,9 @@ files = [
     "agentic_v2/governance",
     "agentic_v2/middleware",
     "agentic_v2/prompts",
+    "agentic_v2/scoring",
     "agentic_v2/security",
-    "agentic_v2/tools/builtin",
+    "agentic_v2/tools",
     "agentic_v2/utils",
     "agentic_v2/workflows",
 ]

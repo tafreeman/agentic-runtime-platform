@@ -73,7 +73,7 @@ class CoderAgent(
         **kwargs: Passed through to :class:`BaseAgent.__init__`.
     """
 
-    def __init__(self, config: AgentConfig | None = None, **kwargs):
+    def __init__(self, config: AgentConfig | None = None, **kwargs: Any) -> None:
         # Default config for coder
         if config is None:
             config = AgentConfig(
@@ -186,6 +186,7 @@ This is a placeholder implementation."""}
         # re-raises permanent errors, so we let any surviving exception propagate
         # to ``BaseAgent.run`` rather than swallowing it into a fake-success dict
         # (which would let the orchestrator report success on a failed subtask).
+        result_dict: dict[str, Any]
         result_dict, _, _ = await self.llm_client.complete_chat(
             tier=self.config.default_tier,
             messages=messages,
@@ -252,7 +253,8 @@ This is a placeholder implementation."""}
         )
 
         result = await self.run(task)
-        return result.code
+        code: str = result.code
+        return code
 
     # -------------------------------------------------------------------------
     # SelfReflectionMixin implementation

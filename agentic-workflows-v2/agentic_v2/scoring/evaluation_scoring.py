@@ -323,12 +323,13 @@ def _validate_rubric_weights(
     if not weights:
         raise ValueError("Rubric weights cannot be empty.")
 
-    unknown = sorted(set(weights) - known_criteria) if known_criteria else []
-    if unknown:
-        raise ValueError(
-            f"Rubric references unknown criteria: {', '.join(unknown)}. "
-            f"Known criteria: {', '.join(sorted(known_criteria))}."
-        )
+    if known_criteria:
+        unknown = sorted(set(weights) - known_criteria)
+        if unknown:
+            raise ValueError(
+                f"Rubric references unknown criteria: {', '.join(unknown)}. "
+                f"Known criteria: {', '.join(sorted(known_criteria))}."
+            )
 
     total = sum(weights.values())
     if any(value <= 0 for value in weights.values()):

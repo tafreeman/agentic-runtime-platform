@@ -35,7 +35,7 @@ class ToolResult:
     tool_name: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Validate that error is set if success is False."""
         if not self.success and self.error is None:
             self.error = "Tool execution failed (no error message provided)"
@@ -52,7 +52,7 @@ class BaseTool(ABC):
     - Well-documented with clear input/output contracts
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the tool."""
         self._schema: ToolSchema | None = None
 
@@ -101,7 +101,8 @@ class BaseTool(ABC):
                         "approval_provider": outcome.provider_label,
                     },
                 )
-            return await raw(self, *args, **kwargs)
+            result: ToolResult = await raw(self, *args, **kwargs)
+            return result
 
         _gated_execute.__approval_gated__ = True  # type: ignore[attr-defined]
         cls.execute = _gated_execute  # type: ignore[method-assign]
@@ -183,8 +184,11 @@ class BaseTool(ABC):
         return self._schema
 
     @abstractmethod
-    async def execute(self, **kwargs) -> ToolResult:
+    async def execute(self, *args: Any, **kwargs: Any) -> ToolResult:
         """Execute the tool with the given parameters.
+
+        Subclasses name their own parameters. ``*args: Any, **kwargs: Any`` is
+        the form that lets them do so without breaking the override.
 
         Args:
             **kwargs: Parameters matching the tool's parameter schema
@@ -194,7 +198,7 @@ class BaseTool(ABC):
         """
         ...
 
-    async def __call__(self, **kwargs) -> ToolResult:
+    async def __call__(self, **kwargs: Any) -> ToolResult:
         """Allow the tool to be called directly."""
         start_time = time.perf_counter()
         try:
@@ -211,7 +215,7 @@ class BaseTool(ABC):
                 tool_name=self.name,
             )
 
-    def validate_parameters(self, **kwargs) -> tuple[bool, str | None]:
+    def validate_parameters(self, **kwargs: Any) -> tuple[bool, str | None]:
         """Validate parameters against the schema.
 
         Returns:

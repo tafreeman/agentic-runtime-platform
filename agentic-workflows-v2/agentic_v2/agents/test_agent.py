@@ -235,7 +235,7 @@ class TestAgent(BaseAgent[TestGenerationInput, TestGenerationOutput]):
 
     __test__ = False  # Not a pytest test class
 
-    def __init__(self, config: AgentConfig | None = None, **kwargs):
+    def __init__(self, config: AgentConfig | None = None, **kwargs: Any) -> None:
         if config is None:
             config = AgentConfig(
                 name="test_agent",
@@ -530,6 +530,6 @@ Generated 3 tests with ~80% estimated coverage.
 
 
 # Convenience factory
-def create_test_agent(**kwargs) -> TestAgent:
+def create_test_agent(**kwargs: Any) -> TestAgent:
     """Create a test agent with optional overrides."""
     return TestAgent(**kwargs)

@@ -98,8 +98,8 @@ class ReviewerAgent(BaseAgent[CodeReviewInput, CodeReviewOutput], CodeReviewMixi
         self,
         config: AgentConfig | None = None,
         focus_areas: list[str] | None = None,
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> None:
         """Initialize the reviewer agent with optional config and focus areas."""
         if config is None:
             config = AgentConfig(

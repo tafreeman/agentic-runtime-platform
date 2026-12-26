@@ -172,10 +172,12 @@ def extract_json(text: str, model: type[T] | None = None) -> dict[str, Any] | T:
 
     if model is not None:
         try:
-            return model.model_validate_json(json_str)
+            validated: T = model.model_validate_json(json_str)
+            return validated
         except ValidationError:
             # Log and re-raise — caller decides fallback behavior
             logger.warning("JSON schema validation failed for %s", model.__name__)
             raise
 
-    return json.loads(json_str)
+    data: dict[str, Any] = json.loads(json_str)
+    return data
