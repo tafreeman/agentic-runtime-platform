@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+import yaml
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_weakened_gates.py"
 
@@ -268,3 +269,28 @@ def test_git_failure_exits_non_zero(repo: Repo) -> None:
     assert result.code != 0
     assert "weakened=" not in result.outputs
     assert "nothing weakened" not in result.out.lower()
+
+
+WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/check-weakening.yml"
+
+
+def test_workflow_runs_only_trusted_code() -> None:
+    """A PR must not be able to rewrite the check that judges it."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+
+    # pull_request would run the PR's own copy of this workflow file.
+    assert list(workflow[True]) == ["pull_request_target"]  # YAML 1.1 "on"
+
+    steps = workflow["jobs"]["check"]["steps"]
+    checkouts = [
+        step for step in steps if step.get("uses", "").startswith("actions/checkout@")
+    ]
+    # No ref: the default branch is checked out, never the PR's files.
+    assert [step["with"].get("ref") for step in checkouts] == [None]
+
+    run = "\n".join(step.get("run", "") for step in steps)
+    assert "git checkout" not in run
+    assert "git show" not in run
+    assert 'python3 -I "${SCRIPT}"' in run
+    assert "refs/pull/${PR_NUMBER}/head" in run

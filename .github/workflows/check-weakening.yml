@@ -5,8 +5,13 @@ name: Check weakening
 #
 # No `paths:` or branch filter, so this can become a required check. `edited`
 # re-runs it when the body (or the base branch) changes.
+#
+# `pull_request_target` takes this file and the checkout from the default branch,
+# so a PR cannot rewrite its own check. The trigger carries a write token: never
+# check out, install or run anything from the PR here. The script only reads the
+# PR's commits as git objects.
 on:
-  pull_request:
+  pull_request_target:  # zizmor: ignore[dangerous-triggers]
     types: [opened, synchronize, reopened, edited]
 
 permissions:
@@ -39,20 +44,16 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           SCRIPT: agentic-workflows-v2/scripts/check_weakened_gates.py
         run: |
           set -euo pipefail
-          # Prefer the base branch's copy, so a PR cannot rewrite its own check.
-          # The head copy runs only while the base branch has none.
-          if git cat-file -e "${BASE_SHA}:${SCRIPT}" 2>/dev/null; then
-            git show "${BASE_SHA}:${SCRIPT}" > "${RUNNER_TEMP}/check_weakened_gates.py"
-          else
-            cp "${SCRIPT}" "${RUNNER_TEMP}/check_weakened_gates.py"
-          fi
-          python3 -I "${RUNNER_TEMP}/check_weakened_gates.py" \
+          # Fetch the PR's commits (forks included) without checking them out.
+          git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
+          python3 -I "${SCRIPT}" \
             --base "${BASE_SHA}" --head "${HEAD_SHA}" | tee -a "${GITHUB_STEP_SUMMARY}"
 
-      # A fork or Dependabot PR has a read-only token, so a refusal only warns.
+      # The label is a convenience, so a refusal only warns.
       - name: Label the pull request
         if: steps.gates.outputs.weakened == 'true'
         env:
@@ -60,7 +61,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           if ! gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" -f "labels[]=weakens-checks"; then
-            echo "::warning::Could not add the weakens-checks label (read-only token?)."
+            echo "::warning::Could not add the weakens-checks label."
           fi
 
       - name: Report or block
