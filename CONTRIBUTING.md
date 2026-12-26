@@ -30,20 +30,20 @@ Package-specific notes are in
 
 Use Python 3.11 or newer and Node.js 22.22.2 or newer (CI uses Node 22).
 
-```powershell
+```bash
 git clone https://github.com/tafreeman/agentic-runtime-platform.git
 cd agentic-runtime-platform
 just setup
-.\.venv\Scripts\Activate.ps1
+source .venv/bin/activate    # PowerShell: .\.venv\Scripts\Activate.ps1
 python -m pip install pre-commit
 pre-commit install --install-hooks
 ```
 
 The `just setup` command installs into `.venv` but does not activate it, and the
 `pre-commit install --install-hooks` step also installs the commit-message hook.
-Because the `justfile` uses PowerShell, on Linux, macOS, or a system without
-`just` you should follow the
-[manual installation](docs/getting-started/installation.md#manual-setup).
+On a system without `just`, follow the
+[manual installation](docs/getting-started/installation.md#manual-setup). The
+`just dev*` recipes run PowerShell scripts and exist on Windows only.
 
 Do not place provider credentials in committed files. Copy `.env.example` to
 the ignored `.env` file only when a live-provider test needs it.
@@ -196,8 +196,8 @@ python agentic-workflows-v2/scripts/check_suppression_ratchet.py
 - Use these exact `mypy` flags. A plain `mypy` run does not reproduce the
   gate: `--follow-imports=skip` makes everything outside the checked packages
   `Any`, so returning its attributes raises `no-any-return` only with the CI
-  flags. The checked packages are `files` under `[tool.mypy]` in
-  `agentic-workflows-v2/pyproject.toml`.
+  flags. The check covers every module in `agentic_v2` (`files` under
+  `[tool.mypy]` in `agentic-workflows-v2/pyproject.toml`).
 - CI also runs `pydocstyle` on `core/` and `contracts/`:
 
   ```bash
@@ -206,9 +206,11 @@ python agentic-workflows-v2/scripts/check_suppression_ratchet.py
   ```
 
 - **Suppression ratchet.** Adding a ruff `ignore`, a `per-file-ignores` entry,
-  or a mypy `ignore_errors` override beyond the counts in
-  `agentic-workflows-v2/.ruff-suppression-baseline.json` fails CI. Inline
-  `# noqa` and `# type: ignore` comments are not counted. After a cleanup that
+  a mypy override, or a blind `except Exception` handler (one that neither
+  re-raises nor logs a traceback) beyond the counts in
+  `agentic-workflows-v2/.ruff-suppression-baseline.json` fails CI. A blind
+  handler counts even with a `# noqa`. Other inline `# noqa` and
+  `# type: ignore` comments are not counted. After a cleanup that
   shrinks a count, lock it in with the script's `--update-baseline` flag.
   Silencing a lint error to get a change through is a blocked path.
 
@@ -222,10 +224,10 @@ production build.
 
 UI end-to-end tests (see `agentic-workflows-v2/ui/e2e/README.md`): Playwright
 starts and owns the backend on `127.0.0.1:8010` and Vite on `127.0.0.1:5173`
-and does not reuse running services, so stop `just dev` first.
+and does not reuse running services, so stop your development servers first
+(`just dev-stop` on Windows).
 
 ```bash
-just dev-stop
 cd agentic-workflows-v2/ui
 npx playwright install chromium
 npm run test:e2e -- streaming.spec.ts
@@ -327,16 +329,28 @@ include:
 | Check | Scope |
 |---|---|
 | Runtime tests | Unit tests excluding marked integration and slow tests in the fast job |
-| Runtime coverage | 84% over the configured core subset |
+| Runtime coverage | 84% over the runtime package, except the modules that need the `ek` or `claude` extra |
 | UI tests and coverage | Vitest thresholds defined in `ui/vitest.config.ts` |
 | UI build | TypeScript project build and Vite production bundle |
 | Ruff | Runtime source and tests |
-| Mypy | Strict settings for the packages in `files` under `[tool.mypy]`, and `agentic-v2-eval` source |
+| Mypy | Strict settings for every module in `agentic_v2`, and `agentic-v2-eval` source |
 | Wire-format drift | Pydantic schemas and generated TypeScript types |
 | Documentation drift | Workflow validation, architecture protocol names, local references, and generated homepage statistics |
 | Security and dependencies | Secret detection, CodeQL, dependency review, and audit workflows |
 | E2E streaming | Full Playwright e2e suite once per PR; repeat-run flake detection (full suite 5x, streaming spec 50x) runs nightly |
 | Optional extras (`ek`, `eval`, `claude`) | Dedicated tests with those extras installed together, in the `EK step-delegation (approval-gate) tests` job |
+
+Two checks only warn until 2027-01-11 (UTC) and fail from that date:
+
+- **weakened checks** labels a pull request `weakens-checks` when it lowers a
+  coverage floor, adds a test skip, or edits a workflow, a composite action, or
+  one of the two check scripts. Add a line to the pull request description that
+  starts with `Check change reason:` and says why.
+- **workflow lint** runs actionlint and zizmor when a workflow or composite
+  action changed.
+
+The nightly workflow also fuzzes the HTTP API with Schemathesis, and its findings
+start to fail that job on the same date.
 
 Pull requests are classified by a `changes` job that gates whole jobs, never
 whole workflows, so every required check still reports on every pull request.
@@ -351,8 +365,9 @@ changed path runs the full pipeline.
 
 Each push to an open pull request starts a new run and cancels the superseded
 one, so run a job's commands locally before pushing. The `python-smoke` job
-does not run the runtime unit suite. It runs suites that `just test` skips,
-each in its own pytest process, from the repository root:
+does not run the runtime unit suite. Besides the cross-package tests in
+`tests/e2e`, it runs suites that `just test` skips, each in its own pytest
+process, from the repository root:
 
 ```bash
 python -m pytest agentic-workflows-v2/tests agentic-v2-eval/tests --collect-only -q \
@@ -434,6 +449,7 @@ A pull request should include:
 - the main implementation choices;
 - tests and commands that passed;
 - known checks that were not run and why;
+- a `Check change reason:` line if the change weakens or edits a CI check;
 - linked issues or ADRs;
 - screenshots for visible UI changes;
 - migration or rollout notes when behavior changes; and

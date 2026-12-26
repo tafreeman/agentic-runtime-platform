@@ -30,10 +30,9 @@ therefore makes no live API calls.
 
 The package is a `uv` workspace member and declares `agentic-runtime-tools` as a
 dependency, which the concrete LLM adapter and the dataset bridge import only
-when they are used. The dependency direction is one-way, because the package
-never imports the runtime. The runtime imports the protocol and uses the external
-EvalKit bridge and runtime-owned rubric resources for optional step scoring
-(ADR-042, Slice C). When evidence for a criterion is missing, it reports the
+when they are used. This package and the runtime never import each other. For
+optional step scoring, the runtime uses its own rubric resources and a bridge to
+the external EvalKit package (ADR-042, Slice C). When evidence for a criterion is missing, it reports the
 criterion as unavailable instead of assigning a numeric quality score.
 
 If you want task-focused instructions, see [Runners](evaluation/runners.md),
@@ -84,8 +83,8 @@ graph LR
   build it, and accepts a path or a dict. The evaluator prompt files
   (`quality.yaml`, `prompt_standard.yaml`, `prompt_pattern.yaml`) load once,
   when `evaluators.quality`, `evaluators.standard`, and `evaluators.pattern`
-  are imported (the package `__init__.py` imports them). A load failure prints
-  a warning and leaves the affected definitions empty.
+  are imported (the package `__init__.py` imports them). A load failure is
+  reported and leaves the affected definitions empty.
 - **`EvaluatorRegistry` is a class-level dict.** Evaluators register at
   class-definition time with `@EvaluatorRegistry.register("name")`, so
   importing an evaluator module is enough to make it discoverable.
@@ -234,12 +233,12 @@ Run the command-line interface with `python -m agentic_v2_eval` or the
 `agentic-v2-eval` console script. It has two subcommands:
 
 ```bash
-python -m agentic_v2_eval evaluate results.json --rubric rubrics/code.yaml --output scored.json
+python -m agentic_v2_eval evaluate results.json --rubric my-rubric.yaml --output scored.json   # packaged default rubric without --rubric
 python -m agentic_v2_eval report results.json --format html --output report.html   # markdown is the default
 ```
 
-The `evaluate` subcommand reads either a JSON list of result dictionaries or an
-object with a `"results"` list. It scores each dictionary against the rubric and
+The `evaluate` subcommand reads a JSON list of result dictionaries, an object
+with a `"results"` list, or one result object. It scores each dictionary against the rubric and
 prints the average weighted score, and it never calls an LLM. To score with a
 language-model judge, build an evaluator in Python.
 
@@ -257,7 +256,7 @@ The top-level `__init__.py` module exports the following public symbols:
 
 | Symbol | Description |
 |--------|-------------|
-| `COHERENCE`, `FLUENCY`, `GROUNDEDNESS`, `RELEVANCE`, `SIMILARITY` | Quality-dimension `LLMEvaluatorDefinition` objects (`None` if `rubrics/quality.yaml` fails to load) |
+| `COHERENCE`, `FLUENCY`, `GROUNDEDNESS`, `RELEVANCE`, `SIMILARITY` | Quality-dimension `LLMEvaluatorDefinition` objects (empty placeholders if `rubrics/quality.yaml` fails to load) |
 | `Evaluator` | Protocol: `evaluate(output, expected, **kwargs) -> dict` |
 | `EvaluatorRegistry` | Registry; register with `@EvaluatorRegistry.register("name")` |
 | `LLMClientProtocol` | Protocol: `generate_text(model_name, prompt, temperature, max_tokens) -> str` |

@@ -5,7 +5,7 @@ and this file records the load-bearing multi-week arcs. To propose an
 initiative, add a stub under **Proposed** and open a pull request for review. A
 roadmap entry without a pull request is only an aspiration.
 
-> **Last verified against the repository:** 2026-10-18
+> **Last verified against the repository:** 2026-12-26
 
 ## Next release
 
@@ -28,10 +28,11 @@ is still future work.
 
 ### Epic 9: Multi-run comparison (candidate)
 
-Today the UI shows one run at a time, although a frequent evaluation task is to
-compare two or three runs side by side (same workflow, different prompts or
-adapters) to spot regressions. Some building blocks exist, such as
-`agentic compare`, but the full comparison experience has not been built.
+A frequent evaluation task is to compare two or three runs side by side (same
+workflow, different prompts or adapters) to spot regressions. Some building blocks
+exist: `agentic compare` runs one input through both engines, and the Evaluations
+page compares two scored runs. That comparison is not saved, and the full
+experience has not been built.
 
 **Status:** Partially proposed in [ADR-012](adr/ADR-012-ui-evaluation-hub.md).
 Consolidate into an epic if prioritized.
@@ -97,7 +98,7 @@ Epics 1, 2, 3, 5, and 6:
 - A bounded approval-gate timeout that fails closed
   ([ADR-041](adr/ADR-041-approval-gate-timeout.md)).
 
-### July to October 2026
+### July to December 2026
 
 - Configurable workflow UI and evaluation scoring visibility
   ([ADR-043](adr/ADR-043-configurable-workflow-ui.md),
@@ -118,6 +119,12 @@ Epics 1, 2, 3, 5, and 6:
 - JSON-safe secret masks and run-once LangGraph steps
   ([ADR-061](adr/ADR-061-json-safe-secret-masks.md),
   [ADR-062](adr/ADR-062-langgraph-join-once-semantics.md)).
+- Opt-in tool-call recording for trajectory audits
+  ([ADR-063](adr/ADR-063-opt-in-tool-call-recording.md)).
+- A contract on every step handoff in the shipped workflows, on both engines
+  ([ADR-052](adr/ADR-052-typed-step-artifact-contracts.md)).
+- An MCP client library that completes the handshake with standard servers over
+  stdio and WebSocket. It is not wired into the CLI or server.
 
 There is no Epic 4, because the number was allocated during planning but never
 used. Do not reclaim it.

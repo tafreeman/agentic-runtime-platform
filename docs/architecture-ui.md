@@ -111,8 +111,9 @@ describes the wire format and the limits that the server enforces.
 ## Type and contract discipline
 
 Pydantic models own the wire contracts between the server and the dashboard.
-`scripts/generate_schemas.py` writes the checked-in JSON schema snapshots, and
-the UI generator writes the corresponding TypeScript contract files. Chat message parts and `ChatMediaEvent` are part of the ADR-014 drift
+`scripts/generate_ts_types.py` writes the checked-in JSON Schemas that the
+dashboard needs, and the UI generator turns them into the TypeScript contract
+files. Chat message parts and `ChatMediaEvent` are part of the ADR-014 drift
 gate. Hand-written API view types may narrow a generated schema, and the drift
 tests still check the wire shape. For the regeneration steps, see
 [Data models](data-models-runtime.md#regenerate-typescript-contracts).

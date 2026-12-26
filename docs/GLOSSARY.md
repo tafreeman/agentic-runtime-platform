@@ -187,8 +187,9 @@ score is evidence from that judge configuration, not a human verdict.
 
 **Rubric**
 
-A set of weighted criteria used to score output. The resolved criterion weights
-must sum to 1.0, give or take 0.01, or scoring raises an error.
+A set of weighted criteria used to score output. In runtime scoring the resolved
+weights must sum to 1.0, give or take 0.01, or scoring raises an error. The
+`agentic-v2-eval` `Scorer` divides by the total weight instead.
 
 **Runner**
 

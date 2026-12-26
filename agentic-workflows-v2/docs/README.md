@@ -13,7 +13,7 @@ command.
 | [Model layer](MODEL_LAYER.md) | Model identifiers, routing, and clients |
 | [Node configuration overlay](NODE_CONFIG_OVERLAY.md) | Per-step model overrides |
 | [Repository map](REPO_MAP.md) | Directory ownership |
-| [Development](../DEVELOPMENT.md) | Setup, tests, and generated files |
+| [Development](DEVELOPMENT.md) | Setup, tests, and generated files |
 
 Tutorials:
 

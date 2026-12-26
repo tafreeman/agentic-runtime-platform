@@ -60,12 +60,12 @@ people or for a long time.
 | Area | What you get |
 |---|---|
 | Workflow runtime | Loads YAML, checks inputs and runs independent steps at the same time. It waits on dependencies, supports conditional steps, bounded loops, retries and timeouts, and saves a run record. |
-| Two engines | A native DAG engine with few dependencies and a LangGraph adapter, both behind one `ExecutionEngine` interface. The CLI runs named YAML workflows on LangGraph unless you pass `--adapter native`, so install the `langchain` extra or pass that flag. |
+| Two engines | A native DAG engine with few dependencies and a LangGraph adapter, both behind one `ExecutionEngine` interface. `agentic run` uses LangGraph unless you pass `--adapter native`, so install the `langchain` extra or pass that flag. |
 | Model routing | Picks a model by tier, tracks provider health, falls back to the next model in a chain, and pauses calls to a failing provider (a "circuit breaker"). |
 | Tool controls | Each step lists the tools it may use. Risky tools (shell, file write or delete, HTTP POST, Python execution and app builds) need approval, and with no approver set up those calls are refused. |
 | Server and dashboard | A FastAPI web server with live run events over SSE (server-sent events) and WebSocket, plus a React dashboard for workflows, runs, a workflow editor, model settings, datasets, and evaluations. |
 | Evaluation | YAML scoring rubrics, objective metrics, batch and streaming runners, optional LLM-as-judge scoring (one model grades another model's output), and reports. |
-| Integrations | OpenTelemetry tracing, Prometheus metrics, optional Redis for shared state, and an MCP (Model Context Protocol) client for calling tools on external servers. |
+| Integrations | OpenTelemetry tracing, Prometheus metrics, optional Redis for shared state, and an MCP (Model Context Protocol) client library for Python code. Workflows cannot call MCP tools yet. |
 
 Shipped workflows live in
 [`agentic_v2/workflows/definitions`](agentic-workflows-v2/agentic_v2/workflows/definitions/).
@@ -84,16 +84,17 @@ They include `code_review`, `bug_resolution`, `fullstack_generation`,
   Node 22)
 - Git
 - Optional: [`just`](https://github.com/casey/just) (Linux, macOS, and Windows;
-  PowerShell is only used on Windows for `just dev*` helper scripts).
+  the `just dev*` recipes are Windows only).
 
 No model credentials are needed for the quick start.
 
 ### Install
 
-The repository holds three Python packages. Install the root package
-(`agentic-runtime-tools`) first, because the other two depend on it.
+The repository holds three Python packages, and none of them is on PyPI, so
+install them from a clone. Install the root package (`agentic-runtime-tools`)
+first, because the other two depend on it.
 
-Linux or macOS:
+Linux or macOS, without `just`:
 
 ```bash
 git clone https://github.com/tafreeman/agentic-runtime-platform.git
@@ -109,32 +110,30 @@ python -m pip install -e "./agentic-v2-eval[dev]" -c ci-constraints.txt
 npm --prefix agentic-workflows-v2/ui install
 ```
 
-Windows, with `just`:
+Any system, with `just`:
 
-```powershell
+```bash
 git clone https://github.com/tafreeman/agentic-runtime-platform.git
 cd agentic-runtime-platform
 just setup
-.\.venv\Scripts\Activate.ps1
 ```
 
 `just setup` runs the same installs into `.venv` but does not activate the
-environment, so run the last line above yourself.
+environment. Run `source .venv/bin/activate` on Linux or macOS, or
+`.\.venv\Scripts\Activate.ps1` in PowerShell.
 
 What gets installed:
 
 - `ci-constraints.txt` pins the package versions CI uses.
-- The base install pulls in `langchain-core`, `anthropic`, `openai` and
-  `numpy` through the root `agentic-runtime-tools` package, not through an extra.
+- The `dev` extra adds the test and lint tools, plus the optional `openai`,
+  `anthropic`, `langchain-core` and `numpy` packages that `tools/` uses.
 - The `langchain` extra adds LangGraph and the provider packages the default
-  engine needs. If you left it out, add it with:
+  engine needs. If you left it out, the CLI prints an install hint. From the
+  repository root, the command is:
 
   ```bash
   python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt
   ```
-
-  When the extra is missing, the CLI hint reads `pip install -e '.'` because
-  its text formatter strips `[langchain]`, so use the command above instead.
 
 Check the install:
 
@@ -234,7 +233,7 @@ The [five-minute demo](docs/DEMO.md) walks through a run in the dashboard.
 | Command | What it does |
 |---|---|
 | `agentic run WORKFLOW --input FILE` | Run a built-in workflow by name, or a YAML file by path. Add `--adapter native`, `--output result.json`, `--dry-run`, or `--verbose`. |
-| `agentic compare WORKFLOW --input FILE` | Run the same workflow on several engines and compare status, step count, and time. |
+| `agentic compare WORKFLOW --input FILE` | Run the same built-in workflow on several engines and compare status, step count, and time. |
 | `agentic validate WORKFLOW` | Check a workflow without running it. Add `--strict` to fail on warnings, for use in CI. Needs the `langchain` extra. |
 | `agentic list workflows` | List workflows. Also accepts `agents`, `tools`, or `adapters`. |
 | `agentic serve` | Start the API server. It also serves the dashboard if you built it (`ui/dist`). Needs the `server` extra. |
@@ -316,7 +315,7 @@ agentic run ./my-workflow.yaml --input my-input.json --dry-run
 4. Run a workflow and pass the inputs it needs.
 
 Do not commit `.env`. The [configuration reference](docs/configuration.md)
-lists every setting.
+lists the runtime settings.
 
 ### Use it from Python
 
@@ -331,17 +330,17 @@ cost, registering an approver and scoring output.
 |---|---|---|
 | OpenAI | `OPENAI_API_KEY` | Both |
 | Anthropic | `ANTHROPIC_API_KEY` | Both |
-| Google Gemini | `GEMINI_API_KEY` or `GOOGLE_API_KEY` | Both |
+| Google Gemini | `GEMINI_API_KEY` (LangGraph also reads `GOOGLE_API_KEY`) | Both |
 | NVIDIA NIM | `NVIDIA_API_KEY` (or `NVIDIA_BASE_URL` for self-hosted) | Both |
 | OpenRouter | `OPENROUTER_API_KEY` | Both |
 | Ollama (local models) | `OLLAMA_BASE_URL` | Both |
-| Azure OpenAI | `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` | Native only |
-| Azure AI Foundry | `AZURE_FOUNDRY_API_KEY`, `AZURE_FOUNDRY_ENDPOINT` | Native only |
+| Azure OpenAI | `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` | Both |
+| Azure AI Foundry | `AZURE_FOUNDRY_API_KEY`, `AZURE_FOUNDRY_ENDPOINT` | Both |
 | Mistral La Plateforme | `MISTRAL_API_KEY` | LangGraph only |
 | DigitalOcean Serverless Inference | `DIGITALOCEAN_TOKEN` | LangGraph only |
 
-"Native only" and "LangGraph only" mean the other engine has no model builder
-for that provider, so pick the engine that matches your provider.
+"LangGraph only" means the native engine has no backend for that provider and
+fails if you ask for it.
 
 ARP tries your local Ollama first. When the model is not on your machine and
 `OLLAMA_API_KEY` is set, ARP sends the request to Ollama Cloud. Leave
@@ -355,8 +354,11 @@ ARP tries your local Ollama first. When the model is not on your machine and
   `tracing` extra. Local collector configs are in [`otel/`](otel/).
 - **Redis:** optional shared circuit-breaker state and stored run events
   across server copies. Install the `redis` extra.
-- **MCP servers:** the MCP client can call tools on external MCP servers.
-  The `mcp` extra adds WebSocket transport.
+- **MCP servers:** your own Python code can use the
+  [MCP client](agentic-workflows-v2/agentic_v2/integrations/mcp/README.md) to
+  list and call tools, read resources and fetch prompts over stdio or
+  WebSocket. The `mcp` extra adds WebSocket support. There is no HTTP or SSE
+  transport, and the CLI, server and workflows do not use the client yet.
 - **ExecutionKit and agentic-evalkit:** optional packages from PyPI, added
   with the `ek` and `eval` extras.
 - **Docker:** `docker-compose.yml` runs the backend, the frontend, an
@@ -369,18 +371,16 @@ The full list, with workarounds, is in
 [Known limitations](docs/KNOWN_LIMITATIONS.md). The ones you are most likely
 to hit:
 
-- **LangGraph is the default engine.** `agentic run` and `agentic compare`
-  need the `langchain` extra unless you pass `--adapter native`.
-  `agentic validate` always needs it.
-- **LangGraph is the default engine.** `agentic run` and `agentic compare`
-  need the `langchain` extra unless you pass `--adapter native`, and
-  `agentic validate` always needs it.
-- **Only the CLI reports a run with no model as `DEGRADED`.** When no model
-  provider is reachable, model steps return placeholder text. The CLI then
-  prints `Status: DEGRADED` and exits with code 1. With `AGENTIC_NO_LLM=1` the
-  placeholders are expected and the run keeps its normal status. API and
-  server runs do not report `DEGRADED` yet, so check their outputs as well as
-  the status.
+- **LangGraph is the default engine.** `agentic run` needs the `langchain`
+  extra unless you pass `--adapter native`, `agentic compare` needs it unless
+  you pass `--adapters native`, and `agentic validate` always needs it.
+- **A saved API run can say `success` without a model.** The shipped workflows
+  fail when no model answers. On the native engine, a step with no output
+  contract returns placeholder text instead. The CLI then prints
+  `Status: DEGRADED` and exits with code 1, and the server's live
+  `workflow_end` event says `degraded`, but the saved run keeps the status
+  `success` and lists the steps under `extra.degraded_steps`. With
+  `AGENTIC_NO_LLM=1` placeholders are expected and nothing is flagged.
 - **No-LLM mode tests the plumbing only.** `AGENTIC_NO_LLM=1` returns fixed
   text, so it does not test answer quality, structured output or tool choice.
   Workflows that expect JSON or code from a model can fail in this mode.
@@ -403,14 +403,15 @@ to hit:
 
 ## Project status
 
-- `main` is well ahead of the last tag, `v0.3.0`.
+- `main` is well ahead of the last tag, `v0.3.0`. That tag has no GitHub
+  release, so the releases page still shows `v0.1.0`.
 - Active development. Package versions: `agentic-workflows-v2` 0.1.0,
   `agentic-runtime-tools` 0.1.0, `agentic-v2-eval` 0.3.0. The next platform
   release is planned as `v0.4.0-rc.1` (see [`release-manifest.toml`](release-manifest.toml)
   and the [changelog](CHANGELOG.md)).
 - CI enforces an 84% coverage floor (lines and branches) on the runtime.
-  Only the modules that need the ExecutionKit or Claude extra sit outside
-  that number. See
+  Only the modules that need the `ek` or `claude` extra sit outside that
+  number. See
   [CI runs](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/ci.yml)
   for current test results.
 - Design decisions are written down as ADRs (architecture decision records)
@@ -456,7 +457,7 @@ python scripts/check-doc-drift.py
 python scripts/generate_doc_stats.py --check
 ```
 
-On Windows, `just test` and `just docs` run the same groups.
+`just test` runs the four test commands, and `just docs` runs the last three.
 
 To watch the approval gate refuse risky tools when no approver is set:
 

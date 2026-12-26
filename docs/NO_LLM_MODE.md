@@ -32,7 +32,10 @@ echo/count handlers without entering a model-client loop. The workflow finishes
 with `Status: SUCCESS` and returns the declared `processed_text` and
 `step_count` outputs, which makes it the preferred adapter smoke test.
 
-Agents at tier 1 and higher still use placeholder clients in this mode.
+Agents at tier 1 and higher still use placeholder clients in this mode, and a
+step that must return code rejects the placeholder. Two shipped workflows,
+`iterative_review` and `fullstack_generation`, therefore end with
+`Status: FAILED` here.
 Depending on the client path, the placeholder output may be a fixed text value
 or a small mapping such as:
 
@@ -52,7 +55,7 @@ The LangChain adapter still requires you to install the `langchain`
 extra, because its graph and message types must be importable:
 
 ```text
-python -m pip install -e "./agentic-workflows-v2[langchain]"
+python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt
 ```
 
 ## What it does not prove
@@ -64,8 +67,9 @@ Placeholder mode does not test:
 - structured JSON or Pydantic output from a model;
 - tool calls selected by a model;
 - token-by-token streaming;
-- `non_empty` and `present` step contracts, which are skipped because placeholder
-  text holds no report or verdict (`code_artifact` contracts still apply);
+- `non_empty`, `present`, and `label` step contracts, which are skipped because
+  placeholder text holds no report or verdict (`code_artifact` contracts still
+  apply);
 - content quality or evaluation quality;
 - latency, retry, fallback, or cost behavior; or
 - provider SDK request and response compatibility.

@@ -27,13 +27,17 @@ onnx:path/to/model
 ```
 
 Supported prefixes differ between execution paths. The LangChain model builder
-supports GitHub Models, OpenAI, NVIDIA, OpenRouter, Mistral, Anthropic, Gemini,
-NotebookLM-as-Gemini, Ollama, LM Studio, local API, and its `local:` ONNX
-builder. The native backend also supports Azure, Azure Foundry, and `onnx:`.
+supports GitHub Models, OpenAI, NVIDIA, OpenRouter, DigitalOcean, Mistral,
+Anthropic, Gemini, NotebookLM-as-Gemini, Azure OpenAI, Azure AI Foundry, Ollama,
+LM Studio, local API, `onnx:`, and its `local:` ONNX builder. The native backend
+does not serve `digitalocean:` or `mistral:`.
 
-The probe can discover `onnx:` IDs, but `POST /api/chat` uses the LangChain
-builder and does not accept that prefix. Use the native backend for an
-`onnx:` model or the LangChain path's documented `local:` form.
+Two prefixes mean different things on each path:
+
+- `claude:` uses the Anthropic API key on LangChain, and a Claude subscription
+  sign-in on the native backend.
+- `local:` loads an ONNX model on LangChain, and routes to Ollama on the native
+  backend.
 
 ## Curated tier registry
 
@@ -66,7 +70,8 @@ lane on its last attempt. GitHub Models was retired upstream on 2026-07-30
 candidates. An explicit `gh:` id still builds, then fails at the network.
 
 Duplicate and quarantined entries are removed. Fallback candidates whose
-provider does not appear configured are skipped.
+provider does not appear configured are skipped. `AGENTIC_MAX_COST_LANE` sets a
+cost ceiling that also filters candidates.
 
 A step override may read an environment variable:
 
@@ -90,10 +95,13 @@ The availability gate checks for configuration, not network liveness:
 | NVIDIA | `NVIDIA_API_KEY` |
 | OpenRouter | `OPENROUTER_API_KEY` |
 | Mistral | `MISTRAL_API_KEY` |
+| DigitalOcean | `DIGITALOCEAN_TOKEN` |
+| Azure OpenAI | `AZURE_OPENAI_API_KEY` |
+| Azure AI Foundry | `AZURE_FOUNDRY_API_KEY` |
 | Ollama, LM Studio, local API, local ONNX | No key required by the gate |
 
-Secret-backed native clients can support additional aliases such as
-`GH_TOKEN` and Azure-specific credentials. See the repository
+The Azure providers also need their endpoint variables. Native clients can accept
+more aliases, such as `GH_TOKEN`. See the repository
 [configuration reference](../../docs/configuration.md) for the complete
 environment contract.
 
@@ -136,8 +144,8 @@ Local discovery uses `OLLAMA_BASE_URL`, defaulting to
 
 ### LM Studio
 
-`LMSTUDIO_HOST` selects the server. When unset, discovery tries the configured
-default local ports. `LM_API_TOKEN` is sent when configured.
+`LMSTUDIO_HOST` selects the server. When unset, discovery tries port `1234`,
+then `12340`. `LM_API_TOKEN` is sent when configured.
 
 `POST /api/models/lmstudio/load` loads a discovered, chat-capable library
 model when the LM Studio server exposes its native load API. It does not load
@@ -183,8 +191,8 @@ probe listing as the same result.
 deterministic placeholder and skips cloud discovery.
 
 This flag does not automatically disable every independent AI integration in
-the repository. RAG embedding providers, standalone benchmark tools, and
-other explicit clients have their own configuration. Keep network-denial
+the repository. Standalone benchmark tools and other explicit clients have their
+own configuration. Keep network-denial
 tests around workflows that must be fully offline.
 
 ## ExecutionKit boundary

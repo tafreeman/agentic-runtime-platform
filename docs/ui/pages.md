@@ -56,7 +56,9 @@ first-run navigation.
 This page combines the workflow graph (DAG), schema-driven inputs, the runtime
 profile, model routing, and optional evaluation or batch configuration. The
 input types include text, numbers, objects, enums, and bounded file or
-media data URLs. Advanced routing supports these choices:
+media data URLs. The server
+checks the runtime profile you pick but does not apply it yet, so choosing
+`docker` does not isolate the run. Advanced routing supports these choices:
 
 1. automatic workflow/global/default policy;
 2. an exact immutable model-pack version for the run;

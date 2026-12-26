@@ -34,7 +34,7 @@ resolved from the current directory.
 |---|---|
 | `agentic run` | Run a named or path-based YAML workflow |
 | `agentic compare` | Run one workflow through multiple execution adapters |
-| `agentic orchestrate` | Placeholder: prints a notice and exits 1 (dynamic orchestration is not exposed through the CLI yet) |
+| `agentic orchestrate` | Placeholder, hidden from `--help`: prints a notice and exits 1 (dynamic orchestration is not exposed through the CLI yet) |
 | `agentic resume` | Read a saved execution checkpoint and report changed files |
 | `agentic list` | List workflows, agents, tools, or execution adapters |
 | `agentic validate` | Validate a workflow without running it |
@@ -59,7 +59,7 @@ adding it to the package.
 | `--dry-run` | flag | off | Validate and print the execution plan without running steps |
 | `--verbose`, `-v` | flag | off | Print step-level details |
 | `--adapter`, `-a` | text | `langchain` | Use `langchain` or `native` |
-| `--log/--no-log` | flag | on | Save a JSON log of the run under `runs/default/` |
+| `--log/--no-log` | flag | on | Save a JSON log of the run under `runs/default/` in the repository root |
 
 The log holds each step's input, output, model and errors, in the same format
 the app writes for its own runs. The command prints the file's path.
@@ -87,10 +87,11 @@ not the full `WorkflowResult` model, so there is no `final_output` or
 The command exits 1 when the workflow cannot be loaded or run, or when the
 run's overall status is `failed` or `degraded`, and exits 0 otherwise. A run is
 `degraded` when it finished but one or more steps returned placeholder output
-because no model provider was available. The CLI names those steps, so you know
-which part of the result is not real output. With `AGENTIC_NO_LLM=1`
-placeholders are expected and the run keeps its normal status. API and server
-runs do not report `degraded` yet; see
+because no model answered. The CLI names those steps, so you know which part of
+the result is not real output. Only a native-engine step without an output
+contract can degrade a run, because a step with a contract fails instead. With
+`AGENTIC_NO_LLM=1` placeholders are expected and the run keeps its normal
+status. For how the server reports this, see
 [Known limitations](KNOWN_LIMITATIONS.md) section 2.2.
 
 ## `agentic compare`
@@ -98,6 +99,9 @@ runs do not report `degraded` yet; see
 ```text
 agentic compare [OPTIONS] WORKFLOW
 ```
+
+`WORKFLOW` is the name of a built-in workflow. Unlike `agentic run`, this command
+rejects a path to a YAML file.
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
@@ -172,8 +176,9 @@ agentic list [COMPONENT_TYPE]
 
 - `workflows` (default)
 - `agents`
-- `tools`
-- `adapters`
+- `tools` (needs the `langchain` extra; without it the list is empty)
+- `adapters` (always names both engines, even when the `langchain` extra is
+  missing)
 
 ```bash
 agentic list
@@ -189,18 +194,25 @@ agentic validate [OPTIONS] WORKFLOW
 | Option | Type | Default | Meaning |
 |---|---|---|---|
 | `--verbose`, `-v` | flag | off | Print workflow counts and the execution plan |
+| `--strict` | flag | off | Exit 1 on warnings too, such as a step input that names an undeclared output |
 
 Validation runs in two stages, and the second runs only when the first passes. A
 structural lint checks YAML syntax, required fields and the step references in
-`depends_on` and step inputs, and it needs no extras. The command then loads the
+`depends_on` and step inputs, and it needs no extras. The required fields are
+`name` and `steps` for the workflow, and `name`, `agent` and `description` for
+each step. Without `--strict`, warnings are printed and do not change the exit
+status. The command then loads the
 full workflow configuration and compiles it through LangGraph without calling a
 provider, which is why that stage requires the `langchain` extra even when you
 intend to run the workflow with the native adapter.
 
 ```bash
 agentic validate code_review --verbose
-agentic validate ./workflows/custom.yaml
+agentic validate ./workflows/custom.yaml --strict
 ```
+
+The command does not check for every dependency cycle, for wrong names in the
+top-level `outputs` block, or for mistakes in the `evaluation` block.
 
 ## `agentic serve`
 

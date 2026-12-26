@@ -175,21 +175,27 @@ Source: `server/websocket.py`
 
 The module-level `ConnectionManager` instance (`manager`) is a publish/subscribe
 hub that keeps three structures for each run: `connections`, `event_buffers` (a
-`deque` with `maxlen=500`), and `_sse_listeners` (bounded `asyncio.Queue`s).
+`deque` with `maxlen=500`), and `_sse_listeners` (`asyncio.Queue`s).
 
 **`broadcast(run_id, event)`:**
 
 1. Validate the event against the `ExecutionEvent` union. A malformed event
    raises `ValueError` and is never sent.
-2. Append it to the circular replay buffer.
+2. Append it to the circular replay buffer and to the configured replay store. A
+   store failure is logged and does not stop the broadcast.
 3. Send to every WebSocket client for the run, on a snapshot of the connection
    list. Dead sockets are collected and removed after the loop.
-4. Push to every SSE queue. A full queue logs a warning and drops the event.
+4. Push to every SSE queue. If a listener registered a bounded queue and it is
+   full, the event is dropped with a warning.
+5. After a `workflow_end` or `error` event, schedule the in-process buffer and the
+   stored events to be cleared once `REPLAY_STORE_RETENTION_SECONDS` (default 3600)
+   has passed.
 
-**Late join.** When a client connects mid-run, `replay()` sends
-the buffered events first, so it can rebuild current state without polling.
+**Late join.** When a WebSocket client connects mid-run, `replay()` sends the
+stored events first, or the in-process buffer when the store has none, so the
+client can rebuild current state without polling. SSE listeners get no replay.
 
-**SSE.** `GET /api/runs/{run_id}/stream` registers a bounded queue with
+**SSE.** `GET /api/runs/{run_id}/stream` registers an unbounded queue with
 `register_sse_listener` and yields `data: <json>\n\n` frames. After 30 seconds of
 silence it yields a `keepalive` and stays open. The stream ends, and the queue is
 unregistered, after an `error` event, an `evaluation_complete` event, or a
@@ -221,8 +227,9 @@ with `BackgroundTasks.add_task`. The task:
 4. saves the result through `RunLogger`.
 
 The task runs on the server's event loop rather than in a separate thread or
-process. Isolation for long runs comes from `execution_profile.runtime`
-(subprocess or Docker), not from asyncio.
+process. The request model accepts an `execution_profile` with a `runtime` of
+`subprocess` or `docker`, but the server does not apply it yet, so do not rely on
+it to isolate a run.
 
 Every `run_id` value must match `^[a-zA-Z0-9_-]{1,128}$`. The pattern excludes
 `/`, `.`, `%`, `\`, and null bytes, so a `run_id` cannot be used for path
@@ -267,9 +274,9 @@ controls beyond the server, see
 
 1. `execution.py` holds a global `_lc_runner` singleton. It is not
    thread-safe and assumes a single event loop.
-2. The event buffer is in memory and bounded. A restart loses history unless a
-   durable replay-store backend is configured, and a full deque silently drops
-   its oldest events.
+2. The event buffer is in memory and bounded. A restart loses history unless the
+   replay store uses Redis or SQLite, and a full deque silently drops its oldest
+   events.
 3. LangChain is an optional extra. Many routes return `501` without it.
 4. Dataset field matching (`scoring/dataset_matching.py`) is heuristic. Check
    the mapping preview in the UI before a run.

@@ -23,8 +23,8 @@ python -m pip install -e "./agentic-workflows-v2[dev,server,langchain]" -c ci-co
 python -m pip install -e "./agentic-v2-eval[dev]" -c ci-constraints.txt
 ```
 
-Install the runtime's `claude` extra before using the Claude Agent SDK example
-or a live Claude tool-choice run.
+Install the runtime's `claude` extra before using the Claude Agent SDK example.
+The live tool-choice run needs only an API key.
 
 ## Example index
 

@@ -27,22 +27,28 @@ git clone https://github.com/tafreeman/agentic-runtime-platform.git
 cd agentic-runtime-platform
 ```
 
-On Windows, the repository shortcut creates `.venv`, installs all of the Python
-packages, and installs the UI dependencies:
+With [`just`](https://github.com/casey/just) on Linux, macOS, or Windows, one
+command creates `.venv`, installs all of the Python packages, and installs the
+UI dependencies:
 
 ```bash
 just setup
 ```
 
 The `just setup` command installs into `.venv` but does not activate it in your
-shell, so activate it before you use the `agentic` command:
+shell, so activate it before you use the `agentic` command. On Linux or macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+In PowerShell:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-The current `justfile` selects `powershell.exe`, so on Linux or macOS
-use the manual setup below.
+If you do not have `just`, use the manual setup below.
 
 To confirm that the installation worked, run:
 
@@ -84,14 +90,25 @@ python -m pip install -e "./agentic-v2-eval[dev]" -c ci-constraints.txt
 npm --prefix agentic-workflows-v2/ui install
 ```
 
-Install the root package first, because both child packages resolve shared code
-through the workspace's `agentic-runtime-tools` package.
+Install the root package first, because both child packages depend on
+`agentic-runtime-tools`. None of the three packages is on PyPI, so `pip` cannot
+download it for you.
 
-The root `agentic-runtime-tools` package pulls in `langchain-core`, `anthropic`,
-`openai`, and `numpy` as base dependencies, so every installation gets them, even
-one that skips the `langchain` extra. The `ci-constraints.txt` file is generated
-from `uv.lock`, and using it keeps your local dependency versions aligned with
-CI.
+The `ci-constraints.txt` file is generated from `uv.lock`, and using it keeps your
+local dependency versions aligned with CI.
+
+The root package installs only `pyyaml`, `aiohttp`, and `pydantic`. Its larger
+dependencies are extras:
+
+| Root extra | Adds |
+|---|---|
+| `llm` | `anthropic` and `openai` |
+| `langchain` | `langchain-core` |
+| `media` | `numpy` |
+
+The `dev` extra of `agentic-workflows-v2` and of `agentic-v2-eval` asks for all
+three, so the commands above install them. Without `dev`, add the ones you need,
+for example `python -m pip install -e ".[llm]" -c ci-constraints.txt`.
 
 ## Runtime extras
 
@@ -129,9 +146,8 @@ checkpointer without the `postgres` extra, the runtime raises an install hint.
 The `langchain` extra is the one most people miss, because named workflows
 use the LangGraph engine by default. Without it, `agentic run` (with no
 `--adapter native`) and `agentic validate` stop with an install hint, and
-`agentic compare` shows the `langchain` row as failed and exits 1. The CLI
-prints the hint as `pip install -e '.'`, because its text formatter strips the
-`[langchain]` part. The full command, from the repository root, is:
+`agentic compare` shows the `langchain` row as failed and exits 1. The command,
+from the repository root, is:
 
 ```bash
 python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt
@@ -166,13 +182,14 @@ controls. Do not commit `.env` or provider credentials.
 
 ## Dashboard
 
-Once the UI dependencies are installed, you can start the dashboard with:
+Once the UI dependencies are installed, you can start the dashboard on Windows
+with:
 
 ```bash
 just dev
 ```
 
-Or start the two processes manually.
+On any system, you can start the two processes yourself.
 
 Terminal 1:
 

@@ -15,10 +15,15 @@ Run a small sample:
 ```powershell
 python -m tools.agents.benchmarks.runner `
   --benchmark humaneval `
-  --model gh:gpt-4o-mini `
+  --model ollama:qwen2.5-coder `
   --workflow single-agent `
   --limit 5
 ```
+
+Always pass `--model` and `--workflow`. The default model, `gh:gpt-4o-mini`, is a
+GitHub Models ID, and that service was retired on 2026-07-30. The default
+workflow, `multi-agent`, imports an orchestrator module that is not in the
+repository, so it fails before the first task. All four presets use it too.
 
 Running the module with no options starts its interactive configuration flow.
 
@@ -41,6 +46,9 @@ access. `custom-local` reads the repository's local task data.
 - timeout, retry, and parallel execution settings;
 - result directory and intermediate artifacts;
 - dataset cache behavior.
+
+The runner does not yet enforce the timeout and parallel settings, and it ignores
+`output_dir`.
 
 Validate a programmatic configuration before running it:
 
@@ -69,8 +77,8 @@ workflow is suitable for a given task.
 
 ## Output
 
-Each run creates a timestamped directory under `benchmark_results/` unless
-`output_dir` supplies another base path. The directory contains
+Each run creates `results/benchmark_runs/<benchmark>_<timestamp>/` at the
+repository root. The directory contains
 `results_summary.json` and available per-task output, evaluation, and workflow
 files.
 

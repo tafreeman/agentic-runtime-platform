@@ -24,8 +24,9 @@ model or rerun the workflow engine. It scores stable fields in the saved JSON.
 | `consensus_review_output.json` | One read of the code, three parallel reviews, a deterministic vote, and a conditional summary. |
 | `fullstack_generation_output.json` | Eight-step full-stack generation result, including review and conditional rework. |
 
-The dataset covers four of the six production workflow definitions.
-`conditional_branching` and `iterative_review` are not represented.
+The dataset covers four production workflow definitions.
+`app_improvement_review`, `conditional_branching`, `iterative_review` and
+`plan_tribunal` are not represented.
 
 ## What the gate scores
 
@@ -95,8 +96,7 @@ Tests for both consumers are required when changing this format.
 
 Do not hand-edit a saved result.
 
-1. Run the named workflow through `WorkflowEngine` with
-   `AGENTIC_NO_LLM=1`.
+1. Run the named workflow on the native engine with `AGENTIC_NO_LLM=1`.
 2. Use the same inputs recorded in `golden_cases.json`.
 3. Remove volatile fields:
    `start_time`, `end_time`, `workflow_id`, `total_duration_ms`, and

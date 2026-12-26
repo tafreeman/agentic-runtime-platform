@@ -18,8 +18,9 @@ The template's minimum replica count defaults to two.
 
 ## Parameters and secrets
 
-`main.bicepparam.example` is a placeholder file. Copy it to the ignored
-`main.bicepparam` before an authorized deployment.
+`main.bicepparam.example` is a placeholder file. Copy it to `main.bicepparam`
+before an authorized deployment. Git does not ignore that file, so take care not
+to commit it.
 
 `agenticApiKey` is a required `@secure()` parameter (no default) wired to the
 container's `AGENTIC_API_KEY`, so the externally exposed API cannot be deployed
@@ -48,6 +49,10 @@ explicitly requires it.
 `.github/workflows/infra-deploy.yml` is manually triggered. It requires a
 typed confirmation and runs an Azure `what-if` preview before deployment. Its
 authentication design uses GitHub OIDC rather than a stored client secret.
+
+As committed, its preview and deploy steps cannot succeed. They read
+`infra/azure/main.bicepparam`, which is not in the repository, and the job does
+not set the `AGENTIC_API_KEY` variable that the parameter file needs.
 
 A manual workflow is still a real, billable infrastructure action. Review the
 subscription, region, resource names, SKU costs, identity permissions, and

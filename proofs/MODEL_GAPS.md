@@ -10,11 +10,11 @@ A theorem about the model says nothing about anything on this page.
 ## Engines
 
 Every definition takes an `Engine`. `.asIs` transcribes 9beeb37a. `.fixed`
-transcribes the change on branch `timeout_fix`. The two differ in exactly five
+transcribes the change merged in #474, which `main` now runs. The two differ in exactly five
 places: `timeoutOk`, `workflowTimeoutOk`, `globalTimeoutOk` and
 `globalTimeoutArmed`, `expiredAttempt`, and `Engine.boundedCleanup`. No pytest
-ties `.fixed` to the Python beyond `tests/engine/test_timeout_guarantees.py` on
-`timeout_fix`; there is no replay of the new events against the engine.
+ties `.fixed` to the Python beyond `tests/engine/test_timeout_guarantees.py`;
+there is no replay of the new events against the engine.
 
 ## Numbers
 

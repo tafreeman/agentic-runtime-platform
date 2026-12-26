@@ -32,6 +32,8 @@ Public top-level exports include:
 Runner classes live in `agentic_v2_eval.runners`. `AsyncStreamingRunner` must
 be imported from `agentic_v2_eval.runners.streaming`.
 
-See the package [README](../../README.md) and the repository
-[evaluation guide](../../../docs/evaluation/index.md) for installation,
-CLI usage, rubrics, gates, and reports.
+See the package [README](../../README.md) for installation, CLI usage, and
+reports. The repository docs cover the
+[package architecture](../../../docs/architecture-eval.md),
+[rubrics](../../../docs/evaluation/rubrics.md), and
+[gates](../../../docs/evaluation/gating.md).

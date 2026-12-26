@@ -271,7 +271,7 @@ Reviewing a workflow's YAML allowlist is enough to review what its agents can do
 |--------|-------------|
 | `build_ops.py` | Build and compile operations |
 | `code_analysis.py` | Static code analysis helpers |
-| `code_execution.py` | Sandboxed code execution; denied by default; constrained `__import__` and resource limits |
+| `code_execution.py` | Python execution in a child process, denied by default. Its import denylist and POSIX resource limits are best effort, [not a sandbox](KNOWN_LIMITATIONS.md#412-execute_python-is-a-best-effort-denylist-not-a-sandbox) |
 | `context_ops.py` | Execution-context read and write |
 | `file_ops.py` | File read, write, delete, move; paths contained under `AGENTIC_FILE_BASE_DIR` |
 | `git_ops.py` | Git status, diff, log; writes denied by default |
@@ -314,7 +314,7 @@ evaluation gates and thresholds are documented in
 
 ## Core protocols
 
-`agentic_v2/core/protocols.py` defines eight `@runtime_checkable` structural
+`agentic_v2/core/protocols.py` defines `@runtime_checkable` structural
 protocols (PEP 544), and [Architecture](ARCHITECTURE.md#core-protocols) lists
 them in a table. Two implementation details belong here:
 

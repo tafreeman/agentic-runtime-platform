@@ -169,9 +169,9 @@ Both endpoints accept either `document` (a JSON object) or `yaml_text` (raw
 YAML) as the workflow definition. The `validate` endpoint also compiles
 the dependency graph, which detects cycles and missing dependencies, without
 saving anything. The `PUT` endpoint
-clears the workflow configuration cache after saving. Errors are `404` if the
-workflow file is missing, `422` when parsing or validation fails (the detail
-holds the schema errors), and `503` when the definitions directory is not
+clears the workflow configuration cache after saving, and it creates the file if
+the name is new. Errors are `422` when the name is invalid or parsing or
+validation fails (the detail holds the schema errors), and `503` when the definitions directory is not
 writable.
 
 ### `POST /api/run`
@@ -206,14 +206,16 @@ Starts a workflow in a background task and returns immediately.
 | `model_override` | string | No | `null` | Full prefixed model id applied to every step (max 200 characters; `langchain` adapter only, else `422`) |
 | `model_pack` | `{id, version}` | No | `null` | Immutable model-pack reference (`langchain` adapter only; validated at submit time) |
 | `evaluation` | object | No | `null` | Evaluation settings |
-| `execution_profile` | object | No | `null` | Runtime controls |
+| `execution_profile` | object | No | `null` | Runtime controls; validated but not applied yet (see below) |
 
 The `evaluation` object accepts `enabled` (default `false`), `enforce_hard_gates` (default
 `true`), `dataset_source` (`none`, `repository`, or `local`), `dataset_id`,
 `local_dataset_path`, `sample_index` (0 or more), `rubric_id`, and the
 deprecated `rubric`.
 
-The `execution_profile` object accepts the following runtime control fields:
+The `execution_profile` object accepts the fields below. The server checks their
+types but does not pass them to either engine, so setting `runtime` to `docker`
+does not isolate a run, and `max_duration_minutes` does not stop one:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
@@ -228,9 +230,10 @@ A successful submission returns the response
 | Status | Cause |
 |---|---|
 | `400` | A workflow input value was blocked by the sanitization policy |
+| `404` | No workflow has that name |
 | `409` | `run_id` is already in use |
-| `422` | Unknown adapter; invalid `run_id`; a required input missing or empty; `model_override` or `model_pack` with a non-`langchain` adapter; or an invalid model pack |
-| `500` | Unexpected server error. An unknown workflow name currently also surfaces as `500`, with the available names in `detail` |
+| `422` | Unknown adapter; invalid workflow name or `run_id`; a required input missing or empty; an input that names a file outside `AGENTIC_FILE_BASE_DIR`; `model_override` or `model_pack` with a non-`langchain` adapter; or an invalid model pack |
+| `500` | Unexpected server error, including a workflow file that cannot be parsed |
 | `501` | LangChain extras not installed (`adapter="langchain"`) |
 | `503` | Sanitization layer not initialized |
 
@@ -250,7 +253,7 @@ the criterion scores, hard-gate results, and floor violations.
 
 ```json
 {
-  "filename": "code_review-a3f12b89-2026-05-01.json",
+  "filename": "20260501T093000123456Z_code_review_code_review-a3f12b89_success.json",
   "run_id": "code_review-a3f12b89",
   "workflow_name": "code_review",
   "status": "success",
@@ -273,9 +276,11 @@ The example response above is abridged.
 
 ### `GET /api/runs/{run_id}/stream` (SSE)
 
-Provides a `text/event-stream` of execution events for a running
-or recently finished run that belongs to the caller's tenant. A request for an
-unknown run, or for another tenant's run, returns `404`.
+Provides a `text/event-stream` of the events that a run emits after you connect.
+It does not replay earlier events, so a stream opened after the run has finished
+only sends keepalives. Use the WebSocket when you need the events you missed, or
+`GET /api/runs/{filename}` for a finished run. A request for an unknown run, or
+for another tenant's run, returns `404`.
 
 ```text
 data: {"type": "workflow_start", "run_id": "...", "workflow_name": "code_review", "timestamp": "..."}
@@ -303,8 +308,9 @@ server handles each connection in the following order:
 4. It accepts the connection (with tracing on, the first message carries the
    W3C trace context) and replays up to 500 buffered events.
 5. It then streams live events. Anything the client sends is ignored.
-6. On disconnect the connection is removed. The replay buffer stays until
-   `clear_buffer()` is called.
+6. On disconnect the connection is removed. The replay buffer is cleared
+   `REPLAY_STORE_RETENTION_SECONDS` (default 3600) after the run's `workflow_end`
+   or `error` event.
 
 The server closes a rejected connection with code `1008` when the origin is not
 allowed, the key is in the query string, or the key is invalid or missing. It

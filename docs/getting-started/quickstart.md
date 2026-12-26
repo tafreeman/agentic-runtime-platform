@@ -17,24 +17,22 @@ You need Python 3.11+, Node.js 22.22.2+, and npm (CI uses Node 22). Node 20.19+
 or 22.12+ is enough for `npm run dev` and `npm run build`, but the UI test
 dependencies (Vitest 5, jsdom 30) need Node 22.22.2+, 24.15+, or 26+.
 
-Windows (PowerShell with [`just`](https://github.com/casey/just)):
+With [`just`](https://github.com/casey/just) on Linux, macOS, or Windows:
 
-```powershell
+```bash
 git clone https://github.com/tafreeman/agentic-runtime-platform.git
 cd agentic-runtime-platform
 just setup
-.\.venv\Scripts\Activate.ps1
 ```
 
 The `just setup` command creates `.venv` and installs into it, but it does not
-activate the environment in your shell, so either activate it as above or call
-`.\.venv\Scripts\agentic.exe` explicitly.
+activate the environment in your shell. Run `source .venv/bin/activate` on Linux
+or macOS, or `.\.venv\Scripts\Activate.ps1` in PowerShell.
 
-On Linux or macOS, follow the [manual setup](installation.md#manual-setup)
-instead, because the `justfile` uses PowerShell. The manual steps install the
-root tools package first, then the runtime with the `langchain` extra (the
-default adapter for named workflows), the evaluation package, and the UI
-dependencies.
+Without `just`, follow the [manual setup](installation.md#manual-setup) instead.
+Both ways install the root tools package first, then the runtime with the
+`langchain` extra (the default adapter for named workflows), the evaluation
+package, and the UI dependencies.
 
 Once installation finishes, verify that the CLI works:
 
@@ -191,7 +189,7 @@ covers today.
 
 ## 7. Validate another workflow
 
-Validation checks a workflow's schema, dependencies, cycles, and LangGraph
+Validation checks a workflow's schema, step references, and LangGraph
 compilation without calling a provider:
 
 ```bash
@@ -204,11 +202,12 @@ business output, because the placeholder is fixed text. Workflows that require
 JSON, source code, tool calls, or typed artifacts can therefore fail or produce
 unresolved outputs by design.
 
-With no model configured and `AGENTIC_NO_LLM` unset, the CLI reports
-`Status: DEGRADED` and exits 1, so a run that never called a model is not
-read as a success. API and server runs do not report `DEGRADED` yet, so read
-the `outputs` in their results. See
-[Known limitations](../KNOWN_LIMITATIONS.md) section 2.
+With no model configured and `AGENTIC_NO_LLM` unset, `agentic run code_review`
+ends with `Status: FAILED` and exits 1, because every model step in the shipped
+workflows declares an output contract that placeholder text cannot meet. On the
+native engine, a step of your own without a contract keeps its placeholder, and
+the run reports `Status: DEGRADED` and exits 1. See
+[Known limitations](../KNOWN_LIMITATIONS.md) section 2.2.
 
 When you are ready for a real model-backed run:
 

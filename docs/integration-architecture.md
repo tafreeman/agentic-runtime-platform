@@ -78,7 +78,7 @@ incoming events to React state.
 ## Runtime imports from Tools
 
 The runtime package, `agentic-workflows-v2`, imports `agentic-runtime-tools` in
-three places.
+two modules.
 
 | Location | Imports | Notes |
 |---|---|---|
@@ -114,7 +114,7 @@ The separation is deliberate. The evaluation framework can score outputs from
 any source, for either offline analysis or CI batch scoring.
 
 ```text
-[Runtime]   writes  runs/{run_id}.json
+[Runtime]   writes  runs/<timestamp>_<workflow>_<run_id>_<status>.json
 [Converter] reads that file, writes results.json (a list of score dicts)
 [Eval CLI]  agentic-v2-eval evaluate results.json  ->  reports/{run_id}.{json|md|html}
 ```
@@ -149,7 +149,7 @@ uses the v1 `.dict()` or `.parse_obj()` methods.
    `models/smart_router.py`, runs tools, and verifies the output.
 5. Each step event is broadcast over WebSocket and SSE, and the UI updates the
    DAG node colors.
-6. The result is saved to `runs/{run_id}.json`. If the request asked for
+6. The result is saved as a JSON file under `runs/`. If the request asked for
    evaluation, `scoring/evaluation_scoring.py` and the judge in
    `scoring/judge.py` score it.
 7. Offline, `agentic-v2-eval` can score exported results.
