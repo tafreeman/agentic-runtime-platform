@@ -24,9 +24,8 @@ python -m pytest tests/ -q -m "not integration and not slow" --ignore=tests/e2e 
 python -m pytest tests/ -q -m "not integration and not slow" --cov=agentic_v2 --cov-report=term-missing
 python -m coverage report --fail-under=84    # the step that actually blocks
 python -m ruff check --fix --show-fixes agentic_v2/ tests/   # CI diffs after --fix; commit the result
-python -m mypy agentic_v2/engine agentic_v2/contracts agentic_v2/tools/builtin \
-  agentic_v2/security agentic_v2/governance --config-file pyproject.toml \
-  --follow-imports=skip --disallow-untyped-defs --warn-return-any --no-incremental
+python -m mypy --config-file pyproject.toml --follow-imports=skip \
+  --disallow-untyped-defs --warn-return-any --no-incremental
 python scripts/check_suppression_ratchet.py
 python -m scripts.generate_ts_types          # then, from ui/: npm run generate:types
 python -m pytest tests/engine/test_step_ek_delegation.py -q --timeout=120   # single file (CI's own form)
@@ -44,7 +43,7 @@ Engines swap behind `typing.Protocol` seams (`ExecutionEngine`, `SupportsStreami
 - `ci-constraints.txt` is **generated from `uv.lock`**; the `ci-constraints.txt in sync with uv.lock` step of the `lint` job (pinned `uv==0.11.2`) regenerates and diffs it. Dependabot bumps pyproject + constraints but **not** `uv.lock` — use `just relock`.
 - Every `pip install` line in the root `Dockerfile` must carry `-c ci-constraints.txt` (a step of the `lint` job greps line-by-line; only `--upgrade pip` is exempt).
 - **Suppression ratchet:** a new ruff `ignore`, a new per-file-ignore, or a new mypy `ignore_errors` override fails CI. Silencing a lint error is a blocked path.
-- A clean local `mypy` does **not** predict CI: `[tool.mypy]` is deliberately relaxed, and `--follow-imports=skip` makes anything outside `engine`/`contracts` `Any`, so returning its attributes trips `no-any-return` only in CI.
+- A clean local `mypy` does **not** predict CI: `[tool.mypy]` is deliberately relaxed, and `--follow-imports=skip` makes anything outside the checked packages `Any`, so returning its attributes trips `no-any-return` only in CI.
 - The EK bridge suite module-skips without `executionkit`, and **only** the `ek-delegation-tests` job installs the `ek` extra. This blind spot previously let an ADR-047 regression pass CI.
 - `docs/adr/ADR-INDEX.md` is authoritative for the next free ADR number and for which numbers are intentionally unused.
 - Install paths diverge: `just setup` uses pip+constraints, but `windows-workflows-ci.yml` uses `uv sync --frozen` (no `ek` extra) with `PYTHONIOENCODING=utf-8` / `PYTHONUTF8=1` — replicate those when debugging Rich output on a cp1252 console.

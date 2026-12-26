@@ -421,8 +421,8 @@ jobs:
       - name: Run strict mypy ratchet
         run: |
           cd agentic-workflows-v2
-          python -m mypy agentic_v2/engine agentic_v2/contracts \
-            agentic_v2/tools/builtin agentic_v2/security agentic_v2/governance \
+          # The checked packages are `files` under [tool.mypy] in pyproject.toml.
+          python -m mypy \
             --config-file pyproject.toml \
             --follow-imports=skip \
             --disallow-untyped-defs \
