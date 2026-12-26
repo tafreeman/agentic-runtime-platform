@@ -106,7 +106,7 @@ Do not turn an execution error into a judgment about output quality.
 4. Merge the replacement when authorized and confirm the required check passes
    on main. Only then remove the old evaluation package.
 5. Remove old imports, test dependencies, workspace entries, build settings and
-   CI installation steps. Delete unused `models/llm.py` rather than relocating
+   CI installation steps. Delete the unused LLM wrapper in models/ (done) rather than relocating
    its unused interface. Keep ARP's bundled rubrics.
 6. Record the completed replacement and removed dependencies in ADR-042.
 
