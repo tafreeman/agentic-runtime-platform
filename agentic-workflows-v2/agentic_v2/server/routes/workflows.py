@@ -26,7 +26,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 
@@ -566,7 +566,7 @@ async def run_workflow(
     request: WorkflowRunRequest,
     background_tasks: BackgroundTasks,
     http_request: Request,
-    tenant: Annotated[Optional[TenantContext], Depends(get_tenant_context)] = None,
+    tenant: Annotated[TenantContext | None, Depends(get_tenant_context)] = None,
 ):
     """Execute a workflow asynchronously."""
     # Sanitize inputs

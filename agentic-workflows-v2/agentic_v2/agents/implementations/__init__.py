@@ -28,10 +28,11 @@ from .claude_agent import ClaudeAgent, SimpleOutput, SimpleTask
 # hard-require the SDK; the names are simply absent (clear ImportError on use)
 # when the extra is not installed.
 try:
-    from .agent_loader import agents as AGENTS
+    from .agent_loader import agents as _agents
     from .agent_loader import load_agents
     from .claude_sdk_agent import BUILTIN_TOOLS, ClaudeSDKAgent
 
+    AGENTS = _agents
     _CLAUDE_SDK_EXPORTS = ["AGENTS", "BUILTIN_TOOLS", "ClaudeSDKAgent", "load_agents"]
 except ImportError:  # pragma: no cover - exercised only without the [claude] extra
     _CLAUDE_SDK_EXPORTS = []

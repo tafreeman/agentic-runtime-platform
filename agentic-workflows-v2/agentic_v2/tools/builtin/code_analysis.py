@@ -211,8 +211,9 @@ class CodeAnalysisTool(BaseTool):
                     ast.With,
                     ast.Assert,
                     ast.BoolOp,
+                    ast.Lambda,
                 ),
-            ) or isinstance(node, ast.Lambda):
+            ):
                 complexity_nodes += 1
 
         return {
