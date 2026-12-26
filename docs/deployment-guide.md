@@ -12,7 +12,7 @@ checklist, the security scanning tools, and the release workflows.
 docker build --target production -t arp-backend:latest -f Dockerfile .
 ```
 
-The `production` target installs the repo-root `agentic-tools` package plus
+The `production` target installs the repo-root `agentic-runtime-tools` package plus
 `agentic-workflows-v2` with `[server,tracing,langchain]` extras, pinned to
 `ci-constraints.txt`, and starts the FastAPI application factory on port 8010.
 

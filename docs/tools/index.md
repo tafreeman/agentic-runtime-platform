@@ -1,13 +1,13 @@
 # Shared tools package
 
-The repository root installs the `agentic-tools` Python package from `tools/`,
-which holds the model client, discovery and probe scripts, local-model helpers
-and benchmark code that the other two packages share. Use it to send a one-off
+The repository root installs the `agentic-runtime-tools` Python package from
+`tools/`, which holds the model client, discovery and probe scripts, local-model
+helpers and benchmark code that the other two packages share. Use it to send a one-off
 request to a model, check which providers respond on your machine, or run a
 small model comparison before you change the runtime's routing.
 
-`agentic-tools` and the `agentic_v2` runtime route providers separately, so a
-model setting that changes one does not change the other.
+`agentic-runtime-tools` and the `agentic_v2` runtime route providers separately, so
+a model setting that changes one does not change the other.
 
 GitHub retired GitHub Models upstream on 2026-07-30. Several of these tools
 still name `gh:` models as defaults or examples, and those calls now fail, so

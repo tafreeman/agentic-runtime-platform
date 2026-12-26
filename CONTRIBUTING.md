@@ -12,12 +12,12 @@ This monorepo contains three Python packages and one frontend:
 |---|---|
 | `agentic-workflows-v2/` | Runtime, CLI, FastAPI server, integrations, and UI |
 | `agentic-v2-eval/` | Evaluation models, rubrics, runners, and reporters |
-| `tools/` | Shared provider and benchmark utilities packaged as `agentic-tools` |
+| `tools/` | Shared provider and benchmark utilities packaged as `agentic-runtime-tools` |
 | `tests/e2e/` | Cross-package behavior |
 | `proofs/` | Lean 4 model of `DAGExecutor` and its replay tests ([ADR-060](docs/adr/ADR-060-scheduler-guarantees-lean.md)) |
 
-The runtime and evaluation packages depend on the root `agentic-tools` package
-through the workspace configuration. Do not introduce another cross-package
+The runtime and evaluation packages depend on the root `agentic-runtime-tools`
+package through the workspace configuration. Do not introduce another cross-package
 import or an editable sibling-repository dependency without first reviewing
 [Architecture](docs/ARCHITECTURE.md) and the relevant architecture decision
 records (ADRs).

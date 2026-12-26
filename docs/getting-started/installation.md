@@ -11,7 +11,7 @@ The repository contains three Python packages and one Node application:
 
 | Path | Package | Purpose |
 |---|---|---|
-| repository root | `agentic-tools` | Shared model and benchmark utilities |
+| repository root | `agentic-runtime-tools` | Shared model and benchmark utilities |
 | `agentic-workflows-v2/` | `agentic-workflows-v2` | Runtime, CLI, and server |
 | `agentic-v2-eval/` | `agentic-v2-eval` | Rubrics, evaluators, runners, and reporters |
 | `agentic-workflows-v2/ui/` | private npm package | React dashboard |
@@ -85,9 +85,9 @@ npm --prefix agentic-workflows-v2/ui install
 ```
 
 Install the root package first, because both child packages resolve shared code
-through the workspace's `agentic-tools` package.
+through the workspace's `agentic-runtime-tools` package.
 
-The root `agentic-tools` package pulls in `langchain-core`, `anthropic`,
+The root `agentic-runtime-tools` package pulls in `langchain-core`, `anthropic`,
 `openai`, and `numpy` as base dependencies, so every installation gets them, even
 one that skips the `langchain` extra. The `ci-constraints.txt` file is generated
 from `uv.lock`, and using it keeps your local dependency versions aligned with

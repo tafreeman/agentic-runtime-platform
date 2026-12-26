@@ -59,11 +59,11 @@ $checkArgs = @(
 Invoke-SelectedPython $checkArgs
 if ($LASTEXITCODE -ne 0) {
   if (-not $BootstrapDeps) {
-    throw "Missing Python dependencies for deep research workflow. Re-run with -BootstrapDeps or install: pip install -e .\agentic-workflows-v2"
+    throw "Missing Python dependencies for deep research workflow. Re-run with -BootstrapDeps or install: pip install -e . -e .\agentic-workflows-v2"
   }
   Write-Host "Installing workflow dependencies into selected Python..." -ForegroundColor Yellow
   $installCommands = @(
-    @("-m", "pip", "install", "-e", ".\agentic-workflows-v2"),
+    @("-m", "pip", "install", "-e", ".", "-e", ".\agentic-workflows-v2"),
     @(
       "-m", "pip", "install",
       "langchain",

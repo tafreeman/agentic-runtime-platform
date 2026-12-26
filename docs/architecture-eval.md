@@ -28,7 +28,7 @@ Every evaluator depends only on `LLMClientProtocol`, which is a structural
 client. The test suite injects fake implementations that satisfy the protocol and
 therefore makes no live API calls.
 
-The package is a `uv` workspace member and declares `agentic-tools` as a
+The package is a `uv` workspace member and declares `agentic-runtime-tools` as a
 dependency, which the concrete LLM adapter and the dataset bridge import only
 when they are used. The dependency direction is one-way, because the package
 never imports the runtime. The runtime imports the protocol and uses the external
@@ -61,7 +61,7 @@ graph LR
         REPORTERS["Reporters<br/><i>JSON · Markdown · HTML</i>"]
     end
 
-    LLM["LLMClient<br/><i>agentic-tools, via LLMClientProtocol</i>"]
+    LLM["LLMClient<br/><i>agentic-runtime-tools, via LLMClientProtocol</i>"]
     REPORTS["Reports<br/><i>reports/*.{json,md,html}</i>"]
 
     RUNS --> RUNNER
@@ -114,7 +114,7 @@ All source is under `agentic-v2-eval/src/agentic_v2_eval/`.
 | `rubrics/` | Scoring rubrics and judge-prompt YAML, plus `load_rubric()`, `list_rubrics()`, `get_rubric_path()` |
 | `runners/` | `batch.py`, `streaming.py` |
 | `sandbox/` | `base.py` (`Sandbox`, `ExecutionResult`), `local.py` (`LocalSubprocessSandbox`) |
-| `adapters/llm_client.py` | Lazy bridge to the `agentic-tools` `LLMClient` |
+| `adapters/llm_client.py` | Lazy bridge to the `agentic-runtime-tools` `LLMClient` |
 | `datasets.py` | Lazy bridge to `tools.agents.benchmarks` |
 
 ---
@@ -224,7 +224,7 @@ the sandbox root.
 
 `datasets.py` is a lazy facade over `tools.agents.benchmarks`, which means that
 the benchmark modules are imported on first access rather than when the package
-is imported. `datasets.py` needs `agentic-tools` to be importable.
+is imported. `datasets.py` needs `agentic-runtime-tools` to be importable.
 [Datasets](evaluation/datasets.md) lists the available benchmarks and explains
 how to use the loader.
 
@@ -272,6 +272,7 @@ The top-level `__init__.py` module exports the following public symbols:
 
 ```bash
 cd agentic-v2-eval
+pip install -e ..          # the root agentic-runtime-tools package
 pip install -e ".[dev]"
 python -m pytest tests/ -v
 python -m pytest tests/ --cov=agentic_v2_eval --cov-report=term-missing

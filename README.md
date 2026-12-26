@@ -91,7 +91,7 @@ No model credentials are needed for the quick start.
 ### Install
 
 The repository holds three Python packages. Install the root package
-(`agentic-tools`) first, because the other two depend on it.
+(`agentic-runtime-tools`) first, because the other two depend on it.
 
 Linux or macOS:
 
@@ -125,7 +125,7 @@ What gets installed:
 
 - `ci-constraints.txt` pins the package versions CI uses.
 - The base install pulls in `langchain-core`, `anthropic`, `openai` and
-  `numpy` through the root `agentic-tools` package, not through an extra.
+  `numpy` through the root `agentic-runtime-tools` package, not through an extra.
 - The `langchain` extra adds LangGraph and the provider packages the default
   engine needs. If you left it out, add it with:
 
@@ -405,8 +405,8 @@ to hit:
 
 - `main` is well ahead of the last tag, `v0.3.0`.
 - Active development. Package versions: `agentic-workflows-v2` 0.1.0,
-  `agentic-tools` 0.1.0, `agentic-v2-eval` 0.3.0. The next platform release
-  is planned as `v0.4.0-rc.1` (see [`release-manifest.toml`](release-manifest.toml)
+  `agentic-runtime-tools` 0.1.0, `agentic-v2-eval` 0.3.0. The next platform
+  release is planned as `v0.4.0-rc.1` (see [`release-manifest.toml`](release-manifest.toml)
   and the [changelog](CHANGELOG.md)).
 - CI enforces an 84% coverage floor (lines and branches) on the core
   runtime. Optional provider and plugin modules sit outside that number and
@@ -425,7 +425,7 @@ agentic-runtime-platform/
 │   ├── tests/                # Runtime tests
 │   └── ui/                   # React + Vite dashboard
 ├── agentic-v2-eval/          # Evaluation package (rubrics, runners, reports)
-├── tools/                    # Shared provider and benchmark helpers (agentic-tools)
+├── tools/                    # Shared provider and benchmark helpers (agentic-runtime-tools)
 ├── tests/e2e/                # Tests that span packages
 ├── docs/                     # Documentation site and ADRs
 ├── examples/                 # Example scripts (some need a provider; see examples/README.md)

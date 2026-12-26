@@ -11,7 +11,7 @@ From `agentic-workflows-v2`:
 python -m pip install -e ".[dev,server,langchain]"
 ```
 
-The root `agentic-tools` package must already be installed. The normal
+The root `agentic-runtime-tools` package must already be installed. The normal
 repository setup handles both:
 
 ```text

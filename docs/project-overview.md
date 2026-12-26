@@ -13,7 +13,7 @@ evaluating multi-step AI workflows.
 | Evaluation | `agentic-v2-eval/` | Offline scoring, metrics, evaluators, runners, and reports |
 | Cross-package tests | `tests/e2e/` | Verify public behavior across package boundaries |
 
-The repository root installs as the `agentic-tools` Python package.
+The repository root installs as the `agentic-runtime-tools` Python package.
 `agentic-workflows-v2` and `agentic-v2-eval` are separate workspace members.
 
 ## Main capabilities
@@ -84,7 +84,7 @@ versions.
 
 ```text
 agentic-runtime-platform/
-|-- pyproject.toml                 root agentic-tools package and workspace
+|-- pyproject.toml                 root agentic-runtime-tools package and workspace
 |-- tools/                         shared Python source
 |-- agentic-workflows-v2/
 |   |-- agentic_v2/

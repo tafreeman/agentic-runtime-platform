@@ -222,8 +222,8 @@ function returns the ordered chain for a tier, and
 registry also records cost lanes and prices.
 
 [Configuration](configuration.md#model-providers) lists the provider credentials
-and endpoint variables. The shared `LLMClient` in `agentic-tools` is a separate
-client, which is described in
+and endpoint variables. The shared `LLMClient` in `agentic-runtime-tools` is a
+separate client, which is described in
 [Integration architecture](integration-architecture.md#runtime-imports-from-tools).
 
 ### Circuit breaker and fallback

@@ -13,7 +13,7 @@ The linked deep dives cover the implementation detail.
 | Dashboard | `agentic-workflows-v2/ui/` | Browser UI for workflows, models, runs, and evaluations |
 | Evaluation package | `agentic-v2-eval/` | Offline rubrics, evaluators, runners, metrics, and reports |
 
-The root Python project installs as `agentic-tools`, and the runtime and
+The root Python project installs as `agentic-runtime-tools`, and the runtime and
 evaluation packages declare it as a dependency. They should import the installed
 package rather than reach into the `tools/` source tree through relative path
 manipulation.

@@ -1,13 +1,13 @@
-# Architecture: agentic-tools
+# Architecture: agentic-runtime-tools
 
-`agentic-tools` is the shared utility layer of the monorepo. It provides a
-multi-provider LLM client, a disk-backed response cache, model probing and
+`agentic-runtime-tools` is the shared utility layer of the monorepo. It provides
+a multi-provider LLM client, a disk-backed response cache, model probing and
 discovery, a model bakeoff runner, a benchmark and LLM-as-judge framework, an
 error taxonomy, and script bootstrap helpers.
 
-The repo-root `pyproject.toml` defines the package (`agentic-tools`) and is also
-the `uv` workspace root, and there is no `tools/pyproject.toml`. The members
-`agentic-workflows-v2` and `agentic-v2-eval` declare `agentic-tools` as a
+The repo-root `pyproject.toml` defines the package (`agentic-runtime-tools`) and is
+also the `uv` workspace root, and there is no `tools/pyproject.toml`. The members
+`agentic-workflows-v2` and `agentic-v2-eval` declare `agentic-runtime-tools` as a
 workspace dependency, while the dependency ranges live in the root
 `pyproject.toml` and `uv.lock`.
 
@@ -25,7 +25,7 @@ prefix of the model name.
 
 ```mermaid
 graph TD
-    subgraph workspace["agentic-tools (tools/, defined by the repo-root pyproject.toml)"]
+    subgraph workspace["agentic-runtime-tools (tools/, defined by the repo-root pyproject.toml)"]
         core["tools/core\nconfig · errors · cache\nresponse_cache · prompt_db"]
         llm["tools/llm\nLLMClient · provider_adapters\nModelProbe · model_inventory\nbakeoff · rank_models"]
         bench["tools/agents/benchmarks\nBenchmarkRunner · llm_evaluator\nevaluation_pipeline · registry"]

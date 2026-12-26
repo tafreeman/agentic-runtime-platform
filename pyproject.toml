@@ -3,12 +3,13 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "agentic-tools"
+name = "agentic-runtime-tools"
 version = "0.1.0"
 description = "Shared utilities for Agentic Workflows"
 readme = "README.md"
 requires-python = ">=3.11"
-# The PyPI name "agentic-tools" belongs to another project; never upload this.
+# Internal to this workspace; PyPI rejects uploads that carry this classifier.
+# This project does not own the name on PyPI, so install it by path, not by name.
 classifiers = ["Private :: Do Not Upload"]
 dependencies = [
     "pyyaml>=6.0.4",
@@ -33,7 +34,7 @@ packages = ["tools"]
 
 [dependency-groups]
 dev = [
-    "agentic-tools[langchain,llm,media]",
+    "agentic-runtime-tools[langchain,llm,media]",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=4.0",
@@ -45,8 +46,8 @@ dev = [
     "pre-commit>=4.7.0",
 ]
 
-# The root project (`agentic-tools`) owns `tools/`; workspace members list
-# only child package directories.
+# The root project (`agentic-runtime-tools`) owns `tools/`; workspace members
+# list only child package directories.
 [tool.uv.workspace]
 members = [
     "agentic-workflows-v2",

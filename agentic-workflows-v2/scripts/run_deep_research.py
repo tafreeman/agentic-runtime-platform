@@ -222,7 +222,7 @@ def main(argv: list[str]) -> int:
     except ImportError:
         print("\nERROR: Required dependency 'pydantic' is not installed.")
         print("To fix: activate your virtual environment and run:")
-        print("    python -m pip install -e ./agentic-workflows-v2/")
+        print("    python -m pip install -e . -e ./agentic-workflows-v2/")
         print("Or, if you prefer, just: python -m pip install pydantic\n")
         return 1
 
@@ -231,7 +231,7 @@ def main(argv: list[str]) -> int:
     except ImportError as e:
         print(f"\nERROR: {e}\n")
         print("Make sure all dependencies are installed. Try:")
-        print("    python -m pip install -e ./agentic-workflows-v2/\n")
+        print("    python -m pip install -e . -e ./agentic-workflows-v2/\n")
         return 1
 
     topic = args.topic.strip()

@@ -24,7 +24,7 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "agentic-tools",
+    "agentic-runtime-tools",
     "agentic-v2-eval",
     "agentic-workflows-v2",
 ]
@@ -48,7 +48,7 @@ wheels = [
 ]
 
 [[package]]
-name = "agentic-tools"
+name = "agentic-runtime-tools"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
@@ -75,7 +75,7 @@ media = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "agentic-tools", extra = ["langchain", "llm", "media"] },
+    { name = "agentic-runtime-tools", extra = ["langchain", "llm", "media"] },
     { name = "black" },
     { name = "mypy" },
     { name = "pre-commit" },
@@ -102,7 +102,7 @@ provides-extras = ["llm", "langchain", "media", "dev"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "agentic-tools", extras = ["langchain", "llm", "media"] },
+    { name = "agentic-runtime-tools", extras = ["langchain", "llm", "media"] },
     { name = "black", specifier = ">=26.10.0" },
     { name = "mypy", specifier = ">=2.4.1" },
     { name = "pre-commit", specifier = ">=4.7.0" },
@@ -119,13 +119,13 @@ name = "agentic-v2-eval"
 version = "0.3.0"
 source = { editable = "agentic-v2-eval" }
 dependencies = [
-    { name = "agentic-tools" },
+    { name = "agentic-runtime-tools" },
     { name = "pyyaml" },
 ]
 
 [package.optional-dependencies]
 dev = [
-    { name = "agentic-tools", extra = ["langchain", "llm", "media"] },
+    { name = "agentic-runtime-tools", extra = ["langchain", "llm", "media"] },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -136,8 +136,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agentic-tools", editable = "." },
-    { name = "agentic-tools", extras = ["langchain", "llm", "media"], marker = "extra == 'dev'", editable = "." },
+    { name = "agentic-runtime-tools", editable = "." },
+    { name = "agentic-runtime-tools", extras = ["langchain", "llm", "media"], marker = "extra == 'dev'", editable = "." },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.21.0" },
@@ -153,7 +153,7 @@ name = "agentic-workflows-v2"
 version = "0.1.0"
 source = { editable = "agentic-workflows-v2" }
 dependencies = [
-    { name = "agentic-tools" },
+    { name = "agentic-runtime-tools" },
     { name = "aiofiles" },
     { name = "aiohttp" },
     { name = "cachetools" },
@@ -176,7 +176,7 @@ claude = [
     { name = "claude-agent-sdk" },
 ]
 dev = [
-    { name = "agentic-tools", extra = ["langchain", "llm", "media"] },
+    { name = "agentic-runtime-tools", extra = ["langchain", "llm", "media"] },
     { name = "black" },
     { name = "fakeredis", extra = ["lua"] },
     { name = "hypothesis" },
@@ -246,8 +246,8 @@ tracing = [
 [package.metadata]
 requires-dist = [
     { name = "agentic-evalkit", marker = "extra == 'eval'", specifier = ">=0.5.0,<0.6.0" },
-    { name = "agentic-tools", editable = "." },
-    { name = "agentic-tools", extras = ["langchain", "llm", "media"], marker = "extra == 'dev'", editable = "." },
+    { name = "agentic-runtime-tools", editable = "." },
+    { name = "agentic-runtime-tools", extras = ["langchain", "llm", "media"], marker = "extra == 'dev'", editable = "." },
     { name = "aiofiles", specifier = ">=23.0,<26" },
     { name = "aiohttp", specifier = ">=3.14.3,<4" },
     { name = "aiosqlite", marker = "extra == 'sqlite'", specifier = ">=0.19,<1" },

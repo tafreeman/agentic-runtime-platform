@@ -11,10 +11,10 @@ python_requires = ">=3.11"
 # own versions; this manifest is the authoritative mapping from bundle tag to
 # installable artifacts.
 [[components]]
-distribution = "agentic-tools"
+distribution = "agentic-runtime-tools"
 version = "0.1.0"
 path = "."
-wheel_glob = "dist/agentic_tools-*.whl"
+wheel_glob = "dist/agentic_runtime_tools-*.whl"
 import_name = "tools"
 
 [[components]]
