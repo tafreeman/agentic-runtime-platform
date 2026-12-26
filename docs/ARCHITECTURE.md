@@ -122,7 +122,7 @@ Ordinary HTTP requests follow REST conventions, and workflow execution can also
 stream over these transports:
 
 - WebSocket for interactive execution and reconnect;
-- server-sent events for chat and saved run events; and
+- server-sent events for chat and live run events; and
 - normal HTTP for run creation and later retrieval.
 
 The server applies authentication, rate limiting, sanitization, and CORS

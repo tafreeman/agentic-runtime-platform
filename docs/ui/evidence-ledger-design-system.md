@@ -3,7 +3,7 @@
 **Product:** Agentic Runtime Platform (ARP)  
 **Status:** Canonical UI direction for the full rewrite  
 **Component foundation:** React, TypeScript, Vite, shadcn/ui  
-**Reference prototype:** `/prototypes`, concept `02 Evidence ledger`
+**Token source:** `agentic-workflows-v2/ui/src/styles/tokens.css`
 
 ## 1. Purpose
 
@@ -61,12 +61,12 @@ Keyboard order, focus, semantic structure, contrast, motion reduction, screen-re
 
 ## 3. Visual thesis
 
-ARP is an engineering evidence desk made from warm paper, crisp ink, hairline rules, restrained safety orange, editorial headings, calm quantitative typography, and generous negative space.
+ARP is an engineering evidence desk made from light cool-grey paper, crisp ink, hairline rules, restrained safety orange, editorial headings, calm quantitative typography, and generous negative space.
 
 The prototype's defining visual rhythm must survive production:
 
 - broad breathing room around page headings and major evidence bands;
-- warm off-white canvas instead of white or charcoal application chrome;
+- pale cool-grey canvas with white work surfaces, instead of charcoal application chrome;
 - long horizontal rules and aligned columns instead of nested cards;
 - comfortable table rows with strong typographic hierarchy;
 - one small orange signal rather than several competing accent colors;
@@ -79,49 +79,54 @@ The prototype's defining visual rhythm must survive production:
 
 ### 4.1 Canonical light palette
 
+These values mirror `tokens.css`. If the two disagree, `tokens.css` is right.
+
 | Token | Value | Use |
 |---|---:|---|
-| `--el-canvas` | `#F2EFE8` | Application background; warm paper |
-| `--el-surface` | `#F8F5EF` | Primary work surfaces and inspectors |
-| `--el-surface-raised` | `#FFFDFA` | Menus, dialogs, sheets, popovers |
-| `--el-surface-subtle` | `#EDE9E0` | Selected rows, quiet grouped regions |
-| `--el-surface-hover` | `#E8E3D9` | Row/control hover |
-| `--el-ink` | `#1B1B18` | Primary text and high-emphasis icons |
-| `--el-ink-secondary` | `#49453F` | Secondary labels and values |
-| `--el-ink-muted` | `#5A554C` | Helper text and inactive navigation |
-| `--el-ink-faint` | `#6A645A` | Quiet metadata; AA on every surface, but not body copy |
-| `--el-divider` | `#BDB7AA` | Strong section rules and table boundaries |
-| `--el-divider-soft` | `#D3CEC4` | Row rules and subtle separation |
-| `--el-divider-faint` | `#E2DDD4` | Internal separators |
-| `--el-control-border` | `#857F73` | Boundary of inputs, selects, textareas, graph nodes (≥3:1) |
-| `--el-action` | `#1C1D19` | Primary button background |
-| `--el-action-ink` | `#F8F5EF` | Text/icon on primary action |
-| `--el-accent` | `#EF5A36` | Selected tab rail, key chart mark, emphasis |
-| `--el-accent-strong` | `#B6381E` | Accent text, state-bearing rails, selected graph marks |
-| `--el-accent-soft` | `#F6DDD4` | Selected/attention tint |
-| `--el-focus` | `#9E321C` | Keyboard focus ring |
-| `--el-success` | `#236C4B` | Passing/healthy text and icons |
-| `--el-success-soft` | `#DCE8DF` | Passing/healthy background |
-| `--el-warning` | `#7A5317` | Warning/review text and icons |
-| `--el-warning-soft` | `#F0DFBD` | Warning/review background |
-| `--el-danger` | `#A33228` | Failure/destructive text and icons |
-| `--el-danger-soft` | `#F1D9D5` | Failure/destructive background |
-| `--el-info` | `#2F6788` | Informational and running states |
-| `--el-info-soft` | `#D9E5ED` | Informational background |
-| `--el-plum` | `#695385` | The one categorical secondary hue (persona, cloud, kickback); never a status |
-| `--el-plum-soft` | `#E6DFF1` | Plum background |
+| `--el-canvas` | `#f4f4f5` | Application background |
+| `--el-surface` | `#ffffff` | Primary work surfaces and inspectors |
+| `--el-surface-raised` | `#ffffff` | Menus, dialogs, sheets, popovers |
+| `--el-surface-subtle` | `#eeeef0` | Selected rows, quiet grouped regions |
+| `--el-surface-hover` | `#e6e6e9` | Row/control hover |
+| `--el-surface-sunken` | `#f7f7f8` | Streamed output and raw logs |
+| `--el-ink` | `#161616` | Primary text and high-emphasis icons |
+| `--el-ink-secondary` | `#3d3d42` | Secondary labels and values |
+| `--el-ink-muted` | `#56565e` | Helper text and inactive navigation |
+| `--el-ink-faint` | `#64646d` | Quiet metadata; AA on every surface, but not body copy |
+| `--el-divider` | `#d4d4d8` | Strong section rules and table boundaries |
+| `--el-divider-soft` | `#e4e4e7` | Row rules and subtle separation |
+| `--el-divider-faint` | `#e4e4e7` | Retired third tier; an alias of `--el-divider-soft` |
+| `--el-control-border` | `#7d7d86` | Boundary of inputs, selects, textareas, graph nodes (≥3:1) |
+| `--el-action` | `#161616` | Primary button background |
+| `--el-action-ink` | `#ffffff` | Text/icon on primary action |
+| `--el-accent` | `#d9560f` | Brand mark, replay playhead, cascade marker; marks and fills only |
+| `--el-accent-strong` | `#b5410a` | Accent text, state-bearing rails, active graph edge |
+| `--el-accent-soft` | `#fbeee7` | Selected/attention tint |
+| `--el-focus` | `#0b5bd3` | Keyboard focus ring |
+| `--el-select` | `#0b5bd3` | Graph selection outline and selection in the `components/el` set |
+| `--el-select-soft` | `#e8efff` | Tint behind a blue selection |
+| `--el-success` | `#2f7617` | Passing/healthy text and icons |
+| `--el-success-soft` | `#e6f4ec` | Passing/healthy background |
+| `--el-warning` | `#8a5a00` | Warning/review text and icons |
+| `--el-warning-soft` | `#fbf0d9` | Warning/review background |
+| `--el-danger` | `#c4222c` | Failure/destructive text and icons |
+| `--el-danger-soft` | `#fdecec` | Failure/destructive background |
+| `--el-info` | `#0f62a8` | Informational and running states |
+| `--el-info-soft` | `#e7f0fb` | Informational background |
+| `--el-plum` | `#6e46c9` | The one categorical secondary hue (persona, cloud, kickback); never a status |
+| `--el-plum-soft` | `#eee9f9` | Plum background |
 
 ### 4.2 Color rules
 
-- The canvas is warm paper, not pure white.
+- The canvas is a light cool grey; work surfaces are white.
 - Pure black is reserved for rare high-contrast needs; primary ink uses `--el-ink`.
 - Orange is never a page background or large decorative wash.
-- Use `--el-accent` for non-text emphasis, large text, or marks. Use `--el-accent-strong` for normal-size accent text. `--el-accent` is below 3:1 on light canvas, so a rail or mark made only of it must be paired with another cue; state-bearing rails use `--el-accent-strong`.
+- Use `--el-accent` for non-text emphasis, large text, or marks. Use `--el-accent-strong` for normal-size accent text. `--el-accent` is only 3.2 to 4.0:1 on the light surfaces, so a rail or mark made only of it must be paired with another cue; state-bearing rails use `--el-accent-strong`.
 - Every ink tier (ink, secondary, muted, faint) is at least 4.5:1 on every surface tier in both themes; the verified ratio table lives at the top of `ui/src/styles/tokens.css` and must be updated with any token change.
-- Dividers are decorative hairlines (~1.7:1). They must never be the only boundary of an interactive control; inputs, selects, textareas and graph nodes use `--el-control-border` (≥3:1, WCAG 1.4.11).
+- Dividers are decorative hairlines (1.0 to 1.5:1). They must never be the only boundary of an interactive control; inputs, selects, textareas and graph nodes use `--el-control-border` (≥3:1, WCAG 1.4.11).
 - Graph colors come from the `--el-graph-*` set (node, status, edge, edge-label chips, tiers) in `tokens.css`; graph code never uses `rgb()`/hex literals.
 - Status colors supplement a text label or icon; color never carries status alone.
-- Charts begin with ink, soft neutral, and orange. Add semantic colors only when the series encodes a semantic status.
+- Chart series use `--el-chart-1` to `--el-chart-5`: ink, plum, neutral grey, info, and warning. Orange is not a series color. No component reads these tokens yet.
 - Avoid gradients in routine product UI.
 - Avoid translucent glass effects, neon glow, and dark panels.
 
@@ -129,7 +134,7 @@ The prototype's defining visual rhythm must survive production:
 
 Dark mode is optional and secondary. The rewrite is complete when the light system is complete and accessible. If dark mode is retained:
 
-- it must use a warm charcoal, not blue-black;
+- it uses a near-black cool canvas (`#07090c`) with slightly lighter surfaces;
 - it must preserve the same low-chrome hierarchy;
 - it must not become the default theme;
 - it must have independently verified contrast (see the dark table in `tokens.css`);
@@ -138,34 +143,33 @@ Dark mode is optional and secondary. The rewrite is complete when the light syst
 
 ## 5. shadcn/ui token mapping
 
-Map shadcn semantic variables to Evidence Ledger tokens. Exact syntax may change with the installed shadcn version, but the semantic result is required.
+`tokens.css` maps the shadcn semantic variables to Evidence Ledger tokens. shadcn's `--accent` is the menu and hover highlight, not the brand orange.
 
 ```css
 :root {
-  --background: 43 28% 93%;
-  --foreground: 60 5% 10%;
-  --card: 40 33% 98%;
-  --card-foreground: 60 5% 10%;
-  --popover: 40 100% 99%;
-  --popover-foreground: 60 5% 10%;
-  --primary: 75 7% 11%;
-  --primary-foreground: 40 33% 95%;
-  --secondary: 41 25% 90%;
-  --secondary-foreground: 38 7% 30%;
-  --muted: 40 18% 89%;
-  --muted-foreground: 38 6% 42%;
-  --accent: 12 85% 57%;
-  --accent-foreground: 60 5% 10%;
-  --destructive: 5 61% 40%;
-  --destructive-foreground: 40 33% 98%;
-  --border: 39 12% 76%;
-  --input: 39 12% 76%;
-  --ring: 11 70% 36%;
-  --radius: 0.25rem;
+  --background: rgb(var(--el-canvas));
+  --foreground: rgb(var(--el-ink));
+  --card: rgb(var(--el-surface));
+  --card-foreground: rgb(var(--el-ink));
+  --popover: rgb(var(--el-surface-raised));
+  --popover-foreground: rgb(var(--el-ink));
+  --primary: rgb(var(--el-action));
+  --primary-foreground: rgb(var(--el-action-ink));
+  --secondary: rgb(var(--el-surface-subtle));
+  --secondary-foreground: rgb(var(--el-ink-secondary));
+  --muted: rgb(var(--el-surface-subtle));
+  --muted-foreground: rgb(var(--el-ink-muted));
+  --accent: rgb(var(--el-surface-hover));
+  --accent-foreground: rgb(var(--el-ink));
+  --destructive: rgb(var(--el-danger));
+  --border: rgb(var(--el-divider));
+  --input: rgb(var(--el-control-border));
+  --ring: rgb(var(--el-focus));
+  --radius: var(--el-radius-md);
 }
 ```
 
-Do not rely on this sample as the contrast test. Validate the compiled values in the browser.
+The contrast table at the top of `tokens.css` lists the measured ratios. Validate the compiled values in the browser after a change.
 
 shadcn components are owned source. Restyle their anatomy and spacing. Do not ship default examples, default oversized radii, pill-heavy variants, or nested `Card` compositions.
 
@@ -177,8 +181,8 @@ Use at most two primary families:
 
 | Role | Preferred | Fallback |
 |---|---|---|
-| UI/body | `Inter`, `Source Sans 3`, or a comparable legible sans | `system-ui`, `sans-serif` |
-| Editorial display | `Source Serif 4`, `Literata`, or a comparable restrained serif | `Georgia`, `serif` |
+| UI/body | `Geist Variable` | `Inter`, `system-ui`, `sans-serif` |
+| Editorial display | `Georgia` | `Times New Roman`, `serif` |
 
 Monospace is a utility face, not a third brand face. Use `ui-monospace` only for IDs, code, YAML, JSON, CLI commands, event logs, timestamps when alignment matters, and technical provenance.
 
@@ -246,7 +250,7 @@ Avoid fully rounded pills except compact status indicators where shape improves 
 
 - Default dividers are 1 px hairlines.
 - Prefer one divider between regions over borders around both regions.
-- Raised menus/dialogs may use `0 16px 40px rgba(27, 27, 24, 0.12)`.
+- Raised menus/dialogs may use `0 16px 40px rgb(22 22 22 / 0.12)` (`--el-shadow-raised`).
 - Cards and table rows should not use drop shadows.
 - Selected rows use a subtle surface tint and 2 px orange left rail or bottom tab rail.
 - Focus uses a visible 2 px ring with 2 px offset in `--el-focus`. A global `:focus-visible` default covers plain controls; custom controls use the `focus-ring` utility, and rows, tabs and anything inside `overflow-hidden` use `focus-ring-inset`. `outline-none`/`outline-hidden` are allowed only on programmatic focus targets or inside a wrapper that draws a full-strength ring. 50%-tint rings do not meet 3:1 and are not a substitute.
@@ -358,7 +362,7 @@ Avoid placing a card around every level of this hierarchy.
 
 Variants:
 
-- `primary`: near-black fill, warm-paper text;
+- `primary`: near-black fill, white text;
 - `secondary`: transparent or surface fill with divider border;
 - `ghost`: no border until hover/focus;
 - `destructive`: danger text or danger fill only after confirmation context;
@@ -372,7 +376,7 @@ One filled primary button per local action group.
 
 - Minimum control height: `40 px`.
 - Background: surface or raised surface, never dark.
-- Border: divider; focus ring: `--el-focus`.
+- Border: `--el-control-border`; focus ring: `--el-focus`.
 - Labels sit above controls with 8 px gap.
 - Helper and error text reserve enough space to avoid layout jumps where validation is expected.
 - Placeholder text is not a label.
@@ -395,7 +399,7 @@ One filled primary button per local action group.
 - Primary identity is stronger than secondary metadata.
 - Numeric columns align right with tabular numerals.
 - Status uses text plus icon/marker.
-- Row hover is a subtle warm neutral.
+- Row hover is a subtle neutral.
 - Row selection adds a tint and orange rail.
 - Row actions remain quiet and may appear on hover/focus, but must be keyboard reachable.
 - Responsive tables preserve identity, state, and the primary metric first.
@@ -506,10 +510,10 @@ Use 24 px padding and 24–32 px between major inspector groups. Do not turn the
 
 The graph canvas is a specialized full workspace but still uses Evidence Ledger:
 
-- warm neutral canvas with a very subtle dot grid;
+- cool neutral canvas with a very subtle dot grid;
 - light nodes with hairline borders;
 - ink labels and muted metadata;
-- orange selection outline;
+- blue selection outline (`--el-graph-node-selected`);
 - semantic status edge/node marks;
 - quiet icon tool rail;
 - right inspector for configuration/detail;
@@ -556,7 +560,7 @@ Show default, override, environment pin, effective route, and actual run resolut
 - Show sample size and time range.
 - Do not imply continuity for sparse data.
 - Show uncertainty when making comparison or trend claims.
-- Use orange for the selected/current series, ink for the baseline, and neutral tones for context.
+- Take series colors from the `--el-chart-*` tokens in order, starting with ink. Orange is not a series color.
 - Avoid rainbow palettes, 3D effects, radial gauges, and decorative area gradients.
 - Provide a table or textual summary for essential chart information.
 
@@ -749,7 +753,7 @@ Reject a design when it includes:
 
 Every migrated route must pass all applicable checks:
 
-- [ ] Light warm-paper canvas is the default.
+- [ ] The light cool-grey canvas is the default.
 - [ ] The page is recognizably Evidence Ledger without relying on the orange accent.
 - [ ] The first viewport has one dominant working surface.
 - [ ] Whitespace, typography, and alignment create hierarchy before boxes or shadows.

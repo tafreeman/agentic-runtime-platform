@@ -93,7 +93,7 @@ Validation checks these things across its two stages:
 - LangGraph compilation
 
 Validation does not detect every dependency cycle, so a native run can still
-fail with `Cycle detected`. The compilation check requires the `langchain` extra
+fail with `Cycle detected in DAG`. The compilation check requires the `langchain` extra
 even if you later run with `--adapter native`, because validation always
 compiles the graph through LangGraph. A valid file prints this line:
 

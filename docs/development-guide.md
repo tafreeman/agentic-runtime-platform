@@ -6,20 +6,28 @@ your machine. For review and change-management rules, see
 
 ## Set up
 
-You need Python 3.11 or newer, Node.js 22.22.2 or newer (CI uses Node 22), Git,
-and PowerShell for the repository's `just` recipes and `.ps1` scripts. Docker,
+You need Python 3.11 or newer, Node.js 22.22.2 or newer (CI uses Node 22), and
+Git. [`just`](https://github.com/casey/just) runs the repository's recipes on
+Linux, macOS, and Windows, but the `just dev*` recipes and the `.ps1` scripts
+are for Windows with PowerShell. Docker,
 Redis, PostgreSQL, provider credentials, and telemetry services are optional
 unless the feature you are testing needs them.
 
-On Windows, from the repository root:
+With `just`, from the repository root:
 
 ```text
 just setup
+```
+
+Activate `.venv` (`source .venv/bin/activate`, or
+`.\.venv\Scripts\Activate.ps1` in PowerShell), and then install the hooks:
+
+```text
 python -m pip install pre-commit
 pre-commit install --install-hooks
 ```
 
-On Linux, macOS, or a Windows machine without `just`, use the
+Without `just`, use the
 [manual installation steps](getting-started/installation.md#manual-setup).
 Copy `.env.example` to `.env` only when your work needs runtime configuration,
 and set only the providers and features you use. Git ignores `.env`. See [Configuration](configuration.md) for the

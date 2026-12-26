@@ -128,8 +128,9 @@ the same `AZURE_FOUNDRY_API_KEY`.
 ### Hosted OpenAI, Gemini, and Claude
 
 These paths require `PROMPTEVAL_ALLOW_REMOTE=1` and the provider credential.
-The root package installs the `openai` and `anthropic` SDKs, and Gemini calls
-also need `google-generativeai`.
+The `openai` and `anthropic` SDKs come with the root package's `llm` extra
+(`python -m pip install -e ".[llm]"`), and Gemini calls need
+`google-generativeai`, which no extra installs.
 
 ## Local ONNX
 

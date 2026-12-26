@@ -34,10 +34,11 @@ with:
 
 ## Run the server and dashboard
 
-After [installation](installation.md), run `just dev`, which starts FastAPI on
-`http://127.0.0.1:8010` and Vite on `http://127.0.0.1:5173`, with the UI
-proxying `/api` and `/ws` to the backend. You can use `just dev-status` to
-inspect the processes and `just dev-stop` to stop them. The
+After [installation](installation.md) on Windows, run `just dev`, which starts
+FastAPI on `http://127.0.0.1:8010` and Vite on `http://127.0.0.1:5173`, with the
+UI proxying `/api` and `/ws` to the backend. You can use `just dev-status` to
+inspect the processes and `just dev-stop` to stop them. On Linux or macOS, use
+the [two-terminal commands](installation.md#dashboard). The
 [five-minute demo](../DEMO.md) walks you through the dashboard.
 
 ## Integrate the platform

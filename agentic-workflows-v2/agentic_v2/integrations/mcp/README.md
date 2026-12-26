@@ -7,6 +7,14 @@ WebSocket, discover capabilities, call tools, and control output size.
 It is not wired into the default CLI or server startup path. Import and manage
 it explicitly when building an MCP-enabled integration.
 
+Install the `mcp` extra first. The connection manager imports the WebSocket
+transport, so it needs `websockets` even if you only use stdio servers. From the
+repository root:
+
+```powershell
+python -m pip install -e . -e "./agentic-workflows-v2[mcp]"
+```
+
 ## Supported transports
 
 | Configuration type | Current behavior |
@@ -14,6 +22,10 @@ it explicitly when building an MCP-enabled integration.
 | `stdio` | Starts a subprocess and exchanges JSON-RPC messages |
 | `ws` | Connects to a `ws://` or `wss://` endpoint |
 | `http` or `sse` | Parsed as WebSocket configuration; not a native HTTP/SSE transport |
+
+The client asks for protocol version `2024-11-05`. A stdio message can be at most
+16 MiB. The handshake times out after 30 seconds, and the manager retries with a
+new connection.
 
 Do not configure an HTTP or SSE endpoint unless it is also compatible with
 the WebSocket client. `McpSSEConfig` exists as a type, but the connection
@@ -56,6 +68,9 @@ Workspace entries replace user entries with the same server name.
 Variable expansion accepts `${NAME}`, `${env:NAME}`, and `${input:NAME}`.
 Missing values remain unexpanded and produce a warning. Do not commit tokens
 or other credentials to `.mcp.json`.
+
+A stdio server inherits only basic system variables, not your API keys. Put any
+other variable it needs in the entry's `env` object.
 
 Load enabled configurations:
 
@@ -169,5 +184,5 @@ From the repository root:
 python -m pytest agentic-workflows-v2/tests/integrations/mcp -q
 ```
 
-The tests use mocks and local fixtures. Add an explicit opt-in boundary before
+The tests use mocks, fixtures, and a small local stdio server. Add an explicit opt-in boundary before
 introducing tests that start external servers or use credentials.

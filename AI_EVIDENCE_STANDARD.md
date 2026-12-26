@@ -233,6 +233,7 @@ These limits must remain visible in public summaries:
 - Application rate limits and several resilience counters are process-local.
 - `simple_agent.py` is not currently runnable because its example agent omits
   required abstract methods.
+- `yaml_workflow.py` runs, but its workflow ends as failed.
 - Live provider quality, cost, latency, quota, and availability require fresh
   evidence.
 

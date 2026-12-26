@@ -39,7 +39,8 @@ Remove credentials, prompts containing private data, and sensitive tool output.
 
 ### `agentic` is not found
 
-Activate the repository environment:
+Activate the repository environment with `source .venv/bin/activate` on Linux or
+macOS. In PowerShell:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -51,31 +52,28 @@ Or call the executable directly:
 .\.venv\Scripts\agentic.exe version
 ```
 
-If `.venv` does not exist, run `just setup` on Windows or follow the
+If `.venv` does not exist, run `just setup`, or without `just` follow the
 [manual installation guide](../getting-started/installation.md#manual-setup).
 
 ### `ModuleNotFoundError: agentic_v2`
 
 The runtime package is not installed in the active Python environment. From the
-repository root:
+repository root, install the root package first and then the runtime:
 
 ```text
-python -m pip install -e "./agentic-workflows-v2[dev,server,langchain]"
+python -m pip install -e . -c ci-constraints.txt
+python -m pip install -e "./agentic-workflows-v2[dev,server,langchain]" -c ci-constraints.txt
 ```
 
-Install the root `agentic-runtime-tools` package first if the dependency cannot
-be resolved:
-
-```text
-python -m pip install -e .
-```
+The order matters. The root package, `agentic-runtime-tools`, is not on PyPI, so
+`pip` cannot find it if you install the runtime alone.
 
 ### LangGraph or LangChain extra is missing
 
 The default `agentic run` adapter is `langchain`, so install its extra:
 
 ```text
-python -m pip install -e "./agentic-workflows-v2[langchain]"
+python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt
 ```
 
 For a workflow that supports it, select the native engine instead:
@@ -193,6 +191,13 @@ timeout only after you have confirmed the expected worst-case duration, and
 otherwise fix the step that is slow or retrying.
 
 ## Model providers
+
+### A run ends `FAILED` with "is a placeholder, not a result"
+
+No model answered the step, so the native engine put placeholder text in its
+output and the step's output contract rejected it. Set a provider credential, or
+start your local Ollama server. For a flow test without a model, set
+`AGENTIC_NO_LLM=1`, which has [its own limits](../NO_LLM_MODE.md).
 
 ### No model is available for a tier
 

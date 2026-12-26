@@ -88,7 +88,7 @@ step 3 raises `ValueError` instead of returning a partial score:
 5. Return the mean of those scores.
 
 When you supply `pairwise_reference_output`, the judge scores both
-presentation orders and reports each criterion whose raw scores differ by more
+presentation orders, checks the second reply by the same rules in step 3, and reports each criterion whose raw scores differ by more
 than 1 point, a limit that is fixed in the code rather than configurable. The
 check shows whether the order of presentation changed the score, but it does
 not show that either candidate is correct.
@@ -164,6 +164,9 @@ structure, specificity and completeness, and it returns a `StandardScore` on a
 scale from 0 to 10.
 
 ```python
+from agentic_v2_eval import StandardEvaluator
+
+evaluator = StandardEvaluator(llm_client)  # any client with generate_text()
 score = evaluator.score_prompt(
     prompt_name="reviewer",
     prompt_content=prompt_text,

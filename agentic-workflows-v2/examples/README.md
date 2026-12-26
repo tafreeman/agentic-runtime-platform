@@ -6,8 +6,8 @@ Run these files from the repository root after installing
 | File | Provider needed | Current status |
 | --- | --- | --- |
 | `custom_tool.py` | No | Runs a deterministic tool and its error path |
-| `yaml_workflow.py` | No | Runs, but logs a null `code_file` input warning |
-| `workflow_run.py` | Usually | Loads a shipped workflow and may call its configured models |
+| `yaml_workflow.py` | No | Broken: the workflow ends as failed, although the script exits with `0` |
+| `workflow_run.py` | Usually | Runs a shipped workflow and may call its configured models, but its sample file never reaches the review |
 | `mcp_integration_example.py` | External MCP server | Demonstrates explicit MCP client setup |
 | `simple_agent.py` | No | Broken: its class does not implement the current `BaseAgent` abstract methods |
 
@@ -17,21 +17,16 @@ Start with the verified deterministic tool example:
 python agentic-workflows-v2\examples\custom_tool.py
 ```
 
-The YAML example also completes without a provider:
-
-```powershell
-python agentic-workflows-v2\examples\yaml_workflow.py
-```
-
-Its current context setup does not match the workflow input mapping, so the
-runtime warns that `code_file` is null. Do not use that file as the authoring
-reference for input mapping; use the repository
+`yaml_workflow.py` needs no provider, but its workflow fails. Its context setup
+does not match the input mapping, so `code_file` is null. Its step also declares an
+output that the agent does not return. Do not copy its mappings; use the repository
 [workflow authoring guide](../../docs/WORKFLOW_AUTHORING.md).
 
 ## Provider-backed workflow
 
 `workflow_run.py` selects a shipped workflow, creates temporary input for
-`code_review`, and runs the native DAG directly. Confirm model configuration
+`code_review`, and runs the native DAG directly. The `parse_code` step gets a null
+`file_path`, so the temporary file is not reviewed. Confirm model configuration
 and expected provider calls before running it:
 
 ```powershell

@@ -1,7 +1,7 @@
 # Known Limitations
 
 > **Audience:** Operators, auditors, and contributors reading failing CI or trying to understand why something "works but not quite."
-> **Last verified:** 2026-12-05 (sections 2.1 to 2.4); 2026-10-18 for the rest
+> **Last verified:** 2026-12-26 (sections 1.2 and 2.1 to 2.4); 2026-10-18 for the rest
 
 This page records the limitations confirmed in the current checkout, so you can
 tell an accepted design boundary from work that is not complete yet. If your
@@ -56,28 +56,34 @@ A runtime install without the `langchain` extra succeeds, but `--adapter langcha
 
 - **Surface:** `agentic_v2/langchain/` imports are guarded with `try/except ImportError`.
 - **Risk:** Confusing first-run failure if a contributor installed minimal extras.
-- **Workaround:** Install with the `langchain` extra (included in `just setup`), or pass `--adapter native` explicitly.
+- **Workaround:** Install with the `langchain` extra (included in `just setup`), or pass `--adapter native` explicitly (`--adapters native` for `agentic compare`).
 - **Status:** The extra stays optional by design; only the error timing improved. The server and CLI now fail early. `AdapterRegistry.validate_selected()` runs at FastAPI lifespan startup and raises `ConfigurationError` with an install hint before any request is processed. The CLI path calls it too (in `agentic_v2/adapters/workflows.py`, used by `agentic run` and `agentic compare`), so `agentic run --adapter langchain` fails before any step runs. See [ADR-020](adr/ADR-020-langchain-adapter-eager-validation.md).
-- **Upstream fix:** Two rough edges remain, and fixing them is a code change. The CLI prints the install hint through Rich markup, which strips `[langchain]`, so you see `pip install -e '.'` (the same happens in `agentic validate`). And `agentic compare` shows only a `failed` row for the missing adapter, with no hint. The full command, from the repository root, is `python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt`.
+- **Upstream fix:** One rough edge remains, and fixing it is a code change. `agentic compare` shows only a `failed` row for the missing adapter, with no install hint. The command, from the repository root, is `python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt`.
 
-### 2.2 A run with placeholder output reports `DEGRADED` only in the CLI
+### 2.2 A saved run with placeholder output keeps the status `success`
 
-In a check on 2026-12-05, a native run of `code_review` with no model provider configured returned placeholder output, printed `Status: SUCCESS`, and exited 0. The CLI now reports such a run as `Status: DEGRADED`, lists the steps that had no model, and exits 1. With `AGENTIC_NO_LLM=1` the placeholders are expected and the run keeps its normal status.
+When no model answers a step on the native engine, or the sanitizer blocks its prompt, the engine puts placeholder text in the step's outputs and still records the step as a success. A step with an output contract then fails, because placeholder text cannot meet the contract. Every model step in the shipped workflows declares contracts, so a shipped workflow with no provider ends `FAILED`. A step without a contract keeps the placeholder, and the run is reported as degraded:
 
-- **Surface:** API and server runs, which do not report `DEGRADED` yet.
-- **Risk:** Callers of the API that trust the status field can treat a placeholder review as a real one.
-- **Workaround:** Inspect `outputs` before using an API result. Set a provider credential and confirm which model ran.
-- **Status:** Resolved for the CLI (`agentic run`, `agentic compare`) by PR #493. Open for the API and server.
+- `agentic run` prints `Status: DEGRADED`, lists the steps, and exits 1. `agentic compare` counts the run as failed.
+- The server's live `workflow_end` event carries `status: "degraded"` and `degraded_steps`.
+- The saved run and `GET /api/runs/{filename}` keep `status: "success"`, and list the steps under `extra.degraded_steps`.
+
+With `AGENTIC_NO_LLM=1` the placeholders are expected, so nothing is reported.
+
+- **Surface:** `agentic_v2/engine/llm_placeholder.py`, `agentic_v2/server/execution.py`, `agentic_v2/workflows/run_logger.py`. The dashboard has no degraded state and shows such a live run as an error.
+- **Risk:** Callers that read only the saved status can treat placeholder output as a real result.
+- **Workaround:** Declare an [output contract](WORKFLOW_AUTHORING.md#typed-artifact-contracts) on every model step, and check `extra.degraded_steps` before you use a saved run.
+- **Status:** Resolved for the CLI (PR #493) and the live event (PR #521). Open for the saved status and the dashboard.
 
 ### 2.4 Some providers work on only one engine
 
 The two engines build model clients in different places, and their provider lists differ.
 
-- **Native engine only:** Azure OpenAI (`azure:`) and Azure AI Foundry (`azure-foundry:`). The LangGraph model factory (`agentic_v2/langchain/models.py`) has no builder for them. An `azure:` id is rejected there; an `azure-foundry:` id is not a known prefix there, so it falls through to the bare-name rule and is treated as an Ollama model name.
-- **LangGraph engine only:** Mistral (`mistral:`) and DigitalOcean (`digitalocean:`). The native backend lists them in `LANGCHAIN_ONLY_PREFIXES` (`agentic_v2/models/backends.py`) and fails loudly.
-- **Risk:** A provider that works in one engine can fail, or reach the wrong provider, in the other.
-- **Workaround:** Pick the engine that supports your provider: pass `--adapter native` for Azure.
-- **Status:** Open. Adding Azure builders to the LangGraph factory, or rejecting `azure-foundry:` there, is a code change.
+- **LangGraph engine only:** Mistral (`mistral:`) and DigitalOcean (`digitalocean:`). The native backend lists them in `LANGCHAIN_ONLY_PREFIXES` (`agentic_v2/models/backends.py`) and raises an error that says so.
+- **Settings that differ:** The native engine reads `GEMINI_API_KEY` but not `GOOGLE_API_KEY`, and it ignores `OPENAI_BASE_URL`, so a custom OpenAI-compatible endpoint works on LangGraph only.
+- **Risk:** A provider that works in one engine can fail in the other, or be called at its default address.
+- **Workaround:** Use the default LangGraph engine for these providers and settings.
+- **Status:** Open. Azure OpenAI and Azure AI Foundry, once native only, now work on both engines.
 - **Upstream fix:** Not yet scheduled.
 
 ---
@@ -87,9 +93,9 @@ The two engines build model clients in different places, and their provider list
 ### 3.1 The blocking CI path does not prove live provider behavior
 
 The regular CI path uses deterministic tests and `AGENTIC_NO_LLM=1` for its
-no-credential smoke coverage. The evaluation workflow has an opt-in or
-scheduled live gate, but it skips cleanly when no provider secrets are
-configured.
+no-credential smoke coverage. The evaluation workflow also has a live gate. Its
+scheduled and manual runs fail without provider secrets, and a labelled pull
+request gets no secrets, so its live job only skips.
 
 - **Surface:** `.github/workflows/ci.yml` and
   `.github/workflows/eval-package-ci.yml`.

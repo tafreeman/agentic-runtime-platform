@@ -21,7 +21,7 @@ the Anthropic and OpenAI clients, `langchain` for the repository analyzer, and
 | `core/` | Shared configuration, errors, caching, and encoding |
 | `llm/` | Provider clients, local-model discovery, probing, and comparisons |
 | `agents/benchmarks/` | Benchmark registry, loaders, runner, and evaluators |
-| `research/` | Research-library construction helpers |
+| `agents/repo_analyzer/` | LangChain agent and tools that analyze a repository |
 
 The LLM utilities cover remote providers and local servers. Availability
 depends on installed extras, credentials, network access, and local services.

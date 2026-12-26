@@ -60,19 +60,21 @@ configured model IDs.
 
 | Provider | Variables |
 |---|---|
-| OpenAI | `OPENAI_API_KEY`; optional `OPENAI_BASE_URL` for a compatible endpoint |
-| Anthropic | `ANTHROPIC_API_KEY`; optional `ANTHROPIC_BASE_URL` |
-| Gemini | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
+| OpenAI | `OPENAI_API_KEY`; optional `OPENAI_BASE_URL` for a compatible endpoint (LangChain path only; the native engine always calls `https://api.openai.com/v1`) and `OPENAI_ORG_ID` (LangChain path only) |
+| Anthropic | `ANTHROPIC_API_KEY`; optional `ANTHROPIC_BASE_URL` (LangChain path only, read by the `langchain-anthropic` package) |
+| Gemini | `GEMINI_API_KEY`; the LangChain path also accepts `GOOGLE_API_KEY` and prefers it when both are set |
 | GitHub Models (retired upstream 2026-07-30) | `GITHUB_TOKEN` or `GH_TOKEN`; no tier chain routes to `gh:` any more, and an explicit `gh:` model id fails at the network ([ADR-016](adr/ADR-016-github-token-as-default-e2e-llm.md)) |
 | NVIDIA NIM | `NVIDIA_API_KEY`; optional `NVIDIA_BASE_URL` for self-hosted NIM; `NVIDIA_DISABLE_THINKING=0` turns off the thinking-suppression request flags. The probe and inventory tools in `tools/llm/` read `NVIDIA_NIM_API_KEY` and `NVIDIA_NIM_HOST` instead |
 | OpenRouter | `OPENROUTER_API_KEY`; optional `OPENROUTER_BASE_URL` |
 | DigitalOcean Serverless Inference | `DIGITALOCEAN_TOKEN` (LangChain path only; ids are `digitalocean:<catalog id>`) |
 | Mistral La Plateforme | `MISTRAL_API_KEY`; optional `MISTRAL_BASE_URL`; optional `MISTRAL_FREE_TIER=1` to declare a free account so the probe labels its models free (LangChain path only; ids are `mistral:<id>` as listed by `GET /v1/models`, Labs ids included) |
-| Azure OpenAI | `AZURE_OPENAI_API_KEY` and `AZURE_OPENAI_ENDPOINT`, or indexed pairs such as `_0`, `_1`, and matching deployment values; optional `AZURE_OPENAI_API_VERSION` (default `2024-10-21`) |
-| Azure AI Foundry | `AZURE_FOUNDRY_API_KEY` and `AZURE_FOUNDRY_ENDPOINT` (indexed `AZURE_FOUNDRY_ENDPOINT_<n>` entries are read by the inventory tools) |
+| Azure OpenAI | `AZURE_OPENAI_API_KEY` and `AZURE_OPENAI_ENDPOINT`; optional `AZURE_OPENAI_API_VERSION` (default `2024-10-21`). Ids are `azure:<deployment>`. Only the tools under `tools/llm/` read indexed values such as `AZURE_OPENAI_API_KEY_0` |
+| Azure AI Foundry | `AZURE_FOUNDRY_API_KEY` and `AZURE_FOUNDRY_ENDPOINT`; optional `AZURE_FOUNDRY_API_VERSION` (default `2024-05-01-preview`). Ids are `azure-foundry:<model>` (indexed `AZURE_FOUNDRY_ENDPOINT_<n>` entries are read by the inventory tools) |
 | Ollama runtime | `OLLAMA_BASE_URL`, default `http://localhost:11434`; optional `OLLAMA_API_KEY`; `OLLAMA_DISABLE_THINKING=0` lets reasoning models reason before they answer, which can leave long steps empty or cut off |
 | LM Studio discovery | `LMSTUDIO_HOST`; optional `LM_API_TOKEN` |
-| ONNX discovery tools | `ONNX_MODEL_DIR`, `AIGALLERY_CACHE`, or `LOCAL_MODEL_PATH`, depending on the tool path |
+| Other OpenAI-compatible server (`local-api:<model>` ids, LangChain path only) | The first one set of `OPENAI_BASE_URL`, `OPENAI_API_BASE`, `LOCAL_AI_API_BASE_URL`, and `LOCAL_OPENAI_BASE_URL`; default `http://localhost:1234/v1` |
+| Local server discovery | `FOUNDRY_LOCAL_BASE_URL` (default `http://127.0.0.1:60160`), `LEMONADE_BASE_URL` (default `http://localhost:13305`), `DOCKER_MODEL_RUNNER_BASE_URL` (default `http://localhost:12434`) |
+| ONNX models | `ONNX_MODEL_DIR` or `AIGALLERY_CACHE` |
 
 The runtime Ollama backend uses `OLLAMA_BASE_URL`, but some repository-level
 model inventory and benchmark tools use `OLLAMA_HOST`. Set both variables to the
@@ -97,7 +99,8 @@ An override does not install a provider package or supply its credential.
 scoring. When it is unset, the judge uses the `judge_model` of the run's model
 pack, then `AGENTIC_MODEL_TIER_2`, and then `AGENTIC_MODEL_TIER_1`.
 `AGENTIC_UI_SETTINGS_PATH` relocates the JSON store the dashboard writes
-provider endpoints and tier reranks to.
+provider endpoints and tier reranks to. `HARDWARE_OVERRIDE_PATH` relocates the
+YAML file that holds the model finder's hardware overrides.
 
 Setting `AGENTIC_REGISTRY_STRICT=1` makes quarantined model-registry entries
 fatal errors instead of warnings, and `AGENTIC_STRICT_MODEL_VERIFY=1` enables
@@ -129,6 +132,8 @@ every tier is exhausted. See
 | `AGENTIC_MAX_COST_LANE` | `paid` | Filters model candidates to `local`/`free`/`paid` and below by curated `cost_lane`; unrecognised values fall back to `paid` (no filtering) with a logged warning |
 | `AGENTIC_EK_PROVIDER` | `1` | Use the ExecutionKit-backed provider path when the optional package is available; set `0` for the legacy path |
 | `AGENTIC_EXTERNAL_AGENTS_DIR` | unset | Directory containing additional agent definitions |
+| `AGENTIC_TOOL_RECORD_DIR` | unset | Directory for per-run `tool_calls.jsonl` recordings ([ADR-063](adr/ADR-063-opt-in-tool-call-recording.md)); unset disables recording. The files hold unredacted tool arguments and results, so protect the directory |
+| `AGENTIC_TOOL_RECORD_MAX_RESULT_BYTES` | `1048576` | Largest recorded tool result in bytes before it is cut; blank, zero, or invalid values use the default |
 | `SHELL` | `/bin/bash` | Shell executable used by shell-enabled paths |
 
 `AGENTIC_TOKEN_BUDGET` applies to the whole process, not to a single run or
@@ -243,8 +248,10 @@ authentication does (see [HTTP authentication](#http-authentication)).
 | `AGENTIC_FILE_BASE_DIR` | unset | Required sandbox root for file and git tools; unset fails closed |
 | `AGENTIC_SHELL_ALLOWED_COMMANDS` | empty | Allowed command basenames; empty denies all shell commands |
 | `AGENTIC_BLOCK_PRIVATE_IPS` | `1` | Reject private, loopback, link-local, reserved, and shared-address-space (`100.64.0.0/10`) HTTP targets |
+| `AGENTIC_BLOCK_TEST_FILE_WRITES` | `0` | Refuse file-tool writes to test files, `conftest.py`, and the paths in `AGENTIC_PROTECTED_PATHS` |
+| `AGENTIC_PROTECTED_PATHS` | empty | Comma-separated extra paths to protect when `AGENTIC_BLOCK_TEST_FILE_WRITES` is on |
 | `AGENTIC_MEMORY_PATH` | unset | File path used by the built-in memory tool |
-| `MAX_MCP_OUTPUT_TOKENS` | unset | Cap MCP tool output before it reaches model context |
+| `MAX_MCP_OUTPUT_TOKENS` | unset (25,000) | Token limit used by the MCP client's `ContextBudgetGuard` helper, which your code must call |
 | `AGENTIC_SANITIZER_FAIL_OPEN` | unset | Only `1` (surrounding whitespace ignored) permits requests when sanitization is unavailable; every other value fails closed |
 
 Set `AGENTIC_FILE_BASE_DIR` to the smallest directory that your tools need. Paths,

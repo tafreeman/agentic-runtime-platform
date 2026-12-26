@@ -32,7 +32,7 @@ The repository root installs as the `agentic-runtime-tools` Python package.
 
 - REST API for workflows, models, settings, runs, datasets, and evaluations.
 - WebSocket execution with replay support.
-- Server-sent events for chat and saved run streams.
+- Server-sent events for chat and live run streams.
 - Browser views for workflow editing, live execution, model configuration, run
   history, datasets, and evaluations.
 - API-key and optional OIDC authentication.

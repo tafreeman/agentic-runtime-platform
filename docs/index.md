@@ -108,7 +108,7 @@ map.
 
 <div class="stat-strip" markdown>
 <div class="stat-item">
-  <div class="stat-value">80%</div>
+  <div class="stat-value">84%</div>
   <div class="stat-label">Coverage gate, CI-enforced</div>
 </div>
 <div class="stat-item">
@@ -123,8 +123,9 @@ map.
 
 The ADR and workflow counts are generated from the source tree by
 `scripts/generate_doc_stats.py`, and CI fails if they drift. The coverage gate
-is the `fail_under` value in `agentic-workflows-v2/pyproject.toml`; it covers
-the core runtime only (see [Known limitations](KNOWN_LIMITATIONS.md)).
+is the `fail_under` value in `agentic-workflows-v2/pyproject.toml`. It covers
+the runtime package except the modules that need the `ek` or `claude` extra
+(see [Known limitations](KNOWN_LIMITATIONS.md)).
 
 58 architecture decision records capture accepted, rejected, superseded, and
 proposed choices. The [ADR index](adr/ADR-INDEX.md) is the source of truth for

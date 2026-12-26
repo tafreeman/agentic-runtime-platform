@@ -19,9 +19,8 @@ Static scoring is deterministic for the same inputs. An LLM judge is not, even
 with a fixed prompt and temperature.
 
 `agentic-runtime-tools` is a declared dependency, but the LLM adapter and the
-dataset bridge import it only when they are first used. The runtime imports
-`LLMClientProtocol` and optional scoring helpers; this package never
-imports the runtime.
+dataset bridge import it only when they are first used. This package and the
+runtime never import each other, and a test in each one keeps it that way.
 
 ---
 
@@ -91,13 +90,15 @@ defaults to 0. During evaluation, it substitutes values from `kwargs` for the `{
 the system prompt with `"System: "`, and calls the client with `temperature=0.0`
 and the configured seed.
 
-**Score extraction.** The evaluator first looks for an exact match of a
+**Score extraction.** `match_choice()` first looks for an exact match of a
 configured choice label on the last line of the response, after stripping and
-lowercasing that line. Failing that, it looks for a contained match anywhere in
-the last three lines. With no match, the evaluator assigns a score of `0.0` and
-sets `passed` to `False`. The raw response is always returned as
-`raw_response`. Write your evaluation prompts so that the response ends with the
-choice label alone.
+lowercasing that line. Failing that, it searches the last line, and then the last
+three lines, for labels as whole words. It ignores a rating scale such as `/5`,
+and it accepts a label only when exactly one appears. With no match, the
+evaluator assigns a score of `0.0` and sets `passed` to `False`. Every reply is
+returned as `raw_response`. A client call that raises also scores `0.0`, and the
+result carries the message in `error` instead. Write your evaluation prompts so
+that the response ends with the choice label alone.
 
 `QualityEvaluator` uses the same extraction.
 
@@ -139,8 +140,8 @@ template with `inputs` plus `completion=output` and calls the client at
 temperature 0.0.
 
 `_load_definitions()` builds the five built-in definitions from
-`rubrics/quality.yaml` at import time. The only supported `choices_type` is
-`"standard_5_point"`. The shipped YAML sets no `model_id`, so every built-in
+`rubrics/quality.yaml` at import time, and every one uses the 1-5
+`STANDARD_CHOICES` scale. The shipped YAML sets no `model_id`, so every built-in
 definition uses the `gh:gpt-4o` model identifier by default. The known
 limitations at the end of this page explain why that matters.
 
@@ -160,7 +161,8 @@ is the median judge confidence.
 - **Grade.** A at 90% of 10 or more, B at 80%, C at 70%, D at 60%, F below.
   `passed` means `overall_score >= 7.0`.
 
-The judge must return only a JSON object, without Markdown code fences. The
+The judge prompt asks for only a JSON object. If the reply wraps it in a Markdown
+code fence or adds text around it, the parser still extracts the object. The
 expected response schema is in [Judges](evaluation/judge.md).
 
 ---
@@ -269,10 +271,12 @@ are read by specific evaluators. The shipped rubrics are in
 2. **`PatternEvaluator` and `StandardEvaluator` default to one judge run.** More
    runs can reduce the effect of one unusual reply but raise cost. Repeated calls
    do not establish that the judge is valid.
-3. **`QualityEvaluator.evaluate()` returns `0.0` when the LLM call raises.** It
-   reports the exception with `print()`, not a structured logger, so a failed
-   call looks like a low score. Log the exception in your wrapper if you need to
-   tell them apart. The same `print()` reports a failed `quality.yaml` load.
+3. **A failed judge call is handled differently by each evaluator.**
+   `QualityEvaluator.evaluate()` logs the exception and raises it again.
+   `LLMEvaluator` returns a `0.0` score with an `error` field. `PatternEvaluator`
+   and `StandardEvaluator` report the failed run with `print()` and skip it. A
+   reply with no usable choice label still scores `0.0` in `QualityEvaluator`, so
+   it looks the same as the lowest rating.
 4. **The built-in quality definitions default to `gh:gpt-4o`.** GitHub Models was
    retired upstream, so an explicit `gh:` model id fails at the network (see
    [Configuration](configuration.md#model-providers)). Pass `model_override` to

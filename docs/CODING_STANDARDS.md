@@ -28,9 +28,10 @@ configuration file.
 
 ## Type boundaries
 
-Strict mypy settings apply to the evaluation package and selected runtime areas,
-including the engine and contracts, while other runtime modules still contain
-typed-debt exceptions.
+CI checks every module of the runtime package with mypy's
+`--disallow-untyped-defs` and `--warn-return-any`, and the evaluation package with
+`strict = true`. The runtime check also uses `--follow-imports=skip`, so CI can
+flag a return value that a local mypy run accepts.
 
 Do not weaken a type check globally to fix one error. Instead, prefer:
 

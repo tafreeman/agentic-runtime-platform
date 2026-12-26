@@ -9,9 +9,9 @@
 - a FastAPI backend; and
 - a React dashboard in `ui/`.
 
-The native engine is the implementation for runtime features such as conditional
-edges, retry policies, execution budgets, and observer hooks. The LangGraph
-adapter remains available for compatible workflows and engine comparisons.
+Named YAML workflows run on the LangGraph engine by default. Pass
+`--adapter native` to run them on the native engine, which also runs the `DAG` and
+`Pipeline` objects you build in Python.
 
 ## Install
 
@@ -34,19 +34,23 @@ python -m pip install -e ..
 python -m pip install -e ".[dev,server,langchain]"
 ```
 
-Useful optional extras are:
+The optional extras are:
 
 | Extra | Adds |
 |---|---|
+| `dev` | Test, lint and type-check tools, plus the `llm`, `langchain` and `media` extras of `agentic-runtime-tools` |
+| `server` | FastAPI backend and Uvicorn |
+| `langchain` | LangGraph engine, the default for named YAML workflows, and its provider packages |
 | `ek` | ExecutionKit integration |
 | `eval` | Agentic EvalKit integration |
 | `tracing` | OpenTelemetry exporters and metrics support |
 | `claude` | Claude SDK adapters |
 | `devex` | Process and port-management helpers |
-| `mcp` | MCP support |
-| `redis` | Redis event and replay support |
-| `sqlite` | SQLite LangGraph checkpoints |
+| `mcp` | MCP client library, which needs `websockets` even for stdio servers |
+| `redis` | Redis replay store and shared circuit-breaker state |
+| `sqlite` | SQLite replay store |
 | `postgres` | PostgreSQL LangGraph checkpoints |
+| `swe-ab` | `pandas`, for the `evals/swe_ab` study |
 
 ## Run a workflow
 
@@ -118,6 +122,7 @@ Production examples in `agentic_v2/workflows/definitions/`:
 
 | Workflow | Demonstrates |
 |---|---|
+| `app_improvement_review` | Review an application through several lenses and rank improvements |
 | `bug_resolution` | Analyze, implement, test, and review a fix |
 | `code_review` | Parallel review followed by synthesis |
 | `conditional_branching` | Route execution from a condition |
@@ -140,7 +145,8 @@ See [Workflows](docs/WORKFLOWS.md) for the YAML format and runtime behavior.
 | Path | Purpose |
 |---|---|
 | `agentic_v2/agents/` | Agent definitions and model-backed execution |
-| `agentic_v2/engine/` | Native and LangGraph execution |
+| `agentic_v2/engine/` | Native execution engine |
+| `agentic_v2/langchain/` | LangGraph execution engine |
 | `agentic_v2/contracts/` | Stable request, result, and event models |
 | `agentic_v2/workflows/` | Workflow loading, validation, and definitions |
 | `agentic_v2/server/` | FastAPI application and routes |
@@ -157,7 +163,7 @@ you use. Important behavior:
 
 - `AGENTIC_NO_LLM=1` prevents provider calls and returns deterministic
   placeholder output.
-- `AGENTIC_MODEL_TIER_1` through `AGENTIC_MODEL_TIER_3` override model routing.
+- `AGENTIC_MODEL_TIER_1` through `AGENTIC_MODEL_TIER_5` override model routing.
 - `AGENTIC_API_KEY` protects `/api/*` except public health and documentation
   paths.
 - `AGENTIC_CORS_ORIGINS` sets the browser origin allowlist.
@@ -178,7 +184,8 @@ tool-boundary settings, is in [Configuration](../docs/configuration.md).
 
 ## Step-scoring evidence
 
-Install `pip install 'agentic-workflows-v2[eval]'` to enable the EvalKit bridge.
+To enable the EvalKit bridge, install the `eval` extra from this directory with
+`python -m pip install -e ".[eval]"`. The package is not on PyPI.
 Step scoring reports `unavailable` until a trusted deterministic grader supplies
 evidence for every weighted criterion. Nonempty output alone earns no score.
 The runtime owns its rubric files; this path does not need `agentic-v2-eval`.

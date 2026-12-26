@@ -34,6 +34,9 @@ The built-in workflow definitions live in
 | `experimental` | No | When `true`, `list_workflows()` hides the workflow by default |
 | `_templates` | No | YAML anchor definitions for reusable step settings (ignored by the loader) |
 
+`agentic validate` is stricter than the loaders: it also requires `name` here,
+and `description` on every step.
+
 The following minimal skeleton contains one input, one step, and one output
 declaration:
 
@@ -135,7 +138,10 @@ configuration fields control what the node runs and when it runs.
 | `when` | No | string | Boolean `${...}` expression; the step runs only if it is true |
 | `tools` | No | list | Tool allowlist (omit for the tier's default tools) |
 | `prompt_file` | No | string | Persona prompt file, relative to `prompts/` |
-| `model_override` | No | string | Pin a model, for example `gemini:gemini-2.5-flash` |
+| `persona` | No | string | Persona id from `config/defaults/personas.yaml`; wins over `prompt_file` (LangGraph engine only) |
+| `model_override` | No | string | Pin a model, for example `gemini:gemini-2.5-flash` (LangGraph engine only) |
+| `model_params` | No | mapping | `max_tokens` on both engines; `temperature` and `top_p` on LangGraph only |
+| `observers` | No | list | Event channels the step reports to: any of `trace`, `websocket`, and `scoring`; omit it for all three |
 | `loop_until` | No | string | `${...}` expression; the step re-runs until it is true |
 | `loop_max` | No | integer or `${...}` | Maximum loop iterations (default 3) |
 
@@ -211,7 +217,7 @@ steps:
       backend: ${coalesce(
         steps.generate_api.outputs.backend_code,
         steps.generate_api.outputs.api_code
-      )}
+        )}
     input_contracts:
       backend:
         kind: code_artifact
@@ -287,8 +293,12 @@ evidence: ${coalesce(
   steps.round3.outputs.evidence,
   steps.round2.outputs.evidence,
   steps.round1.outputs.evidence
-)}
+  )}
 ```
+
+When you split an expression over several lines, indent every line after the
+first more than its key, including the closing `)}`. Otherwise the file is not
+valid YAML.
 
 ### Conditions
 
@@ -468,7 +478,8 @@ evaluation:
       formula_id: zero_one
 ```
 
-The loader applies these validation rules to the evaluation configuration:
+The native loader (`WorkflowLoader`) applies these rules to the evaluation
+configuration. The LangGraph loader and `agentic validate` do not check them:
 
 - Criterion weights must sum to 1.0 (+/- 0.01).
 - `critical_floor` must be in `[0.0, 1.0]`.
@@ -480,8 +491,9 @@ affect the final evaluation result.
 ### Model override
 
 A step's capability tier comes from the `tier{N}_` prefix of the agent name. To
-pin a specific model for one step, use `model_override`, which can read
-an environment variable and fall back to a fixed model:
+pin a specific model for one step on the LangGraph engine, use `model_override`,
+which can read an environment variable and fall back to a fixed model. The native
+engine ignores it:
 
 ```yaml
 - name: review_code
@@ -542,24 +554,28 @@ agentic run <workflow_name> --input params.json
 agentic list workflows
 ```
 
-Run validation before you execute a new or modified definition. It checks the
-following properties:
+Run validation before you execute a new or modified definition. It needs the
+`langchain` extra, and it checks the following properties:
 
 1. YAML syntax and the top-level mapping.
-2. At least one executable step, for a non-experimental workflow.
-3. Step names and resolvable agents.
-4. Dependency names and dependency cycles.
-5. Artifact-contract configuration.
-6. Evaluation weights, floors, and normalization formula names.
+2. The required `name` and `steps` keys, with at least one step.
+3. A `name`, `agent` and `description` on every step, and unique step names.
+4. Step names in `depends_on` and in step inputs.
+5. Step inputs that name an undeclared output, as a warning. Add `--strict` to
+   fail on warnings.
+6. Artifact-contract configuration.
+7. LangGraph compilation.
 
-You can also load, validate, and run workflows from Python:
+It does not check that an agent name has a matching role, that the top-level
+`outputs` resolve, or that evaluation weights add up, and it does not find every
+dependency cycle. The Python call below does find cycles:
 
 ```python
 from agentic_v2.workflows.loader import WorkflowLoader
 from agentic_v2.workflows.runner import run_workflow
 
 workflow = WorkflowLoader().load("my_workflow")
-workflow.dag.validate()   # raises on structural errors
+workflow.dag.validate()   # raises on a missing dependency or a cycle
 
 result = await run_workflow("code_review", code_file="main.py")
 ```
@@ -660,4 +676,4 @@ generate -> review_pass1 -+- [APPROVED]     -> assemble
 - [ ] `when:` conditions use valid `${...}` syntax
 - [ ] `coalesce()` covers every output a skipped step might have produced
 - [ ] Evaluation criterion weights sum to 1.0, if `evaluation:` is present
-- [ ] `agentic validate <workflow_name>` passes
+- [ ] `agentic validate <workflow_name> --strict` passes

@@ -71,6 +71,5 @@ Override them only when the behavior itself has a longer documented bound.
 
 ## CI
 
-The root `.github/workflows/ci.yml` runs the repeated E2E gate and uploads
-failure artifacts. `.github/workflows/nightly.yml` runs additional repeated
-streaming checks.
+The root `.github/workflows/ci.yml` runs the suite once per pull request and
+uploads failure artifacts. `.github/workflows/nightly.yml` does the repeated runs.

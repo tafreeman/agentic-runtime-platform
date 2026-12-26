@@ -4,7 +4,30 @@ Check this page before you upgrade, because it lists the breaking changes since 
 
 ---
 
-## 1. Workflow steps must meet a contract, and file access is held to the base folder (2026-12-21)
+## 1. The root package is `agentic-runtime-tools`, and its clients are extras (2026-12-26)
+
+### What changed
+
+- The distribution that the repository root installs was called `agentic-tools`. It is now `agentic-runtime-tools`, because another project owns the old name on PyPI. The import package is still `tools`, so no import changes. Neither this package nor the two that depend on it are published on PyPI.
+- Since 2026-12-21, `anthropic` and `openai` (the `llm` extra), `langchain-core` (`langchain`) and `numpy` (`media`) are no longer installed with the base package.
+
+### What breaks
+
+- A requirements file, constraints file or `pip install` command that names `agentic-tools` now gets the unrelated PyPI project.
+- With only the base install, `LLMClient` calls to `openai:`, `azure-openai:`, `azure-foundry:` and `claude:` models raise `LLMClientError`, because the SDK is missing.
+
+### Replacement
+
+Install by path from the repository root, and name the extras you use. The `dev` extra of `agentic-workflows-v2` already asks for all three:
+
+```powershell
+python -m pip uninstall agentic-tools
+python -m pip install -e ".[llm,langchain,media]"
+```
+
+---
+
+## 2. Workflow steps must meet a contract, and file access is held to the base folder (2026-12-21)
 
 ### What changed
 
@@ -28,7 +51,7 @@ Set `AGENTIC_FILE_BASE_DIR` to the smallest folder that holds the files you revi
 
 ---
 
-## 2. Environment references can no longer read server secrets (2026-12-14)
+## 3. Environment references can no longer read server secrets (2026-12-14)
 
 ### What changed
 
@@ -52,7 +75,7 @@ Put a model id in a variable named for a model (for example `REVIEW_MODEL`) and 
 
 ---
 
-## 3. Step inputs that read an unknown step are rejected at load time (2026-12-08)
+## 4. Step inputs that read an unknown step are rejected at load time (2026-12-08)
 
 ### What changed
 
@@ -70,7 +93,7 @@ Correct the step name in the reference. To keep an optional value, wrap the refe
 
 ---
 
-## 4. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
+## 5. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
 
 ### What changed
 
@@ -87,7 +110,7 @@ Remove the keyword argument and the import, since the tier's local tail is alway
 
 ---
 
-## 5. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
+## 6. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
 
 ### What changed
 
@@ -103,7 +126,7 @@ Treat those fields as nullable in your consumer code and branch on `status` / `r
 
 ---
 
-## 6. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
+## 7. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
 
 ### What changed
 
@@ -120,7 +143,7 @@ Use groundkit for retrieval and call it from a tool or a workflow step. Remove `
 
 ---
 
-## 7. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
+## 8. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
 
 ### What changed
 
@@ -139,7 +162,7 @@ deployment. See
 
 ---
 
-## 8. `presentation/` system extracted to standalone repo (2026-04-22)
+## 9. `presentation/` system extracted to standalone repo (2026-04-22)
 
 ### What changed
 
@@ -178,7 +201,7 @@ Reversing the extraction would take significant rework, so do not try to re-impo
 
 ---
 
-## 9. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
+## 10. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
 
 ### What changed
 
@@ -217,7 +240,7 @@ If you need to narrow the type of `input_data` inside your implementation, use `
 
 ---
 
-## 10. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
+## 11. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
 
 ### What changed
 

@@ -24,8 +24,8 @@ python -m pip install -e . -c ci-constraints.txt
 python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt
 ```
 
-Without the `langchain` extra the LangChain adapter is not registered and
-`list_adapters()` returns only `['native']`.
+Without the `langchain` extra, `list_adapters()` still lists `langchain`, but
+loading a workflow with it raises an error that carries the install command.
 
 ## 1. Run a workflow on either execution engine
 
@@ -170,7 +170,7 @@ except CostLaneCeilingExceededError as exc:
 
 Tiers run from `TIER_0` (deterministic, no model) to `TIER_5`. Mistral and
 DigitalOcean model ids are served only by the LangChain engine; the native
-backend fails loudly for them. See [Configuration](../configuration.md) and
+backend raises an error for them. See [Configuration](../configuration.md) and
 [ADR-059](../adr/ADR-059-model-cost-lane-ceiling.md).
 
 ## 3. Wire tool approval

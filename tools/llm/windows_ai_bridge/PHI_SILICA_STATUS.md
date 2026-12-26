@@ -23,7 +23,7 @@ Run the checks below on that machine.
 | `--unlock` | Attempts a LAF unlock and prints a JSON report. |
 | `<prompt>` | Creates the system language model and prints generated text. |
 
-The Python entry point is `tools.llm.windows_ai.WindowsAIClient`. Model IDs use
+The Python entry point is `tools.llm.windows_ai.WindowsAIModel`. Model IDs use
 the `windows-ai:` prefix, normally `windows-ai:phi-silica`.
 
 ## Prerequisites
