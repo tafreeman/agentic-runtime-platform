@@ -210,9 +210,9 @@ omit = [
 
 [tool.coverage.report]
 fail_under = 84
-# Compare against the 2-decimal coverage value (e.g. 79.93%) rather than the
-# rounded whole-number display, so a 79.93% measurement actually fails the
-# 80% gate instead of being silently rounded up to 80% and treated as pass.
+# Compare against the 2-decimal coverage value (e.g. 83.93%) rather than the
+# rounded whole-number display, so a 83.93% measurement actually fails the
+# 84% gate instead of being silently rounded up to 84% and treated as pass.
 precision = 2
 skip_empty = true
 exclude_lines = [

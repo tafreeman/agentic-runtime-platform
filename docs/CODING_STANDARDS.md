@@ -83,7 +83,7 @@ Configured floors:
 
 | Area | Floor |
 |---|---|
-| Runtime Python coverage | 80% |
+| Runtime Python coverage | 84% |
 | Evaluation Python coverage | 80% |
 | UI lines, statements, and functions | 60% |
 | UI branches | 56% current ratchet |
