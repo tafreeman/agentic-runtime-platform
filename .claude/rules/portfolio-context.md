@@ -22,7 +22,7 @@ just relock                # reconcile a Dependabot pip PR: uv lock --upgrade, t
 # cd agentic-workflows-v2                    # what CI actually runs
 python -m pytest tests/ -q -m "not integration and not slow" --ignore=tests/e2e -x --timeout=120
 python -m pytest tests/ -q -m "not integration and not slow" --cov=agentic_v2 --cov-report=term-missing
-python -m coverage report --fail-under=80    # the step that actually blocks
+python -m coverage report --fail-under=84    # the step that actually blocks
 python -m ruff check --fix --show-fixes agentic_v2/ tests/   # CI diffs after --fix; commit the result
 python -m mypy agentic_v2/engine agentic_v2/contracts agentic_v2/tools/builtin \
   agentic_v2/security agentic_v2/governance --config-file pyproject.toml \

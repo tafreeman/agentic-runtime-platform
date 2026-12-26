@@ -184,15 +184,15 @@ python -m mypy agentic_v2/engine agentic_v2/contracts agentic_v2/tools/builtin \
   --follow-imports=skip --disallow-untyped-defs --warn-return-any --no-incremental
 python -m pytest tests/ -q -m "not integration and not slow" \
   --cov=agentic_v2 --cov-report=term-missing
-python -m coverage report --fail-under=80
+python -m coverage report --fail-under=84
 cd ..
 python agentic-workflows-v2/scripts/check_suppression_ratchet.py
 ```
 
 - CI also fails when `ruff check --fix` would still change a file, so run it
   with `--fix` deliberately and commit the result.
-- The coverage gate is the whole-package `coverage report --fail-under=80`
-  step, with `precision = 2`, so 79.93% fails. New code should aim for 80% on
+- The coverage gate is the whole-package `coverage report --fail-under=84`
+  step, with `precision = 2`, so 83.93% fails. New code should aim for 84% on
   its changed lines.
 - Use these exact `mypy` flags. A plain `mypy` run does not reproduce the
   gate: `--follow-imports=skip` makes everything outside `engine` and
@@ -327,7 +327,7 @@ include:
 | Check | Scope |
 |---|---|
 | Runtime tests | Unit tests excluding marked integration and slow tests in the fast job |
-| Runtime coverage | 80% over the configured core subset |
+| Runtime coverage | 84% over the configured core subset |
 | UI tests and coverage | Vitest thresholds defined in `ui/vitest.config.ts` |
 | UI build | TypeScript project build and Vite production bundle |
 | Ruff | Runtime source and tests |

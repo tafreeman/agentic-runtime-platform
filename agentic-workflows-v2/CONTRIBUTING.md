@@ -51,7 +51,7 @@ npm --prefix agentic-workflows-v2/ui test
 npm --prefix agentic-workflows-v2/ui run build
 ```
 
-The runtime configures an 80% Python coverage floor. The UI configures 60% for
+The runtime configures an 84% Python coverage floor. The UI configures 60% for
 lines, statements, and functions and a 56% branch ratchet. Use the values in
 `pyproject.toml` and `ui/vitest.config.ts` as the source of truth.
 

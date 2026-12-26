@@ -23,7 +23,7 @@ rule files under `.claude/rules/` via `@import`.
 
 ## CI context
 
-The 80% coverage gate, ruff/mypy lints, the no-API-key (`AGENTIC_NO_LLM=1`)
+The 84% coverage gate, ruff/mypy lints, the no-API-key (`AGENTIC_NO_LLM=1`)
 baseline, the wire-format drift check, and the review checklist are documented in
 the imported CI rules. Read them before validating a change.
 
