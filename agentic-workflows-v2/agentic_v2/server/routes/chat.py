@@ -252,9 +252,9 @@ async def _chat_event_stream(
         yield _sse_frame(ChatDoneEvent(model=selected_model))
     except Exception as exc:
         code, _should_retry = classify_error(str(exc))
-        # Deliberately no exc_info: the raw traceback footer repeats str(exc)
-        # verbatim, which may echo the rejected credential — log the same
-        # scrubbed text the wire gets ("no secrets in logs" rule).
+        # Never exc_info=True here: the raw traceback footer repeats str(exc)
+        # verbatim, which may echo the rejected credential. Log the real frames
+        # with the scrubbed text the wire gets ("no secrets in logs" rule).
         safe_message = _safe_error_message(exc)
         request_target = request.model or f"tier:{request.tier}"
         logger.warning(
@@ -262,6 +262,7 @@ async def _chat_event_stream(
             request_target,
             code.value,
             safe_message,
+            exc_info=(RuntimeError, RuntimeError(safe_message), exc.__traceback__),
         )
         yield _sse_frame(ChatErrorEvent(message=safe_message, category=code.value))
 

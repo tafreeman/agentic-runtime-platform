@@ -4,5 +4,5 @@
   "ruff_per_file_ignores_rules": 6,
   "mypy_override_blocks": 2,
   "mypy_ignore_errors_modules": 6,
-  "blind_except_handlers": 173
+  "blind_except_handlers": 134
 }

@@ -461,7 +461,7 @@ def _load_hardware_override() -> dict[str, Any]:
     try:
         data = yaml.safe_load(override_path.read_text(encoding="utf-8"))
         return _sanitize_hardware_override(data) if isinstance(data, dict) else {}
-    except Exception as exc:
+    except (OSError, ValueError, yaml.YAMLError) as exc:
         logger.warning(
             "Failed to load hardware override from %s: %s", override_path, exc
         )

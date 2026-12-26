@@ -253,14 +253,18 @@ class RedisAuditStore:
         if self._client is not None:
             try:
                 await self._client.aclose()
-            except Exception as exc:
+            except (RedisError, OSError) as exc:
                 logger.debug("Error closing audit_log Redis client: %s", exc)
+            except Exception:
+                logger.exception("Unexpected error closing audit_log Redis client")
             self._client = None
         if self._pool is not None:
             try:
                 await self._pool.disconnect()
-            except Exception as exc:
+            except (RedisError, OSError) as exc:
                 logger.debug("Error disconnecting audit_log Redis pool: %s", exc)
+            except Exception:
+                logger.exception("Unexpected error disconnecting audit_log Redis pool")
             self._pool = None
         self._connected = False
 
@@ -443,8 +447,8 @@ async def audit_request_event(
                 **(metadata or {}),
             },
         )
-    except Exception as exc:
-        logger.warning("Audit request helper failed for %s: %s", event_type, exc)
+    except Exception:
+        logger.exception("Audit request helper failed for %s", event_type)
 
 
 def compute_audit_hash(record: dict[str, Any]) -> str:
