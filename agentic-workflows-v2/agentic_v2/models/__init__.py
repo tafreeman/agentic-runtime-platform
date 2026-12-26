@@ -9,7 +9,7 @@ Exports:
 - Globals: get_router, get_smart_router, get_client
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .backends import (
     AnthropicBackend,
@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     from ..core.errors import NoProviderConfiguredError
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     """Lazily resolve error re-exports without importing core during init."""
     if name == "NoProviderConfiguredError":
         from ..core.errors import NoProviderConfiguredError

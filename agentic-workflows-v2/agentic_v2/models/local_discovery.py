@@ -36,7 +36,7 @@ import os
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 import httpx
 
@@ -485,7 +485,9 @@ def onnx_roots() -> list[Path]:
     return parse_onnx_roots(configured)
 
 
-def _iter_genai_configs(root: Path, max_depth: int = _ONNX_SCAN_MAX_DEPTH):
+def _iter_genai_configs(
+    root: Path, max_depth: int = _ONNX_SCAN_MAX_DEPTH
+) -> Iterator[Path]:
     """Yield ``genai_config.json`` paths under ``root`` (bounded-depth walk)."""
     stack: list[tuple[Path, int]] = [(root, 0)]
     while stack:

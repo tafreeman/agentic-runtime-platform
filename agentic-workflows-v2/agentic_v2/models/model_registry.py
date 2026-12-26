@@ -230,7 +230,7 @@ def load_registry() -> Registry:
     if not isinstance(raw, dict):
         raise ValueError(f"model_registry.yaml must be a mapping, got {type(raw)}")
     try:
-        registry = Registry.model_validate(raw)
+        registry: Registry = Registry.model_validate(raw)
     except ValidationError as exc:
         raise ValueError(f"invalid model registry schema: {exc}") from exc
     _validate(registry)
@@ -260,7 +260,8 @@ def special(name: str) -> str | tuple[str, ...]:
     Raises:
         AttributeError: if ``name`` is not a known special slot.
     """
-    return getattr(load_registry().special, name)
+    value: str | tuple[str, ...] = getattr(load_registry().special, name)
+    return value
 
 
 def all_ids() -> frozenset[str]:
