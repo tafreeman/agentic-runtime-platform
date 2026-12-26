@@ -1,0 +1,76 @@
+name: Check weakening
+
+# Flags pull requests that lower a coverage floor, add a test skip or edit a
+# workflow, and asks for a `Check change reason:` line in the PR body.
+#
+# No `paths:` or branch filter, so this can become a required check. `edited`
+# re-runs it when the body (or the base branch) changes.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  # A missing reason only warns before this UTC date. From this date it fails.
+  BLOCK_FROM: "2027-01-11"
+
+jobs:
+  check:
+    name: weakened checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write  # add the weakens-checks label
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Compare checks at base and head
+        id: gates
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          SCRIPT: agentic-workflows-v2/scripts/check_weakened_gates.py
+        run: |
+          set -euo pipefail
+          # Prefer the base branch's copy, so a PR cannot rewrite its own check.
+          # The head copy runs only while the base branch has none.
+          if git cat-file -e "${BASE_SHA}:${SCRIPT}" 2>/dev/null; then
+            git show "${BASE_SHA}:${SCRIPT}" > "${RUNNER_TEMP}/check_weakened_gates.py"
+          else
+            cp "${SCRIPT}" "${RUNNER_TEMP}/check_weakened_gates.py"
+          fi
+          python3 -I "${RUNNER_TEMP}/check_weakened_gates.py" \
+            --base "${BASE_SHA}" --head "${HEAD_SHA}" | tee -a "${GITHUB_STEP_SUMMARY}"
+
+      # A fork or Dependabot PR has a read-only token, so a refusal only warns.
+      - name: Label the pull request
+        if: steps.gates.outputs.weakened == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if ! gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" -f "labels[]=weakens-checks"; then
+            echo "::warning::Could not add the weakens-checks label (read-only token?)."
+          fi
+
+      - name: Report or block
+        if: steps.gates.outputs.weakened == 'true' && steps.gates.outputs.has_reason != 'true'
+        run: |
+          message="This PR weakens or edits CI checks. Add a line to the PR description: Check change reason: <why>"
+          echo "${message}" >> "${GITHUB_STEP_SUMMARY}"
+          if [[ "$(date -u +%F)" < "${BLOCK_FROM}" ]]; then
+            echo "::warning::${message} (required from ${BLOCK_FROM})"
+            exit 0
+          fi
+          echo "::error::${message}"
+          exit 1
