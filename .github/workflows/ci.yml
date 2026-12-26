@@ -2,7 +2,7 @@ name: CI
 
 # CI: verifies Python imports + smoke tests, frontend build + UI tests, ruff lint
 # and the static/doc/lockfile gates, strict mypy on the core runtime surface, and
-# the 80% coverage gate. Integration and slow tests are excluded from the fast
+# the 84% coverage gate. Integration and slow tests are excluded from the fast
 # CI pass.
 #
 # REQUIRED STATUS CHECKS (branch protection on main). The check context of a job
@@ -458,7 +458,7 @@ jobs:
         # which can leave a sub-threshold coverage run inside a green CI job.
         # We therefore collect coverage here without `--cov-fail-under` and
         # enforce the gate explicitly in the next step via `coverage report
-        # --fail-under=80`, which is guaranteed to exit non-zero when below.
+        # --fail-under=84`, which is guaranteed to exit non-zero when below.
         run: |
           cd agentic-workflows-v2
           python -m pytest tests/ -q \
@@ -466,10 +466,10 @@ jobs:
             --cov=agentic_v2 \
             --cov-report=term-missing \
             --cov-report=xml:coverage.xml
-      - name: Enforce 80% coverage gate
+      - name: Enforce 84% coverage gate
         run: |
           cd agentic-workflows-v2
-          python -m coverage report --fail-under=80
+          python -m coverage report --fail-under=84
       - name: Upload runtime coverage to Codecov (PRs)
         # Keeps the Codecov PR signal now that the whole-repo pass (below) runs
         # on main only. On main pushes the whole-repo upload replaces this one.
@@ -633,6 +633,7 @@ jobs:
             tests/test_evalkit_bridge.py \
             tests/test_scoring_policy_differential.py \
             tests/contract/test_evalkit_boundary.py \
+            tests/engine/test_integrity_step.py \
             -q --timeout=120
       - name: Verify runtime scoring without the legacy evaluation package
         # MUST be last: it uninstalls agentic-v2-eval. Do NOT also uninstall

@@ -189,7 +189,7 @@ class DAG:
                     # Back-edge found — extract the cycle path
                     path = [gray for gray, _ in stack]
                     cycle_start = path.index(neighbor)
-                    raise CycleDetectedError(path[cycle_start:] + [neighbor])
+                    raise CycleDetectedError([*path[cycle_start:], neighbor])
                 elif color[neighbor] == "white":
                     enter(neighbor)
 

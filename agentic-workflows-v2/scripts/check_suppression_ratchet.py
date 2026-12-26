@@ -1,4 +1,4 @@
-"""Enforce a ratchet on ruff suppressions and mypy strictness overrides.
+"""Enforce a ratchet on ruff suppressions, mypy overrides and blind excepts.
 
 `pyproject.toml` documents a dated, targeted backlog of ruff `ignore` rules,
 `per-file-ignores` entries, and mypy `[[tool.mypy.overrides]]` relaxations.
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -31,6 +32,7 @@ from typing import Any
 # ---------------------------------------------------------------------------
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
+DEFAULT_SOURCE_PATH = REPO_ROOT / "agentic_v2"
 DEFAULT_BASELINE_PATH = REPO_ROOT / ".ruff-suppression-baseline.json"
 
 # Keys tracked in the baseline, in stable report order.
@@ -40,6 +42,7 @@ _COUNT_KEYS: tuple[str, ...] = (
     "ruff_per_file_ignores_rules",
     "mypy_override_blocks",
     "mypy_ignore_errors_modules",
+    "blind_except_handlers",
 )
 
 
@@ -74,6 +77,8 @@ def count_suppressions(config: dict[str, Any]) -> dict[str, int]:
         - ``mypy_ignore_errors_modules``: total module patterns covered by
           overrides that set ``ignore_errors = true`` (the broadest relaxation
           — a full opt-out of type checking for that module).
+
+        ``blind_except_handlers`` comes from :func:`count_blind_excepts`.
     """
     ruff_lint = config.get("tool", {}).get("ruff", {}).get("lint", {})
     ruff_ignore: list[str] = ruff_lint.get("ignore", [])
@@ -97,6 +102,32 @@ def count_suppressions(config: dict[str, Any]) -> dict[str, int]:
         "mypy_override_blocks": len(mypy_overrides),
         "mypy_ignore_errors_modules": ignore_errors_modules,
     }
+
+
+def count_blind_excepts(source_path: Path) -> int:
+    """Count ``except Exception`` handlers that neither re-raise nor log a traceback.
+
+    This is Ruff's ``BLE001``. ``--ignore-noqa`` keeps an inline comment from
+    lowering the count.
+
+    Args:
+        source_path: Directory to scan.
+
+    Raises:
+        RuntimeError: If the directory is missing or Ruff cannot scan it.
+    """
+    if not source_path.is_dir():
+        raise RuntimeError(f"source directory not found: {source_path}")
+    command = [sys.executable, "-m", "ruff", "check", "--isolated", "--no-cache"]
+    command += ["--select", "BLE001", "--ignore-noqa", "--output-format", "json"]
+    done = subprocess.run(
+        [*command, str(source_path)], capture_output=True, text=True, check=False
+    )
+    # Ruff exits 1 when it finds violations; anything else means it did not run.
+    if done.returncode not in (0, 1):
+        raise RuntimeError(f"ruff failed: {done.stderr.strip()}")
+    findings = json.loads(done.stdout)
+    return sum(finding["code"] == "BLE001" for finding in findings)
 
 
 def load_baseline(baseline_path: Path) -> dict[str, int]:
@@ -223,6 +254,11 @@ def main() -> int:
 
     config = load_pyproject(pyproject_path)
     current = count_suppressions(config)
+    try:
+        current["blind_except_handlers"] = count_blind_excepts(DEFAULT_SOURCE_PATH)
+    except RuntimeError as err:
+        print(f"ERROR: {err}", file=sys.stderr)
+        return 2
 
     if args.update_baseline:
         write_baseline(baseline_path, current)

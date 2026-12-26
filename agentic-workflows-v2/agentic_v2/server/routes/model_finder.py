@@ -461,7 +461,7 @@ def _load_hardware_override() -> dict[str, Any]:
     try:
         data = yaml.safe_load(override_path.read_text(encoding="utf-8"))
         return _sanitize_hardware_override(data) if isinstance(data, dict) else {}
-    except Exception as exc:
+    except (OSError, ValueError, yaml.YAMLError) as exc:
         logger.warning(
             "Failed to load hardware override from %s: %s", override_path, exc
         )
@@ -488,6 +488,8 @@ def _is_discarded_override_number(value: Any, *, minimum_exclusive: bool) -> boo
         return True
     try:
         number = float(value)
+    except OverflowError:
+        return True
     except (ValueError, TypeError):
         # Non-numeric values keep their existing per-consumer degradation
         # paths (_safe_int/_safe_float, the system_tops fallback).

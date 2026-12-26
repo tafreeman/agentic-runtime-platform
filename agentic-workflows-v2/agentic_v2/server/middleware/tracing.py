@@ -94,6 +94,7 @@ def build_traceparent() -> tuple[str, str] | None:
         try:
             tracestate = str(ctx.trace_state)
         except Exception:
+            logger.warning("Could not serialize tracestate", exc_info=True)
             tracestate = ""
 
     return traceparent, tracestate

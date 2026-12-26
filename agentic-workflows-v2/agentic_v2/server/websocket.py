@@ -198,7 +198,10 @@ class ConnectionManager:
             return tenant_logger.resolve_run_path(run_id) is not None
         except Exception as exc:
             logger.warning(
-                "Run ownership lookup failed for run %s (%s); denying", run_id, exc
+                "Run ownership lookup failed for run %s (%s); denying",
+                run_id,
+                exc,
+                exc_info=True,
             )
             return False
 
@@ -247,13 +250,16 @@ class ConnectionManager:
                 "ConnectionManager.initialize_store: could not load settings (%s); "
                 "keeping InMemoryReplayStore",
                 exc,
+                exc_info=True,
             )
             return
 
         try:
             await self._replay_store.close()
         except Exception as exc:
-            logger.debug("Error closing replay store during reinit: %s", exc)
+            logger.debug(
+                "Error closing replay store during reinit: %s", exc, exc_info=True
+            )
 
         try:
             self._replay_store = await build_replay_store(settings)
@@ -266,6 +272,7 @@ class ConnectionManager:
                 "ConnectionManager.initialize_store failed (%s); "
                 "keeping InMemoryReplayStore",
                 exc,
+                exc_info=True,
             )
             self._replay_store = InMemoryReplayStore(max_events=self._max_buffer_size)
 
@@ -291,6 +298,7 @@ class ConnectionManager:
                 "falling back to in-memory buffer",
                 run_id,
                 exc,
+                exc_info=True,
             )
 
         if not events:
@@ -340,6 +348,7 @@ class ConnectionManager:
                 "ConnectionManager.broadcast: replay store persist failed for run %s: %s",
                 run_id,
                 exc,
+                exc_info=True,
             )
 
         # Snapshot the connection list before iterating so that concurrent
@@ -349,10 +358,15 @@ class ConnectionManager:
         for connection in list(self.connections.get(run_id, [])):
             try:
                 await connection.send_json(message)
-            except Exception:
+            except (WebSocketDisconnect, ConnectionError, RuntimeError):
                 logger.debug(
                     "Failed to send to WebSocket client for run %s; removing dead socket",
                     run_id,
+                )
+                dead.append(connection)
+            except Exception:
+                logger.exception(
+                    "Unexpected send error for run %s; removing dead socket", run_id
                 )
                 dead.append(connection)
         for ws in dead:
@@ -379,6 +393,7 @@ class ConnectionManager:
                     "clear for run %s: %s",
                     run_id,
                     exc,
+                    exc_info=True,
                 )
 
     def _resolve_retention_seconds(self) -> float:
@@ -403,6 +418,7 @@ class ConnectionManager:
                 "from settings (%s); using default %ds",
                 exc,
                 _FALLBACK_RETENTION_SECONDS,
+                exc_info=True,
             )
             return float(_FALLBACK_RETENTION_SECONDS)
 
@@ -458,6 +474,7 @@ class ConnectionManager:
                 "ConnectionManager._delayed_clear failed for run %s: %s",
                 run_id,
                 exc,
+                exc_info=True,
             )
 
     def register_sse_listener(
@@ -520,7 +537,10 @@ class ConnectionManager:
             await self._replay_store.clear(run_id)
         except Exception as exc:
             logger.warning(
-                "ConnectionManager._clear_store failed for run %s: %s", run_id, exc
+                "ConnectionManager._clear_store failed for run %s: %s",
+                run_id,
+                exc,
+                exc_info=True,
             )
 
 
@@ -574,7 +594,7 @@ async def websocket_endpoint(websocket: WebSocket, run_id: str):
         manager.disconnect(websocket, run_id)
         logger.info("Client disconnected from execution stream: %s", run_id)
     except Exception as e:
-        logger.error("WebSocket error for %s: %s", run_id, e)
+        logger.exception("WebSocket error for %s: %s", run_id, e)
         manager.disconnect(websocket, run_id)
 
 

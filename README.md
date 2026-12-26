@@ -7,7 +7,7 @@ Define multi-step AI workflows in YAML, run them, watch them, and score the resu
 [![CI](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/ci.yml)
 [![Nightly E2E](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/nightly.yml/badge.svg)](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/nightly.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
-![coverage](https://img.shields.io/badge/coverage-80%25%20gated%20subset-brightgreen)
+![coverage](https://img.shields.io/badge/coverage-84%25%20gated%20subset-brightgreen)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Documentation](https://img.shields.io/badge/docs-MkDocs-blue.svg)](https://tafreeman.github.io/agentic-runtime-platform/)
 
@@ -408,7 +408,7 @@ to hit:
   `agentic-tools` 0.1.0, `agentic-v2-eval` 0.3.0. The next platform release
   is planned as `v0.4.0-rc.1` (see [`release-manifest.toml`](release-manifest.toml)
   and the [changelog](CHANGELOG.md)).
-- CI enforces an 80% coverage floor (lines and branches) on the core
+- CI enforces an 84% coverage floor (lines and branches) on the core
   runtime. Optional provider and plugin modules sit outside that number and
   have their own tests. See
   [CI runs](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/ci.yml)

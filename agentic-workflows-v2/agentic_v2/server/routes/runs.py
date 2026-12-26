@@ -16,8 +16,10 @@ import logging
 from pathlib import Path
 from typing import Annotated, Any
 
+import yaml
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from pydantic import ValidationError
 
 from ...core.tenant import TenantContext, get_tenant_context
 from ...utils.path_safety import is_within_base
@@ -131,7 +133,7 @@ async def list_runs(
                 ),
             )
         except Exception as e:
-            logger.warning("Failed to load run %s: %s", p.name, e)
+            logger.warning("Failed to load run %s: %s", p.name, e, exc_info=True)
     return results
 
 
@@ -162,7 +164,7 @@ def _revalidate_steps(steps: list[Any], filename: str) -> list[Any]:
             validated_steps.append(
                 StepResultRecord.model_validate(raw_step).model_dump(mode="json")
             )
-        except Exception as exc:
+        except ValidationError as exc:
             logger.warning(
                 "StepResultRecord read-time validation failed for run %s "
                 "step %r; returning raw dict. error=%s",
@@ -306,7 +308,7 @@ async def get_run_evaluation(
     if evaluation_raw and evaluation_raw.get("enabled"):
         try:
             evaluation = RunEvaluationDetail.model_validate(evaluation_raw)
-        except Exception as exc:
+        except ValidationError as exc:
             logger.warning("Failed to parse evaluation for %s: %s", filename, exc)
 
     evaluation_error = (
@@ -337,12 +339,15 @@ def _load_workflow_definition_optional(workflow_name: Any) -> Any:
         return None
     try:
         return load_workflow_config(workflow_name)
-    except Exception as exc:
+    except (OSError, ValueError, yaml.YAMLError) as exc:
         logger.debug(
             "Could not load workflow definition %r for rescore: %s",
             workflow_name,
             exc,
         )
+        return None
+    except Exception:
+        logger.exception("Could not load workflow %r for rescore", workflow_name)
         return None
 
 
@@ -445,7 +450,7 @@ async def evaluate_run(
     evaluation: RunEvaluationDetail | None = None
     try:
         evaluation = RunEvaluationDetail.model_validate(scored)
-    except Exception as exc:
+    except ValidationError as exc:
         logger.warning(
             "Rescored evaluation for %s failed response validation: %s",
             filename,

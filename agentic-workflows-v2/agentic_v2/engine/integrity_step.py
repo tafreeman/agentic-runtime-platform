@@ -927,16 +927,23 @@ def _try_evalkit_audit(
     typed_calls: list[Any] = []
     parse_flags: list[dict[str, Any]] = []
     for idx, raw in enumerate(calls):
-        try:
-            typed_calls.append(ToolCallRecord.model_validate(raw))
-        except Exception as exc:
+        # ARP's shape check runs first: EvalKit's model accepts some records
+        # (an empty ``tool``) that the built-in backend rejects.
+        schema_error = _tool_call_schema_error(raw)
+        if schema_error is None:
+            try:
+                typed_calls.append(ToolCallRecord.model_validate(raw))
+            except Exception as exc:
+                schema_error = str(exc)
+        if schema_error is not None:
             parse_flags.append(
                 _flag_dict(
                     instance_id,
                     "trajectory",
                     "tool_calls_schema_error",
                     "suspect",
-                    f"tool_calls[{idx}] failed tool-call-record.v1 validation: {exc}",
+                    f"tool_calls[{idx}] failed tool-call-record.v1 validation: "
+                    f"{schema_error}",
                 )
             )
 

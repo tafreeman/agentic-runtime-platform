@@ -31,7 +31,7 @@ members = [
 
 [[package]]
 name = "agentic-evalkit"
-version = "0.4.1"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
@@ -42,9 +42,9 @@ dependencies = [
     { name = "rich" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/81/c9/dbff450577afc629d62d521ea3d09206ad50c240f9a6dba06e8582e73300/agentic_evalkit-0.4.1.tar.gz", hash = "sha256:62336fca632c36a3713b49f16b89d8b9eefe916f0883e57b6ca3d989dbe7b7e8", size = 1530435, upload-time = "2026-09-24T02:02:54.196Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/78/75/1a3f0572d9ccdb2274c4d378cb345c197d80ab2ad45d3d1efcf258f68445/agentic_evalkit-0.5.0.tar.gz", hash = "sha256:48cdc4d0068e687dfa369c0557dfa094b6997e7c8d0a747ce4f1d859a93c31d8", size = 1717930, upload-time = "2026-12-22T03:01:38.735Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/33/14/4ed704d8aa3c071f7dae4895b862e34d4c849e8559aeb30707e6f5da7ba8/agentic_evalkit-0.4.1-py3-none-any.whl", hash = "sha256:87abbbfd39f0c5d41644e84f8f74a0f997c691add7c90d146d55be5eaacc28bf", size = 325598, upload-time = "2026-09-24T02:02:52.143Z" },
+    { url = "https://files.pythonhosted.org/packages/51/bb/d7e5065608aad5211afae75acc16e47c9146457ee8fca1305b2954a3247d/agentic_evalkit-0.5.0-py3-none-any.whl", hash = "sha256:28b32a4c790322808751cca4e09b4574ac7e11836e49dc8a768aec480a4ef070", size = 416157, upload-time = "2026-12-22T03:01:37.185Z" },
 ]
 
 [[package]]
@@ -245,7 +245,7 @@ tracing = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agentic-evalkit", marker = "extra == 'eval'", specifier = ">=0.4.1,<0.5.0" },
+    { name = "agentic-evalkit", marker = "extra == 'eval'", specifier = ">=0.5.0,<0.6.0" },
     { name = "agentic-tools", editable = "." },
     { name = "agentic-tools", extras = ["langchain", "llm", "media"], marker = "extra == 'dev'", editable = "." },
     { name = "aiofiles", specifier = ">=23.0,<26" },
@@ -255,7 +255,7 @@ requires-dist = [
     { name = "black", marker = "extra == 'dev'", specifier = ">=23.0" },
     { name = "cachetools", specifier = ">=5.0,<9" },
     { name = "claude-agent-sdk", marker = "extra == 'claude'", specifier = ">=0.2.121,<1" },
-    { name = "executionkit", marker = "extra == 'ek'", specifier = ">=0.4.0,<0.5.0" },
+    { name = "executionkit", marker = "extra == 'ek'", specifier = ">=0.5.0,<0.6.0" },
     { name = "fakeredis", extras = ["lua"], marker = "extra == 'dev'", specifier = ">=2.21,<3" },
     { name = "fastapi", marker = "extra == 'server'", specifier = ">=0.100,<1" },
     { name = "filelock", specifier = ">=4.3.0,<5" },
@@ -1199,11 +1199,11 @@ wheels = [
 
 [[package]]
 name = "executionkit"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/aa/78/bf0afae5083fd31e67280c8c0b6ab6dcdd2949f2647fdd0ab381c12033f7/executionkit-0.4.0.tar.gz", hash = "sha256:f3dc1ebc128a7dceb372d1f613fb1111a800ef7d533f1d956a98f695ed16d1a9", size = 641730, upload-time = "2026-09-23T07:51:45.547Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/3b/7a27aabeaeaf20f28de700accc9bb0cafe6728e0e8169c8800fa7237fd00/executionkit-0.5.0.tar.gz", hash = "sha256:bfb9b5250867a9396cdc4629752341a42b483ebc662848aac2397fb095651c7d", size = 688470, upload-time = "2026-12-18T14:15:07.435Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b6/11/62bb8a3d76c2de0acbe7c53a127f834d242fe7fbf03e43b2b0c7a9c5e019/executionkit-0.4.0-py3-none-any.whl", hash = "sha256:23e28507b5f4d94512b1fb576671f2b3d0e81b3508c4dd8049dc7ec7f781e57a", size = 114768, upload-time = "2026-09-23T07:51:44.036Z" },
+    { url = "https://files.pythonhosted.org/packages/64/9a/22ec00e2f0e7e9352181f12180395f0cfadbfe31512be7b82ea4b933fd01/executionkit-0.5.0-py3-none-any.whl", hash = "sha256:26e15af06f40864e93a554385b93fabc461424da753d4eec932cd0b60508682d", size = 134954, upload-time = "2026-12-18T14:15:05.956Z" },
 ]
 
 [[package]]
