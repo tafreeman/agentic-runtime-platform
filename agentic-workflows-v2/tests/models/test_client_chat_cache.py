@@ -120,3 +120,20 @@ async def test_serialisable_response_is_still_cached() -> None:
 
     assert backend.calls == 1
     assert second["content"] == first["content"] == "hello"
+
+
+async def test_a_cached_text_reply_still_names_the_model_that_answered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The legacy text path must not cache the caller's (absent) model override."""
+    from agentic_v2.settings import get_settings
+
+    monkeypatch.setenv("AGENTIC_EK_PROVIDER", "0")
+    get_settings.cache_clear()
+    client = _client(_CountingChatBackend({"content": "hello"}))
+
+    first = await client.complete("hi", tier=_TIER)
+    second = await client.complete("hi", tier=_TIER)
+
+    assert client.get_stats()["cache_entries"] == 1
+    assert first[1] == second[1] == _MODEL

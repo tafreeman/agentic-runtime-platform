@@ -338,13 +338,11 @@ class LLMClientWrapper:
                 start=start,
                 use_cache=use_cache,
                 cache_key=cache_key,
-                cache_model=model,
             )
 
         def on_error(selected_model: str, error: Exception) -> None:
             self.router._classify_and_record_error(selected_model, error)
             logger.warning(f"Model {selected_model} failed: {error}")
-            logger.warning(f"Model {model} failed: {error}")
 
         return await run_with_fallback(
             self.router,
@@ -374,7 +372,6 @@ class LLMClientWrapper:
         start: float,
         use_cache: bool,
         cache_key: str | None,
-        cache_model: str | None,
     ) -> tuple[str, str, int]:
         """Execute one legacy ``complete`` attempt and record its success.
 
@@ -405,7 +402,7 @@ class LLMClientWrapper:
         # was disabled. _set_cached is itself a no-op when disabled, so
         # this is behaviour-preserving.
         if use_cache and self.enable_cache and cache_key is not None:
-            self._set_cached(cache_key, response, cache_model, tokens)
+            self._set_cached(cache_key, response, selected_model, tokens)
 
         # Log response if enabled
         if self.log_responses:
