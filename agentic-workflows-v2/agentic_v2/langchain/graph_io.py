@@ -46,7 +46,7 @@ logger = logging.getLogger("agentic_v2.langchain.graph_wiring")
 def next_iteration(state: WorkflowState, step_name: str) -> int:
     """Compute next loop iteration number for a step."""
     existing = state.get("steps", {}).get(step_name, {})
-    return existing.get("loop_iteration", 0) + 1
+    return int(existing.get("loop_iteration", 0)) + 1
 
 
 def resolve_loop_max(step: StepConfig, state: WorkflowState) -> int:

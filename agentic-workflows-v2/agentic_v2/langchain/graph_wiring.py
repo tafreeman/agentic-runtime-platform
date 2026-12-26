@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
-from typing import Any, Callable
+from typing import Any, Callable, Generator
 
 try:
     from langchain_core.messages import AIMessage
@@ -122,10 +122,10 @@ __all__ = [
 ]
 
 
-class _AwaitableStateUpdate(dict):
+class _AwaitableStateUpdate(dict[str, Any]):
     """Dict update that also supports direct ``await node(state)`` tests."""
 
-    def __await__(self):
+    def __await__(self) -> Generator[Any, None, "_AwaitableStateUpdate"]:
         async def _result() -> "_AwaitableStateUpdate":
             return self
 
@@ -710,7 +710,8 @@ def wrap_with_skip_check(step: StepConfig, node_fn: Any) -> Any:
                 },
                 "current_step": step.name,
             }
-        return node_fn(state)
+        update: dict[str, Any] = node_fn(state)
+        return update
 
     return _self_skip_node
 

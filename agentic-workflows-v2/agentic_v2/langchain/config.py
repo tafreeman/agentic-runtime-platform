@@ -12,7 +12,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeAlias
 
 import yaml
 
@@ -86,8 +86,8 @@ class StepConfig:
 
 # Inputs and outputs are one contract for both engines (ADR-064): these are the
 # shared classes under the names LangGraph code has always used.
-InputConfig = WorkflowInput
-OutputConfig = WorkflowOutput
+InputConfig: TypeAlias = WorkflowInput
+OutputConfig: TypeAlias = WorkflowOutput
 
 
 @dataclass
@@ -204,7 +204,8 @@ def load_workflow_document(
 
 def render_workflow_document(document: dict[str, Any]) -> str:
     """Render a workflow document to YAML while preserving key order."""
-    return yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
+    rendered: str = yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
+    return rendered
 
 
 def _validate_document_name(document: dict[str, Any], expected_name: str | None) -> str:
@@ -533,7 +534,7 @@ def _parse_step(raw: dict[str, Any], inputs: dict[str, InputConfig]) -> StepConf
         ),
         persona=(raw.get("persona") if isinstance(raw.get("persona"), str) else None),
         observers=(
-            [str(o) for o in raw.get("observers")]
+            [str(o) for o in raw["observers"]]
             if isinstance(raw.get("observers"), list)
             else None
         ),

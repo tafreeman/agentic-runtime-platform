@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Iterator
+
 from ..install_hints import LANGCHAIN_INSTALL_HINT
 
 _OPTIONAL_PREFIXES = ("langchain", "langgraph")
@@ -33,7 +35,7 @@ def to_missing_langchain_dependency_error(
     )
 
 
-def _walk_error_chain(exc: BaseException | None):
+def _walk_error_chain(exc: BaseException | None) -> Iterator[BaseException]:
     """Yield *exc* and its chained causes/contexts without looping forever."""
     seen: set[int] = set()
     current = exc

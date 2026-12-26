@@ -19,6 +19,8 @@ Quick start::
 
 from __future__ import annotations
 
+from typing import Any
+
 from .config import WorkflowConfig, list_workflows, load_workflow_config
 
 __all__ = [
@@ -32,7 +34,7 @@ __all__ = [
 ]
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     if name == "compile_workflow":
         from .graph import compile_workflow
 
