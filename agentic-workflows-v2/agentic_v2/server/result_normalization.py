@@ -159,7 +159,7 @@ def _coerce_elapsed_seconds(result: Any) -> float:
     elapsed_seconds = getattr(result, "elapsed_seconds", 0.0)
     try:
         return float(elapsed_seconds)
-    except Exception:
+    except (TypeError, ValueError, OverflowError):
         return 0.0
 
 

@@ -66,4 +66,9 @@ class MetricsMiddleware(BaseHTTPMiddleware):
                 )
             except Exception:
                 # Never let metrics recording crash the request pipeline
-                logger.debug("Metrics recording failed for %s %s", request.method, path)
+                logger.debug(
+                    "Metrics recording failed for %s %s",
+                    request.method,
+                    path,
+                    exc_info=True,
+                )
