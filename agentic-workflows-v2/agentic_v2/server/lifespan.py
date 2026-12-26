@@ -127,6 +127,8 @@ def _probe_llm_providers() -> None:
     starts in a degraded state; the error is surfaced per-request via
     the 503 handler.
     """
+    from ..core.errors import NoProviderConfiguredError
+
     try:
         from ..langchain.models import probe_and_update_tier_defaults
 
@@ -138,16 +140,13 @@ def _probe_llm_providers() -> None:
         )
     except ImportError:
         logger.warning("LangChain extras not installed — skipping LLM provider probe")
-    except Exception as _probe_exc:  # broad catch is intentional at startup
-        from ..core.errors import NoProviderConfiguredError
-
-        if isinstance(_probe_exc, NoProviderConfiguredError):
-            logger.warning(
-                "No LLM provider configured — server starts in degraded mode. "
-                "Set a provider API key or AGENTIC_NO_LLM=1. See docs/NO_LLM_MODE.md"
-            )
-        else:
-            logger.warning("LLM provider probe failed (non-fatal): %s", _probe_exc)
+    except NoProviderConfiguredError:
+        logger.warning(
+            "No LLM provider configured — server starts in degraded mode. "
+            "Set a provider API key or AGENTIC_NO_LLM=1. See docs/NO_LLM_MODE.md"
+        )
+    except Exception:  # startup boundary: never block the server
+        logger.exception("LLM provider probe failed (non-fatal)")
 
 
 async def _install_smart_router(settings: Settings) -> SmartModelRouter:
@@ -189,6 +188,7 @@ async def _install_smart_router(settings: Settings) -> SmartModelRouter:
             "SmartModelRouter Redis init failed (%s); "
             "falling back to in-process circuit-breaker state",
             exc,
+            exc_info=True,
         )
         return get_smart_router()
 

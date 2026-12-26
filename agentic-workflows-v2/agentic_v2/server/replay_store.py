@@ -36,6 +36,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import sqlite3
 import time
 from collections import deque
 from pathlib import Path
@@ -412,14 +413,20 @@ class RedisReplayStore:
         if self._client is not None:
             try:
                 await self._client.aclose()
-            except Exception as exc:
+            except (RedisError, OSError) as exc:
                 logger.debug("Error closing replay_store Redis client: %s", exc)
+            except Exception:
+                logger.exception("Unexpected error closing replay_store Redis client")
             self._client = None
         if self._pool is not None:
             try:
                 await self._pool.disconnect()
-            except Exception as exc:
+            except (RedisError, OSError) as exc:
                 logger.debug("Error disconnecting replay_store Redis pool: %s", exc)
+            except Exception:
+                logger.exception(
+                    "Unexpected error disconnecting replay_store Redis pool"
+                )
             self._pool = None
         self._connected = False
 
@@ -556,7 +563,7 @@ class SqliteReplayStore:
                 "DELETE FROM replay_events WHERE created_at < ?", (cutoff,)
             )
             await self._db.commit()
-        except Exception as exc:
+        except (sqlite3.Error, ValueError) as exc:
             logger.warning(
                 "SqliteReplayStore._purge_expired failed (path=%s): %s",
                 self.db_path,
@@ -605,7 +612,7 @@ class SqliteReplayStore:
                 )
                 await self._db.commit()
                 await self._purge_expired()
-            except Exception as exc:
+            except (sqlite3.Error, TypeError, ValueError) as exc:
                 logger.warning(
                     "SqliteReplayStore.append failed for run %s: %s", run_id, exc
                 )
@@ -643,7 +650,7 @@ class SqliteReplayStore:
                         "SqliteReplayStore: corrupt event for run=%s, skipping", run_id
                     )
             return result
-        except Exception as exc:
+        except (sqlite3.Error, ValueError) as exc:
             logger.warning(
                 "SqliteReplayStore.get_events failed for run %s: %s", run_id, exc
             )
@@ -663,7 +670,7 @@ class SqliteReplayStore:
                 "DELETE FROM replay_events WHERE run_id = ?", (run_id,)
             )
             await self._db.commit()
-        except Exception as exc:
+        except (sqlite3.Error, ValueError) as exc:
             logger.warning("SqliteReplayStore.clear failed for run %s: %s", run_id, exc)
 
     async def close(self) -> None:
@@ -671,8 +678,10 @@ class SqliteReplayStore:
         if self._db is not None:
             try:
                 await self._db.close()
-            except Exception as exc:
+            except (sqlite3.Error, ValueError, OSError) as exc:
                 logger.debug("Error closing replay_store SQLite connection: %s", exc)
+            except Exception:
+                logger.exception("Unexpected error closing replay_store SQLite")
             self._db = None
 
 
@@ -777,6 +786,7 @@ async def _build_explicit_sqlite_store(
             sqlite_path,
             resolved,
             exc,
+            exc_info=True,
         )
         return InMemoryReplayStore(max_events=max_events)
 
@@ -814,6 +824,7 @@ async def _build_auto_store(
                 sqlite_path,
                 resolved,
                 exc,
+                exc_info=True,
             )
 
     logger.info("ReplayStore: selected InMemory backend (no persistence)")

@@ -30,9 +30,8 @@ async def test_subprocess_runtime_failure():
     import tempfile
 
     # Write a failing script to avoid shell quoting issues
-    script = tempfile.NamedTemporaryFile(suffix=".py", delete=False, mode="w")
-    script.write("import sys\nsys.stderr.write('boom\\n')\nsys.exit(7)\n")
-    script.close()
+    with tempfile.NamedTemporaryFile(suffix=".py", delete=False, mode="w") as script:
+        script.write("import sys\nsys.stderr.write('boom\\n')\nsys.exit(7)\n")
     # Use forward slashes for Windows cmd.exe compatibility
     script_path = Path(script.name).as_posix()
     runtime = SubprocessRuntime()

@@ -26,6 +26,7 @@ import logging
 from typing import Annotated, Any, Final
 from urllib.parse import quote, urlencode
 
+import yaml
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
@@ -245,10 +246,13 @@ def _filter_datasets_for_workflow(
     for dataset in datasets:
         try:
             sample, _ = load_first_sample(dataset["id"])
-        except Exception as exc:
+        except (OSError, ValueError) as exc:
             logger.debug(
                 "Skipping dataset %r (load failed): %s", dataset.get("id"), exc
             )
+            continue
+        except Exception:
+            logger.exception("Skipping dataset %r (load failed)", dataset.get("id"))
             continue
         compatible, _ = match_workflow_dataset(workflow_def, sample)
         if compatible:
@@ -556,8 +560,11 @@ def _build_workflow_preview(
             artifacts_dir=tenant_dataset_dir(tenant_id) / "_inputs",
         )
         return {"compatible": True, "adapted_inputs": adapted}
-    except Exception as exc:
+    except (OSError, ValueError, yaml.YAMLError) as exc:
         logger.debug("Workflow preview failed for %s: %s", workflow, exc)
+        return None
+    except Exception:
+        logger.exception("Unexpected workflow preview error for %s", workflow)
         return None
 
 

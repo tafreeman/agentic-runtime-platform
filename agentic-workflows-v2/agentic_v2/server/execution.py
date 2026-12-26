@@ -47,6 +47,8 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, Awaitable, Callable, Mapping
 
+import yaml
+
 from ..contracts import StepStatus, WorkflowResult
 from ..core.tenant import DEFAULT_TENANT_ID
 from ..engine.llm_placeholder import mark_degraded
@@ -417,8 +419,10 @@ async def _stream_and_run(
         # File I/O + YAML parse (on cache miss) stays off the event loop.
         workflow_cfg = await asyncio.to_thread(load_workflow_config, workflow_name)
         step_observers = {s.name: s.observers for s in workflow_cfg.steps}
-    except Exception as exc:
+    except (OSError, ValueError, yaml.YAMLError) as exc:
         logger.debug("Observer config unavailable for %s: %s", workflow_name, exc)
+    except Exception:
+        logger.exception("Unexpected observer config error for %s", workflow_name)
 
     try:
         async for node_update in _get_lc_runner().astream(
