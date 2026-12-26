@@ -8,7 +8,7 @@ repository contains, the package map, and entry points, see the
 ## Architecture rules
 
 - Keep package boundaries intact.
-- The runtime and evaluation package consume `agentic-tools` as an installed
+- The runtime and evaluation package consume `agentic-runtime-tools` as an installed
   package.
 - Do not add source-path imports between packages.
 - The native and LangGraph engines are both active.

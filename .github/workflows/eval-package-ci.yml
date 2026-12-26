@@ -58,7 +58,7 @@ jobs:
     # gate treats `needs.changes.result != 'success'` as "run", because a job
     # skipped for a failed `needs` would otherwise report success with nothing
     # run. eval-golden-gate does NOT depend on this job. The eval package is
-    # self-contained: it installs only the repo-root agentic-tools package
+    # self-contained: it installs only the repo-root agentic-runtime-tools package
     # (`pip install -e ..`, i.e. tools/ and the root pyproject.toml) plus
     # itself, so that is its whole dependency closure; datasets/ and
     # scripts/eval_gate.py feed only eval-golden-gate, which always runs.

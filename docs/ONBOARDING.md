@@ -7,7 +7,7 @@ your first change, with a link at each step to the page that holds the details.
 
 | Path | Purpose |
 |---|---|
-| repository root and `tools/` | Shared `agentic-tools` Python package |
+| repository root and `tools/` | Shared `agentic-runtime-tools` Python package |
 | `agentic-workflows-v2/` | Workflow runtime, CLI, and FastAPI server |
 | `agentic-workflows-v2/ui/` | React dashboard |
 | `agentic-v2-eval/` | Rubrics, evaluators, runners, and reports |

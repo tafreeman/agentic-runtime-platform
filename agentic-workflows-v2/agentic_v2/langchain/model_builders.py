@@ -72,7 +72,7 @@ def _import_repo_llm_client() -> Any:
     except ImportError as exc:
         raise ImportError(
             "Local ONNX provider requires importing tools.llm.llm_client. "
-            "Run from repo root or install the agentic-tools package."
+            "Run from repo root or install the agentic-runtime-tools package."
         ) from exc
 
 

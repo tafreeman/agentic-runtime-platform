@@ -1,8 +1,9 @@
 # First native DAG
 
-From the repository root, install the runtime:
+From the repository root, install the shared root package and then the runtime:
 
 ```powershell
+python -m pip install -e .
 python -m pip install -e .\agentic-workflows-v2
 ```
 

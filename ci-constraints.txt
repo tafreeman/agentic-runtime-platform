@@ -8,7 +8,7 @@ aiohappyeyeballs==2.7.1
     # via aiohttp
 aiohttp==3.14.5
     # via
-    #   agentic-tools
+    #   agentic-runtime-tools
     #   agentic-workflows-v2
 aiosignal==1.4.0
     # via aiohttp
@@ -24,7 +24,7 @@ annotated-types==0.8.0
     # via pydantic
 anthropic==2.15.0
     # via
-    #   agentic-tools
+    #   agentic-runtime-tools
     #   agentic-workflows-v2
     #   langchain-anthropic
 anyio==4.15.1
@@ -204,7 +204,7 @@ langchain-anthropic==1.7.13
     # via agentic-workflows-v2
 langchain-core==1.8.5
     # via
-    #   agentic-tools
+    #   agentic-runtime-tools
     #   agentic-workflows-v2
     #   langchain
     #   langchain-anthropic
@@ -281,11 +281,11 @@ nodeenv==1.11.0
     # via pre-commit
 numpy==2.4.6 ; python_full_version < '3.12'
     # via
-    #   agentic-tools
+    #   agentic-runtime-tools
     #   pandas
 numpy==2.5.2 ; python_full_version >= '3.12'
     # via
-    #   agentic-tools
+    #   agentic-runtime-tools
     #   pandas
 ollama==0.6.3
     # via
@@ -293,7 +293,7 @@ ollama==0.6.3
     #   langchain-ollama
 openai==3.61.0
     # via
-    #   agentic-tools
+    #   agentic-runtime-tools
     #   langchain-openai
 opentelemetry-api==1.45.2
     # via
@@ -397,7 +397,7 @@ pycparser==3.11 ; implementation_name != 'PyPy' and platform_python_implementati
 pydantic==2.14.4
     # via
     #   agentic-evalkit
-    #   agentic-tools
+    #   agentic-runtime-tools
     #   agentic-workflows-v2
     #   anthropic
     #   fastapi
@@ -431,7 +431,7 @@ pyjwt==2.15.1
     #   mcp
 pytest==9.2.0
     # via
-    #   agentic-tools
+    #   agentic-runtime-tools
     #   agentic-v2-eval
     #   agentic-workflows-v2
     #   pytest-asyncio
@@ -471,7 +471,7 @@ pywin32==312 ; sys_platform == 'win32'
 pyyaml==6.0.4
     # via
     #   agentic-evalkit
-    #   agentic-tools
+    #   agentic-runtime-tools
     #   agentic-v2-eval
     #   agentic-workflows-v2
     #   huggingface-hub

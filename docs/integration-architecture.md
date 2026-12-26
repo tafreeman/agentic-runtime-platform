@@ -8,7 +8,7 @@ ports, and the path from a workflow run to the UI and to offline evaluation.
 ## Package dependency map
 
 ```text
-agentic-tools  ──────────────────────────────┐
+agentic-runtime-tools  ───────────────────────┐
     │                                         │
     │  imports (LLMClient, benchmarks)        │  imports (LLMClient, benchmarks, lazy)
     ▼                                         ▼
@@ -77,7 +77,7 @@ incoming events to React state.
 
 ## Runtime imports from Tools
 
-The runtime package, `agentic-workflows-v2`, imports `agentic-tools` in
+The runtime package, `agentic-workflows-v2`, imports `agentic-runtime-tools` in
 three places.
 
 | Location | Imports | Notes |
@@ -87,9 +87,9 @@ three places.
 
 ## Eval imports from Tools
 
-`agentic-v2-eval` declares `agentic-tools` as a dependency (`dependencies =
-["pyyaml>=6.0", "agentic-tools"]`) but imports it lazily, so you can import the
-evaluation package even where the tools package is not on `sys.path`.
+`agentic-v2-eval` declares `agentic-runtime-tools` as a dependency (`dependencies =
+["pyyaml>=6.0", "agentic-runtime-tools"]`) but imports it lazily, so you can
+import the evaluation package even where the tools package is not on `sys.path`.
 
 - `agentic_v2_eval/adapters/llm_client.py`: `LLMClientAdapter` imports
   `tools.llm.llm_client.LLMClient` when constructed. If the import fails, it

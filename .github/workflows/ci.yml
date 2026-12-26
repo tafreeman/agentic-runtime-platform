@@ -250,8 +250,8 @@ jobs:
     # Consolidates the formerly separate static gates. Every check step uses
     # `if: !cancelled()` so ONE failure never hides the others; the job is
     # still red if any step fails. Rules for editing this job:
-    #   * the single `pip install -c ci-constraints.txt` stays BEFORE the
-    #     lockfile step, which rewrites ci-constraints.txt in place;
+    #   * the `Install packages` step (`pip install -c ci-constraints.txt`) stays
+    #     BEFORE the lockfile step, which rewrites ci-constraints.txt in place;
     #   * the ruff autofix check stays LAST, because `ruff check --fix` mutates
     #     tracked sources that the other steps read, and each drift check diffs
     #     only its own paths so no step pollutes another's result.
@@ -276,6 +276,9 @@ jobs:
         id: install
         run: |
           python -m pip install --upgrade pip
+          # The root package first here and in every job: the runtime needs it, and pip
+          # looks on PyPI for a dependency that is not installed yet.
+          pip install -e "." -c ci-constraints.txt
           pip install -e "agentic-workflows-v2/[dev]" "uv==0.11.2" -c ci-constraints.txt
       - name: Verify lint tooling is importable
         # validate-workflows.py silently degrades to a weaker structural check
@@ -413,6 +416,7 @@ jobs:
       - name: Install packages
         run: |
           python -m pip install --upgrade pip
+          pip install -e "." -c ci-constraints.txt
           pip install -e "agentic-workflows-v2/[dev]" -c ci-constraints.txt
       - name: Run strict mypy ratchet
         run: |
@@ -447,8 +451,8 @@ jobs:
       - name: Install packages
         run: |
           python -m pip install --upgrade pip
-          # Install the repo-root agentic-tools package first so tests that
-          # `from tools...` resolve. Then install the runtime with langchain
+          # Install the repo-root agentic-runtime-tools package first so tests
+          # that `from tools...` resolve. Then install the runtime with langchain
           # + tracing extras so adapter validation and tracing tests both run.
           pip install -e . -c ci-constraints.txt
           pip install -e "agentic-workflows-v2/[dev,server,mcp,langchain,tracing]" -c ci-constraints.txt
@@ -686,6 +690,7 @@ jobs:
       - name: Install backend
         run: |
           python -m pip install --upgrade pip
+          pip install -e "." -c ci-constraints.txt
           pip install -e "agentic-workflows-v2/[dev,server]" -c ci-constraints.txt
       - name: Install UI
         run: |

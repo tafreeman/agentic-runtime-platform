@@ -26,9 +26,11 @@ in editable mode, and installs the dashboard dependencies. The current
 `justfile` uses PowerShell; use the central manual installation guide on other
 operating systems.
 
-To install only this package, change to `agentic-workflows-v2` and run:
+To install only this package, change to `agentic-workflows-v2` and install the
+root `agentic-runtime-tools` package first, because this package depends on it:
 
 ```text
+python -m pip install -e ..
 python -m pip install -e ".[dev,server,langchain]"
 ```
 

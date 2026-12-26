@@ -74,7 +74,7 @@ jobs:
         # flag in the audit step deliberately excludes them from the scan
         # (no third-party advisories apply to our own code). Their transitive
         # third-party dependencies remain installed normally and ARE audited
-        # via --local. Root agentic-tools is installed first so downstream
+        # via --local. Root agentic-runtime-tools is installed first so downstream
         # packages that import from `tools.*` resolve correctly.
         # NOTE: the paths use the local-directory form (-e "./<dir>[extras]");
         # dropping the "./" turns the argument into a PyPI lookup, which is the

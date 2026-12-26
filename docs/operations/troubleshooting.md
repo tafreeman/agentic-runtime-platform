@@ -63,8 +63,8 @@ repository root:
 python -m pip install -e "./agentic-workflows-v2[dev,server,langchain]"
 ```
 
-Install the root `agentic-tools` package first if the dependency cannot be
-resolved:
+Install the root `agentic-runtime-tools` package first if the dependency cannot
+be resolved:
 
 ```text
 python -m pip install -e .

@@ -18,8 +18,8 @@ overview, see
 Static scoring is deterministic for the same inputs. An LLM judge is not, even
 with a fixed prompt and temperature.
 
-`agentic-tools` is a declared dependency, but the LLM adapter and the dataset
-bridge import it only when they are first used. The runtime imports
+`agentic-runtime-tools` is a declared dependency, but the LLM adapter and the
+dataset bridge import it only when they are first used. The runtime imports
 `LLMClientProtocol` and optional scoring helpers; this package never
 imports the runtime.
 
@@ -40,8 +40,8 @@ def generate_text(
 ) -> str: ...
 ```
 
-Because the protocol is structural, both the `agentic-tools` `LLMClient` and the
-test fakes satisfy it without importing anything from the evaluation package.
+Because the protocol is structural, both the `agentic-runtime-tools` `LLMClient` and
+the test fakes satisfy it without importing anything from the evaluation package.
 
 **`Evaluator`** is a Protocol here and an abstract class in
 `evaluators/base.py`. It defines
@@ -218,7 +218,7 @@ them. The following behavior is easy to miss:
   returns a fresh `BenchmarkRegistry()`.
 - **`adapters/llm_client.py`.** `LLMClientAdapter` imports
   `tools.llm.llm_client.LLMClient` in its constructor, so the package imports
-  where `agentic-tools` is not on `sys.path`.
+  where `agentic-runtime-tools` is not on `sys.path`.
 - **`sandbox/local.py`.** `LocalSubprocessSandbox` extends `Sandbox` and runs
   `subprocess.run` in a temporary (or caller-supplied) root. Safe mode checks
   the executable name and scans the command line against `BLOCKED_COMMANDS`
@@ -277,6 +277,6 @@ are read by specific evaluators. The shipped rubrics are in
    retired upstream, so an explicit `gh:` model id fails at the network (see
    [Configuration](configuration.md#model-providers)). Pass `model_override` to
    `evaluate()`.
-5. **Dataset loading needs `agentic-tools` installed and importable.** The lazy
-   import defers the failure to first use. Call `list_benchmarks()` early in
+5. **Dataset loading needs `agentic-runtime-tools` installed and importable.** The
+   lazy import defers the failure to first use. Call `list_benchmarks()` early in
    setup to check.

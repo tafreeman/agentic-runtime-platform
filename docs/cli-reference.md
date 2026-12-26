@@ -9,8 +9,8 @@ tags:
 # CLI reference
 
 The `agentic` command is installed by the `agentic-workflows-v2` package, which
-depends on the root `agentic-tools` package, so install `agentic-tools` first.
-From the repository root:
+depends on the root `agentic-runtime-tools` package, so install
+`agentic-runtime-tools` first. From the repository root:
 
 ```bash
 python -m pip install -e . -c ci-constraints.txt

@@ -30,7 +30,7 @@ agentic_evalkit = pytest.importorskip(
 )
 
 # Import roots agentic-evalkit must never depend on. "tools" is the import
-# root of the agentic-tools companion package.
+# root of the agentic-runtime-tools companion package.
 FORBIDDEN_ROOTS = {"agentic_v2", "tools", "executionkit"}
 
 

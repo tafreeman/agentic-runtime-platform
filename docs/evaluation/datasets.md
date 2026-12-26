@@ -68,8 +68,8 @@ after it, so `limit=5, language="python"` can return fewer than five tasks.
 When you need an exact count, load more tasks than you need and slice the
 filtered list yourself.
 
-Benchmark loading needs the repository's `agentic-tools` package and can need
-network access. The evaluation package declares `agentic-tools` as a
+Benchmark loading needs the repository's `agentic-runtime-tools` package and can
+need network access. The evaluation package declares `agentic-runtime-tools` as a
 dependency, but it only imports it when you call a dataset function.
 
 Treat benchmark licenses, prompts, tests and upstream revisions as part of the

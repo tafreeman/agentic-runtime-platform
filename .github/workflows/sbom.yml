@@ -75,7 +75,7 @@ jobs:
                   locked.add((re.sub(r"[-_.]+", "-", match[1]).lower(), match[2]))
           names = {name for name, _ in listed}
           problems = []
-          if root.get("name") != "agentic-tools":
+          if root.get("name") != "agentic-runtime-tools":
               problems.append(f"root component is {root.get('name')!r}")
           if not locked or listed != locked:
               problems.append(f"not the locked set: missing {sorted(locked - listed)[:10]}, extra {sorted(listed - locked)[:10]}")

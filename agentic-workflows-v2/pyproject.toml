@@ -28,11 +28,11 @@ dependencies = [
     "typer>=0.9,<1",
     "rich>=13.0,<16",
     "python-json-logger>=3.0,<5",
-    "agentic-tools",
+    "agentic-runtime-tools",
 ]
 
 [tool.uv.sources]
-agentic-tools = { workspace = true }
+agentic-runtime-tools = { workspace = true }
 # ADR-023 Option A′: ExecutionKit is consumed as the published PyPI release
 # (`executionkit` on PyPI), not an editable sibling path — so the workspace
 # resolves cleanly on any checkout and in CI without a co-located EK clone.
@@ -58,7 +58,7 @@ eval = [
 # (EVIDENCE.md §2.12).
 swe-ab = ["pandas>=3.0.5,<4"]
 dev = [
-    "agentic-tools[langchain,llm,media]",
+    "agentic-runtime-tools[langchain,llm,media]",
     "pytest>=7.0",
     "hypothesis>=6,<7",
     "pytest-asyncio>=0.21",

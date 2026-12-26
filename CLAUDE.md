@@ -4,7 +4,7 @@ Tier-based multi-model AI workflow orchestration. Python 3.11, FastAPI +
 Pydantic v2 + asyncio + OpenTelemetry. The runtime lives in
 `agentic-workflows-v2/agentic_v2/`; the offline evaluation harness lives in
 `agentic-v2-eval/`. A uv workspace ties the two packages plus the repo-root
-`agentic-tools` together.
+`agentic-runtime-tools` together.
 
 This file is intentionally thin. It injects the CI context an agent needs to
 make a change that survives the pipeline, and delegates the detail to modular

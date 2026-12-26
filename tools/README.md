@@ -1,7 +1,7 @@
 # Shared Python tools
 
-`tools` is the repository-level `agentic-tools` package. It contains utilities
-shared by the runtime, evaluation package, and standalone maintenance
+`tools` is the repository-level `agentic-runtime-tools` package. It contains
+utilities shared by the runtime, evaluation package, and standalone maintenance
 commands.
 
 Install it from the repository root:

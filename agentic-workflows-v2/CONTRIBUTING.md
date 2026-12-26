@@ -35,9 +35,11 @@ just setup
 The root `justfile` uses PowerShell. Other environments should follow the
 [manual setup](../docs/getting-started/installation.md#manual-setup).
 
-To install only this package, run from `agentic-workflows-v2`:
+To install only this package, change to `agentic-workflows-v2` and install the
+root `agentic-runtime-tools` package first, because this package depends on it:
 
 ```text
+python -m pip install -e ..
 python -m pip install -e ".[dev,server,langchain]"
 ```
 

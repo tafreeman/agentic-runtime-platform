@@ -21,9 +21,11 @@ The repository-wide contributor setup is:
 just setup
 ```
 
-To install only this package, change to `agentic-v2-eval` and run:
+To install only this package, change to `agentic-v2-eval` and install the root
+`agentic-runtime-tools` package first, because this package depends on it:
 
 ```text
+python -m pip install -e ..
 python -m pip install -e .
 ```
 
