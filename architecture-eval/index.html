@@ -1676,7 +1676,7 @@ type-checking, and coverage configuration is in <code>agentic-v2-eval/pyproject.
 (duck-typed) protocol, so any object with the matching method can serve as the
 client. The test suite injects fake implementations that satisfy the protocol and
 therefore makes no live API calls.</p>
-<p>The package is a <code>uv</code> workspace member and declares <code>agentic-tools</code> as a
+<p>The package is a <code>uv</code> workspace member and declares <code>agentic-runtime-tools</code> as a
 dependency, which the concrete LLM adapter and the dataset bridge import only
 when they are used. The dependency direction is one-way, because the package
 never imports the runtime. The runtime imports the protocol and uses the external
@@ -1704,7 +1704,7 @@ criterion as unavailable instead of assigning a numeric quality score.</p>
         REPORTERS["Reporters<br/><i>JSON · Markdown · HTML</i>"]
     end
 
-    LLM["LLMClient<br/><i>agentic-tools, via LLMClientProtocol</i>"]
+    LLM["LLMClient<br/><i>agentic-runtime-tools, via LLMClientProtocol</i>"]
     REPORTS["Reports<br/><i>reports/*.{json,md,html}</i>"]
 
     RUNS --&gt; RUNNER
@@ -1788,7 +1788,7 @@ criterion as unavailable instead of assigning a numeric quality score.</p>
 </tr>
 <tr>
 <td><code>adapters/llm_client.py</code></td>
-<td>Lazy bridge to the <code>agentic-tools</code> <code>LLMClient</code></td>
+<td>Lazy bridge to the <code>agentic-runtime-tools</code> <code>LLMClient</code></td>
 </tr>
 <tr>
 <td><code>datasets.py</code></td>
@@ -2000,7 +2000,7 @@ Docker image.</p>
 <h2 id="dataset-bridge">Dataset bridge<a class="headerlink" href="#dataset-bridge" title="Permanent link">¶</a></h2>
 <p><code>datasets.py</code> is a lazy facade over <code>tools.agents.benchmarks</code>, which means that
 the benchmark modules are imported on first access rather than when the package
-is imported. <code>datasets.py</code> needs <code>agentic-tools</code> to be importable.
+is imported. <code>datasets.py</code> needs <code>agentic-runtime-tools</code> to be importable.
 <a href="../evaluation/datasets/">Datasets</a> lists the available benchmarks and explains
 how to use the loader.</p>
 <h2 id="cli">CLI<a class="headerlink" href="#cli" title="Permanent link">¶</a></h2>
@@ -2073,12 +2073,13 @@ profiles, and hard gates.</p>
 </table>
 <h2 id="testing">Testing<a class="headerlink" href="#testing" title="Permanent link">¶</a></h2>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a><span class="nb">cd</span><span class="w"> </span>agentic-v2-eval
-</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">".[dev]"</span>
-</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>-v
-</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>--cov<span class="o">=</span>agentic_v2_eval<span class="w"> </span>--cov-report<span class="o">=</span>term-missing
-</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not integration"</span><span class="w">     </span><span class="c1"># skip tests that need an LLM</span>
-</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>mypy<span class="w"> </span>--strict<span class="w"> </span>src/agentic_v2_eval/
-</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>ruff<span class="w"> </span>check<span class="w"> </span>src/agentic_v2_eval/
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>..<span class="w">          </span><span class="c1"># the root agentic-runtime-tools package</span>
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">".[dev]"</span>
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>-v
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>--cov<span class="o">=</span>agentic_v2_eval<span class="w"> </span>--cov-report<span class="o">=</span>term-missing
+</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not integration"</span><span class="w">     </span><span class="c1"># skip tests that need an LLM</span>
+</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>mypy<span class="w"> </span>--strict<span class="w"> </span>src/agentic_v2_eval/
+</span><span id="__span-1-8"><a href="#__codelineno-1-8" id="__codelineno-1-8" name="__codelineno-1-8"></a>ruff<span class="w"> </span>check<span class="w"> </span>src/agentic_v2_eval/
 </span></code></pre></div>
 <p>The test suite is configured with <code>asyncio_mode = "auto"</code>, and the <code>fail_under</code>
 setting in <code>pyproject.toml</code> enforces a minimum coverage requirement.</p>
@@ -2087,7 +2088,7 @@ setting in <code>pyproject.toml</code> enforces a minimum coverage requirement.<
 <span class="md-icon" title="Last update">
 <svg viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
 </span>
-<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
+<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 19:33:31 UTC">December 26, 2026</span>
 </span>
 <span class="md-source-file__fact">
 <span class="md-icon" title="Created">
