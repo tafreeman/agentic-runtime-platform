@@ -69,4 +69,4 @@ the model client) instead of calling a real provider.
 
 New backend code should clear the repo's enforced coverage gate on changed
 lines — see `.claude/rules/ci.md` for the exact threshold and the rounding
-gotcha that makes 79.93% fail.
+gotcha that makes 83.93% fail.
