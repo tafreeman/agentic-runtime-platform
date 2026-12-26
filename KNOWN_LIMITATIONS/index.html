@@ -3583,12 +3583,12 @@ Other endpoint payloads remain manually maintained.</p>
 <li><strong>Upstream fix:</strong> Extend gate coverage to the remaining endpoint payloads (not yet scheduled).</li>
 </ul>
 <h3 id="12-the-84-coverage-gate-scopes-out-optional-providerplugin-surfaces">1.2 The 84% coverage gate scopes out optional provider/plugin surfaces<a class="headerlink" href="#12-the-84-coverage-gate-scopes-out-optional-providerplugin-surfaces" title="Permanent link">&para;</a></h3>
-<p>The 84% gate (<code>fail_under = 84</code> in <code>[tool.coverage.report]</code>, enforced by a <code>coverage report --fail-under=84</code> step) measures the core runtime only. By design, <code>[tool.coverage.run] omit</code> in <code>agentic-workflows-v2/pyproject.toml</code> leaves specific optional provider and plugin files out of the gated number. These are three <strong>LangChain adapter</strong> modules (<code>agentic_v2/langchain/agents.py</code>, <code>model_builders.py</code>, <code>tools.py</code>), the per-provider <strong>model backends and client glue</strong> (<code>agentic_v2/models/backends_*.py</code>, the ExecutionKit bridge modules), MCP integrations (<code>agentic_v2/integrations/mcp/*</code>), <code>workflows/runner.py</code>, the concrete agent implementations, and CLI/prompt scaffolding. Other modules in those packages, including the smart router, are inside the gated figure.</p>
+<p>The 84% gate (<code>fail_under = 84</code> in <code>[tool.coverage.report]</code>, enforced by a <code>coverage report --fail-under=84</code> step) measures the whole runtime package except the modules that need an extra the coverage job does not install: about 700 of 28,700 statements. <code>[tool.coverage.run] omit</code> in <code>agentic-workflows-v2/pyproject.toml</code> lists them. They are the three ExecutionKit bridge modules, <code>agentic_v2/models/backends_claude.py</code>, and the Claude agent implementations in <code>agentic_v2/agents/implementations/</code>.</p>
 <ul>
-<li><strong>Why:</strong> These surfaces need external services or extras and are exercised by their own targeted suites. Folding them into the gated percentage would make the number reflect provider availability rather than core-code health.</li>
-<li><strong>Surface:</strong> The coverage badge reflects core coverage, not whole-repo coverage. The omitted files are tested but sit outside the gated figure. For example, <code>agentic_v2/langchain/tools.py</code> (the LangChain adapter's own approval-gate re-implementation, see §4.3) and <code>agentic_v2/models/backends_base.py</code> / <code>backends_cloud.py</code> / <code>backends_local.py</code> (per-provider format translation) are listed by name in the <code>omit</code> array.</li>
+<li><strong>Why:</strong> Without its extra, an omitted module cannot be imported, so it would count as uncovered whatever its tests do.</li>
+<li><strong>Surface:</strong> The coverage badge does not include the omitted files. The <code>EK step-delegation (approval-gate) tests</code> job installs both extras and runs their tests, without measuring coverage.</li>
 <li><strong>Status:</strong> Intentional. CI publishes a separate ungated <code>whole-repo-coverage</code> artifact across the runtime, eval package, and shared tools for visibility.</li>
-<li><strong>Upstream fix:</strong> Decide whether any optional surface should move from visibility-only reporting into a blocking gate (not yet scheduled).</li>
+<li><strong>Upstream fix:</strong> Measure the omitted modules in the job that runs their tests (not yet scheduled).</li>
 </ul>
 <hr />
 <h2 id="2-api-quirks">2. API quirks<a class="headerlink" href="#2-api-quirks" title="Permanent link">&para;</a></h2>
@@ -3766,7 +3766,7 @@ exist.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 15:59:52 UTC">December 26, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 22:14:08 UTC">December 26, 2026</span>
   </span>
 
     
