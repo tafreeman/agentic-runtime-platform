@@ -1,14 +1,5 @@
 # Changelog
 
-## Unreleased - ExecutionKit and EvalKit 0.5
-
-- The `ek` and `eval` extras now require `executionkit>=0.5.0,<0.6.0` and
-  `agentic-evalkit>=0.5.0,<0.6.0`. To keep a 0.4 install, stay on the previous
-  commit.
-- EvalKit 0.5 is the first release with an integrity module, so with the `eval`
-  extra installed the integrity step now audits through EvalKit instead of the
-  built-in checks. Records with an empty tool name are still rejected.
-
 ## Unreleased - Slimmer `agentic-tools` base install
 
 - `anthropic`, `openai`, `langchain-core` and `numpy` moved out of the base
