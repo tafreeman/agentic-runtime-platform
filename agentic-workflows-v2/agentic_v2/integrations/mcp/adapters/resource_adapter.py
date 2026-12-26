@@ -163,22 +163,21 @@ class McpResourceAdapter:
             # Format content blocks
             formatted_parts = []
             for content in contents:
-                content_type = content.get("type")
+                # Resource contents carry no type field: the key tells them apart.
+                if "text" in content:
+                    formatted_parts.append(content["text"])
 
-                if content_type == "text":
-                    formatted_parts.append(content.get("text", ""))
-
-                elif content_type == "blob":
+                elif "blob" in content:
                     # Binary data
-                    blob_data = content.get("blob", "")
+                    blob_data = content["blob"]
                     mime_type = content.get("mimeType", "application/octet-stream")
                     formatted_parts.append(
-                        f"[Binary data: {mime_type}, {len(blob_data)} bytes]\n"
+                        f"[Binary data: {mime_type}, {len(blob_data)} base64 characters]\n"
                         f"(Binary content not displayed)"
                     )
 
                 else:
-                    formatted_parts.append(f"[Unknown content type: {content_type}]")
+                    formatted_parts.append("[Unknown resource content]")
 
             result = "\n\n".join(formatted_parts)
             logger.debug(f"Resource content length: {len(result)} chars")

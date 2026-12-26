@@ -13,7 +13,8 @@ from urllib.parse import urlparse
 # Note: websockets library needs to be added to dependencies
 try:
     import websockets
-    from websockets.client import WebSocketClientProtocol
+    from websockets.asyncio.client import ClientConnection
+    from websockets.protocol import State
 except ImportError as _ws_import_err:
     raise ImportError(
         "websockets library required for WebSocket transport. "
@@ -96,7 +97,7 @@ class WebSocketTransport(McpTransport):
 
         self.url = url
         self.headers = headers or {}
-        self._ws: WebSocketClientProtocol | None = None
+        self._ws: ClientConnection | None = None
         self._receive_task: asyncio.Task | None = None
 
     async def start(self) -> None:
@@ -154,7 +155,7 @@ class WebSocketTransport(McpTransport):
         """
         self._ensure_started()
 
-        if not self._ws or self._ws.closed:
+        if not self._ws or self._ws.state is not State.OPEN:
             raise RuntimeError("WebSocket connection is closed")
 
         try:
@@ -173,7 +174,7 @@ class WebSocketTransport(McpTransport):
 
         logger.debug("Closing WebSocket transport")
 
-        if self._ws and not self._ws.closed:
+        if self._ws:
             try:
                 await self._ws.close()
             except Exception as e:

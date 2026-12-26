@@ -22,6 +22,10 @@ SIGINT_TIMEOUT_SEC = 5.0
 SIGTERM_TIMEOUT_SEC = 5.0
 SIGKILL_TIMEOUT_SEC = 5.0
 
+# Longest single message accepted from a server. asyncio's own default is
+# 64 KiB, which an ordinary file or query result exceeds.
+MAX_MESSAGE_BYTES = 16 * 1024 * 1024
+
 # The only parent variables an MCP server inherits: enough to find and run
 # its executable, never the runtime's provider keys or AGENTIC_* secrets.
 # Mirrors the MCP Python SDK's default stdio environment. Anything else a
@@ -85,6 +89,7 @@ class StdioTransport(McpTransport):
         self.env = env
         self._process: asyncio.subprocess.Process | None = None
         self._read_task: asyncio.Task | None = None
+        self._stderr_task: asyncio.Task | None = None
 
     async def start(self) -> None:
         """Spawn the subprocess and start reading from stdout.
@@ -108,6 +113,7 @@ class StdioTransport(McpTransport):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 env=_subprocess_env(self.env),
+                limit=MAX_MESSAGE_BYTES,
             )
         except Exception as e:
             raise ConnectionError(f"Failed to spawn subprocess: {e}") from e
@@ -115,6 +121,7 @@ class StdioTransport(McpTransport):
         self._started = True
         # Start reading stdout in background
         self._read_task = asyncio.create_task(self._read_loop())
+        self._stderr_task = asyncio.create_task(self._drain_stderr())
         logger.info(f"Subprocess started: PID={self._process.pid}")
 
     async def send(self, message: JsonRpcMessage) -> None:
@@ -153,9 +160,10 @@ class StdioTransport(McpTransport):
         if self._process:
             await self._terminate_process()
 
-        if self._read_task and not self._read_task.done():
-            self._read_task.cancel()
-            await asyncio.gather(self._read_task, return_exceptions=True)
+        for task in (self._read_task, self._stderr_task):
+            if task and not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
 
         self._emit_close()
 
@@ -197,11 +205,18 @@ class StdioTransport(McpTransport):
             if not self._closed:
                 self._emit_close()
 
+    async def _drain_stderr(self) -> None:
+        """Read the server's log output, so a full pipe never blocks the server."""
+        if not self._process or not self._process.stderr:
+            return
+        while chunk := await self._process.stderr.read(8192):
+            logger.debug("Server stderr: %s", chunk.decode("utf-8", "replace").rstrip())
+
     async def _terminate_process(self) -> None:
         """Gracefully terminate subprocess with escalation.
 
         Escalation strategy:
-        1. SIGINT (allow 5s)
+        1. Close stdin and send SIGINT, except on Windows (allow 5s)
         2. SIGTERM (allow 5s)
         3. SIGKILL (force after 5s)
         """
@@ -210,9 +225,13 @@ class StdioTransport(McpTransport):
 
         logger.debug(f"Terminating process PID={self._process.pid}")
 
-        # Step 1: SIGINT
+        # Step 1: end of input, the shutdown signal every stdio server watches,
+        # with SIGINT where the platform has it.
+        if self._process.stdin:
+            self._process.stdin.close()
         try:
-            self._process.send_signal(signal.SIGINT)
+            if os.name != "nt":
+                self._process.send_signal(signal.SIGINT)
             try:
                 await asyncio.wait_for(self._process.wait(), timeout=SIGINT_TIMEOUT_SEC)
                 logger.debug("Process exited after SIGINT")
