@@ -33,6 +33,7 @@ jobs:
               tests/test_evalkit_bridge.py
               tests/contract/test_evalkit_boundary.py
               tests/test_step_scoring_additional.py
+              tests/engine/test_integrity_step.py
     env:
       UPSTREAM_PACKAGE: ${{ matrix.package }}
       UPSTREAM_MODULE: ${{ matrix.module }}
