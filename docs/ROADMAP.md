@@ -15,7 +15,7 @@ The next planned release is the `0.4.0-rc.1` platform bundle
 ## Partially implemented
 
 [ADR-042](adr/ADR-042-agentic-evalkit-adoption.md) records the sliced migration
-to `agentic-evalkit`. The package (`agentic-evalkit>=0.4.1,<0.5.0`) is available
+to `agentic-evalkit`. The package (`agentic-evalkit>=0.5.0,<0.6.0`) is available
 through the runtime's optional `eval` extra, and the additive `evalkit_bridge`
 module has landed. CI installs the extra in the `EK step-delegation
 (approval-gate) tests` job, so the bridge is exercised rather than skipped.
