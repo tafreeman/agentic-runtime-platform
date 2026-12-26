@@ -15,6 +15,7 @@ from collections.abc import Callable
 from agentic_v2.integrations.mcp.protocol.client import (
     McpProtocolClient,
     McpProtocolError,
+    McpTimeoutError,
 )
 from agentic_v2.integrations.mcp.runtime.backoff import ExponentialBackoff
 from agentic_v2.integrations.mcp.transports.stdio import StdioTransport
@@ -203,11 +204,7 @@ class McpConnectionManager:
         # Never orphan the previous client (subprocess / socket) for this name.
         await self._close_existing(name)
 
-        # Create transport based on transport_type field
-        transport = self._build_transport(config)
-
-        # Create protocol client
-        client = McpProtocolClient(transport)
+        client = McpProtocolClient(self._build_transport(config))
         backoff = ExponentialBackoff(max_attempts=5)
 
         # Store metadata
@@ -224,10 +221,14 @@ class McpConnectionManager:
         last_error: Exception | None = None
 
         while not backoff.is_exhausted:
+            if backoff.attempt_count:
+                # A transport starts once, so a retry needs a new one.
+                client = McpProtocolClient(self._build_transport(config))
+                metadata.client = client
             try:
                 return await self._attempt_connect(client, metadata)
 
-            except TimeoutError as e:
+            except (TimeoutError, McpTimeoutError) as e:
                 last_error = e
                 metadata.last_error = f"Timeout: {e}"
                 retried = await self._schedule_retry(
@@ -353,11 +354,13 @@ class McpConnectionManager:
         On success, updates metadata state and returns the connected
         client.
         """
-        # Start transport
-        await client.connect()
-
-        # Perform initialize handshake
-        init_response = await client.initialize()
+        try:
+            await client.connect()
+            init_response = await client.initialize()
+        except BaseException:
+            # Leave no subprocess or socket behind from a failed attempt.
+            await client.close()
+            raise
         if isinstance(init_response, dict):
             raw_info = init_response.get("serverInfo", {})
             server_info = McpServerInfo.model_validate(raw_info) if raw_info else None

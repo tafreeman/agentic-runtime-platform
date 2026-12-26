@@ -40,6 +40,11 @@ class McpProtocolError(Exception):
     pass
 
 
+def _declares(capabilities: dict[str, Any], name: str) -> bool:
+    """Return True when the server declared capability *name*."""
+    return capabilities.get(name) not in (None, False)
+
+
 class McpProtocolClient:
     """JSON-RPC protocol client for MCP.
 
@@ -116,14 +121,15 @@ class McpProtocolClient:
                 f"Initialize handshake timed out after {INITIALIZE_TIMEOUT}s"
             ) from e
 
-        # Parse server capabilities
-        server_caps = response.get("capabilities", {})
+        # Parse server capabilities. A server declares one by sending an object
+        # for it, which may be empty, so presence is what counts.
+        server_caps = response.get("capabilities") or {}
         self._capabilities = McpCapabilities(
-            tools=server_caps.get("tools", False),
-            resources=server_caps.get("resources", False),
-            prompts=server_caps.get("prompts", False),
-            logging=server_caps.get("logging", False),
-            experimental=server_caps.get("experimental", {}),
+            tools=_declares(server_caps, "tools"),
+            resources=_declares(server_caps, "resources"),
+            prompts=_declares(server_caps, "prompts"),
+            logging=_declares(server_caps, "logging"),
+            experimental=server_caps.get("experimental") or {},
         )
 
         # Parse server info
@@ -133,6 +139,10 @@ class McpProtocolClient:
             version=server_info_data.get("version", "unknown"),
             instructions=response.get("instructions"),
         )
+
+        # The handshake ends with this notification. Servers refuse other
+        # requests until they have it.
+        await self.notify("notifications/initialized")
 
         self._initialized = True
         logger.info(
@@ -220,6 +230,7 @@ class McpProtocolClient:
             return await self.request(
                 "tools/call",
                 params={"name": name, "arguments": arguments},
+                timeout=effective_timeout,
             )
 
     async def notify(

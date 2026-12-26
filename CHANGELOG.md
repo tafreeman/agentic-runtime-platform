@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased - The MCP client connects to standard servers
+
+- The client could not finish the handshake with a server that follows the MCP
+  specification, and could not send over WebSocket at all. Listing, reading,
+  prompts and tool calls now work over stdio and WebSocket.
+- Server messages up to 16 MiB are accepted over stdio. The limit was 64 KiB.
+- A handshake that times out is retried on a new connection.
+
 ## Unreleased - Slimmer `agentic-tools` base install
 
 - `anthropic`, `openai`, `langchain-core` and `numpy` moved out of the base
