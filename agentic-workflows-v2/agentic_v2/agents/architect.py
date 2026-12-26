@@ -178,7 +178,7 @@ class ArchitectAgent(BaseAgent[ArchitectureInput, ArchitectureOutput]):
         **kwargs: Passed through to :class:`BaseAgent.__init__`.
     """
 
-    def __init__(self, config: AgentConfig | None = None, **kwargs):
+    def __init__(self, config: AgentConfig | None = None, **kwargs: Any) -> None:
         if config is None:
             config = AgentConfig(
                 name="architect",
@@ -356,6 +356,6 @@ class ArchitectAgent(BaseAgent[ArchitectureInput, ArchitectureOutput]):
 
 
 # Convenience factory
-def create_architect_agent(**kwargs) -> ArchitectAgent:
+def create_architect_agent(**kwargs: Any) -> ArchitectAgent:
     """Create an architect agent with optional overrides."""
     return ArchitectAgent(**kwargs)

@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
@@ -40,6 +40,10 @@ from ..step_references import (
 from ..workflow_contract import WorkflowInput as WorkflowInput
 from ..workflow_contract import WorkflowOutput as WorkflowOutput
 from ..workflow_contract import parse_workflow_inputs, parse_workflow_outputs
+
+if TYPE_CHECKING:
+    from ..engine.context import ExecutionContext
+    from ..engine.step import ConditionFunction
 
 
 def _step_max_tokens(raw_params: Any) -> int | None:
@@ -652,7 +656,7 @@ class WorkflowLoader:
         return output_mapping
 
     @staticmethod
-    def _build_when_condition(when_expr: Any):
+    def _build_when_condition(when_expr: Any) -> ConditionFunction | None:
         """Compile a ``when`` expression string into a runtime predicate."""
         if not when_expr:
             return None
@@ -662,8 +666,8 @@ class WorkflowLoader:
         # ExecutionContext so that ${...} references are resolved.
         raw_expr = when_expr
 
-        def _make_condition(expr: str):
-            def _condition(ctx) -> bool:
+        def _make_condition(expr: str) -> ConditionFunction:
+            def _condition(ctx: ExecutionContext) -> bool:
                 from ..engine.expressions import ExpressionEvaluator
 
                 evaluator = ExpressionEvaluator(ctx, {})

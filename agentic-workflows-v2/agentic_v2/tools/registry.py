@@ -22,7 +22,7 @@ class ToolRegistry:
     - Listing tools by tier
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the registry."""
         self._tools: dict[str, BaseTool] = {}
         self._initialized = False

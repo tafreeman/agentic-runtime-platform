@@ -21,7 +21,7 @@ import asyncio
 import os
 from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import Callable, Sequence
+from typing import Callable, Iterator, Literal, Sequence
 
 from .model_registry import (
     CostLaneCeilingExceededError,
@@ -55,14 +55,14 @@ class FallbackChain:
     models: tuple[str, ...]
     name: str = "default"
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if not self.models:
             raise ValueError("FallbackChain must have at least one model")
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[str]:
         return iter(self.models)
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.models)
 
     def __getitem__(self, index: int) -> str:
@@ -329,13 +329,14 @@ class ModelRouter:
         Returns:
             Dict mapping model -> available
         """
-        if not self._health_checker:
+        health_checker = self._health_checker
+        if not health_checker:
             return {m: True for m in models}
 
         async def check_one(model: str) -> tuple[str, bool]:
             # Run sync checker in a worker thread (idiomatic 3.9+ replacement for
             # get_event_loop().run_in_executor(None, ...)).
-            available = await asyncio.to_thread(self._health_checker, model)
+            available = await asyncio.to_thread(health_checker, model)
             return model, available
 
         results = await asyncio.gather(*[check_one(m) for m in models])
@@ -411,7 +412,7 @@ class ScopedRouter:
         )
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(self, *exc_info: object) -> Literal[False]:
         # Restore original chain
         if self._original_chain:
             self._parent.custom_chains[self._tier] = self._original_chain

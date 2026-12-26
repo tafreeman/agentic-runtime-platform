@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from ..core.protocols import DetectorProtocol
 
 from ..contracts.sanitization import (
     Classification,
@@ -29,6 +31,18 @@ class SanitizationDetectorError(RuntimeError):
     """Raised when a sanitizer detector fails during scanning."""
 
 
+class TextSanitizer(Protocol):
+    """Rewrites text before the detectors scan it."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def version(self) -> str: ...
+
+    async def sanitize(self, text: str) -> tuple[str, Sequence[Finding]]: ...
+
+
 class MiddlewareChain:
     """Ordered chain of detectors.
 
@@ -37,9 +51,9 @@ class MiddlewareChain:
 
     def __init__(
         self,
-        detectors: Sequence[object],
+        detectors: Sequence[DetectorProtocol],
         policy: ClassificationPolicy | None = None,
-        unicode_sanitizer: object | None = None,
+        unicode_sanitizer: TextSanitizer | None = None,
     ) -> None:
         """
         Args:
@@ -65,11 +79,10 @@ class MiddlewareChain:
 
         # Step 1: Unicode normalization (if sanitizer provided)
         if self._unicode_sanitizer is not None:
-            sanitized_text, unicode_findings = await self._unicode_sanitizer.sanitize(
+            current_text, unicode_findings = await self._unicode_sanitizer.sanitize(
                 current_text
             )
             all_findings.extend(unicode_findings)
-            current_text = sanitized_text
             detector_versions[self._unicode_sanitizer.name] = (
                 self._unicode_sanitizer.version
             )
@@ -117,7 +130,7 @@ class MiddlewareChain:
             )
 
         # Step 4: Apply redactions if needed
-        sanitized_text = current_text
+        sanitized_text: str | None = current_text
         if final_classification == Classification.BLOCKED:
             sanitized_text = None
         elif final_classification == Classification.REDACTED and any(

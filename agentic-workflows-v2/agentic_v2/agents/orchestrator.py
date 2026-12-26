@@ -32,6 +32,7 @@ from ..engine import (
     run_pipeline,
 )
 from ..engine.protocol import ExecutionEngine
+from ..engine.step import StepFunction
 from ..models import ModelTier
 from .base import AgentConfig, BaseAgent, agent_to_step
 from .capabilities import (
@@ -88,8 +89,8 @@ class OrchestratorAgent(
         config: AgentConfig | None = None,
         agents: dict[str, BaseAgent] | None = None,
         execution_engine: ExecutionEngine | None = None,
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> None:
         if config is None:
             config = AgentConfig(
                 name="orchestrator",
@@ -561,7 +562,8 @@ class OrchestratorAgent(
 
         try:
             plan = self._extract_json(content)
-            return plan.get("subtasks", [])
+            subtasks: list[dict[str, Any]] = plan.get("subtasks", [])
+            return subtasks
         except Exception:
             return []
 
@@ -813,7 +815,7 @@ class OrchestratorAgent(
             description=f"DAG generated from task: {task.task}",
         )
 
-        def _make_step_func(bound_agent, bound_input):
+        def _make_step_func(bound_agent: Any, bound_input: Any) -> StepFunction:
             """Create a step function with bound agent and task input."""
 
             async def run_subtask(step_ctx: ExecutionContext) -> dict[str, Any]:

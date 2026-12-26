@@ -30,9 +30,11 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, TypeVar, cast
 
 logger = logging.getLogger(__name__)
+
+_FuncT = TypeVar("_FuncT", bound=Callable[..., Any])
 
 if TYPE_CHECKING:
     from .base import BaseAgent
@@ -97,7 +99,7 @@ class Capability:
     requirements: list[CapabilityType] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self.proficiency = max(0.0, min(1.0, self.proficiency))
 
     def meets_requirement(self, required: "Capability") -> bool:
@@ -324,7 +326,9 @@ class SelfReflectionMixin(CapabilityMixin):
         raise NotImplementedError("Subclass must implement reflect")
 
 
-def requires_capabilities(*cap_types: CapabilityType):
+def requires_capabilities(
+    *cap_types: CapabilityType,
+) -> Callable[[_FuncT], _FuncT]:
     """Decorator that annotates a method with required capability types.
 
     The annotated capability types are stored on the function object as
@@ -345,8 +349,8 @@ def requires_capabilities(*cap_types: CapabilityType):
             ...
     """
 
-    def decorator(func: Callable) -> Callable:
-        func._required_capabilities = cap_types
+    def decorator(func: _FuncT) -> _FuncT:
+        func._required_capabilities = cap_types  # type: ignore[attr-defined]
         return func
 
     return decorator
@@ -376,7 +380,7 @@ def get_agent_capabilities(agent: "BaseAgent") -> CapabilitySet:
             and hasattr(base, "get_capabilities")
         ):
             try:
-                mixin_caps = base.get_capabilities(agent)
+                mixin_caps = base.get_capabilities(cast("CapabilityMixin", agent))
                 for cap in mixin_caps.capabilities.values():
                     cap_set.add(cap)
             except Exception as exc:

@@ -229,7 +229,8 @@ class RedisCircuitBreakerStore:
             raw = await self._client.get(self._make_key(model))
             if raw is None:
                 return None
-            return json.loads(raw)
+            stats: dict[str, Any] = json.loads(raw)
+            return stats
         except (RedisError, json.JSONDecodeError, OSError) as exc:
             logger.warning("Redis GET failed for model=%s: %s", model, exc)
             self._handle_connection_loss(exc)
@@ -318,7 +319,7 @@ class RedisCircuitBreakerStore:
 
         try:
             if self._cas_sha:
-                result = await self._client.evalsha(
+                result: Any = await self._client.evalsha(
                     self._cas_sha,
                     1,
                     key,
@@ -326,7 +327,7 @@ class RedisCircuitBreakerStore:
                     new_json,
                     str(self.ttl_seconds),
                 )
-                return result == 1
+                return bool(result == 1)
 
             # Fallback: WATCH/MULTI/EXEC pipeline
             return await self._cas_via_watch(key, expected_json, new_json)
@@ -493,7 +494,8 @@ class RedisCircuitBreakerStore:
         if not self._connected or self._client is None:
             return None
         try:
-            return await self._client.get(self._make_key(model))
+            raw: str | None = await self._client.get(self._make_key(model))
+            return raw
         except (RedisError, OSError) as exc:
             logger.warning("Redis GET (raw) failed for model=%s: %s", model, exc)
             self._handle_connection_loss(exc)
@@ -554,7 +556,7 @@ class RedisCircuitBreakerStore:
             return False
 
         try:
-            return await self._client.ping()
+            return bool(await self._client.ping())
         except (RedisError, OSError):
             self._connected = False
             return False

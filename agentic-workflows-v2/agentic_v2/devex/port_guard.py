@@ -28,7 +28,8 @@ def _get_pid_for_port(port: int) -> int | None:
     try:
         for conn in _psutil.net_connections(kind="inet"):
             if conn.laddr.port == port and conn.status == "LISTEN":
-                return conn.pid
+                pid: int | None = conn.pid
+                return pid
     except (PermissionError, AttributeError, _psutil.Error):
         pass
     return None

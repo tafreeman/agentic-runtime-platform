@@ -15,6 +15,8 @@ _list_adapters        -- print registered-adapter table
 
 from __future__ import annotations
 
+from typing import Any
+
 from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
@@ -33,7 +35,7 @@ _STATUS_STYLE: dict[str, str] = {
 }
 
 
-def _step_label(step) -> str:
+def _step_label(step: Any) -> str:
     """Return a Rich-markup label string for a single workflow step."""
     label = f"[yellow]{step.name}[/yellow]"
     agent = getattr(step, "agent", None) or getattr(step, "metadata", {}).get("agent")
@@ -44,7 +46,7 @@ def _step_label(step) -> str:
     return label
 
 
-def _compute_step_levels(workflow_def) -> dict[int, list]:
+def _compute_step_levels(workflow_def: Any) -> dict[int, list[Any]]:
     """Compute parallel execution levels (depth in the DAG) for each step.
 
     Args:
@@ -83,7 +85,7 @@ def _compute_step_levels(workflow_def) -> dict[int, list]:
     return levels
 
 
-def _show_execution_plan(workflow_def) -> None:
+def _show_execution_plan(workflow_def: Any) -> None:
     """Render the workflow execution plan as a Rich Tree.
 
     Args:
@@ -115,7 +117,7 @@ def _step_info(step_data: dict) -> str:
     return ""
 
 
-def _show_results(result, verbose: bool) -> None:
+def _show_results(result: Any, verbose: bool) -> None:
     """Render a workflow result to the console.
 
     Args:

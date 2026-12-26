@@ -46,10 +46,11 @@ async def execute_workflow(
     ctx = ExecutionContext(workflow_id=run_id or f"wf-{definition.name}")
     if run_id is not None:
         ctx.run_id = run_id
-    return await engine.execute(
+    result: WorkflowResult = await engine.execute(
         definition,
         ctx,
         on_update=on_update,
         thread_id=run_id,
         workflow_inputs=dict(input_data),
     )
+    return result

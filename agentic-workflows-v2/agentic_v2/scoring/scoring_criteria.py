@@ -100,18 +100,16 @@ def _extract_expected_text(sample: dict[str, Any]) -> str:
     """
     if not isinstance(sample, dict):
         return ""
-    if isinstance(sample.get("expected_output"), str):
-        return sample["expected_output"]
-    if isinstance(sample.get(GOLDEN_OUTPUT_TEXT_KEY), str):
-        return sample[GOLDEN_OUTPUT_TEXT_KEY]
-    if isinstance(sample.get("golden_patch"), str):
-        return sample["golden_patch"]
+    for key in ("expected_output", GOLDEN_OUTPUT_TEXT_KEY, "golden_patch"):
+        text = sample.get(key)
+        if isinstance(text, str):
+            return text
     answer = sample.get("answer")
-    if isinstance(answer, dict) and isinstance(answer.get("body"), str):
-        return answer["body"]
-    if isinstance(sample.get("solution"), str):
-        return sample["solution"]
-    return ""
+    body = answer.get("body") if isinstance(answer, dict) else None
+    if isinstance(body, str):
+        return body
+    solution = sample.get("solution")
+    return solution if isinstance(solution, str) else ""
 
 
 def _has_code_content(final_output: Any) -> bool:

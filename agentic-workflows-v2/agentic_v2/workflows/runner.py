@@ -290,7 +290,11 @@ class WorkflowRunner:
     ) -> tuple[WorkflowResult, dict[str, Any], dict[str, Any]]:
         runtime_profile = self._resolve_execution_profile(execution_profile)
         runtime = create_runtime(runtime_profile)
-        ctx.services.register_singleton(IsolatedTaskRuntime, runtime)
+        # The service key is the abstract base; mypy only accepts concrete classes.
+        ctx.services.register_singleton(
+            IsolatedTaskRuntime,  # type: ignore[type-abstract]
+            runtime,
+        )
         ctx.metadata["execution_profile"] = runtime_profile
 
         try:

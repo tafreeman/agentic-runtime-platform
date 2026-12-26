@@ -84,7 +84,7 @@ def _extract_prompt_completion_tokens(
     return max(0, input_tokens), max(0, output_tokens)
 
 
-def _safe_int(value: object) -> int:
+def _safe_int(value: Any) -> int:
     """Best-effort ``int`` cast; returns ``0`` for missing or unparsable values."""
     try:
         return int(value) if value is not None else 0

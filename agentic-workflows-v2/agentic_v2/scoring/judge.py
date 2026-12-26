@@ -204,12 +204,14 @@ def _extract_first_json_object(raw: str) -> dict[str, Any]:
         raise ValueError("Judge returned empty output")
 
     if raw.startswith("{"):
-        return json.loads(raw)
+        whole: dict[str, Any] = json.loads(raw)
+        return whole
 
     match = re.search(r"\{.*\}", raw, re.DOTALL)
     if not match:
         raise ValueError("Judge output did not contain a JSON object")
-    return json.loads(match.group(0))
+    embedded: dict[str, Any] = json.loads(match.group(0))
+    return embedded
 
 
 def _canonical_criterion_name(name: object) -> str:
@@ -356,12 +358,12 @@ def check_swapped_order_consistency(
         A 2-tuple of ``(is_consistent, list_of_inconsistent_criterion_names)``.
     """
     forward = {
-        _canonical_criterion_name(item.get("name")): float(item.get("score"))
+        _canonical_criterion_name(item.get("name")): float(item["score"])
         for item in forward_payload.get("criteria", [])
         if isinstance(item, dict) and item.get("name") is not None
     }
     swapped = {
-        _canonical_criterion_name(item.get("name")): float(item.get("score"))
+        _canonical_criterion_name(item.get("name")): float(item["score"])
         for item in swapped_payload.get("criteria", [])
         if isinstance(item, dict) and item.get("name") is not None
     }

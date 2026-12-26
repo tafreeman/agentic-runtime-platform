@@ -155,7 +155,10 @@ def build_step_record(step: StepResult) -> dict[str, Any]:
     }
 
     try:
-        return StepResultRecord.model_validate(record).model_dump(mode="json")
+        dumped: dict[str, Any] = StepResultRecord.model_validate(record).model_dump(
+            mode="json"
+        )
+        return dumped
     except ValidationError as exc:
         # Defensive per-step fallback: log loudly and emit a minimal valid
         # record so build_run_record() can still serialise the rest of the run.
@@ -168,7 +171,7 @@ def build_step_record(step: StepResult) -> dict[str, Any]:
             status_value,
             exc.errors(),
         )
-        return StepResultRecord(
+        fallback: dict[str, Any] = StepResultRecord(
             step_name=str(step_name),
             status="error",
             input={},
@@ -180,6 +183,7 @@ def build_step_record(step: StepResult) -> dict[str, Any]:
                 "original_status": status_value,
             },
         ).model_dump(mode="json")
+        return fallback
 
 
 def _extract_evaluation_score(extra: dict[str, Any] | None) -> float | None:
@@ -345,7 +349,8 @@ def run_record_to_workflow_result(record: dict[str, Any]) -> WorkflowResult:
         result_payload["start_time"] = record["start_time"]
     if record.get("end_time"):
         result_payload["end_time"] = record["end_time"]
-    return WorkflowResult.model_validate(result_payload)
+    result: WorkflowResult = WorkflowResult.model_validate(result_payload)
+    return result
 
 
 class RunLogger:
@@ -454,7 +459,8 @@ class RunLogger:
 
     def load_run(self, path: Path) -> dict[str, Any]:
         """Load a run record from disk."""
-        return json.loads(path.read_text(encoding="utf-8"))
+        record: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+        return record
 
     def annotate_run(self, path: Path, *, evaluation: dict[str, Any]) -> dict[str, Any]:
         """Attach (or replace) evaluation results on an existing run record.
@@ -468,7 +474,8 @@ class RunLogger:
         Returns the updated record.
         """
         record = self.load_run(path)
-        extra = record.get("extra") if isinstance(record.get("extra"), dict) else {}
+        stored = record.get("extra")
+        extra = stored if isinstance(stored, dict) else {}
         merged = {
             **extra,
             "evaluation_requested": True,
@@ -551,7 +558,7 @@ class RunLogger:
 
         statuses = [str(r.get("status", "")) for r in records]
         durations = [
-            r.get("total_duration_ms")
+            r["total_duration_ms"]
             for r in records
             if isinstance(r.get("total_duration_ms"), (int, float))
         ]

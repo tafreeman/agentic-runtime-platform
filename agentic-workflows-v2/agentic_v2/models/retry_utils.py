@@ -16,7 +16,10 @@ import asyncio
 import logging
 import random
 from functools import wraps
-from typing import Any, Callable
+from typing import Any, Callable, Coroutine, ParamSpec, TypeVar
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +29,9 @@ def retry_with_jitter(
     base_delay: float = 1.0,
     max_delay: float = 30.0,
     jitter: float = 0.5,
-) -> Callable:
+) -> Callable[
+    [Callable[_P, Coroutine[Any, Any, _R]]], Callable[_P, Coroutine[Any, Any, _R]]
+]:
     """Decorator for retrying async callables with exponential back-off and jitter.
 
     Honours ``Retry-After`` headers for rate limits and aborts immediately on
@@ -40,9 +45,11 @@ def retry_with_jitter(
             (``delay * random.uniform(0, jitter)``).
     """
 
-    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+    def decorator(
+        func: Callable[_P, Coroutine[Any, Any, _R]],
+    ) -> Callable[_P, Coroutine[Any, Any, _R]]:
         @wraps(func)
-        async def wrapper(*args: Any, **kwargs: Any) -> Any:
+        async def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _R:
             last_error = None
             for attempt in range(max_retries):
                 try:
@@ -113,7 +120,7 @@ def compute_retry_delay(
     if code == ErrorCode.RATE_LIMITED:
         delay = resolve_rate_limit_delay(error, delay)
 
-    jittered = delay + (delay * random.uniform(0, jitter))
+    jittered: float = delay + (delay * random.uniform(0, jitter))
     logger.debug(
         "Retry %d/%d for %s in %.2fs due to %s",
         attempt + 1,

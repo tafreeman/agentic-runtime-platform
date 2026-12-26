@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Mapping
+from typing import Any, Awaitable, Callable, Coroutine, Mapping
 
 from ...contracts import StepStatus, WorkflowResult
 from ...engine.context import ExecutionContext
@@ -257,7 +257,7 @@ class NativeEngine:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _schedule_checkpoint_write(self, coro: Awaitable[None]) -> None:
+    def _schedule_checkpoint_write(self, coro: Coroutine[Any, Any, None]) -> None:
         """Track a checkpoint write task until it finishes."""
         task = asyncio.create_task(coro)
         self._checkpoint_tasks.add(task)

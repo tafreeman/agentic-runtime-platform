@@ -324,6 +324,7 @@ class LLMClientWrapper:
 
         # Use router for model selection and fallback
         async def call_model(m: str, p: str) -> str:
+            assert self.backend is not None  # guarded above
             return await self.backend.complete(m, p, **kwargs)
 
         def pre_attempt(selected_model: str) -> None:
@@ -734,6 +735,7 @@ class LLMClientWrapper:
         async def call_model(m: str, p: str) -> dict[str, Any]:
             # The prompt string 'p' is just passed to fulfill the interface but we ignore it
             # since complete_chat takes messages natively
+            assert self.backend is not None  # guarded by complete_chat()
             return await self.backend.complete_chat(m, messages, tools=tools, **kwargs)
 
         # Estimate tokens - rudimentary for messages

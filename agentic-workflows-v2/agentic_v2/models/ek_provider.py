@@ -549,8 +549,10 @@ class SmartRouterProvider:
         if retry_after is not None and error_cls.__name__ == "RateLimitError":
             # RateLimitError carries retry_after; PermanentError/ProviderError
             # take only (message, ...).
-            return error_cls(message, retry_after=retry_after)  # type: ignore[call-arg]
-        return error_cls(message)
+            rate_limited: Exception = error_cls(message, retry_after=retry_after)  # type: ignore[call-arg]
+            return rate_limited
+        classified: Exception = error_cls(message)
+        return classified
 
 
 # ---------------------------------------------------------------------------

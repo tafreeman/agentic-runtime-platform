@@ -185,7 +185,8 @@ class GitHubModelsBackend(LLMBackend):
         result = await self.complete_chat(
             model, messages, max_tokens, temperature, **kwargs
         )
-        return result.get("content", "")
+        content: str = result.get("content", "")
+        return content
 
     async def complete_chat(
         self,
@@ -505,7 +506,8 @@ class AnthropicBackend(LLMBackend):
         result = await self.complete_chat(
             model, messages, max_tokens, temperature, **kwargs
         )
-        return result.get("content", "")
+        content: str = result.get("content", "")
+        return content
 
     async def complete_chat(
         self,
@@ -644,7 +646,8 @@ class GeminiBackend(LLMBackend):
         result = await self.complete_chat(
             model, messages, max_tokens, temperature, **kwargs
         )
-        return result.get("content", "")
+        content: str = result.get("content", "")
+        return content
 
     async def complete_chat(
         self,
@@ -809,7 +812,8 @@ class AzureOpenAIBackend(LLMBackend):
         result = await self.complete_chat(
             model, messages, max_tokens, temperature, **kwargs
         )
-        return result.get("content", "")
+        content: str = result.get("content", "")
+        return content
 
     async def complete_chat(
         self,
@@ -907,7 +911,8 @@ class AzureFoundryBackend(LLMBackend):
         result = await self.complete_chat(
             model, messages, max_tokens, temperature, **kwargs
         )
-        return result.get("content", "")
+        content: str = result.get("content", "")
+        return content
 
     async def complete_chat(
         self,

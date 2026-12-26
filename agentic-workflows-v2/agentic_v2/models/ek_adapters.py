@@ -207,8 +207,9 @@ def map_http_error(status: int, retry_after: float | None = None) -> type[LLMErr
     """
     del retry_after  # signature-only; classification is status-driven.
 
+    error_cls: type[LLMError] = ProviderError
     if status == 429:
-        return RateLimitError
-    if status in (401, 403, 404):
-        return PermanentError
-    return ProviderError
+        error_cls = RateLimitError
+    elif status in (401, 403, 404):
+        error_cls = PermanentError
+    return error_cls

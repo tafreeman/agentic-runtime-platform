@@ -120,14 +120,15 @@ def _resolve_workflow_source(workflow: str) -> tuple[str, Path | None]:
     return workflow, None
 
 
-def _load_run_input(input_file: Path | None) -> dict:
+def _load_run_input(input_file: Path | None) -> dict[str, Any]:
     """Load and parse the JSON input file, or return an empty dict."""
     if not input_file:
         return {}
     if not input_file.exists():
         console.print(f"[red]Error:[/red] Input file not found: {input_file}")
         raise typer.Exit(1)
-    return json.loads(input_file.read_text())
+    data: dict[str, Any] = json.loads(input_file.read_text())
+    return data
 
 
 def _save_run_log(raw_result: Any, input_data: dict, adapter: str) -> None:
@@ -251,7 +252,7 @@ def run(
         "--log/--no-log",
         help="Save a log of every step's input, output and errors under runs/",
     ),
-):
+) -> None:
     """Execute a workflow from a YAML definition.
 
     Examples:
@@ -329,7 +330,7 @@ def compare(
         "--adapters",
         help="Comma-separated adapter names to compare",
     ),
-):
+) -> None:
     """Run a workflow through multiple adapters and compare results.
 
     Executes the same workflow with the same inputs through each specified
@@ -428,7 +429,7 @@ def orchestrate(
         "-v",
         help="Show detailed execution info",
     ),
-):
+) -> None:
     """Dynamically generate and execute a workflow from a task description.
 
     Note: Dynamic orchestration is not exposed through the default LangGraph
@@ -460,7 +461,7 @@ def resume(
         "--fork",
         help="After rehydrating, branch a divergent run with this fork name",
     ),
-):
+) -> None:
     """Rehydrate a named ExecutionContext checkpoint and report file changes.
 
     Loads ``<checkpoint-dir>/<name>.json`` into a fresh ``ExecutionContext``,
@@ -524,7 +525,7 @@ def list_components(
         "workflows",
         help="Type of component to list: workflows, agents, tools, or adapters",
     ),
-):
+) -> None:
     """List available workflows, agents, tools, or adapters.
 
     Examples:
@@ -566,7 +567,7 @@ def validate(
         "--strict",
         help="Fail on warnings too, such as a reference to an undeclared output.",
     ),
-):
+) -> None:
     """Validate a workflow definition without executing it.
 
     Checks:
@@ -642,7 +643,7 @@ def serve(
     port: int = typer.Option(8000, "--port", "-p", help="Port to serve on"),
     dev: bool = typer.Option(False, "--dev", help="Run with auto-reload"),
     no_open: bool = typer.Option(False, "--no-open", help="Don't open browser"),
-):
+) -> None:
     """Start the workflow dashboard server.
 
     In dev mode, run `npm run dev` in the ui/ directory for the frontend dev server.
@@ -679,7 +680,7 @@ def serve(
 
 
 @app.command()
-def version():
+def version() -> None:
     """Show version information."""
     try:
         from .. import __version__
@@ -691,7 +692,7 @@ def version():
     console.print(f"[bold]agentic-workflows-v2[/bold] version {ver}")
 
 
-def main():
+def main() -> None:
     """Entry point for the CLI."""
     app()
 

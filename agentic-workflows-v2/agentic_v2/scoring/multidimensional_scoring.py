@@ -336,7 +336,7 @@ def evaluate_research_round(
     ci = compute_ci_tiebreaker(raw_scores, weights=tiebreaker_weights)
 
     return MultidimensionalGateResult(
-        dimensions=dimensions,
+        dimensions=tuple(dimensions),
         recent_sources_count=recent_sources_count,
         min_recent_sources=min_recent_sources,
         critical_contradictions=critical_contradictions,
