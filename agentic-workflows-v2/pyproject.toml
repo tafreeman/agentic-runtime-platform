@@ -171,14 +171,8 @@ markers = [
 branch = true
 source = ["agentic_v2"]
 omit = [
-    # Optional provider/plugin surfaces are covered by their own targeted tests
-    # or require external services. Keep the runtime gate focused on core code.
-    "agentic_v2/agents/implementations/*",
-    "agentic_v2/cli/helpers.py",
-    "agentic_v2/config/__init__.py",
-    "agentic_v2/devex/cli.py",
-    "agentic_v2/engine/verification.py",
-    "agentic_v2/engine/patterns/__init__.py",
+    # Only modules that need an extra the CI coverage job does not install.
+    # Each has a job of its own that installs the extra and runs its tests.
     # ADR-023 ExecutionKit bridge: opt-in (AGENTIC_EK_PROVIDER), gated on the
     # optional `executionkit` dependency that the CI coverage job does not
     # install. Covered by the dedicated EK suite (tests/models/test_ek_*,
@@ -191,16 +185,8 @@ omit = [
     # dev,server,mcp,langchain,tracing). Covered by the dedicated
     # claude steps of the ek-delegation-tests job, which installs the extra and
     # hard-guards the import so the skip cannot go green unnoticed.
+    "agentic_v2/agents/implementations/*",
     "agentic_v2/models/backends_claude.py",
-    "agentic_v2/integrations/mcp/*",
-    "agentic_v2/langchain/agents.py",
-    "agentic_v2/langchain/model_builders.py",
-    "agentic_v2/langchain/tools.py",
-    "agentic_v2/models/backends_base.py",
-    "agentic_v2/models/backends_cloud.py",
-    "agentic_v2/models/backends_local.py",
-    "agentic_v2/prompts/*",
-    "agentic_v2/workflows/runner.py",
 ]
 
 [tool.coverage.report]

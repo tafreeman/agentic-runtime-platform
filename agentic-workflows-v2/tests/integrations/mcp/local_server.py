@@ -8,6 +8,7 @@ official Python SDK's server sends.
 from __future__ import annotations
 
 import json
+import signal
 import sys
 import time
 from pathlib import Path
@@ -88,8 +89,12 @@ class LocalServer:
 def main(args: list[str]) -> None:
     """Serve stdio.
 
-    ``--hang-once FILE`` ignores the client on the first run.
+    ``--hang-once FILE`` ignores the client on the first run, and
+    ``--stubborn`` does not stop when it is asked to.
     """
+    if "--stubborn" in args:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
     if "--hang-once" in args:
         marker = Path(args[args.index("--hang-once") + 1])
         if not marker.exists():
@@ -100,6 +105,8 @@ def main(args: list[str]) -> None:
     for line in sys.stdin:
         for message in server.reply(json.loads(line)):
             print(json.dumps(message), flush=True)
+    if "--stubborn" in args:
+        time.sleep(60)
 
 
 if __name__ == "__main__":

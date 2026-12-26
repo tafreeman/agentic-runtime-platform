@@ -59,9 +59,9 @@ runs `vitest run --coverage`, alongside `npm run build`). The branches floor is 
 as coverage improves, never down; see the comment above the thresholds in
 `vitest.config.ts` for the full policy.
 
-Some modules are listed under `[tool.coverage.run] omit` because they require
-live providers or an optional `executionkit` install — do not add new code to an
-omitted module expecting it to be measured.
+The modules under `[tool.coverage.run] omit` need the `ek` or `claude` extra, which
+the coverage job does not install. Do not add new code to an omitted module
+expecting it to be measured.
 
 ## Lint and types
 
