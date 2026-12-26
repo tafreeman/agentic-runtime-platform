@@ -398,7 +398,8 @@ def _sanitize_loaded_provider(provider: ProviderConfig) -> ProviderConfig:
         "it by name instead.",
         provider.id,
     )
-    return provider.model_copy(update={"api_key_env": None})
+    cleared: ProviderConfig = provider.model_copy(update={"api_key_env": None})
+    return cleared
 
 
 def get_ui_settings_path() -> Path:
@@ -422,14 +423,15 @@ def load_ui_settings(path: Path | None = None) -> UiSettings:
         return UiSettings()
     try:
         data = json.loads(settings_path.read_text(encoding="utf-8"))
-        settings = UiSettings.model_validate(data)
+        settings: UiSettings = UiSettings.model_validate(data)
     except (OSError, ValueError) as exc:
         logger.warning("Ignoring invalid UI settings at %s: %s", settings_path, exc)
         return UiSettings()
     providers = [_sanitize_loaded_provider(p) for p in settings.providers]
     if providers == settings.providers:
         return settings
-    return settings.model_copy(update={"providers": providers})
+    sanitized: UiSettings = settings.model_copy(update={"providers": providers})
+    return sanitized
 
 
 def save_ui_settings(settings: UiSettings, path: Path | None = None) -> Path:

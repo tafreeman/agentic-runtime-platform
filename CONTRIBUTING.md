@@ -179,9 +179,8 @@ from `agentic-workflows-v2/`:
 ```bash
 cd agentic-workflows-v2
 python -m ruff check agentic_v2/ tests/
-python -m mypy agentic_v2/engine agentic_v2/contracts agentic_v2/tools/builtin \
-  agentic_v2/security agentic_v2/governance --config-file pyproject.toml \
-  --follow-imports=skip --disallow-untyped-defs --warn-return-any --no-incremental
+python -m mypy --config-file pyproject.toml --follow-imports=skip \
+  --disallow-untyped-defs --warn-return-any --no-incremental
 python -m pytest tests/ -q -m "not integration and not slow" \
   --cov=agentic_v2 --cov-report=term-missing
 python -m coverage report --fail-under=84
@@ -195,9 +194,10 @@ python agentic-workflows-v2/scripts/check_suppression_ratchet.py
   step, with `precision = 2`, so 83.93% fails. New code should aim for 84% on
   its changed lines.
 - Use these exact `mypy` flags. A plain `mypy` run does not reproduce the
-  gate: `--follow-imports=skip` makes everything outside `engine` and
-  `contracts` `Any`, so returning its attributes raises `no-any-return` only
-  with the CI flags.
+  gate: `--follow-imports=skip` makes everything outside the checked packages
+  `Any`, so returning its attributes raises `no-any-return` only with the CI
+  flags. The checked packages are `files` under `[tool.mypy]` in
+  `agentic-workflows-v2/pyproject.toml`.
 - CI also runs `pydocstyle` on `core/` and `contracts/`:
 
   ```bash
@@ -331,7 +331,7 @@ include:
 | UI tests and coverage | Vitest thresholds defined in `ui/vitest.config.ts` |
 | UI build | TypeScript project build and Vite production bundle |
 | Ruff | Runtime source and tests |
-| Mypy | Strict settings for `agentic_v2/engine`, `agentic_v2/contracts`, and `agentic-v2-eval` source |
+| Mypy | Strict settings for the packages in `files` under `[tool.mypy]`, and `agentic-v2-eval` source |
 | Wire-format drift | Pydantic schemas and generated TypeScript types |
 | Documentation drift | Workflow validation, architecture protocol names, local references, and generated homepage statistics |
 | Security and dependencies | Secret detection, CodeQL, dependency review, and audit workflows |

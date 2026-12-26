@@ -361,6 +361,22 @@ known-first-party = ["agentic_v2"]
 # ---------------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.11"
+# The packages held to strict types. CI checks this list with
+# `--follow-imports=skip --disallow-untyped-defs --warn-return-any`; add a
+# package here once it passes with those flags.
+files = [
+    "agentic_v2/*.py",
+    "agentic_v2/config",
+    "agentic_v2/contracts",
+    "agentic_v2/core",
+    "agentic_v2/engine",
+    "agentic_v2/evaluation",
+    "agentic_v2/governance",
+    "agentic_v2/prompts",
+    "agentic_v2/security",
+    "agentic_v2/tools/builtin",
+    "agentic_v2/utils",
+]
 # Strict annotation enforcement is relaxed while we pay down pre-existing type
 # debt across agentic_v2/tools, integrations/mcp, and agentic_v2/integrations.
 # Ratchet these back to true as modules are cleaned (target Q3 2026).
