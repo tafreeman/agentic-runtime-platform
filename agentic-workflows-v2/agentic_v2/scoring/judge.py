@@ -578,6 +578,13 @@ class LLMJudge:
                 swapped=True,
             )
             swapped_payload = self._invoke_prompt(swapped_prompt)
+            ok, errors = validate_judge_structured_output(
+                swapped_payload, expected_criteria=expected_names
+            )
+            if not ok:
+                raise ValueError(
+                    f"Judge output schema invalid (swapped order): {', '.join(errors)}"
+                )
             pairwise_consistent, inconsistent = check_swapped_order_consistency(
                 forward_payload,
                 swapped_payload,
