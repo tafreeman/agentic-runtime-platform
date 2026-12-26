@@ -39,7 +39,7 @@ from ..tools.base import BaseTool as V2BaseTool
 from ..tools.base import ToolResult
 
 
-def _require_langchain():
+def _require_langchain() -> None:
     if not LANGCHAIN_AVAILABLE:
         raise ImportError(
             "langchain-core is required for LangChain integration. "
@@ -231,7 +231,7 @@ if LANGCHAIN_AVAILABLE:
             result = await runnable.ainvoke({"task": "Write a hello world"})
         """
 
-        def __init__(self, agent):
+        def __init__(self, agent: Any) -> None:
             self._agent = agent
 
         async def ainvoke(
@@ -243,7 +243,8 @@ if LANGCHAIN_AVAILABLE:
             task = input_cls(**input_data)
             result = await self._agent.run(task)
             if hasattr(result, "model_dump"):
-                return result.model_dump()
+                dumped: dict[str, Any] = result.model_dump()
+                return dumped
             return {"result": str(result)}
 
         def invoke(

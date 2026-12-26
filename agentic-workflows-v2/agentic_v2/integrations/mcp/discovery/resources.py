@@ -5,6 +5,7 @@ server notifications.
 """
 
 import logging
+from typing import Any
 
 from cachetools import TTLCache
 
@@ -56,7 +57,8 @@ class ResourceDiscovery:
         # Check cache
         if server_name in self._cache:
             logger.debug(f"Using cached resources for {server_name}")
-            return self._cache[server_name]
+            cached: list[McpResourceDescriptor] = self._cache[server_name]
+            return cached
 
         # Fetch from server
         logger.info(f"Fetching resources from {server_name}")
@@ -95,7 +97,7 @@ class ResourceDiscovery:
         server_name: str,
         client: McpProtocolClient,
         uri: str,
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Read a specific resource from an MCP server.
 
         Args:
@@ -115,7 +117,7 @@ class ResourceDiscovery:
 
         logger.debug(f"Reading resource {uri} from {server_name}")
         try:
-            response = await client.request(
+            response: dict[str, Any] = await client.request(
                 "resources/read",
                 params={"uri": uri},
                 timeout=60.0,  # Resources can be large

@@ -376,6 +376,7 @@ files = [
     "agentic_v2/engine",
     "agentic_v2/evaluation",
     "agentic_v2/governance",
+    "agentic_v2/integrations",
     "agentic_v2/langchain",
     "agentic_v2/middleware",
     "agentic_v2/models",
@@ -396,18 +397,6 @@ ignore_missing_imports = true
 # Exclude test suite and example scripts — these are not part of the
 # production type surface and would generate enormous noise.
 exclude = ["tests/", "examples/"]
-
-# ---------------------------------------------------------------------------
-# Per-module overrides — modules with pre-existing type debt.
-# Address module-by-module and remove overrides (target Q3 2026).
-# ---------------------------------------------------------------------------
-[[tool.mypy.overrides]]
-module = [
-    "agentic_v2.integrations.mcp.*",
-    "agentic_v2.integrations.tracing",
-    "agentic_v2.integrations.langchain",
-]
-ignore_errors = true
 
 # Strict typing enabled incrementally for the core engine and contracts modules.
 [[tool.mypy.overrides]]

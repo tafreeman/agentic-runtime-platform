@@ -5,6 +5,7 @@ notifications.
 """
 
 import logging
+from typing import Any
 
 from cachetools import TTLCache
 
@@ -56,7 +57,8 @@ class PromptDiscovery:
         # Check cache
         if server_name in self._cache:
             logger.debug(f"Using cached prompts for {server_name}")
-            return self._cache[server_name]
+            cached: list[McpPromptDescriptor] = self._cache[server_name]
+            return cached
 
         # Fetch from server
         logger.info(f"Fetching prompts from {server_name}")
@@ -94,8 +96,8 @@ class PromptDiscovery:
         server_name: str,
         client: McpProtocolClient,
         prompt_name: str,
-        arguments: dict | None = None,
-    ) -> dict:
+        arguments: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Get a specific prompt from an MCP server.
 
         Args:
@@ -116,11 +118,11 @@ class PromptDiscovery:
 
         logger.debug(f"Getting prompt {prompt_name} from {server_name}")
         try:
-            params = {"name": prompt_name}
+            params: dict[str, Any] = {"name": prompt_name}
             if arguments:
                 params["arguments"] = arguments
 
-            response = await client.request(
+            response: dict[str, Any] = await client.request(
                 "prompts/get",
                 params=params,
                 timeout=30.0,

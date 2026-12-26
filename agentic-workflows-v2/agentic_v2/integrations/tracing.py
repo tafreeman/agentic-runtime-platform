@@ -74,7 +74,7 @@ class FileTraceAdapter(TraceAdapter):
         """
         self.file_path = Path(file_path)
         self.buffer_size = buffer_size
-        self._buffer = []
+        self._buffer: list[str] = []
 
         # Ensure parent directory exists
         self.file_path.parent.mkdir(parents=True, exist_ok=True)
@@ -313,14 +313,14 @@ class LangSmithTraceAdapter(TraceAdapter):
             return run_id
         return None
 
-    def _create_run(self, **kwargs) -> None:
+    def _create_run(self, **kwargs: Any) -> None:
         create_run = getattr(self._client, "create_run", None)
         if not callable(create_run):
             logger.debug("LangSmith client has no create_run(); skipping trace")
             return
         create_run(**kwargs)
 
-    def _patch_run(self, run_id: str, **kwargs) -> None:
+    def _patch_run(self, run_id: str, **kwargs: Any) -> None:
         update_run = getattr(self._client, "update_run", None)
         if not callable(update_run):
             logger.debug("LangSmith client has no update_run(); skipping trace update")

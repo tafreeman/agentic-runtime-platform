@@ -245,13 +245,13 @@ class McpConnectionManager:
                 metadata.last_error = f"Protocol error: {e}"
                 self._raise_if_auth_failure(metadata, e)
 
+                def describe(delay: float, reason: str = str(e)) -> str:
+                    return (
+                        f"Protocol error for {name}, retrying in {delay:.1f}s: {reason}"
+                    )
+
                 # Other protocol errors: retry with backoff
-                retried = await self._schedule_retry(
-                    metadata,
-                    lambda delay, exc=e: (
-                        f"Protocol error for {name}, retrying in {delay:.1f}s: {exc}"
-                    ),
-                )
+                retried = await self._schedule_retry(metadata, describe)
                 if not retried:
                     break
 
