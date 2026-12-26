@@ -31,6 +31,10 @@ from .auth import (
 
 if TYPE_CHECKING:
     from fastapi import Request
+    from starlette.responses import Response
+    from starlette.types import ASGIApp
+
+    from .auth import AuthThrottle
 
 logger = logging.getLogger(__name__)
 
@@ -200,7 +204,8 @@ class OIDCAuthenticator:
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
             response = await client.get(str(self.settings.agentic_oidc_jwks_url))
             response.raise_for_status()
-            return response.json()
+            jwks: dict[str, Any] = response.json()
+            return jwks
 
     def _select_key(self, jwks: dict[str, Any], kid: str) -> Any:
         jwt_module = _import_pyjwt()
@@ -215,7 +220,7 @@ class OIDCAuthMiddleware(BaseHTTPMiddleware):
 
     def __init__(
         self,
-        app,
+        app: ASGIApp,
         settings: Settings | None = None,
         authenticator: OIDCAuthenticator | None = None,
     ) -> None:
@@ -223,7 +228,9 @@ class OIDCAuthMiddleware(BaseHTTPMiddleware):
         self.settings = settings or get_settings()
         self.authenticator = authenticator or OIDCAuthenticator(self.settings)
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint):
+    async def dispatch(
+        self, request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
         if is_public_path(request.url.path):
             return await call_next(request)
 
@@ -324,7 +331,9 @@ def _auth_error_response() -> JSONResponse:
     )
 
 
-def _record_failure_and_respond(throttle, client_host: str) -> JSONResponse:
+def _record_failure_and_respond(
+    throttle: AuthThrottle, client_host: str
+) -> JSONResponse:
     throttle.record_failure(client_host)
     is_locked, retry_after = throttle.is_locked(client_host)
     if is_locked:
@@ -344,11 +353,12 @@ def _throttle_response(retry_after_seconds: float) -> JSONResponse:
     )
 
 
-def _resolve_throttle(request: Request):
+def _resolve_throttle(request: Request) -> AuthThrottle:
     try:
-        return request.app.state.auth_throttle
+        throttle: AuthThrottle = request.app.state.auth_throttle
     except AttributeError:
         return _get_auth_throttle_singleton()
+    return throttle
 
 
 def _claim_to_string(value: Any) -> str | None:
@@ -372,7 +382,7 @@ def _first_claim_to_string(
     return None
 
 
-def _import_pyjwt():
+def _import_pyjwt() -> Any:
     try:
         import jwt
     except ImportError as exc:

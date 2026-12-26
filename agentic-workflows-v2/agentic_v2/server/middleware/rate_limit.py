@@ -49,8 +49,9 @@ try:
         ``/openapi.json``, and ``/redoc`` from the global default limit.
         """
         if is_public_path(request.url.path):
-            return None  # type: ignore[return-value]  # None → skip limit
-        return get_remote_address(request)
+            return None  # None → skip limit
+        address: str = get_remote_address(request)
+        return address
 
     _limiter: Limiter | None = (
         None

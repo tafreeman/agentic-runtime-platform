@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -44,7 +45,7 @@ def _initialize_sanitization_state(app: FastAPI) -> Exception | None:
         prior_error = getattr(app.state, "sanitization_init_error", None)
         # Narrow the untyped getattr result so the return type is provably
         # ``Exception | None`` (keeps the exception-chain cause valid; python:S5707).
-        return prior_error if isinstance(prior_error, BaseException) else None
+        return prior_error if isinstance(prior_error, Exception) else None
 
     try:
         from ..middleware.sanitization import SanitizationMiddleware
@@ -242,7 +243,7 @@ def _enforce_sanitization_init(app: FastAPI, init_error: Exception) -> None:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Manage server startup and shutdown lifecycle.
 
     Startup:

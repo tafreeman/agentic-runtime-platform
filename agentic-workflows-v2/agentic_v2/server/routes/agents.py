@@ -68,7 +68,7 @@ def _discover_agents() -> list[AgentInfo]:
 
 
 @router.get("/agents", response_model=ListAgentsResponse)
-async def list_agents():
+async def list_agents() -> ListAgentsResponse:
     """List available agents (discovered from config)."""
     agents = _discover_agents()
     return ListAgentsResponse(agents=agents)

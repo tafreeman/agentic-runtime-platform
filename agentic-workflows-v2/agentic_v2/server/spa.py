@@ -32,8 +32,8 @@ def _mount_spa(app: FastAPI) -> None:
     # SPA fallback: serve index.html for all non-API, non-asset routes
     index_html = UI_DIST_DIR / "index.html"
 
-    @app.get("/{path:path}")
-    async def spa_fallback(request: Request, path: str):
+    @app.get("/{path:path}", response_model=None)
+    async def spa_fallback(request: Request, path: str) -> FileResponse:
         # Serve real files from dist/, but prevent directory traversal. Resolve
         # the candidate and confirm it stays within the dist tree using
         # os.path.commonpath — a sanitizer pattern CodeQL recognizes for

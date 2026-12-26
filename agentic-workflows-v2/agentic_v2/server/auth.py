@@ -46,7 +46,10 @@ from ..models.secrets import SecretProvider, get_secret
 from .audit_log import audit_auth_request_event
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from fastapi import Request, WebSocket
+    from starlette.responses import Response
 
 logger = logging.getLogger(__name__)
 
@@ -250,7 +253,8 @@ def get_allowed_origins(provider: SecretProvider | None = None) -> list[str]:
     """Return configured browser origins for CORS and WebSocket validation."""
     raw = get_secret("AGENTIC_CORS_ORIGINS", provider=provider)
     if raw:
-        return [_normalize_origin(item) for item in raw.split(",") if item.strip()]
+        origins = (_normalize_origin(item) for item in raw.split(","))
+        return [origin for origin in origins if origin]
     return list(_DEFAULT_CORS_ORIGINS)
 
 
@@ -375,7 +379,9 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
         Inherits from ``BaseHTTPMiddleware``; no additional instance state.
     """
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint):
+    async def dispatch(
+        self, request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
         api_key = _get_api_key()
         if api_key is None:
             return await call_next(request)
@@ -472,7 +478,7 @@ def _extract_token(request: Request) -> str | None:
     return token.value if token is not None else None
 
 
-def _extract_token_from_headers(headers) -> AuthToken | None:
+def _extract_token_from_headers(headers: Mapping[str, str]) -> AuthToken | None:
     """Extract API key from Authorization or X-API-Key header."""
     # Try Authorization: Bearer <key>
     auth_header = headers.get("authorization", "")

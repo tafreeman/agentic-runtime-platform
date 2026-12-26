@@ -270,8 +270,9 @@ def _filter_datasets_for_workflow(
 )
 async def list_evaluation_datasets(
     workflow: str | None = None,
-    tenant: Annotated[TenantContext, Depends(get_tenant_context)] = None,
-):
+    *,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> ListEvaluationDatasetsResponse:
     """List repository and local dataset options for workflow evaluation."""
     if workflow:
         _require_langchain()
@@ -284,7 +285,7 @@ async def list_evaluation_datasets(
 
     if workflow:
         try:
-            workflow_def = load_workflow_config(workflow)
+            workflow_def: Any = load_workflow_config(workflow)
         except Exception as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -315,6 +316,7 @@ async def list_evaluation_datasets(
 
 @router.get(
     "/workflows/{workflow_name}/preview-dataset-inputs",
+    response_model=None,
     responses={
         404: {"description": "Workflow not found"},
         422: {
@@ -329,12 +331,13 @@ async def preview_dataset_inputs(
     dataset_source: str,
     dataset_id: str,
     sample_index: int = 0,
-    tenant: Annotated[TenantContext, Depends(get_tenant_context)] = None,
-):
+    *,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> dict[str, Any]:
     """Preview how dataset sample fields will map to workflow inputs."""
     _require_langchain()
     try:
-        workflow_def = load_workflow_config(workflow_name)
+        workflow_def: Any = load_workflow_config(workflow_name)
     except Exception as exc:
         raise HTTPException(
             status_code=404, detail=f"Workflow not found: {exc}"
@@ -410,7 +413,7 @@ async def list_dataset_samples(
     offset: int = 0,
     limit: int = 20,
     workflow: str | None = None,
-):
+) -> RedirectResponse:
     """List paginated dataset sample summaries.
 
     **DEPRECATED (Sprint B SB-1):** Use path-based URL instead:
@@ -437,7 +440,7 @@ async def get_dataset_sample_detail(
     dataset_id: str,
     sample_index: int = 0,
     workflow: str | None = None,
-):
+) -> RedirectResponse:
     """Get full detail for a single dataset sample.
 
     **DEPRECATED (Sprint B SB-1):** Use path-based URL instead:
@@ -481,13 +484,14 @@ def _load_sample_batch(
             return load_repository_dataset_samples(
                 dataset_id, offset=offset, limit=limit
             )
-        return _call_with_supported_kwargs(
+        batch: list[Any] = _call_with_supported_kwargs(
             load_local_dataset_samples,
             dataset_id,
             offset=offset,
             limit=limit,
             tenant_id=tenant_id,
         )
+        return batch
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
@@ -522,12 +526,13 @@ def _load_single_sample(
     try:
         if source == "repository":
             return load_repository_dataset_sample(dataset_id, sample_index=sample_index)
-        return _call_with_supported_kwargs(
+        loaded: tuple[dict[str, Any], dict[str, Any]] = _call_with_supported_kwargs(
             load_local_dataset_sample,
             dataset_id,
             sample_index=sample_index,
             tenant_id=tenant_id,
         )
+        return loaded
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
@@ -549,7 +554,7 @@ def _build_workflow_preview(
     if not (workflow and _LANGCHAIN_AVAILABLE):
         return None
     try:
-        workflow_def = load_workflow_config(workflow)
+        workflow_def: Any = load_workflow_config(workflow)
         compatible, _ = match_workflow_dataset(workflow_def, sample)
         if not compatible:
             return {"compatible": False}
@@ -583,8 +588,9 @@ async def list_dataset_samples_path_based(
     offset: int = 0,
     limit: int = 20,
     workflow: str | None = None,
-    tenant: Annotated[TenantContext, Depends(get_tenant_context)] = None,
-):
+    *,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> DatasetSampleListResponse:
     """List paginated dataset sample summaries (path-based URL).
 
     **New in Sprint B SB-1.** Replaces the query-param ``/sample-list`` endpoint.
@@ -638,8 +644,9 @@ async def get_dataset_sample_detail_path_based(
     dataset_id: str,
     sample_index: int,
     workflow: str | None = None,
-    tenant: Annotated[TenantContext, Depends(get_tenant_context)] = None,
-):
+    *,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> DatasetSampleDetailResponse:
     """Get full detail for a single dataset sample (path-based URL).
 
     **New in Sprint B SB-1.** Replaces the query-param ``/sample-detail`` endpoint.

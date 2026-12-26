@@ -274,12 +274,13 @@ def _load_dataset_sample(
                     "required for local datasets"
                 ),
             )
-        return _call_with_supported_kwargs(
+        loaded: tuple[dict[str, Any], dict[str, Any]] = _call_with_supported_kwargs(
             load_local_dataset_sample,
             dataset_ref,
             sample_index=evaluation.sample_index,
             tenant_id=tenant_id,
         )
+        return loaded
     return None, None
 
 

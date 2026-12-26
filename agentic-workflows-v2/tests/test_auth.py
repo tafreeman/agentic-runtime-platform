@@ -202,6 +202,12 @@ class TestWebSocketAuthHelpers:
         origins = get_allowed_origins()
         assert "http://localhost:5173" in origins
 
+    def test_get_allowed_origins_drops_an_entry_that_is_only_a_slash(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("AGENTIC_CORS_ORIGINS", "https://a.example/, /")
+        assert get_allowed_origins() == ["https://a.example"]
+
 
 class TestAPIKeyMiddlewareNoKey:
     """Tests when AGENTIC_API_KEY is not set (auth disabled)."""

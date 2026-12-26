@@ -753,7 +753,7 @@ def sorted_candidates(
             )
         )
 
-    def key(model: ModelCandidate):
+    def key(model: ModelCandidate) -> tuple[Any, ...]:
         primary = model.fit_score if sort_by == "fit" else getattr(model, sort_by)
         if sort_by == "release_date":
             primary = model.release_date.toordinal()

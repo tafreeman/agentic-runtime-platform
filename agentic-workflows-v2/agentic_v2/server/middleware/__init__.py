@@ -7,9 +7,9 @@ import logging
 import os
 from typing import Any
 
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,9 @@ class SanitizationASGIMiddleware(BaseHTTPMiddleware):
         passed through with sanitization disabled.
     """
 
-    async def dispatch(self, request: Request, call_next):  # type: ignore[override]
+    async def dispatch(
+        self, request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
         sanitizer = getattr(
             request.app.state, "sanitization", _SANITIZER_NOT_CONFIGURED
         )
@@ -139,7 +141,7 @@ class SanitizationASGIMiddleware(BaseHTTPMiddleware):
                 # Rebuild request with sanitized body
                 sanitized = result.sanitized_text.encode("utf-8")
 
-                async def receive():
+                async def receive() -> dict[str, Any]:
                     return {
                         "type": "http.request",
                         "body": sanitized,
