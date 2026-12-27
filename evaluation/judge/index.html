@@ -3338,8 +3338,9 @@ a reply of <code>1</code>, so check the <code>label</code> and <code>details</co
 <p>Call <code>evaluate(definition, inputs, output, model_override=None)</code>, which returns
 one float between <code>0.0</code> and <code>1.0</code>. A reply with no matching label returns
 <code>0.0</code>, but a failed provider call raises its exception, so catch it if you score
-many outputs. Always pass <code>model_override</code>, because the built-in definitions
-default to the retired <code>gh:gpt-4o</code>.</p>
+many outputs. The built-in definitions name no judge, so pass <code>model_override</code>
+or set <code>default_model</code> on the client, and a call with neither raises
+<code>ValueError</code>.</p>
 <h3 id="standardevaluator"><code>StandardEvaluator</code><a class="headerlink" href="#standardevaluator" title="Permanent link">&para;</a></h3>
 <p><code>StandardEvaluator.score_prompt()</code> rates a prompt's clarity, effectiveness,
 structure, specificity and completeness, and it returns a <code>StandardScore</code> on a
@@ -3355,17 +3356,16 @@ scale from 0 to 10.</p>
 </span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="n">temperature</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
 </span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="p">)</span>
 </span></code></pre></div>
-<p>Always pass <code>model</code>, because the default is <code>gh:gpt-4o</code>, a GitHub Models ID,
-and GitHub retired GitHub Models upstream on 2026-07-30. The default is one
-run, and when <code>runs</code> is greater than one the evaluator takes the median for
-each dimension to reduce variance between runs.</p>
+<p>Pass <code>model</code>, or set <code>default_model</code> on the client, because there is no built-in
+judge and a call with neither raises <code>ValueError</code>. The default is one run, and
+when <code>runs</code> is greater than one the evaluator takes the median for each
+dimension to reduce variance between runs.</p>
 <h3 id="patternevaluator"><code>PatternEvaluator</code><a class="headerlink" href="#patternevaluator" title="Permanent link">&para;</a></h3>
 <p><code>PatternEvaluator.score_pattern()</code> checks one of the patterns defined in
 <code>prompt_pattern.yaml</code>: <code>react</code>, <code>cove</code>, <code>reflexion</code>, or <code>rag</code>.</p>
 <p>It returns a <code>PatternScore</code> with universal scores, pattern-specific scores,
 hard-gate results, parse success counts and judge metadata. The default is one
-run, and the default model is also the retired <code>gh:gpt-4o</code>, so pass <code>model</code>
-here too.</p>
+run, and the judge model is chosen the same way as for <code>StandardEvaluator</code>.</p>
 <h2 id="using-judge-scores-responsibly">Using judge scores responsibly<a class="headerlink" href="#using-judge-scores-responsibly" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Keep the judge prompt and model version with the result.</li>
@@ -3402,7 +3402,7 @@ explains how runtime scores become pass or fail decisions.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 23:31:55 UTC">December 27, 2026</span>
   </span>
 
     

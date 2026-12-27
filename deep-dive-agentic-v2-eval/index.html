@@ -1308,6 +1308,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#choosing-the-judge-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing the judge model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#standardevaluator" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3184,6 +3195,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#choosing-the-judge-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing the judge model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#standardevaluator" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3410,15 +3432,27 @@ be at least 0.75 on its 0-1 scale. Failure messages from all runs are
 deduplicated, and their original order is kept.</p>
 <h3 id="qualityevaluator"><code>QualityEvaluator</code><a class="headerlink" href="#qualityevaluator" title="Permanent link">&para;</a></h3>
 <p>Each <code>LLMEvaluatorDefinition</code> holds a <code>name</code>, <code>system_prompt</code>,
-<code>prompt_template</code>, <code>choices</code>, and <code>model_id</code>, which defaults to <code>"gh:gpt-4o"</code>.
+<code>prompt_template</code>, <code>choices</code>, and an optional <code>model_id</code>.
 <code>evaluate(definition, inputs, output, model_override)</code> fills the
 template with <code>inputs</code> plus <code>completion=output</code> and calls the client at
 temperature 0.0.</p>
 <p><code>_load_definitions()</code> builds the five built-in definitions from
 <code>rubrics/quality.yaml</code> at import time, and every one uses the 1-5
-<code>STANDARD_CHOICES</code> scale. The shipped YAML sets no <code>model_id</code>, so every built-in
-definition uses the <code>gh:gpt-4o</code> model identifier by default. The known
-limitations at the end of this page explain why that matters.</p>
+<code>STANDARD_CHOICES</code> scale. The shipped YAML sets no <code>model_id</code>, so you choose the
+judge for every built-in definition, as described next.</p>
+<h3 id="choosing-the-judge-model">Choosing the judge model<a class="headerlink" href="#choosing-the-judge-model" title="Permanent link">&para;</a></h3>
+<p><code>PatternEvaluator</code>, <code>QualityEvaluator</code> and <code>StandardEvaluator</code> have no built-in
+judge, because scores from two different judges are not comparable and a hosted
+model can be retired. They use the first model they find in this order:</p>
+<ol>
+<li>the model you pass to the call (<code>model</code>, or <code>model_override</code> for
+   <code>QualityEvaluator</code>);</li>
+<li>the definition's <code>model_id</code> (<code>QualityEvaluator</code> only);</li>
+<li>the client's <code>default_model</code>, which you set with
+   <code>create_llm_client(model="ollama:llama3.2")</code>.</li>
+</ol>
+<p>When none of them names a model, the call raises <code>ValueError</code> before it sends
+anything.</p>
 <h3 id="standardevaluator"><code>StandardEvaluator</code><a class="headerlink" href="#standardevaluator" title="Permanent link">&para;</a></h3>
 <p><code>StandardScore</code> has 12 fields, which include the per-dimension <code>scores</code> (0-10),
 the <code>overall_score</code> (a plain mean), <code>grade</code>, and <code>passed</code>. It also records up to
@@ -3554,10 +3588,10 @@ are read by specific evaluators. The shipped rubrics are in
    and <code>StandardEvaluator</code> report the failed run with <code>print()</code> and skip it. A
    reply with no usable choice label still scores <code>0.0</code> in <code>QualityEvaluator</code>, so
    it looks the same as the lowest rating.</li>
-<li><strong>The built-in quality definitions default to <code>gh:gpt-4o</code>.</strong> GitHub Models was
-   retired upstream, so an explicit <code>gh:</code> model id fails at the network (see
-   <a href="../configuration/#model-providers">Configuration</a>). Pass <code>model_override</code> to
-   <code>evaluate()</code>.</li>
+<li><strong>A <code>gh:</code> judge still passes the model check but cannot answer.</strong> GitHub Models
+   was retired upstream, so an explicit <code>gh:</code> model id fails at the network (see
+   <a href="../configuration/#model-providers">Configuration</a>). Name a model from another
+   provider.</li>
 <li><strong>Dataset loading needs <code>agentic-runtime-tools</code> installed and importable.</strong> The
    lazy import defers the failure to first use, so call <code>list_benchmarks()</code> early
    in setup to check.</li>
@@ -3584,7 +3618,7 @@ are read by specific evaluators. The shipped rubrics are in
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 23:31:55 UTC">December 27, 2026</span>
   </span>
 
     
