@@ -233,6 +233,40 @@ describe("Sidebar", () => {
     expect(hint).toHaveTextContent("⌘");
     expect(hint).not.toHaveTextContent("Ctrl");
   });
+
+  it("updates the shortcuts legend and persists mode from the sidebar control", () => {
+    renderSidebar("/");
+
+    const legend = screen.getByTestId("sidebar-shortcuts-legend");
+    expect(legend).toHaveTextContent("j k");
+    expect(legend).toHaveTextContent("g+key");
+
+    const control = screen.getByTestId("sidebar-shortcut-control");
+    fireEvent.click(within(control).getByRole("radio", { name: "Alt+Shift" }));
+    expect(legend).toHaveTextContent("Alt+Shift+J/K");
+    expect(legend).toHaveTextContent("Alt+Shift+G");
+    expect(localStorage.getItem("ui_shortcut_mode")).toBe("modifier");
+
+    // Turning the switch off disables character shortcuts and updates the legend.
+    fireEvent.click(within(control).getByRole("switch", { name: "Key shortcuts" }));
+    expect(legend).toHaveTextContent("Character shortcuts off");
+    expect(localStorage.getItem("ui_shortcut_mode")).toBe("off");
+
+    // Turning the switch back on restores the previously active modifier mode.
+    fireEvent.click(within(control).getByRole("switch", { name: "Key shortcuts" }));
+    expect(localStorage.getItem("ui_shortcut_mode")).toBe("modifier");
+  });
+
+  it("keeps the shortcut control reachable with an accessible name when collapsed", () => {
+    renderSidebar("/");
+    fireEvent.click(screen.getByRole("button", { name: /collapse sidebar/i }));
+
+    const collapsedBtn = screen.getByRole("button", { name: /key shortcuts: single keys/i });
+    fireEvent.click(collapsedBtn);
+    expect(
+      screen.getByRole("button", { name: /key shortcuts: alt\+shift \+ key/i })
+    ).toBeInTheDocument();
+  });
 });
 
 describe("Sidebar mobile navigation", () => {
@@ -327,5 +361,19 @@ describe("Sidebar mobile navigation", () => {
     await waitFor(() => {
       expect(document.getElementById("main-content")).toHaveFocus();
     });
+  });
+
+  it("syncs shortcut mode changes between MobileNav sheet and Sidebar", async () => {
+    renderSidebar("/");
+
+    fireEvent.click(within(mobileNav()).getByRole("button", { name: /more destinations/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Go to" });
+    const mobileControl = within(dialog).getByTestId("mobile-shortcut-control");
+
+    fireEvent.click(within(mobileControl).getByRole("radio", { name: "Off" }));
+    expect(screen.getByTestId("sidebar-shortcuts-legend")).toHaveTextContent(
+      "Character shortcuts off"
+    );
+    expect(localStorage.getItem("ui_shortcut_mode")).toBe("off");
   });
 });

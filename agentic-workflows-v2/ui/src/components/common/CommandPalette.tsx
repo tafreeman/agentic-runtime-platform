@@ -12,6 +12,7 @@ import {
   CornerDownLeft,
   Database,
   Gauge,
+  Keyboard,
   LayoutDashboard,
   List,
   Radio,
@@ -21,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import PaletteShortcut from "../layout/PaletteShortcut";
+import { useShortcutMode, type ShortcutMode } from "../../hooks/useShortcutMode";
 
 /**
  * A single entry in the command palette. `run` performs the navigation; the
@@ -45,6 +47,7 @@ export default function CommandPalette() {
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+  const [shortcutMode, setShortcutMode] = useShortcutMode();
 
   const close = useCallback(() => {
     setOpen(false);
@@ -58,6 +61,14 @@ export default function CommandPalette() {
       close();
     },
     [navigate, close]
+  );
+
+  const chooseShortcutMode = useCallback(
+    (next: ShortcutMode) => {
+      setShortcutMode(next);
+      close();
+    },
+    [setShortcutMode, close]
   );
 
   const commands = useMemo<PaletteCommand[]>(
@@ -111,8 +122,29 @@ export default function CommandPalette() {
         icon: Gauge,
         run: () => goTo("/models"),
       },
+      {
+        id: "shortcuts-single",
+        label: "Shortcuts: Single-key mode",
+        hint: shortcutMode === "single" ? "active" : "single character keys",
+        icon: Keyboard,
+        run: () => chooseShortcutMode("single"),
+      },
+      {
+        id: "shortcuts-modifier",
+        label: "Shortcuts: Modifier mode (Alt+Shift)",
+        hint: shortcutMode === "modifier" ? "active" : "require Alt+Shift",
+        icon: Keyboard,
+        run: () => chooseShortcutMode("modifier"),
+      },
+      {
+        id: "shortcuts-off",
+        label: "Shortcuts: Turn off character shortcuts",
+        hint: shortcutMode === "off" ? "active" : "Esc & palette stay on",
+        icon: Keyboard,
+        run: () => chooseShortcutMode("off"),
+      },
     ],
-    [goTo]
+    [goTo, chooseShortcutMode, shortcutMode]
   );
 
   const results = useMemo(() => {

@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WorkflowsPage from "../pages/WorkflowsPage";
+import { setShortcutMode } from "../hooks/useShortcutMode";
 
 const mockUseWorkflows = vi.fn();
 const mockUseRuns = vi.fn();
@@ -155,5 +156,98 @@ describe("WorkflowsPage", () => {
 
     expect(screen.getByTestId("workflow-link-code_review")).toBeInTheDocument();
     expect(screen.queryByTestId("workflow-edit-code_review")).not.toBeInTheDocument();
+  });
+
+  describe("filter shortcut guards and modes", () => {
+    afterEach(() => {
+      act(() => setShortcutMode("single"));
+      localStorage.clear();
+    });
+
+    it("focuses the filter input on / in single mode and suppresses in typing targets and overlays", () => {
+      mockUseWorkflows.mockReturnValue({
+        data: ["code_review"],
+        isLoading: false,
+      });
+
+      render(
+        <MemoryRouter>
+          <textarea aria-label="Notes" />
+          <select aria-label="Chooser">
+            <option value="a">A</option>
+          </select>
+          <div contentEditable="true" tabIndex={0} data-testid="editable" />
+          <div role="dialog" tabIndex={-1} data-testid="modal" />
+          <WorkflowsPage />
+        </MemoryRouter>
+      );
+
+      const search = screen.getByLabelText("Filter workflows by name");
+      expect(search).toHaveAttribute("aria-keyshortcuts", "/");
+
+      // Suppressed in textarea, select, contenteditable, and open modal overlay.
+      for (const el of [
+        screen.getByLabelText("Notes"),
+        screen.getByLabelText("Chooser"),
+        screen.getByTestId("editable"),
+        screen.getByTestId("modal"),
+      ]) {
+        el.focus();
+        fireEvent.keyDown(el, { key: "/" });
+        expect(search).not.toHaveFocus();
+      }
+
+      // Fires at page level.
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      fireEvent.keyDown(window, { key: "/" });
+      expect(search).toHaveFocus();
+    });
+
+    it("blocks / and removes aria-keyshortcuts when shortcuts are off", () => {
+      setShortcutMode("off");
+      mockUseWorkflows.mockReturnValue({
+        data: ["code_review"],
+        isLoading: false,
+      });
+
+      render(
+        <MemoryRouter>
+          <WorkflowsPage />
+        </MemoryRouter>
+      );
+
+      const search = screen.getByLabelText("Filter workflows by name");
+      expect(search).not.toHaveAttribute("aria-keyshortcuts");
+      fireEvent.keyDown(window, { key: "/" });
+      expect(search).not.toHaveFocus();
+    });
+
+    it("requires Alt+Shift+/ and updates aria-keyshortcuts in modifier mode", () => {
+      setShortcutMode("modifier");
+      mockUseWorkflows.mockReturnValue({
+        data: ["code_review"],
+        isLoading: false,
+      });
+
+      render(
+        <MemoryRouter>
+          <WorkflowsPage />
+        </MemoryRouter>
+      );
+
+      const search = screen.getByLabelText("Filter workflows by name");
+      expect(search).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+/");
+
+      fireEvent.keyDown(window, { key: "/" });
+      expect(search).not.toHaveFocus();
+
+      fireEvent.keyDown(window, {
+        key: "?",
+        code: "Slash",
+        altKey: true,
+        shiftKey: true,
+      });
+      expect(search).toHaveFocus();
+    });
   });
 });
