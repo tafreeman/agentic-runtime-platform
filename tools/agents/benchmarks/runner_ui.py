@@ -232,7 +232,7 @@ def select_model() -> str | None:
             "    python -m tools.llm.model_probe --discover --force -o discovery_results.json"
         )
         print()
-        return prompt_input("Enter model ID manually (e.g., 'gh:gpt-4o-mini')")
+        return prompt_input("Enter model ID manually (e.g., 'ollama:qwen2.5-coder')")
 
     all_models: list[str] = []
     print()

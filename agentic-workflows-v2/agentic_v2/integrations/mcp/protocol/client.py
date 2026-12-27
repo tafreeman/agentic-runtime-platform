@@ -2,14 +2,26 @@
 MCP Protocol Client - JSON-RPC correlation and timeout management.
 
 Handles request/response matching, notification dispatching, and timeout enforcement.
-Strictly separated from transport layer (doesn't know about WebSocket vs stdio).
+Strictly separated from transport layer (doesn't know about WebSocket, HTTP or stdio).
 """
 
 import asyncio
 import logging
 from typing import Any, Callable, Union
 
-from agentic_v2.integrations.mcp.protocol.messages import MessageBuilder
+from agentic_v2.integrations.mcp.protocol.messages import (
+    DEFAULT_CLIENT_INFO,
+    ErrorCode,
+    MessageBuilder,
+)
+from agentic_v2.integrations.mcp.protocol.versions import (
+    CURRENT_VERSION,
+    HANDSHAKE_VERSIONS,
+    META_CLIENT_CAPABILITIES,
+    META_CLIENT_INFO,
+    META_PROTOCOL_VERSION,
+    META_SERVER_INFO,
+)
 from agentic_v2.integrations.mcp.transports.base import McpTransport
 from agentic_v2.integrations.mcp.types import (
     JsonRpcMessage,
@@ -25,7 +37,15 @@ logger = logging.getLogger(__name__)
 # Timeout constants (matching claude-code-main patterns)
 DEFAULT_REQUEST_TIMEOUT = 60.0  # 60s for general requests
 INITIALIZE_TIMEOUT = 30.0  # 30s for initialize handshake
+DISCOVER_TIMEOUT = 10.0  # 10s for a server to say it has the current protocol
 TOOL_CALL_TIMEOUT = 120.0  # 2 minutes for tool execution
+
+# Only a server with the current protocol answers with these.
+_CURRENT_ERRORS = (
+    ErrorCode.HEADER_MISMATCH,
+    ErrorCode.MISSING_CLIENT_CAPABILITY,
+    ErrorCode.UNSUPPORTED_PROTOCOL_VERSION,
+)
 
 
 class McpTimeoutError(Exception):
@@ -35,9 +55,29 @@ class McpTimeoutError(Exception):
 
 
 class McpProtocolError(Exception):
-    """Raised when protocol-level error occurs."""
+    """Raised when protocol-level error occurs.
 
-    pass
+    ``code`` and ``data`` come from the server's JSON-RPC error, if there was
+    one.
+    """
+
+    def __init__(self, message: str, code: int | None = None, data: Any = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.data = data
+
+
+class McpProbeClosedError(McpProtocolError):
+    """Raised when the connection closes instead of answering the first question.
+
+    The server may be one that accepts nothing before ``initialize``.
+    """
+
+
+def _offers_handshake(error_data: Any) -> bool:
+    """Return True when a version error lists a version that has a handshake."""
+    supported = error_data.get("supported") if isinstance(error_data, dict) else None
+    return any(version in HANDSHAKE_VERSIONS for version in supported or ())
 
 
 def _declares(capabilities: dict[str, Any], name: str) -> bool:
@@ -70,8 +110,12 @@ class McpProtocolClient:
         self._pending_requests: dict[Union[str, int], asyncio.Future] = {}
         self._notification_handlers: dict[str, Callable[[dict[str, Any]], None]] = {}
         self._initialized = False
+        self._transport_closed = False
         self._capabilities: McpCapabilities | None = None
         self._server_info: McpServerInfo | None = None
+        self._protocol_version: str | None = None
+        # Added to every request once the server is known to need it.
+        self._request_meta: dict[str, Any] = {}
 
         # Wire up transport event handlers
         self.transport.on_message = self._handle_message
@@ -91,27 +135,119 @@ class McpProtocolClient:
         self,
         client_info: dict[str, str] | None = None,
         capabilities: dict[str, Any] | None = None,
+        handshake_only: bool = False,
     ) -> McpServerInfo:
-        """Perform MCP initialize handshake.
+        """Agree on a protocol version with the server.
+
+        Asks for the current protocol first, which has no handshake, and
+        performs the ``initialize`` handshake with a server that lacks it.
 
         Args:
             client_info: Client name and version
             capabilities: Client capabilities to advertise
+            handshake_only: Skip the first question, for a server that stops
+                when it gets anything but ``initialize``.
 
         Returns:
-            Server info from initialize response
+            Server info from the server's answer
 
         Raises:
-            McpTimeoutError: If handshake times out.
-            McpProtocolError: If handshake fails.
+            McpTimeoutError: If the handshake times out.
+            McpProbeClosedError: If the connection closes at the first question.
+            McpProtocolError: If there is no protocol version in common.
+        """
+        client_info = client_info or DEFAULT_CLIENT_INFO
+        capabilities = capabilities or {}
+        result = (
+            None if handshake_only else await self._discover(client_info, capabilities)
+        )
+        if result is not None:
+            self._protocol_version = CURRENT_VERSION
+            server_info = (result.get("_meta") or {}).get(META_SERVER_INFO)
+        else:
+            result = await self._handshake(client_info, capabilities)
+            server_info = result.get("serverInfo")
+
+        # A server declares a capability by sending an object for it, which
+        # may be empty, so presence is what counts.
+        server_caps = result.get("capabilities") or {}
+        self._capabilities = McpCapabilities(
+            tools=_declares(server_caps, "tools"),
+            resources=_declares(server_caps, "resources"),
+            prompts=_declares(server_caps, "prompts"),
+            logging=_declares(server_caps, "logging"),
+            experimental=server_caps.get("experimental") or {},
+        )
+
+        server_info = server_info or {}
+        self._server_info = McpServerInfo(
+            name=server_info.get("name", "unknown"),
+            version=server_info.get("version", "unknown"),
+            instructions=result.get("instructions"),
+        )
+
+        self._initialized = True
+        logger.info(
+            f"Initialized MCP server: {self._server_info.name} "
+            f"v{self._server_info.version} (protocol {self._protocol_version})"
+        )
+        logger.debug(f"Server capabilities: {self._capabilities}")
+
+        return self._server_info
+
+    async def _discover(
+        self, client_info: dict[str, str], capabilities: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Ask whether the server has the current protocol.
+
+        Returns:
+            The server's description of itself, or None if it needs the
+            handshake. After an answer, every request says which version it uses.
+
+        Raises:
+            McpProbeClosedError: If the connection closes instead.
+            McpProtocolError: If the server is newer than this client.
+        """
+        self._request_meta = {
+            META_PROTOCOL_VERSION: CURRENT_VERSION,
+            META_CLIENT_INFO: client_info,
+            META_CLIENT_CAPABILITIES: capabilities,
+        }
+        timeout = min(DISCOVER_TIMEOUT, INITIALIZE_TIMEOUT)
+        try:
+            result = await self.request("server/discover", timeout=timeout)
+            if isinstance(result, dict) and CURRENT_VERSION in (
+                result.get("supportedVersions") or ()
+            ):
+                return result
+            reason = "no current version offered"
+        except TimeoutError:
+            reason = "no answer"
+        except McpProtocolError as e:
+            if self._transport_closed:
+                raise McpProbeClosedError(str(e)) from e
+            if e.code in _CURRENT_ERRORS and not _offers_handshake(e.data):
+                raise McpProtocolError(f"{e} {e.data or ''}".rstrip(), e.code) from e
+            reason = str(e)
+        self._request_meta = {}
+        logger.debug("Falling back to the initialize handshake: %s", reason)
+        return None
+
+    async def _handshake(
+        self, client_info: dict[str, str], capabilities: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Perform the handshake that servers before 2026-07-28 need.
+
+        Raises:
+            McpTimeoutError: If the server does not answer in time.
+            McpProtocolError: If the server answers with an unknown version.
         """
         request = MessageBuilder.create_initialize_request(
             client_info=client_info,
             capabilities=capabilities,
         )
-
         try:
-            response = await self.request(
+            result: dict[str, Any] = await self.request(
                 request.method,
                 request.params,
                 timeout=INITIALIZE_TIMEOUT,
@@ -121,36 +257,17 @@ class McpProtocolClient:
                 f"Initialize handshake timed out after {INITIALIZE_TIMEOUT}s"
             ) from e
 
-        # Parse server capabilities. A server declares one by sending an object
-        # for it, which may be empty, so presence is what counts.
-        server_caps = response.get("capabilities") or {}
-        self._capabilities = McpCapabilities(
-            tools=_declares(server_caps, "tools"),
-            resources=_declares(server_caps, "resources"),
-            prompts=_declares(server_caps, "prompts"),
-            logging=_declares(server_caps, "logging"),
-            experimental=server_caps.get("experimental") or {},
-        )
-
-        # Parse server info
-        server_info_data = response.get("serverInfo", {})
-        self._server_info = McpServerInfo(
-            name=server_info_data.get("name", "unknown"),
-            version=server_info_data.get("version", "unknown"),
-            instructions=response.get("instructions"),
-        )
+        version = result.get("protocolVersion")
+        if version not in HANDSHAKE_VERSIONS:
+            raise McpProtocolError(
+                f"Server answered with unknown protocol version {version!r}"
+            )
+        self._protocol_version = version
 
         # The handshake ends with this notification. Servers refuse other
         # requests until they have it.
         await self.notify("notifications/initialized")
-
-        self._initialized = True
-        logger.info(
-            f"Initialized MCP server: {self._server_info.name} v{self._server_info.version}"
-        )
-        logger.debug(f"Server capabilities: {self._capabilities}")
-
-        return self._server_info
+        return result
 
     async def request(
         self,
@@ -170,8 +287,10 @@ class McpProtocolClient:
 
         Raises:
             asyncio.TimeoutError: If request times out.
-            McpProtocolError: If server returns error.
+            McpProtocolError: If server returns error, or asks for input.
         """
+        if self._request_meta:
+            params = {**(params or {}), "_meta": self._request_meta}
         request = MessageBuilder.create_request(method, params)
         request_id = request.id
 
@@ -187,7 +306,6 @@ class McpProtocolClient:
             # Wait for response with timeout
             async with asyncio.timeout(timeout_value):
                 result = await future
-            return result
 
         except TimeoutError:
             logger.warning(f"Request {method} timed out after {timeout_value}s")
@@ -197,6 +315,13 @@ class McpProtocolClient:
             # Runs on success, error, timeout AND outer cancellation
             # (CancelledError is a BaseException and skips ``except Exception``).
             self._pending_requests.pop(request_id, None)
+            if not future.done() or future.cancelled():
+                self.transport.abandon(request_id)
+
+        if isinstance(result, dict) and result.get("resultType") == "input_required":
+            # This client declares no capabilities, so no server should ask.
+            raise McpProtocolError(f"{method} asked for input that nobody can give")
+        return result
 
     async def call_tool(
         self,
@@ -293,8 +418,13 @@ class McpProtocolClient:
         return self._server_info
 
     @property
+    def protocol_version(self) -> str | None:
+        """Get the protocol version in use (available after initialize)."""
+        return self._protocol_version
+
+    @property
     def is_initialized(self) -> bool:
-        """Check if initialize handshake completed."""
+        """Check if the server is ready for requests."""
         return self._initialized
 
     def _handle_message(self, message: JsonRpcMessage) -> None:
@@ -332,7 +462,9 @@ class McpProtocolClient:
         if response.error:
             error = response.error
             error_msg = f"MCP error {error.get('code')}: {error.get('message')}"
-            future.set_exception(McpProtocolError(error_msg))
+            future.set_exception(
+                McpProtocolError(error_msg, error.get("code"), error.get("data"))
+            )
         else:
             future.set_result(response.result)
 
@@ -376,6 +508,7 @@ class McpProtocolClient:
         Handle transport closure - reject all pending requests.
         """
         logger.info("Transport closed")
+        self._transport_closed = True
 
         # Reject all pending requests. Snapshot the items first: set_exception()
         # can schedule callbacks that pop() from _pending_requests, which would

@@ -18,11 +18,6 @@ from typing import Any
 
 from .datasets import BENCHMARK_DEFINITIONS, BenchmarkDefinition, BenchmarkType
 
-# ---------------------------------------------------------------------------
-# String constants (extracted to satisfy python:S1192)
-# ---------------------------------------------------------------------------
-MODEL_GH_GPT4O_MINI: str = "gh:gpt-4o-mini"
-
 
 @dataclass
 class BenchmarkConfig:
@@ -39,7 +34,8 @@ class BenchmarkConfig:
         task_ids: Explicit list of task IDs to evaluate.
         difficulty: Filter tasks by difficulty label.
         tags: Filter tasks by tag membership.
-        model: Primary LLM model identifier.
+        model: Primary LLM model identifier. Required to run; there is no
+            default, because a hosted id can be retired.
         fallback_models: Ordered fallback chain if primary fails.
         workflow: Orchestration strategy name.
         agents: Agent roles to participate in the workflow.
@@ -65,7 +61,7 @@ class BenchmarkConfig:
     tags: list[str] = field(default_factory=list)  # Filter by tags
 
     # Model configuration
-    model: str = MODEL_GH_GPT4O_MINI  # Default model
+    model: str = ""  # Required to run: validate_config rejects an empty one
     fallback_models: list[str] = field(default_factory=list)  # Fallback chain
 
     # Agent workflow
@@ -182,7 +178,7 @@ class BenchmarkRegistry:
     def create_config(
         cls,
         benchmark_id: str,
-        model: str = MODEL_GH_GPT4O_MINI,
+        model: str = "",
         limit: int | None = None,
         **kwargs,
     ) -> BenchmarkConfig:
@@ -205,7 +201,11 @@ class BenchmarkRegistry:
 
         # Check model format
         valid_prefixes = ["gh:", "local:", "ollama:", "aitk:", "openai:", "anthropic:"]
-        if not any(config.model.startswith(p) for p in valid_prefixes):
+        if not config.model:
+            errors.append(
+                "No model given. Pass one, for example --model ollama:qwen2.5-coder"
+            )
+        elif not any(config.model.startswith(p) for p in valid_prefixes):
             errors.append(f"Model should start with one of: {valid_prefixes}")
 
         # Check workflow
@@ -225,14 +225,12 @@ class BenchmarkRegistry:
 PRESET_CONFIGS: dict[str, BenchmarkConfig] = {
     "quick-test": BenchmarkConfig(
         benchmark_id="humaneval",
-        model=MODEL_GH_GPT4O_MINI,
         limit=5,
         workflow="multi-agent",
         verbose=True,
     ),
     "swe-bench-eval": BenchmarkConfig(
         benchmark_id="swe-bench-lite",
-        model="gh:gpt-4o",
         limit=50,
         workflow="multi-agent",
         timeout_seconds=600,
@@ -246,7 +244,6 @@ PRESET_CONFIGS: dict[str, BenchmarkConfig] = {
     ),
     "full-eval": BenchmarkConfig(
         benchmark_id="swe-bench-verified",
-        model="gh:gpt-4o",
         parallel=True,
         max_workers=4,
         timeout_seconds=900,
@@ -263,6 +260,6 @@ def get_preset(name: str) -> BenchmarkConfig | None:
 def list_presets() -> dict[str, str]:
     """List available preset configurations."""
     return {
-        name: f"{cfg.benchmark_id} with {cfg.model}"
+        name: f"{cfg.benchmark_id} with {cfg.model or 'the model you pass'}"
         for name, cfg in PRESET_CONFIGS.items()
     }

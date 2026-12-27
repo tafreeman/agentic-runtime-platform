@@ -77,7 +77,7 @@ evaluation package lists:
 - `custom-local`
 
 Run a small sample first, and always pass `--model` and `--workflow`, because
-neither the default model nor the default workflow works today:
+there is no default model and the default workflow does not work today:
 
 ```powershell
 python -m tools.agents.benchmarks.runner `
@@ -87,10 +87,10 @@ python -m tools.agents.benchmarks.runner `
   --workflow single-agent
 ```
 
-The default model is `gh:gpt-4o-mini`, a GitHub Models ID, and GitHub Models
-was retired upstream on 2026-07-30. Running the command with no arguments
-starts an interactive prompt instead of a run, so scripts and CI jobs should
-always pass `--benchmark` and the options above.
+Without `--model`, the run stops with a configuration error before it loads any
+tasks. Running the command with no arguments starts an interactive prompt
+instead of a run, so scripts and CI jobs should always pass `--benchmark` and
+the options above.
 
 Configuration validation accepts the prefixes `gh:`, `local:`, `ollama:`,
 `aitk:`, `openai:` and `anthropic:`. The runner sends tasks through the shared
@@ -115,8 +115,8 @@ is also a weak grader.
 
 ### Presets
 
-Inspect the presets before you run one, because each preset sets the model,
-benchmark and workflow for you:
+Inspect the presets before you run one, because each preset sets the benchmark
+and workflow for you, and `local-dev` sets the model too:
 
 ```powershell
 python -m tools.agents.benchmarks.runner --presets
@@ -124,7 +124,7 @@ python -m tools.agents.benchmarks.runner --presets
 
 The current presets are `quick-test`, `swe-bench-eval`, `local-dev` and
 `full-eval`. All four use the `multi-agent` workflow, so none of them runs as
-shipped, and three of them also name `gh:` models. `--model`, `--benchmark`
+shipped, and all but `local-dev` also need `--model`. `--model`, `--benchmark`
 and `--limit` override a preset, but `--workflow` does not. Until the
 orchestrator exists, copy a preset's settings into a `BenchmarkConfig` with
 `workflow="single-agent"` (see the Python API below).

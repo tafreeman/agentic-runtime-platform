@@ -11,10 +11,10 @@ Usage:
     python -m tools.agents.benchmarks.runner
 
     # Direct mode with arguments
-    python -m tools.agents.benchmarks.runner --benchmark humaneval --model gh:gpt-4o-mini --limit 5
+    python -m tools.agents.benchmarks.runner --benchmark humaneval --model ollama:qwen2.5-coder --limit 5
 
     # Use preset configuration
-    python -m tools.agents.benchmarks.runner --preset quick-test
+    python -m tools.agents.benchmarks.runner --preset quick-test --model ollama:qwen2.5-coder
 
 CLI subcommand handlers (cmd_* functions) live in :mod:`runner_commands`;
 :func:`run_benchmark` and its helpers live in :mod:`runner_core` and are
@@ -41,6 +41,7 @@ from tools.agents.benchmarks.loader import load_benchmark
 from tools.agents.benchmarks.registry import (
     PRESET_CONFIGS,
     BenchmarkConfig,
+    BenchmarkRegistry,
 )
 
 # ---------------------------------------------------------------------------
@@ -103,11 +104,11 @@ Examples:
   Interactive mode:
     python -m tools.agents.benchmarks.runner
 
-  Run HumanEval with GPT-4o-mini:
-    python -m tools.agents.benchmarks.runner --benchmark humaneval --model gh:gpt-4o-mini --limit 5
+  Run HumanEval with a local model:
+    python -m tools.agents.benchmarks.runner --benchmark humaneval --model ollama:qwen2.5-coder --limit 5
 
   Use a preset:
-    python -m tools.agents.benchmarks.runner --preset quick-test
+    python -m tools.agents.benchmarks.runner --preset quick-test --model ollama:qwen2.5-coder
 
   List available benchmarks:
     python -m tools.agents.benchmarks.runner --list
@@ -165,8 +166,8 @@ Examples:
         "--model",
         "-m",
         type=str,
-        default="gh:gpt-4o-mini",
-        help="Model to use",
+        default="",
+        help="Model to use, for example ollama:qwen2.5-coder (required to run)",
     )
     parser.add_argument(
         "--workflow",
@@ -269,7 +270,7 @@ def _apply_preset_overrides(
     config = preset
     if args.benchmark != "custom-local":
         config.benchmark_id = args.benchmark
-    if args.model != "gh:gpt-4o-mini":
+    if args.model:
         config.model = args.model
     if args.limit:
         config.limit = args.limit
@@ -286,6 +287,13 @@ def _handle_preset_run(args: argparse.Namespace) -> None:
         return
 
     config = _apply_preset_overrides(preset, args)
+    errors = BenchmarkRegistry.validate_config(config)
+    if errors:
+        print("Configuration errors:")
+        for err in errors:
+            print(f"  - {err}")
+        return
+
     results = run_benchmark(config)
 
     if args.output:
