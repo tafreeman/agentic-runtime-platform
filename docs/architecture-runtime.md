@@ -434,7 +434,8 @@ validated:
   returns `None` when tracing is off, and call sites guard with `if _tracer:`.
   Spans include `engine.execute` (the top-level workflow span) and
   `agent.<name>` (one per `BaseAgent.run()`), and `shutdown_tracing()` flushes
-  them on server shutdown.
+  them on server shutdown. `integrations/genai_attributes.py` holds the standard
+  attribute names that these spans carry.
 - **Metrics** (`integrations/metrics.py`). `AGENTIC_METRICS=1` enables a
   Prometheus-compatible `/metrics` endpoint, although the module is a no-op when
   `opentelemetry-exporter-prometheus` is not installed. `MetricsMiddleware`

@@ -15,9 +15,12 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from .base import TraceAdapter
+from .genai_attributes import ERROR_TYPE, agent_attributes
 from .tracing import NullTraceAdapter
 
 logger = logging.getLogger(__name__)
@@ -170,6 +173,22 @@ def get_tracer() -> Any:
             return None
 
     return _tracer_instance
+
+
+@contextmanager
+def agent_span(tracer: Any, agent_name: str) -> Iterator[None]:
+    """Wrap one agent run in a span, or do nothing when *tracer* is ``None``."""
+    if tracer is None:
+        yield
+        return
+    with tracer.start_as_current_span(
+        f"agent.{agent_name}", attributes=agent_attributes(agent_name)
+    ) as span:
+        try:
+            yield
+        except Exception as e:
+            span.set_attribute(ERROR_TYPE, type(e).__qualname__)
+            raise
 
 
 def create_trace_adapter() -> TraceAdapter:
