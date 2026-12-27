@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import shlex
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -62,12 +63,107 @@ def _command_name(program: str) -> str:
     return name
 
 
+def _has_path_qualifier(raw: str) -> bool:
+    """Return True if *raw* contains any directory separator or drive prefix."""
+    return (
+        "/" in raw
+        or "\\" in raw
+        or ":" in raw
+        or raw in {".", ".."}
+        or Path(raw).name != raw
+    )
+
+
+def _safe_search_path(raw_path: str) -> str:
+    """Return a sanitized PATH string with empty and relative entries removed."""
+    entries: list[str] = []
+    for entry in raw_path.split(os.pathsep):
+        cleaned = entry.strip()
+        if not cleaned or cleaned in {".", "./", ".\\"}:
+            continue
+        if not Path(cleaned).is_absolute():
+            continue
+        entries.append(cleaned)
+    return os.pathsep.join(entries)
+
+
+def resolve_shell_executable(
+    program: str,
+    *,
+    cwd: str | Path | None = None,
+    env: dict[str, str] | None = None,
+) -> str:
+    """Resolve a validated bare command name via the sanitized subprocess PATH.
+
+    Strips empty, ``.``, and relative ``PATH`` entries so executables in the
+    working directory cannot shadow system commands, and rejects any resolved
+    binary (or symlink target) located inside *cwd*.
+    """
+    raw = program.strip()
+    if not raw or _has_path_qualifier(raw):
+        raise ValueError(
+            f"Path-qualified executable '{raw}' is not permitted; "
+            "invoke bare allowlisted command names only."
+        )
+
+    effective_env = env if env is not None else minimal_subprocess_env()
+    raw_path = ""
+    for key, value in effective_env.items():
+        if key.upper() == "PATH":
+            raw_path = value
+            break
+
+    safe_path = _safe_search_path(raw_path)
+    if not safe_path:
+        raise FileNotFoundError(
+            f"Executable '{raw}' could not be resolved: PATH has no usable directories."
+        )
+
+    cwd_resolved = Path(cwd).resolve() if cwd is not None else Path.cwd().resolve()
+
+    filtered_entries: list[str] = []
+    for entry in safe_path.split(os.pathsep):
+        try:
+            entry_resolved = Path(entry).resolve()
+        except OSError:
+            continue
+        if entry_resolved == cwd_resolved:
+            continue
+        filtered_entries.append(entry)
+
+    search_path = os.pathsep.join(filtered_entries)
+    if not search_path:
+        raise FileNotFoundError(f"Executable '{raw}' could not be resolved from PATH.")
+
+    resolved = shutil.which(raw, path=search_path)
+    if not resolved:
+        raise FileNotFoundError(f"Executable '{raw}' was not found on PATH.")
+
+    resolved_path = Path(resolved)
+    resolved_real = resolved_path.resolve()
+
+    # Guard against Windows shutil.which searching os.curdir first, or symlinks
+    # pointing into the untrusted working directory.
+    if (
+        resolved_path.parent.resolve() == cwd_resolved
+        or resolved_real == cwd_resolved
+        or resolved_real.is_relative_to(cwd_resolved)
+    ):
+        raise ValueError(
+            f"Resolved executable '{resolved}' for command '{raw}' is inside "
+            f"working directory '{cwd_resolved}' and is not permitted."
+        )
+
+    return str(resolved_path)
+
+
 def shell_policy_error(program: str, args: list[str] | None = None) -> str | None:
     """Return a policy error for disallowed shell execution, if any."""
-    if not program.strip():
+    raw = program.strip()
+    if not raw:
         return "Command must not be empty"
 
-    exe = _command_name(program)
+    exe = _command_name(raw)
     if not exe:
         return "Command must not be empty"
 
@@ -81,6 +177,12 @@ def shell_policy_error(program: str, args: list[str] | None = None) -> str | Non
         or "\\" in lowered_args  # bare Windows root, e.g. rmdir \
     ):
         return f"Dangerous shell command blocked: {exe}"
+
+    if _has_path_qualifier(raw):
+        return (
+            f"Path-qualified executable '{raw}' (basename '{exe}') is not permitted; "
+            "invoke bare allowlisted command names only."
+        )
 
     allowed = _load_shell_allowlist()
     if allowed is None:
@@ -226,14 +328,24 @@ class ShellTool(BaseTool):
                     metadata={"cwd": cwd},
                 )
 
+            env = minimal_subprocess_env()
+            try:
+                resolved_program = resolve_shell_executable(
+                    cmd_list[0], cwd=cwd_path, env=env
+                )
+            except (ValueError, FileNotFoundError) as exc:
+                return ToolResult(success=False, error=str(exc))
+
+            exec_argv = [resolved_program, *cmd_list[1:]]
+
             # Execute command without a shell so user input cannot be reinterpreted.
             if capture_output:
                 process = await asyncio.create_subprocess_exec(
-                    *cmd_list,
+                    *exec_argv,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
                     cwd=str(cwd_path),
-                    env=minimal_subprocess_env(),
+                    env=env,
                 )
 
                 try:
@@ -270,9 +382,9 @@ class ShellTool(BaseTool):
             else:
                 # Fire and forget mode
                 process = await asyncio.create_subprocess_exec(
-                    *cmd_list,
+                    *exec_argv,
                     cwd=str(cwd_path),
-                    env=minimal_subprocess_env(),
+                    env=env,
                 )
 
                 return ToolResult(
@@ -360,20 +472,28 @@ class ShellExecTool(BaseTool):
                     success=False, error=f"Working directory does not exist: {cwd}"
                 )
 
-            cmd_list = [program]
-            if args:
-                cmd_list.extend(args)
-
             policy_error = shell_policy_error(program, args)
             if policy_error is not None:
                 return ToolResult(success=False, error=policy_error)
+
+            env = minimal_subprocess_env()
+            try:
+                resolved_program = resolve_shell_executable(
+                    program, cwd=cwd_path, env=env
+                )
+            except (ValueError, FileNotFoundError) as exc:
+                return ToolResult(success=False, error=str(exc))
+
+            cmd_list = [resolved_program]
+            if args:
+                cmd_list.extend(args)
 
             process = await asyncio.create_subprocess_exec(
                 *cmd_list,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 cwd=str(cwd_path),
-                env=minimal_subprocess_env(),
+                env=env,
             )
 
             try:

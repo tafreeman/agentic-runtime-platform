@@ -27,7 +27,11 @@ if TYPE_CHECKING:
 from ..security.test_write_guard import check_test_file_write_blocked
 from ..security.url_guard import pin_request_target, validate_url_pinned
 from ..settings import get_settings
-from ..tools.builtin.shell_ops import shell_policy_error, split_command
+from ..tools.builtin.shell_ops import (
+    resolve_shell_executable,
+    shell_policy_error,
+    split_command,
+)
 from ..tools.subprocess_utils import minimal_subprocess_env
 from ..utils.path_safety import ensure_within_base
 from ..utils.sync_bridge import run_sync
@@ -499,10 +503,16 @@ def shell_run(command: str, cwd: str | None = None, timeout: int = 30) -> str:
     if policy_error is not None:
         return f"ERROR: {policy_error}"
     try:
+        env = minimal_subprocess_env()
+        resolved_program = resolve_shell_executable(
+            argv[0],
+            cwd=cwd if cwd is not None else os.getcwd(),
+            env=env,
+        )
         result = subprocess.run(
-            argv,
+            [resolved_program, *argv[1:]],
             shell=False,
-            env=minimal_subprocess_env(),
+            env=env,
             capture_output=True,
             text=True,
             cwd=cwd,
