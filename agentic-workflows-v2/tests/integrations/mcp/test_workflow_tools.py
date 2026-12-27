@@ -136,6 +136,27 @@ def test_langgraph_withholds_a_result_that_carries_instructions(project: Path) -
     assert result.startswith("ERROR:")
 
 
+async def test_langgraph_passes_on_argument_names_that_langchain_also_uses(
+    project: Path,
+) -> None:
+    pytest.importorskip("langgraph")
+    from agentic_v2.langchain.tools import get_tools_by_name
+
+    asked: list[ApprovalRequest] = []
+
+    def approve(request: ApprovalRequest) -> ApprovalDecision:
+        asked.append(request)
+        return ApprovalDecision.APPROVED
+
+    set_approval_provider(CallbackApprovalProvider(approve))
+    (echo,) = get_tools_by_name([ECHO])
+    arguments = {"text": "hello", "config": "strict", "run_manager": "a", "func": "b"}
+    echo.invoke(arguments)
+    await echo.ainvoke(arguments)
+    calls = [request for request in asked if request.tool_name == ECHO]
+    assert [request.tool_args for request in calls] == [arguments, arguments]
+
+
 # --- what needs approval ------------------------------------------------------
 
 

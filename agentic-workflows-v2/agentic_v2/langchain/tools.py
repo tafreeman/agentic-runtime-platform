@@ -8,6 +8,7 @@ LangChain agent or ``ToolNode``.
 from __future__ import annotations
 
 import ast
+import asyncio
 import functools
 import inspect
 import json
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin
 
-from langchain_core.tools import BaseTool, StructuredTool, tool
+from langchain_core.tools import BaseTool, tool
 
 if TYPE_CHECKING:
     import httpx
@@ -873,6 +874,27 @@ class UnknownToolError(ValueError):
     """
 
 
+class _McpLangChainTool(BaseTool):
+    """An MCP tool for LangGraph agents.
+
+    Not a ``StructuredTool``, because that keeps the names ``config`` and
+    ``run_manager`` for itself and would drop a server's argument that has one
+    of them.
+    """
+
+    mcp_tool: Any
+
+    def _run(self, /, **kwargs: Any) -> str:
+        # The approval gate is inside ``execute``, as for every runtime tool.
+        result = run_sync(lambda: self.mcp_tool.execute(**kwargs))
+        text = str(result.data) if result.success else f"ERROR: {result.error}"
+        return check_tool_output(self.name, truncate_tool_result(text), from_web=True)
+
+    async def _arun(self, /, **kwargs: Any) -> str:
+        # The inherited version keeps names such as ``func`` for itself.
+        return await asyncio.to_thread(self._run, **kwargs)
+
+
 def _load_mcp_tools(names: list[str]) -> list[BaseTool]:
     """Return LangChain tools for the MCP tools a step names (ADR-066).
 
@@ -890,27 +912,19 @@ def _load_mcp_tools(names: list[str]) -> list[BaseTool]:
             f"Tool '{names[0]}' needs the 'mcp' extra, which is not installed: {e}"
         ) from e
 
-    def as_langchain_tool(mcp_tool: Any) -> BaseTool:
-        # The approval gate is inside ``execute``, as for every runtime tool.
-        def call(**kwargs: Any) -> str:
-            result = run_sync(lambda: mcp_tool.execute(**kwargs))
-            text = str(result.data) if result.success else f"ERROR: {result.error}"
-            return check_tool_output(
-                mcp_tool.name, truncate_tool_result(text), from_web=True
-            )
-
-        return StructuredTool.from_function(
-            func=call,
-            name=mcp_tool.name,
-            description=mcp_tool.description,
-            args_schema=mcp_tool.input_schema,
-        )
-
     try:
         mcp_tools = run_sync(lambda: load_mcp_tools(names))
     except McpToolUnavailableError as e:
         raise UnknownToolError(str(e)) from e
-    return [as_langchain_tool(mcp_tool) for mcp_tool in mcp_tools]
+    return [
+        _McpLangChainTool(
+            name=mcp_tool.name,
+            description=mcp_tool.description,
+            args_schema=mcp_tool.input_schema,
+            mcp_tool=mcp_tool,
+        )
+        for mcp_tool in mcp_tools
+    ]
 
 
 def get_tools_by_name(names: list[str]) -> list:
