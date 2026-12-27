@@ -284,8 +284,6 @@ evaluation:
     path: "./evaluation/baseline"
 
     models:
-      - id: "gh:gpt-4o-mini"
-        name: "GPT-4o Mini (baseline)"
       - id: "local:phi4mini"
         name: "Phi-4 Mini (local baseline)"
 
