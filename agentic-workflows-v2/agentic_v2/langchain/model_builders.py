@@ -95,7 +95,7 @@ def _resolve_notebooklm_model_name(model_name: str) -> str:
     from ..models.model_registry import special
 
     value = special("notebooklm_fallback")
-    fallback = value if isinstance(value, str) else "gemini:gemini-2.5-pro"
+    fallback = value if isinstance(value, str) else "gemini:gemini-4-neon"
     return fallback.split(":", 1)[-1]
 
 
@@ -757,7 +757,8 @@ def build_notebooklm_model(model_name: str, temperature: float) -> Any:
     model_name:
         Optional bare model name after the ``notebooklm:`` prefix.  When empty
         the value is resolved from ``NOTEBOOKLM_MODEL`` / ``NOTEBOOKLM_GEMINI_MODEL``
-        env vars, falling back to ``gemini-2.5-pro``.
+        env vars, falling back to the registry's
+        ``notebooklm_fallback``.
     temperature:
         Sampling temperature.
 

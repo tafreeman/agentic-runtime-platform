@@ -83,16 +83,17 @@ def test_production_free_ceiling_leaves_each_tier_only_its_local_tail():
 
 
 def test_tier_chain_order_and_escalation():
-    assert mr.tier_chain(1)[0] == "gemini:gemini-2.5-flash-lite"
+    capability = {m.id: m.capability for m in mr.load_registry().models}
     # tier 5 escalates to the reasoning models (ADR-040 reconciliation)
-    assert "anthropic:claude-opus-4-6" in mr.tier_chain(5)
-    assert "gemini:gemini-2.5-pro" in mr.tier_chain(5)
+    assert capability[mr.tier_chain(1)[0]] == "fast"
+    assert [capability[m] for m in mr.tier_chain(5)[:2]] == ["reasoning"] * 2
     assert mr.tier_chain(99) == ()
 
 
 def test_special_accessor():
-    assert mr.special("judge_default") == "nvidia:z-ai/glm-5.3"
-    assert mr.special("tier_ultimate_fallback") == "ollama:qwen3-coder:30b"
+    slots = mr.load_registry().special
+    assert mr.special("judge_default") == slots.judge_default
+    assert mr.special("tier_ultimate_fallback") == slots.tier_ultimate_fallback
     with pytest.raises(AttributeError):
         mr.special("not_a_slot")
 

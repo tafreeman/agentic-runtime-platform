@@ -18,7 +18,7 @@ Give each model ID a provider prefix, which tells the runtime which client to us
 gh:openai/gpt-4o
 openai:gpt-4.1
 anthropic:claude-sonnet-4-6
-gemini:gemini-2.5-flash
+gemini:gemini-helium
 nvidia:openai/gpt-oss-20b
 openrouter:publisher/model
 mistral:mistral-medium-latest

@@ -27,7 +27,7 @@ GOOGLE_API_KEY / GEMINI_API_KEY
 NOTEBOOKLM_MODEL / NOTEBOOKLM_GEMINI_MODEL
     Optional default Gemini model used by ``notebooklm:`` alias.
 AGENTIC_MODEL_TIER_{N}
-    Force a specific model ID for tier N (e.g. ``AGENTIC_MODEL_TIER_2=gemini:gemini-2.5-flash``).
+    Force a specific model ID for tier N (e.g. ``AGENTIC_MODEL_TIER_2=gemini:gemini-helium``).
 AGENTIC_MAX_COST_LANE
     ``local``, ``free``, or ``paid`` (default). Ceiling enforced by
     :func:`get_model_candidates_for_tier` against each candidate's curated

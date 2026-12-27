@@ -975,7 +975,7 @@ class TestRegistryDriftDetection:
         # live gemini listing that no longer includes the registry's gemini ids
         self._patch_cloud(monkeypatch, ["gemini:gemini-3-pro"])
 
-        retired = "gemini:gemini-2.5-flash"
+        retired = mr.tier_chain(2)[0]
         with caplog.at_level(logging.WARNING, logger="agentic_v2.langchain.models"):
             report = lcm.detect_registry_drift()
 
@@ -1094,14 +1094,15 @@ class TestRegistryDriftDetection:
 
         monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
         self._patch_cloud(monkeypatch, ["gemini:gemini-3-pro"])
+        retired = mr.tier_chain(2)[0]
         r1 = lcm.detect_registry_drift()
-        assert "gemini:gemini-2.5-flash" in r1.quarantined
+        assert retired in r1.quarantined
 
         # gemini now returns nothing (auth/network failure) -> keep prior quarantine
         self._patch_cloud(monkeypatch, [])
         r2 = lcm.detect_registry_drift()
-        assert "gemini:gemini-2.5-flash" in r2.quarantined
-        assert mr.is_quarantined("gemini:gemini-2.5-flash")
+        assert retired in r2.quarantined
+        assert mr.is_quarantined(retired)
 
     def test_successful_relisting_unquarantines(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1112,15 +1113,16 @@ class TestRegistryDriftDetection:
 
         monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
         self._patch_cloud(monkeypatch, ["gemini:gemini-3-pro"])
+        retired = mr.tier_chain(2)[0]
         lcm.detect_registry_drift()
-        assert mr.is_quarantined("gemini:gemini-2.5-flash")
+        assert mr.is_quarantined(retired)
 
         # gemini lists all its registry ids again -> nothing retired, un-quarantined
         gem_ids = [m.id for m in mr.load_registry().models if m.provider == "gemini"]
         self._patch_cloud(monkeypatch, gem_ids)
         report = lcm.detect_registry_drift()
-        assert not mr.is_quarantined("gemini:gemini-2.5-flash")
-        assert "gemini:gemini-2.5-flash" not in report.quarantined
+        assert not mr.is_quarantined(retired)
+        assert retired not in report.quarantined
 
     def test_concurrent_probe_quarantine_not_overwritten(
         self, monkeypatch: pytest.MonkeyPatch
