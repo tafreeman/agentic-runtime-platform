@@ -353,8 +353,23 @@ class RunMetadataIndex:
             if to_upsert:
                 conn.executemany(_UPSERT_SQL, to_upsert)
 
-    def upsert_record(self, path: Path, record: dict[str, Any]) -> None:
-        """Insert or update the index row for a freshly written run file."""
+    def upsert_record(
+        self,
+        path: Path,
+        record: dict[str, Any],
+        *,
+        create_if_missing: bool = False,
+    ) -> None:
+        """Insert or update the index row for a freshly written run file.
+
+        When ``create_if_missing`` is ``False`` (the default), this is a no-op
+        until the sidecar database has been created by a query.  Write-only
+        directories (such as ``scripts/eval_gate.py --log-dir``) therefore
+        remain JSON-only, while queried directories stay incrementally updated
+        on every ``log()`` and ``annotate_run()``.
+        """
+        if not create_if_missing and not self._db_path.exists():
+            return
         try:
             st = path.stat()
         except OSError as exc:

@@ -501,10 +501,7 @@ class TestRunLoggerHardening:
         rl = RunLogger(runs_dir=tmp_path)
         path = rl.log(_result())
         rl.annotate_run(path, evaluation={"overall_score": 0.5})
-        non_index = [
-            p for p in tmp_path.iterdir() if not p.name.startswith(".run_index.sqlite3")
-        ]
-        assert [p.suffix for p in non_index] == [".json"]
+        assert [p.suffix for p in tmp_path.iterdir()] == [".json"]
 
     def test_failed_write_keeps_original_record(self, tmp_path, monkeypatch):
         rl = RunLogger(runs_dir=tmp_path)
@@ -518,10 +515,7 @@ class TestRunLoggerHardening:
         with pytest.raises(OSError):
             rl.annotate_run(path, evaluation={"overall_score": 0.5})
         assert path.read_text(encoding="utf-8") == before
-        non_index = [
-            p for p in tmp_path.iterdir() if not p.name.startswith(".run_index.sqlite3")
-        ]
-        assert [p.name for p in non_index] == [path.name]
+        assert [p.name for p in tmp_path.iterdir()] == [path.name]
 
     def test_list_runs_skips_non_mapping_json(self, tmp_path):
         rl = RunLogger(runs_dir=tmp_path)
@@ -743,6 +737,9 @@ class TestRunMetadataIndex:
     def test_missing_or_corrupt_index_rebuilds_automatically(self, tmp_path):
         rl = RunLogger(runs_dir=tmp_path)
         path = rl.log(_result(workflow_id="run-recover"))
+        # Write-only logging does not materialize the sidecar index until queried.
+        assert not rl.index_path.exists()
+        assert rl.summary()["total_runs"] == 1
         assert rl.index_path.exists()
 
         # Delete the SQLite index file.
@@ -808,6 +805,18 @@ class TestRunMetadataIndex:
         assert rl_warm.summary()["total_runs"] == 1
         assert len(rl_warm.list_run_summaries(limit=10)) == 1
         assert rl_warm.resolve_run_path("run-warm-1") is not None
+        assert loads_calls == []
+
+        # Once the index exists, subsequent log() calls upsert directly so
+        # warm reads still do not parse JSON.
+        rl_warm.log(
+            _result(
+                workflow_id="run-warm-2", steps=[_step(metadata={"tokens_used": 25})]
+            )
+        )
+        assert rl_warm.summary()["total_runs"] == 2
+        assert rl_warm.summary()["tokens_30d"] == 75
+        assert rl_warm.resolve_run_path("run-warm-2") is not None
         assert loads_calls == []
 
     def test_index_file_excluded_from_list_runs(self, tmp_path):
