@@ -9,9 +9,9 @@ next planned release is the `0.4.0-rc.1` platform bundle
 
 ---
 
-## Unreleased highlights
+## 0.4.0-rc.1 highlights (not tagged yet)
 
-Work landed since v0.3.0 (full detail in the `Unreleased` entries of the root changelog), newest first:
+Work landed since v0.3.0 (full detail under `0.4.0-rc.1` in the root changelog), newest first:
 
 - **Runtime correctness and observability** (2026-09 to 2026-10) — the DAG executor fails closed on non-terminal steps and runs the same scheduling rules as the orchestrator, modelled in Lean ([ADR-060](adr/ADR-060-scheduler-guarantees-lean.md)); the LangGraph adapter runs each step once after all its dependencies ([ADR-062](adr/ADR-062-langgraph-join-once-semantics.md)); secret masks keep JSON replies parseable ([ADR-061](adr/ADR-061-json-safe-secret-masks.md)); run records are written atomically.
 - **Models and providers** (2026-07 to 2026-10) — Mistral La Plateforme provider, GitHub Models removed from the tier chains, retired NVIDIA models replaced, `onnx:<folder>` ids run in chat with weight verification, cost-lane ceiling ([ADR-059](adr/ADR-059-model-cost-lane-ceiling.md)).

@@ -1,6 +1,71 @@
 # Changelog
 
-## Unreleased - The MCP client connects to standard servers
+## [Unreleased]
+
+Nothing yet.
+
+## [0.4.0-rc.1] - date set when tagged
+
+This preview covers everything since v0.3.0. The bundle holds
+`agentic-workflows-v2` 0.1.0, `agentic-runtime-tools` 0.1.0 and
+`agentic-v2-eval` 0.3.0, as wheels and source archives on the GitHub release.
+None of the three is on PyPI.
+
+### Before you upgrade
+
+[docs/MIGRATIONS.md](docs/MIGRATIONS.md) has the steps for each of these:
+
+- The root package is now `agentic-runtime-tools`, and its provider clients are
+  extras.
+- Every step output in a shipped workflow must meet a contract, and tools that
+  read files stay inside `AGENTIC_FILE_BASE_DIR`.
+- An environment reference in a workflow can no longer read a server secret.
+- A step input that reads an unknown step is rejected when the workflow loads.
+- Step scoring reports `unavailable` when nothing measured the step, instead of
+  an automatic 0.7.
+- The judges in `agentic-v2-eval` have no default model.
+- The `agentic_v2.rag` package is gone. GroundKit replaces it.
+- GitHub Models is out of the tier chains.
+
+### Added
+
+- **Workflows:** `plan_tribunal` and `app_improvement_review`, and
+  `agentic validate --strict`.
+- **Models:** a curated registry with drift checks, a cost ceiling
+  (`AGENTIC_MAX_COST_LANE`), and Mistral, DigitalOcean and Claude subscription
+  support.
+- **Dashboard:** the Evidence Ledger design, named model packs, and a chat
+  playground that takes images.
+- **Server:** sign-in through an OIDC provider, separate data for each tenant, an
+  audit log, rate limits and a Prometheus metrics endpoint.
+- **Records:** opt-in recording of every tool call.
+- **Proof:** a Lean model of the native scheduler, replayed against the engine.
+
+### Fixed
+
+- **Engine:** both schedulers follow one set of rules. A run fails when a step
+  never finished, a timeout is reported as a timeout, and a run without a working
+  model is reported as degraded.
+- **LangGraph:** a step that waits on several others runs once, after all of
+  them. A failed stream no longer runs the workflow a second time.
+- **MCP:** the client connects to servers that follow the specification.
+- **Models:** retired NVIDIA, GitHub and OpenAI model names are replaced.
+
+### Security
+
+- The approval gate covers every tool on the LangGraph engine, and web results
+  that fail the safety check are withheld from the model.
+- The most severe finding decides in the sanitizer. Before, a medium finding
+  could hide a high one.
+- The SSRF guard blocks shared address space and private addresses wrapped in
+  6to4.
+- Live run streams are limited to the tenant that owns the run.
+- The compose file publishes the backend on loopback only, and the Azure
+  template requires an API key.
+
+The entries below have the detail behind this summary, newest first.
+
+### The MCP client connects to standard servers
 
 - The client could not finish the handshake with a server that follows the MCP
   specification, and could not send over WebSocket at all. Listing, reading,
@@ -8,7 +73,7 @@
 - Server messages up to 16 MiB are accepted over stdio. The limit was 64 KiB.
 - A handshake that times out is retried on a new connection.
 
-## Unreleased - Slimmer `agentic-tools` base install
+### Slimmer `agentic-tools` base install
 
 - `anthropic`, `openai`, `langchain-core` and `numpy` moved out of the base
   dependencies into the `llm`, `langchain` and `media` extras. To keep the old set,
@@ -16,7 +81,7 @@
   `agentic-workflows-v2` already asks for all three.
 - The root `agentic-tools` package is marked `Private :: Do Not Upload`.
 
-## Unreleased - LangChain engine: every tool gated, web results checked
+### LangChain engine: every tool gated, web results checked
 
 - `AGENTIC_REQUIRE_TOOL_APPROVAL` and `AGENTIC_APPROVAL_REQUIRED_TOOLS` now apply
   to every LangChain-engine tool. Before, only `file_write` and `shell_run` were
@@ -25,7 +90,7 @@
   model. File and shell results pass unchanged with a logged warning.
   `AGENTIC_SANITIZE_AGENT_LOOP=0` turns the check off.
 
-## Unreleased - Sanitizer: the most severe finding now decides
+### Sanitizer: the most severe finding now decides
 
 - `ClassificationPolicy` compared `Severity` members by spelling, so `medium`
   outranked `high` and `critical`. A secret next to any medium finding was
@@ -34,7 +99,7 @@
   character passed. Such content is now `blocked`, on the HTTP boundary and in
   the native agent loop.
 
-## Unreleased - Network exposure: loopback-only compose, authenticated Azure ingress
+### Network exposure: loopback-only compose, authenticated Azure ingress
 
 - `docker-compose.yml` now publishes the backend as `127.0.0.1:8010:8010`; the
   dev stack runs without `AGENTIC_API_KEY`, so it must not listen on all interfaces.
@@ -43,7 +108,7 @@
   so the externally ingressed app cannot be deployed unauthenticated. The example
   param file reads it from the environment. No bind-address startup guard was added:
   the image binds `0.0.0.0` by design inside the container.
-## Unreleased - `execute_python` honesty: best-effort denylist, not a sandbox
+### `execute_python` honesty: best-effort denylist, not a sandbox
 
 - The `CodeExecutionTool` docstring and description no longer claim "no file/network
   access" or a Docker sandbox. Neither is a real boundary: the denylist runs in the
@@ -54,7 +119,7 @@
   is now `_child_preexec`, and the in-child import error says "blocked by the
   execute_python denylist" instead of "not permitted in sandbox mode".
 
-## Unreleased - Strict mypy extended to tools/builtin, security and governance
+### Strict mypy extended to tools/builtin, security and governance
 
 - Removed the `ignore_errors = true` mypy override for `agentic_v2.tools.builtin.*`
   and fixed the errors it hid (annotations and `Any`-returning calls; no
@@ -65,7 +130,7 @@
   (same flags); the check name is unchanged. Suppression baseline lowered (7 -> 6
   `ignore_errors` modules).
 
-## Unreleased - Native engine reaches Ollama Cloud; nightly live gate pinned to Beam
+### Native engine reaches Ollama Cloud; nightly live gate pinned to Beam
 
 - **`OllamaBackend` routes cloud models to ollama.com.** With `OLLAMA_API_KEY`
   set and the model not served by the local daemon, the native backend now
@@ -90,7 +155,7 @@
 - **The nightly `eval-live-gate` pins every tier to `ollama:beam:cloud`**, using
   the existing `OLLAMA_API_KEY` repo secret.
 
-## Unreleased - Live eval gate can no longer pass without calling a model
+### Live eval gate can no longer pass without calling a model
 
 - **A live run that reached no model now fails.** When every model in a tier's
   chain fails, `agent_resolver` returns a placeholder (`status:
@@ -107,7 +172,7 @@
   scorer regression gate over committed results; the docs no longer imply it
   measures model output quality.
 
-## Unreleased - CI pruning: fewer jobs, same required checks
+### CI pruning: fewer jobs, same required checks
 
 - **No required status check changed.** Every required context keeps its job id
   and name; path gating is job-level only (a `changes` job in `ci.yml` and
@@ -130,7 +195,7 @@
   broken links that had failed the strict docs build.
 - **New:** `weekly-telemetry-snapshot.yml` (CI-run statistics ledger).
 
-## Unreleased - Discovered ONNX models run in chat, with weight verification
+### Discovered ONNX models run in chat, with weight verification
 
 - **`onnx:<folder>` model ids now work in `/api/chat` and `get_chat_model`.**
   They route to a new `build_onnx_model` over `OnnxBackend` (prompt-only, no
@@ -140,7 +205,7 @@
 - **`AGENTIC_STRICT_MODEL_VERIFY=1` now covers `OnnxBackend`.** Weights are
   verified once per cached path before loading; non-strict mode only logs.
 
-## Unreleased - Run logger filters safely and writes records atomically
+### Run logger filters safely and writes records atomically
 
 - **`RunLogger.list_runs(workflow_name)` no longer treats the name as a glob.**
   The name is sanitized like the filename segment, and when sanitizing is lossy
@@ -151,7 +216,7 @@
   replacement keeps the original mode bits, extended attributes/ACLs and (when
   permitted) ownership.
 
-## Unreleased - Tools inventory command and classify_error repaired
+### Tools inventory command and classify_error repaired
 
 - **`python -m tools.llm.model_inventory` works from the repository root.** It
   imported `llm_client` as a top-level module, resolved the repo root one level
@@ -161,7 +226,7 @@
   currently unused). The `tools-tests` job no longer deselects its test, which
   resolves Known Limitations 4.15.
 
-## Unreleased - NVIDIA free-tier discovery reports what the catalog says
+### NVIDIA free-tier discovery reports what the catalog says
 
 - **`model_probe --discover` no longer lists every hosted NVIDIA model as free.**
   `/v1/models` has no free-tier flag, so the NVIDIA entry now checks the
@@ -176,7 +241,7 @@
   `free_status` to `unknown` with empty free lists, rather than classifying
   on-prem or unavailable models.
 
-## Unreleased - Benchmark LLM judge runs again
+### Benchmark LLM judge runs again
 
 - **The benchmark pipeline's LLM-judge path was silently off, and is back.**
   `tools/agents/benchmarks/evaluation_pipeline.py` imported its report helpers
@@ -193,7 +258,7 @@
   stayed deselected until `classify_error` was repaired (see "Tools inventory
   command and classify_error repaired" above).
 
-## Unreleased - Eval gate scores through the runtime, and rejects bad inputs
+### Eval gate scores through the runtime, and rejects bad inputs
 
 - **`eval-golden-gate` no longer needs `agentic-v2-eval`.** `scripts/eval_gate.py`
   scores through the new `agentic_v2/scoring/criterion_aggregation.py`, and the
@@ -207,7 +272,7 @@
   run. Before, they were coerced to 0 and could still pass. If a dataset
   maintained outside this repo relied on that, fix its scores.
 
-## Unreleased - Secret masks keep JSON replies parseable
+### Secret masks keep JSON replies parseable
 
 - **Masking no longer corrupts JSON replies.** The response sanitizer masks
   secrets before step outputs are parsed. Its `password=`/`api_key=`-style
@@ -227,7 +292,7 @@
 - **`SecretDetector.version` is now `1.1.0`.** Sanitization results record
   it, so they show which rules produced them.
 
-## Unreleased - GitHub Models out of the tier chains
+### GitHub Models out of the tier chains
 
 - **No tier chain routes to `gh:` any more.** GitHub retired GitHub Models on
   2026-07-30 (ADR-016), and its legacy endpoint, `models.inference.ai.azure.com`,
@@ -247,7 +312,7 @@
   the `GITHUB_TOKEN` gate are unchanged, so a pinned `gh:` id fails at the
   network, not at build time.
 
-## Unreleased - Retired NVIDIA DeepSeek V4 models and judge default
+### Retired NVIDIA DeepSeek V4 models and judge default
 
 - **Tiers 2-3 now use `nvidia:z-ai/glm-5.3-flash` as their NVIDIA rung, and
   tiers 4-5 use `nvidia:z-ai/glm-5.3`.** NIM retired
@@ -286,7 +351,7 @@
   lists their end-of-life dates. `tools/llm/model_registry.py` also drops the
   three retired ids it still marked `working` and lists the two replacements.
 
-## Unreleased - Reviewer reports survive damaged JSON
+### Reviewer reports survive damaged JSON
 
 - **`review_report` keeps the whole report.** Before, a reviewer reply whose
   JSON failed to parse was stored as only `{"overall_status": ...}`, dropping
@@ -311,7 +376,7 @@
   objects, both take the one carrying the step's declared outputs, so an
   explanatory block before the result is skipped.
 
-## Unreleased - fullstack_generation ships and re-reviews its rework
+### fullstack_generation ships and re-reviews its rework
 
 - **Reworked code now ships.** `developer_rework` declares `backend_code`,
   `frontend_code`, `migrations` and `integration_tests`. A new deterministic
@@ -333,7 +398,7 @@
   fails, its dependents cascade-skip, so `feature_package` (optional) is
   absent. The run already reported failure in that case.
 
-## Unreleased - Retired NVIDIA tier-1 model
+### Retired NVIDIA tier-1 model
 
 - **Tier 1's NVIDIA rung is now `nvidia:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`.**
   NIM retired `meta/llama-3.1-8b-instruct` on 2026-08-26 and answers HTTP 410
@@ -347,7 +412,7 @@
   `SmartModelRouter` evicts a model on a 410 status the same way it does on
   401/403/404.
 
-## Unreleased - Mistral La Plateforme provider
+### Mistral La Plateforme provider
 
 - **New `mistral:` prefix, probe and builder.** Ids are `mistral:<id>` exactly as
   `GET https://api.mistral.ai/v1/models` lists them, gated on `MISTRAL_API_KEY`
@@ -380,7 +445,7 @@
   speaks, or the `MISTRAL_FREE_TIER` opt-in). Live and curated prices still decide
   first.
 
-## Unreleased - UI design guardrails
+### UI design guardrails
 
 - The design rules from the accessibility pass are now enforced in CI rather
   than by periodic audits. `designDrift.test.ts` fails on text below 11px,
@@ -393,7 +458,7 @@
 - `just ui-check` runs UI coverage, tests and the build in one step, plus the
   Impeccable detector when `IMPECCABLE_DETECT` is set.
 
-## Unreleased - UI accessibility and design-system pass
+### UI accessibility and design-system pass
 
 - Text contrast: muted and faint ink now pass WCAG AA (4.5:1) on every
   surface in both themes; light faint was 2.95:1 and muted 4.41:1. Inputs,
@@ -431,7 +496,7 @@
 - Docs: the Evidence Ledger spec is updated; the matching Impeccable context
   is tracked at the repo root (see `docs/ui/impeccable-context-changes.md`).
 
-## Unreleased - plan_tribunal workflow
+### plan_tribunal workflow
 
 - New bundled workflow `plan_tribunal`: five persona judges research proposed
   plans and alternatives, vote on a first candidate, rule on it, and a
@@ -447,7 +512,7 @@
   nightly) against the Lean model, and a differential test that pins the
   orchestrator's scheduler to `DAGExecutor` (#361, #362).
 
-## Unreleased - study telemetry and SWE-AB ledger
+### study telemetry and SWE-AB ledger
 
 - `SmartRouterProvider` takes an optional `attempt_callback` that receives a
   `ProviderAttempt` (model, latency, ok, exception class name, streaming) for
@@ -473,7 +538,7 @@
   worktree is prepared or sample runs; the run exits 6 instead of reporting
   every sample as an execution error.
 
-## Unreleased - DAG executor fails closed (ADR-060)
+### DAG executor fails closed (ADR-060)
 
 - `DAGExecutor` records a step that finishes with a non-terminal status
   (PENDING, RUNNING or RETRYING) as FAILED, with `error_type`
@@ -514,7 +579,7 @@
   sampled. The replay also checks that each recorded completion order meets
   the theorems' legality hypothesis. No runtime code changed.
 
-## Unreleased - ExecutionKit 0.4 and EvalKit 0.4.1
+### ExecutionKit 0.4 and EvalKit 0.4.1
 
 - The `ek` extra now pins `executionkit>=0.4.0,<0.5.0` and the `eval` extra
   `agentic-evalkit>=0.4.1,<0.5.0`; both were `>=0.3.0,<0.4.0`. `uv.lock` and
@@ -530,7 +595,7 @@
   `retry=None` and so uses EK's default, which now makes up to four attempts
   per call on a retryable error instead of three.
 
-## Unreleased - LangGraph response redaction
+### LangGraph response redaction
 
 - The LangGraph engine now masks secrets in each step's final model response
   before parsing its outputs. Previously only the native engine did, inside
@@ -547,7 +612,7 @@
   implementation. The LangGraph step nodes are synchronous, which is why this
   path needs them.
 
-## Unreleased - workflow adapter contract completion
+### workflow adapter contract completion
 
 - CLI execution and native server execution share adapter-owned loading,
   input validation and output resolution. Explicit YAML paths select the
@@ -559,7 +624,7 @@
   timestamp conversion. Missing status fails closed; failed or incomplete
   steps cannot produce an overall successful result.
 
-## Unreleased - step-scoring evidence and EvalKit cutover
+### step-scoring evidence and EvalKit cutover
 
 - Removed the automatic 0.7 score for nonempty step output. Unmeasured quality
   now reports `unavailable` with null score/pass fields; output presence remains
@@ -575,8 +640,6 @@
 All notable changes to this project are documented here.
 
 ---
-
-## [Unreleased]
 
 ### ARP public-truth and ADR governance drift controls (2026-09-03)
 
@@ -915,5 +978,6 @@ git log --oneline --before="2026-03-01"
 
 ## Version Links
 
-[Unreleased]: https://github.com/tafreeman/agentic-runtime-platform/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/tafreeman/agentic-runtime-platform/compare/v0.4.0-rc.1...HEAD
+[0.4.0-rc.1]: https://github.com/tafreeman/agentic-runtime-platform/compare/v0.3.0...v0.4.0-rc.1
 [0.3.0]: https://github.com/tafreeman/agentic-runtime-platform/releases/tag/v0.3.0
