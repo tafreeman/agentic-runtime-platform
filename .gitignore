@@ -349,6 +349,7 @@ results/
 
 # Agentic workflow execution artifacts (generated run logs)
 agentic-workflows-v2/runs/*.json
+**/.run_index.sqlite3*
 
 # Local agentic memory store (runtime artifact)
 agentic-workflows-v2/.agentic_memory.json

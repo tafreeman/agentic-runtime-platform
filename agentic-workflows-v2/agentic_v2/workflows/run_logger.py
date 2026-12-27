@@ -26,6 +26,7 @@ from ..core.tenant import (
     sanitize_tenant_id,
     tenant_run_dir,
 )
+from ._run_index import INDEX_FILENAME, RunMetadataIndex
 
 logger = logging.getLogger(__name__)
 
@@ -375,10 +376,15 @@ class RunLogger:
             else self._base_runs_dir
         )
         self._runs_dir.mkdir(parents=True, exist_ok=True)
+        self._index = RunMetadataIndex(self._runs_dir / INDEX_FILENAME)
 
     @property
     def runs_dir(self) -> Path:
         return self._runs_dir
+
+    @property
+    def index_path(self) -> Path:
+        return self._index.db_path
 
     @property
     def base_runs_dir(self) -> Path:
@@ -429,6 +435,7 @@ class RunLogger:
         path = self._runs_dir / filename
 
         _write_json_atomic(path, record)
+        self._index.upsert_record(path, record)
         logger.info("Run logged: %s", path)
         return path
 
@@ -488,8 +495,22 @@ class RunLogger:
         if score is not None:
             record["score"] = score
         _write_json_atomic(path, record)
+        self._index.upsert_record(path, record)
         logger.info("Run evaluation annotated: %s", path)
         return record
+
+    def list_run_summaries(
+        self,
+        workflow_name: str | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """List lightweight summary dicts for valid logged runs, newest first."""
+        return self._index.list_summaries(
+            self._search_dirs(),
+            self.load_run,
+            workflow_name=workflow_name,
+            limit=limit,
+        )
 
     def resolve_run_path(self, identifier: str) -> Path | None:
         """Resolve a run by exact filename or logical run id.
@@ -524,102 +545,23 @@ class RunLogger:
 
     def _resolve_by_run_id(self, requested_name: str, identifier: str) -> Path | None:
         """Find a run file whose stored ``run_id`` matches the identifier."""
+        del identifier
         run_id_candidates = {requested_name}
         if requested_name.endswith(_JSON_SUFFIX):
             run_id_candidates.add(requested_name[: -len(_JSON_SUFFIX)])
 
-        for path in reversed(self.list_runs()):
-            try:
-                record = self.load_run(path)
-            except Exception as exc:
-                logger.warning(
-                    "Failed to load run %s while resolving %s: %s",
-                    path.name,
-                    identifier,
-                    exc,
-                )
-                continue
-
-            run_id = record.get("run_id")
-            if isinstance(run_id, str) and run_id in run_id_candidates:
-                return path
-
-        return None
+        return self._index.resolve_by_run_id(
+            self._search_dirs(),
+            self.load_run,
+            run_id_candidates,
+        )
 
     def summary(self, workflow_name: str | None = None) -> dict[str, Any]:
         """Quick summary of all logged runs."""
-        runs = self.list_runs(workflow_name)
-        if not runs:
-            return {"total_runs": 0}
-
-        records = self._load_valid_run_records(runs)
-        if not records:
-            return {"total_runs": 0}
-
-        statuses = [str(r.get("status", "")) for r in records]
-        durations = [
-            r["total_duration_ms"]
-            for r in records
-            if isinstance(r.get("total_duration_ms"), (int, float))
-        ]
-
-        return {
-            "total_runs": len(records),
-            "success": statuses.count("success"),
-            "failed": statuses.count("failed"),
-            "avg_duration_ms": sum(durations) / len(durations) if durations else None,
-            "workflows": sorted({str(r.get("workflow_name")) for r in records}),
-            "tokens_30d": self._sum_tokens_last_30_days(records),
-        }
-
-    def _load_valid_run_records(self, runs: list[Path]) -> list[dict[str, Any]]:
-        """Load run files, skipping unreadable files and non-run artifacts."""
-        records: list[dict[str, Any]] = []
-        for path in runs:
-            try:
-                record = self.load_run(path)
-            except Exception as exc:
-                logger.warning("Failed to load run %s: %s", path.name, exc)
-                continue
-
-            if not isinstance(record, dict):
-                continue
-
-            status = record.get("status")
-            workflow = record.get("workflow_name")
-            if not isinstance(status, str) or not isinstance(workflow, str):
-                # Skip non-run JSON artifacts (for example provider checks/ranking).
-                continue
-
-            records.append(record)
-        return records
-
-    @classmethod
-    def _sum_tokens_last_30_days(cls, records: list[dict[str, Any]]) -> int:
-        """Sum ``tokens_used`` across steps of runs started within 30 days."""
-        cutoff = datetime.now(UTC) - timedelta(days=30)
-        tokens_30d = 0
-        for r in records:
-            try:
-                tokens_30d += cls._record_recent_tokens(r, cutoff)
-            except Exception as exc:
-                logger.debug("Skipping malformed run record in token sum: %s", exc)
-                continue
-        return tokens_30d
-
-    @staticmethod
-    def _record_recent_tokens(record: dict[str, Any], cutoff: datetime) -> int:
-        """Return a run's total step tokens, or 0 if it started before cutoff."""
-        start_raw = record.get("start_time")
-        if not isinstance(start_raw, str):
-            return 0
-        start_dt = datetime.fromisoformat(start_raw)
-        if start_dt.tzinfo is None:
-            start_dt = start_dt.replace(tzinfo=UTC)
-        if start_dt < cutoff:
-            return 0
-        return sum(
-            t
-            for step in record.get("steps", [])
-            if isinstance((t := step.get("tokens_used")), int)
+        cutoff_epoch = (datetime.now(UTC) - timedelta(days=30)).timestamp()
+        return self._index.summary(
+            self._search_dirs(),
+            self.load_run,
+            workflow_name=workflow_name,
+            cutoff_epoch=cutoff_epoch,
         )

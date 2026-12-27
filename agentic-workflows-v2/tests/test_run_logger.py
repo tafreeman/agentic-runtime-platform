@@ -501,7 +501,10 @@ class TestRunLoggerHardening:
         rl = RunLogger(runs_dir=tmp_path)
         path = rl.log(_result())
         rl.annotate_run(path, evaluation={"overall_score": 0.5})
-        assert [p.suffix for p in tmp_path.iterdir()] == [".json"]
+        non_index = [
+            p for p in tmp_path.iterdir() if not p.name.startswith(".run_index.sqlite3")
+        ]
+        assert [p.suffix for p in non_index] == [".json"]
 
     def test_failed_write_keeps_original_record(self, tmp_path, monkeypatch):
         rl = RunLogger(runs_dir=tmp_path)
@@ -515,7 +518,10 @@ class TestRunLoggerHardening:
         with pytest.raises(OSError):
             rl.annotate_run(path, evaluation={"overall_score": 0.5})
         assert path.read_text(encoding="utf-8") == before
-        assert [p.name for p in tmp_path.iterdir()] == [path.name]
+        non_index = [
+            p for p in tmp_path.iterdir() if not p.name.startswith(".run_index.sqlite3")
+        ]
+        assert [p.name for p in non_index] == [path.name]
 
     def test_list_runs_skips_non_mapping_json(self, tmp_path):
         rl = RunLogger(runs_dir=tmp_path)
@@ -597,3 +603,266 @@ class TestRunLoggerHardening:
         )
         _write_json_atomic(target, {"ok": 1})
         assert seen and seen[0][0] == target
+
+
+class TestRunMetadataIndex:
+    """Tests for the SQLite sidecar metadata index backing RunLogger queries."""
+
+    def test_list_run_summaries_orders_newest_first_filters_and_limits(self, tmp_path):
+        rl = RunLogger(runs_dir=tmp_path)
+        # Write three valid runs with deterministic timestamps and one non-run artifact.
+        records = [
+            (
+                "20260501T100000Z_alpha_run-1_success.json",
+                {
+                    "run_id": "run-1",
+                    "workflow_name": "alpha",
+                    "status": "success",
+                    "success_rate": 1.0,
+                    "total_duration_ms": 100.0,
+                    "step_count": 2,
+                    "failed_step_count": 0,
+                    "start_time": "2026-05-01T10:00:00+00:00",
+                    "end_time": "2026-05-01T10:00:01+00:00",
+                    "steps": [],
+                },
+            ),
+            (
+                "20260502T100000Z_beta_run-2_failed.json",
+                {
+                    "run_id": "run-2",
+                    "workflow_name": "beta",
+                    "status": "failed",
+                    "success_rate": 0.5,
+                    "total_duration_ms": 200.0,
+                    "step_count": 2,
+                    "failed_step_count": 1,
+                    "start_time": "2026-05-02T10:00:00+00:00",
+                    "end_time": "2026-05-02T10:00:02+00:00",
+                    "steps": [],
+                    "extra": {"evaluation": {"weighted_score": 72.5, "grade": "C"}},
+                },
+            ),
+            (
+                "20260503T100000Z_alpha_run-3_success.json",
+                {
+                    "run_id": "run-3",
+                    "workflow_name": "alpha",
+                    "status": "success",
+                    "success_rate": 1.0,
+                    "total_duration_ms": 300.0,
+                    "step_count": 3,
+                    "failed_step_count": 0,
+                    "start_time": "2026-05-03T10:00:00+00:00",
+                    "end_time": "2026-05-03T10:00:03+00:00",
+                    "steps": [],
+                },
+            ),
+        ]
+        for fname, payload in records:
+            (tmp_path / fname).write_text(json.dumps(payload), encoding="utf-8")
+        (tmp_path / "provider_ranking.json").write_text(
+            json.dumps({"rankings": ["openai"]}), encoding="utf-8"
+        )
+
+        all_summaries = rl.list_run_summaries()
+        assert [r["run_id"] for r in all_summaries] == ["run-3", "run-2", "run-1"]
+        assert all_summaries[1]["evaluation_score"] == pytest.approx(72.5)
+        assert all_summaries[1]["evaluation_grade"] == "C"
+        assert all_summaries[0]["evaluation_score"] is None
+        assert all_summaries[0]["evaluation_grade"] is None
+
+        limited = rl.list_run_summaries(limit=2)
+        assert [r["run_id"] for r in limited] == ["run-3", "run-2"]
+
+        alpha_only = rl.list_run_summaries(workflow_name="alpha")
+        assert [r["run_id"] for r in alpha_only] == ["run-3", "run-1"]
+
+        alpha_summary = rl.summary(workflow_name="alpha")
+        assert alpha_summary["total_runs"] == 2
+        assert alpha_summary["success"] == 2
+        assert alpha_summary["failed"] == 0
+        assert alpha_summary["avg_duration_ms"] == pytest.approx(200.0)
+        assert alpha_summary["workflows"] == ["alpha"]
+        assert rl.summary(workflow_name="nonexistent") == {"total_runs": 0}
+
+    def test_annotate_run_updates_index_immediately(self, tmp_path):
+        rl = RunLogger(runs_dir=tmp_path)
+        path = rl.log(_result(workflow_id="run-annotate-1"))
+
+        before = rl.list_run_summaries()
+        assert len(before) == 1
+        assert before[0]["evaluation_score"] is None
+        assert before[0]["evaluation_grade"] is None
+
+        rl.annotate_run(
+            path,
+            evaluation={"weighted_score": 93.2, "grade": "A", "enabled": True},
+        )
+
+        after = rl.list_run_summaries()
+        assert len(after) == 1
+        assert after[0]["evaluation_score"] == pytest.approx(93.2)
+        assert after[0]["evaluation_grade"] == "A"
+
+    def test_external_add_modify_delete_reconciled_automatically(self, tmp_path):
+        rl = RunLogger(runs_dir=tmp_path)
+        rl.log(_result(workflow_id="run-orig"))
+        assert rl.summary()["total_runs"] == 1
+
+        # Simulate an external CLI process writing a new run JSON directly.
+        ext_path = tmp_path / "20260504T120000Z_cli_flow_run-cli_success.json"
+        ext_payload = {
+            "run_id": "run-cli",
+            "workflow_name": "cli_flow",
+            "status": "success",
+            "total_duration_ms": 400.0,
+            "start_time": datetime.now(UTC).isoformat(),
+            "steps": [{"tokens_used": 123}],
+        }
+        ext_path.write_text(json.dumps(ext_payload), encoding="utf-8")
+
+        assert rl.summary()["total_runs"] == 2
+        assert rl.summary()["tokens_30d"] == 123
+        assert rl.resolve_run_path("run-cli") == ext_path
+        assert any(r["run_id"] == "run-cli" for r in rl.list_run_summaries())
+
+        # Modify the external file in place.
+        ext_payload["status"] = "failed"
+        ext_payload["steps"] = [{"tokens_used": 456}]
+        ext_path.write_text(json.dumps(ext_payload), encoding="utf-8")
+        assert rl.summary()["failed"] == 1
+        assert rl.summary()["tokens_30d"] == 456
+
+        # Delete the external file.
+        ext_path.unlink()
+        assert rl.summary()["total_runs"] == 1
+        assert rl.resolve_run_path("run-cli") is None
+        assert all(r["run_id"] != "run-cli" for r in rl.list_run_summaries())
+
+    def test_missing_or_corrupt_index_rebuilds_automatically(self, tmp_path):
+        rl = RunLogger(runs_dir=tmp_path)
+        path = rl.log(_result(workflow_id="run-recover"))
+        assert rl.index_path.exists()
+
+        # Delete the SQLite index file.
+        rl.index_path.unlink()
+        assert rl.summary()["total_runs"] == 1
+        assert rl.resolve_run_path("run-recover") == path
+        assert rl.index_path.exists()
+
+        # Corrupt the SQLite index file with garbage bytes.
+        rl.index_path.write_bytes(b"corrupt-not-sqlite-header" * 16)
+        summary = rl.summary()
+        assert summary["total_runs"] == 1
+        assert rl.list_run_summaries()[0]["run_id"] == "run-recover"
+        assert rl.resolve_run_path("run-recover") == path
+
+    def test_resolve_run_path_handles_legacy_filename_without_run_id(self, tmp_path):
+        rl = RunLogger(runs_dir=tmp_path)
+        legacy_path = tmp_path / "20260101T000000Z_legacy_wf_success.json"
+        legacy_path.write_text(
+            json.dumps(
+                {
+                    "run_id": "legacy-id-999",
+                    "workflow_name": "legacy_wf",
+                    "status": "success",
+                    "steps": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        assert rl.resolve_run_path("legacy-id-999") == legacy_path
+        assert rl.resolve_run_path("legacy-id-999.json") == legacy_path
+
+    def test_warm_reads_do_not_call_json_loads_on_unchanged_files(
+        self, tmp_path, monkeypatch
+    ):
+        rl = RunLogger(runs_dir=tmp_path)
+        rl.log(
+            _result(
+                workflow_id="run-warm-1", steps=[_step(metadata={"tokens_used": 50})]
+            )
+        )
+        # Also add a non-run JSON artifact and a corrupt JSON file; neither
+        # should be re-parsed on warm reads.
+        (tmp_path / "provider_limits.json").write_text(
+            json.dumps({"checked": True}), encoding="utf-8"
+        )
+        (tmp_path / "corrupt.json").write_text("{not-json", encoding="utf-8")
+
+        # Warm the index once.
+        assert rl.summary()["total_runs"] == 1
+
+        loads_calls: list[str] = []
+        real_loads = json.loads
+
+        def _spy_loads(s, *args, **kwargs):
+            loads_calls.append(str(s)[:32])
+            return real_loads(s, *args, **kwargs)
+
+        monkeypatch.setattr(json, "loads", _spy_loads)
+
+        # Repeated calls on a fresh RunLogger instance must not parse any JSON.
+        rl_warm = RunLogger(runs_dir=tmp_path)
+        assert rl_warm.summary()["total_runs"] == 1
+        assert len(rl_warm.list_run_summaries(limit=10)) == 1
+        assert rl_warm.resolve_run_path("run-warm-1") is not None
+        assert loads_calls == []
+
+    def test_index_file_excluded_from_list_runs(self, tmp_path):
+        rl = RunLogger(runs_dir=tmp_path)
+        rl.log(_result(workflow_id="run-1"))
+        rl.summary()
+        assert rl.index_path.exists()
+        listed = rl.list_runs()
+        assert len(listed) == 1
+        assert all(p.suffix == ".json" for p in listed)
+        assert rl.index_path not in listed
+
+    def test_summary_tokens_30d_excludes_runs_older_than_30_days(self, tmp_path):
+        from datetime import timedelta
+
+        rl = RunLogger(runs_dir=tmp_path)
+        now = datetime.now(UTC)
+        recent = {
+            "run_id": "run-recent",
+            "workflow_name": "wf",
+            "status": "success",
+            "start_time": (now - timedelta(days=5)).isoformat(),
+            "steps": [{"tokens_used": 200}, {"tokens_used": 50}],
+        }
+        old = {
+            "run_id": "run-old",
+            "workflow_name": "wf",
+            "status": "success",
+            "start_time": (now - timedelta(days=45)).isoformat(),
+            "steps": [{"tokens_used": 999}],
+        }
+        (tmp_path / "20260501T000000Z_wf_run-recent_success.json").write_text(
+            json.dumps(recent), encoding="utf-8"
+        )
+        (tmp_path / "20260101T000000Z_wf_run-old_success.json").write_text(
+            json.dumps(old), encoding="utf-8"
+        )
+
+        summary = rl.summary()
+        assert summary["total_runs"] == 2
+        assert summary["tokens_30d"] == 250
+
+    def test_concurrent_reads_and_writes_under_wal(self, tmp_path):
+        from concurrent.futures import ThreadPoolExecutor
+
+        rl = RunLogger(runs_dir=tmp_path)
+
+        def _worker(idx: int) -> None:
+            worker_rl = RunLogger(runs_dir=tmp_path)
+            worker_rl.log(_result(workflow_id=f"run-conc-{idx}"))
+            _ = worker_rl.summary()
+            _ = worker_rl.list_run_summaries(limit=10)
+            assert worker_rl.resolve_run_path(f"run-conc-{idx}") is not None
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(_worker, range(18)))
+
+        assert rl.summary()["total_runs"] == 18
