@@ -35,7 +35,8 @@ logger = logging.getLogger(__name__)
 
 _T = TypeVar("_T")
 
-_CLOSE_TIMEOUT_SEC = 10.0
+# Longer than a stdio server gets before it is killed, which is 15 seconds.
+_CLOSE_TIMEOUT_SEC = 20.0
 
 
 class McpToolUnavailableError(ValueError):
@@ -292,9 +293,7 @@ class _Connections:
     ) -> tuple[McpProtocolClient, list[McpToolDescriptor]]:
         client = await self._manager.connect(server)
         if self._clients.get(server.name) is not client:
-            # A new connection may be to a server that has changed.
             self._clients[server.name] = client
-            self._discovery.invalidate_cache(server.name)
             self._discovery.register_client_notification_handlers(server.name, client)
         return client, await self._discovery.discover_tools(server.name, client)
 
