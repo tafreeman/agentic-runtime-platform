@@ -199,7 +199,6 @@ export default function DatasetDetailPane({
       <div>
         <button
           type="button"
-          aria-label="Toggle dataset metadata"
           aria-expanded={metaOpen}
           aria-controls={metaPanelId}
           onClick={() => setMetaOpen((v) => !v)}
