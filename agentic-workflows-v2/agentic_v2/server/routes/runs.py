@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import yaml
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
@@ -52,6 +52,7 @@ from ..models_settings import (
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["workflows"])
 run_logger = RunLogger()
+_MAX_RUNS_LIMIT = 500
 
 
 def _tenant_run_logger(tenant: TenantContext) -> RunLogger:
@@ -73,67 +74,22 @@ def _resolve_run_or_404(identifier: str, tenant: TenantContext) -> Path:
 async def list_runs(
     request: Request,
     workflow: str | None = None,
-    limit: int = 50,
+    limit: Annotated[int, Query(ge=1, le=_MAX_RUNS_LIMIT)] = 50,
     *,
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> list[dict[str, Any]]:
     """List past workflow runs with summary data."""
     tenant_logger = _tenant_run_logger(tenant)
-    paths = tenant_logger.list_runs(workflow_name=workflow)
-    results: list[dict[str, Any]] = []
-    # Reverse iterate, take at most limit valid runs
-    for p in reversed(paths):
-        if len(results) >= limit:
-            break
-        try:
-            record = tenant_logger.load_run(p)
-            # Skip invalid runs (e.g., config files)
-            if (
-                not isinstance(record, dict)
-                or "workflow_name" not in record
-                or "status" not in record
-            ):
-                continue
-
-            extra = record.get("extra")
-            evaluation = extra.get("evaluation") if isinstance(extra, dict) else None
-            if not isinstance(evaluation, dict):
-                evaluation = {}
-            results.append(
-                {
-                    "filename": p.name,
-                    **{
-                        k: v
-                        for k, v in record.items()
-                        if k
-                        in (
-                            "run_id",
-                            "workflow_name",
-                            "status",
-                            "success_rate",
-                            "total_duration_ms",
-                            "step_count",
-                            "failed_step_count",
-                            "start_time",
-                            "end_time",
-                        )
-                    },
-                    "evaluation_score": evaluation.get("weighted_score"),
-                    "evaluation_grade": evaluation.get("grade"),
-                }
-            )
-            await _audit_data_accessed(
-                request,
-                tenant,
-                "run.list",
-                run_id=(
-                    record.get("run_id")
-                    if isinstance(record.get("run_id"), str)
-                    else None
-                ),
-            )
-        except Exception as e:
-            logger.warning("Failed to load run %s: %s", p.name, e, exc_info=True)
+    results = tenant_logger.list_run_summaries(workflow_name=workflow, limit=limit)
+    for item in results:
+        await _audit_data_accessed(
+            request,
+            tenant,
+            "run.list",
+            run_id=(
+                item.get("run_id") if isinstance(item.get("run_id"), str) else None
+            ),
+        )
     return results
 
 
