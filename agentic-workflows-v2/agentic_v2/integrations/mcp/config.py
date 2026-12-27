@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from agentic_v2.integrations.mcp.types import (
+    McpHttpConfig,
     McpServerConfig,
     McpStdioConfig,
     McpWebSocketConfig,
@@ -26,6 +27,11 @@ logger = logging.getLogger(__name__)
 
 # Pattern for variable expansion: ${input:var_name} or ${env:var_name} or ${VAR_NAME}
 VAR_EXPANSION_PATTERN = re.compile(r"\$\{(?:input:)?(?:env:)?([A-Za-z_]\w*)\}")
+
+# Types of a server that has a URL. The URL's scheme picks the transport.
+# "sse" names the deprecated HTTP+SSE transport, which is not implemented, so
+# it is read as streamable HTTP.
+_REMOTE_TYPES = ("http", "streamable-http", "sse", "ws", "websocket")
 
 
 def expand_variables(
@@ -156,23 +162,26 @@ def parse_server_config(
                 enabled=expanded.get("enabled", True),
             )
 
-        elif transport_str == "http" or transport_str == "sse":
-            # SSE (Server-Sent Events) - treat as WebSocket for now
+        elif transport_str in _REMOTE_TYPES:
             url = expanded.get("url")
             if not url:
                 logger.warning(f"Server '{server_name}' missing 'url' field")
                 return None
 
-            ws_config = McpWebSocketConfig(
-                url=url,
-                headers=expanded.get("headers", {}),
-            )
-
+            headers = expanded.get("headers", {})
+            enabled = expanded.get("enabled", True)
+            if url.startswith(("ws://", "wss://")):
+                return McpServerConfig(
+                    name=server_name,
+                    transport_type=TransportType.WEBSOCKET,
+                    websocket=McpWebSocketConfig(url=url, headers=headers),
+                    enabled=enabled,
+                )
             return McpServerConfig(
                 name=server_name,
-                transport_type=TransportType.WEBSOCKET,
-                websocket=ws_config,
-                enabled=expanded.get("enabled", True),
+                transport_type=TransportType.HTTP,
+                http=McpHttpConfig(url=url, headers=headers),
+                enabled=enabled,
             )
 
         else:
@@ -339,6 +348,8 @@ def get_server_signatures(
             key = f"stdio:{config.stdio.command}:{':'.join(config.stdio.args)}"
         elif config.websocket:
             key = f"ws:{config.websocket.url}"
+        elif config.http:
+            key = f"http:{config.http.url}"
         elif config.sse:
             key = f"sse:{config.sse.url}"
         else:
