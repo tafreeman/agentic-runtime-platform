@@ -38,6 +38,8 @@ None of the three is on PyPI.
   playground that takes images.
 - **Server:** sign-in through an OIDC provider, separate data for each tenant, an
   audit log, rate limits and a Prometheus metrics endpoint.
+- **MCP:** the client speaks the 2026-07-28 revision and streamable HTTP, and
+  still works with older servers.
 - **Records:** opt-in recording of every tool call.
 - **Proof:** a Lean model of the native scheduler, replayed against the engine.
 
@@ -60,6 +62,7 @@ None of the three is on PyPI.
 - The SSRF guard blocks shared address space and private addresses wrapped in
   6to4.
 - Live run streams are limited to the tenant that owns the run.
+- A workflow's prompt file must sit inside the prompts folder.
 - The compose file publishes the backend on loopback only, and the Azure
   template requires an API key.
 
