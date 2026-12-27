@@ -12,6 +12,7 @@ import {
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import type { TierModelInfo } from "../../../api/types";
+import { LiveStatus } from "../../el/LiveStatus";
 import { usePrefersReducedMotion } from "../../../hooks/usePrefersReducedMotion";
 import { ModelPalette } from "./ModelPalette";
 import { TierChainBoard } from "./TierChainBoard";
@@ -145,12 +146,14 @@ function ProvidersSection({
           </ToggleChip>
         ))}
       </div>
-      {blocked.length > 0 && (
-        <p className="text-xs text-el-warning">
-          Validation will fail: {blocked.join(", ")}{" "}
-          {blocked.length === 1 ? "uses a provider" : "use providers"} outside the allowed set.
-        </p>
-      )}
+      <LiveStatus tone="alert">
+        {blocked.length > 0 && (
+          <p className="text-xs text-el-warning">
+            Validation will fail: {blocked.join(", ")}{" "}
+            {blocked.length === 1 ? "uses a provider" : "use providers"} outside the allowed set.
+          </p>
+        )}
+      </LiveStatus>
     </section>
   );
 }

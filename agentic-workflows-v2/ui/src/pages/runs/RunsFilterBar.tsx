@@ -1,6 +1,7 @@
 import { useId, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
+import { LiveStatus } from "../../components/el/LiveStatus";
 import { Button } from "../../components/ui/button";
 import type { RunSummary } from "../../api/types";
 import {
@@ -148,11 +149,16 @@ export default function RunsFilterBar({
           onChange={(e) => onQueryChange(e.target.value)}
           className="min-h-0 flex-1 self-stretch bg-transparent text-xs text-el-ink outline-none placeholder:text-el-muted"
         />
-        {query && (
-          <span className="text-micro tabular-nums text-el-muted">
-            {filteredCount} match{filteredCount === 1 ? "" : "es"}
-          </span>
-        )}
+        <LiveStatus
+          as="span"
+          tone="status"
+          atomic
+          className="text-micro tabular-nums text-el-muted"
+        >
+          {query
+            ? `${filteredCount} match${filteredCount === 1 ? "" : "es"}`
+            : ""}
+        </LiveStatus>
       </div>
     </>
   );
