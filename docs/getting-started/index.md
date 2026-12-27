@@ -7,19 +7,19 @@ tags:
 
 # Getting started
 
-Choose the path below that matches the work you want to do, and see
-[Installation](installation.md) for the system requirements and installation
-commands.
+Pick the section below that matches the work you want to do. The system
+requirements and the installation commands are in
+[Installation](installation.md), so start there if you have not set up the
+workspace yet.
 
 ## Run an existing workflow
 
 Start with the [quick start](quickstart.md) to verify the runtime without
 provider credentials. You will install the workspace, create a JSON input file,
-run the deterministic workflow, and inspect the result.
-
-`AGENTIC_NO_LLM=1` lets you run an LLM-backed workflow without provider calls. It
-returns fixed placeholder text, so it checks control flow rather than model
-quality.
+run the deterministic workflow, and inspect the result. Setting
+`AGENTIC_NO_LLM=1` lets you run an LLM-backed workflow without provider calls,
+but it returns fixed placeholder text, so it checks control flow rather than
+model quality.
 
 ## Write a workflow
 
@@ -38,8 +38,8 @@ After [installation](installation.md) on Windows, run `just dev`, which starts
 FastAPI on `http://127.0.0.1:8010` and Vite on `http://127.0.0.1:5173`, with the
 UI proxying `/api` and `/ws` to the backend. You can use `just dev-status` to
 inspect the processes and `just dev-stop` to stop them. On Linux or macOS, use
-the [two-terminal commands](installation.md#dashboard). The
-[five-minute demo](../DEMO.md) walks you through the dashboard.
+the [two-terminal commands](installation.md#dashboard) instead. Once both are
+running, the [five-minute demo](../DEMO.md) walks you through the dashboard.
 
 ## Integrate the platform
 

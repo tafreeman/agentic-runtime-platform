@@ -2,14 +2,14 @@
 
 Use a
 [GitHub issue](https://github.com/tafreeman/agentic-runtime-platform/issues/new/choose)
-for reproducible bugs, feature requests, and documentation problems.
-
-For a suspected vulnerability, follow [SECURITY.md](SECURITY.md) and use a
-private report. Do not include sensitive details in a public issue.
+for reproducible bugs, feature requests, and documentation problems. If you suspect
+a vulnerability, follow [SECURITY.md](SECURITY.md) and send a private report
+instead. Do not include sensitive details in a public issue.
 
 ## Include enough evidence
 
-For a bug, provide:
+Someone else has to reproduce the problem before it can be fixed, so for a bug,
+provide:
 
 - operating system, Python version, Node version, and install method;
 - repository commit or release;
@@ -20,11 +20,11 @@ For a bug, provide:
 - whether a real provider, mock, or `AGENTIC_NO_LLM=1` was used.
 
 Remove API keys, tokens, personal data, proprietary prompts, model output, and
-private URLs before attaching logs or run files.
+private URLs before you attach logs or run files, because issues are public.
 
 ## Before opening an issue
 
-Check:
+Check whether the problem or limitation is already documented:
 
 - [Getting started](../docs/getting-started/index.md)
 - [Configuration](../docs/configuration.md)
@@ -32,5 +32,5 @@ Check:
 - [Known limitations](../docs/KNOWN_LIMITATIONS.md)
 - [Contributing](../CONTRIBUTING.md)
 
-Maintainers respond as capacity allows. A minimal, current reproduction is the
+Maintainers respond as capacity allows, and a minimal, current reproduction is the
 fastest way to make a report actionable.

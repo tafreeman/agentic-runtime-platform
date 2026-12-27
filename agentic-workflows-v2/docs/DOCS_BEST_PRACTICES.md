@@ -1,10 +1,12 @@
 # Documentation rules
 
-Documentation in this repository is part of the implementation. A change is
-not complete when the current command, contract, or limitation remains
+Documentation in this repository is part of the implementation, so a change is
+not complete while the current command, contract, or limitation remains
 undocumented.
 
 ## Write for a specific task
+
+A reader opens a page to get something done, so write each one around that task:
 
 - Start with what the reader will accomplish.
 - Put prerequisites before commands that need them.
@@ -13,11 +15,13 @@ undocumented.
 - Link to the source of truth instead of copying a large contract into several
   pages.
 
-Use ordinary software-engineering language. Remove promotional claims,
+Use ordinary software-engineering language, and remove promotional claims,
 unexplained acronyms, filler introductions, and claims such as
 "production-ready" that do not define a testable condition.
 
 ## Keep claims verifiable
+
+Before you publish a statement, check it against the code or a command you ran:
 
 - Check commands with `--help` or run a safe example.
 - Check routes against FastAPI registration and OpenAPI.
@@ -41,7 +45,7 @@ Examples must:
 - clean up files, processes, and connections they create;
 - avoid secrets and machine-specific paths.
 
-Run executable examples when practical. If an example is currently broken,
+Run executable examples when practical, and if an example is currently broken,
 say so or fix it before recommending it.
 
 ## Contract changes
@@ -54,11 +58,12 @@ When changing a Python wire model:
 4. run drift tests;
 5. document a breaking change in `docs/MIGRATIONS.md`.
 
-Do not hand-edit generated TypeScript files.
+Do not hand-edit generated TypeScript files, because the next regeneration
+overwrites them.
 
 ## Required checks
 
-From the repository root:
+Run these three before you open a pull request. From the repository root:
 
 ```powershell
 python agentic-workflows-v2/scripts/check_docs_refs.py
@@ -67,7 +72,7 @@ python scripts/check-doc-drift.py
 ```
 
 Build the documentation site in strict mode before a large documentation
-change. Also run the tests or build for any example, schema, or UI contract
+change, and run the tests or build for any example, schema, or UI contract
 that the docs changed.
 
 ## Where changes belong

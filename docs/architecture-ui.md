@@ -5,10 +5,10 @@
 
 The dashboard is the evidence and control surface for workflow execution, so you
 use it to start runs and to inspect what each one recorded. Its visual system is
-light-first and uses cool-grey paper, white surfaces, ink text,
-hairline structure, orange emphasis, blue focus and selection, and semantic
-green and red states. Monospace is reserved for CLI text, logs, identifiers, and
-machine output. The [design-system specification](ui/evidence-ledger-design-system.md)
+light-first and uses cool-grey paper, white surfaces, ink text, hairline
+structure, orange emphasis, blue focus and selection, and semantic green and red
+states, with monospace reserved for CLI text, logs, identifiers, and machine
+output. The [design-system specification](ui/evidence-ledger-design-system.md)
 defines the colors, type, and components.
 
 ## Stack and boundaries
@@ -34,8 +34,8 @@ native browser behavior, or performance.
 
 The application starts in `main.tsx`, which creates one query client and renders
 `StrictMode > QueryClientProvider > BrowserRouter > AppErrorBoundary > App`.
-The `App` component holds the skip link, the
-sidebar (a five-item bottom navigation below the `md` breakpoint), the
+The `App` component holds the skip link, the sidebar (a five-item bottom
+navigation below the `md` breakpoint), the
 `ConsoleHeader`, the lazy route boundary, the CLI status strip, and the toaster.
 Every routed page has a Suspense fallback, and the main landmark is focusable.
 The light theme is the default, and a near-black dark theme is an operator
@@ -58,16 +58,16 @@ preference that you select with `data-theme`.
 | `/settings` | Redirect to `/models?tab=providers` |
 
 `src/pages/PrototypeLabPage.tsx` and `src/styles/prototype-lab.css` are tracked
-as a design lab. `App.tsx` does not route either of them,
-and no production module imports them.
+as a design lab, but `App.tsx` does not route either of them and no production
+module imports them.
 
 ## Design tokens
 
 `src/styles/tokens.css` is the canonical semantic layer, and the `el-*` tokens
 carry the Evidence Ledger values. The `b-*` names are temporary aliases that
-resolve to them. They get removed once the last consumer moves to `el-*` or an
-owned primitive, and they must not receive new visual semantics. Status is never
-encoded by color alone. The values are in [DESIGN.md](https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md)
+resolve to them, and they get removed once the last consumer moves to `el-*` or
+an owned primitive, so they must not receive new visual semantics. Status is
+never encoded by color alone. The values are in [DESIGN.md](https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md)
 and the [design-system specification](ui/evidence-ledger-design-system.md), and
 the [migration record](ui/evidence-ledger-migration.md) has the route-by-route
 history.
@@ -80,8 +80,8 @@ history.
 - Mutations show success or error notifications and invalidate the narrowest
   affected keys.
 - Lists and event streams keep their existing pagination, disclosure, or bounded
-  history. The UI does not fake client-side pagination over incomplete data.
-- Provider credentials are never accepted as values. Only environment-variable
+  history, and the UI does not fake client-side pagination over incomplete data.
+- Provider credentials are never accepted as values, so only environment-variable
   names cross the wire.
 
 ## Model Router and execution provenance
@@ -91,9 +91,9 @@ classified probes, tier chains with dry-run routing, immutable model packs,
 model discovery, hardware fit, and the chat playground.
 
 A model pack is a saved routing configuration, referenced by an exact
-`{id, version}` pair. Direct and environment pins take priority. After those, the
-API resolves routing in this order: the run selection, the workflow binding, the
-global activation, then the existing settings and defaults. The resolution lives
+`{id, version}` pair. Direct and environment pins take priority, and after those
+the API resolves routing from the run selection, the workflow binding, the global
+activation, and then the existing settings and defaults. The resolution lives
 in a `ContextVar`, so concurrent runs cannot change each other's routing. A
 completed run record keeps the source, the immutable pack snapshot, the
 requested override, and the model and provider resolved for every step.
@@ -140,5 +140,6 @@ npm --prefix agentic-workflows-v2/ui run test:e2e
 .venv\Scripts\python.exe -m pytest agentic-workflows-v2/tests -q
 ```
 
-Visual acceptance uses four viewports: 1440x900, 1280x720, 1024x768, and 390x844.
-The [UI components](component-inventory-ui.md) page has the component inventory.
+Visual acceptance uses four viewports, which are 1440x900, 1280x720, 1024x768,
+and 390x844. The [UI components](component-inventory-ui.md) page has the
+component inventory.

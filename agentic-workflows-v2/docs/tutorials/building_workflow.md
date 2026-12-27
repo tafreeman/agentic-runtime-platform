@@ -1,7 +1,8 @@
 # Build a Python workflow
 
 This example creates two deterministic steps and connects them through an
-`ExecutionContext`.
+`ExecutionContext`, the shared state that steps read from and write to. It prints
+`HELLO WORLD` and calls no model.
 
 ```python
 from __future__ import annotations
@@ -48,10 +49,10 @@ The important contracts are:
 - `with_input(text="text")` declares which context value the next step reads.
 - `with_output(upper="result")` gives the final value a workflow-level name.
 
-Independent DAG nodes may run concurrently. If you need strict ordering,
-explicit parallel groups, or conditional branches, use `PipelineBuilder`.
-Configure timeouts and retries on `StepDefinition`; do not implement retry
-loops inside each step.
+Independent nodes in the DAG (the graph of steps and their dependencies) may run
+concurrently, so if you need strict ordering, explicit parallel groups, or conditional
+branches, use `PipelineBuilder`. Configure timeouts and retries on `StepDefinition`, and
+do not implement retry loops inside each step.
 
 For declarative YAML workflows, use the repository
 [workflow authoring guide](../../../docs/WORKFLOW_AUTHORING.md).

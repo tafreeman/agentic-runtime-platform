@@ -13,7 +13,7 @@ just dev-status
 agentic devex port-guard --backend-port 8010 --frontend-port 5173
 ```
 
-You can also check the backend on its own:
+You can also check the backend on its own through its two health routes:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8010/api/health
@@ -24,7 +24,8 @@ The `/api/health` endpoint confirms that the process is running, while
 `/api/health/ready` also checks the required dependencies you have configured,
 including Redis when a Redis URL is set.
 
-When reporting a problem, include:
+When you report a problem, include these details so that someone else can
+reproduce it:
 
 - the exact command;
 - the complete error message and exit code;
@@ -33,7 +34,8 @@ When reporting a problem, include:
 - whether the workflow is deterministic or provider-backed; and
 - the smallest input that reproduces the problem.
 
-Remove credentials, prompts containing private data, and sensitive tool output.
+Before you send the report, remove credentials, prompts containing private data,
+and sensitive tool output.
 
 ## Installation and startup
 
@@ -65,8 +67,8 @@ python -m pip install -e . -c ci-constraints.txt
 python -m pip install -e "./agentic-workflows-v2[dev,server,langchain]" -c ci-constraints.txt
 ```
 
-The order matters. The root package, `agentic-runtime-tools`, is not on PyPI, so
-`pip` cannot find it if you install the runtime alone.
+The order matters, because the root package, `agentic-runtime-tools`, is not on
+PyPI, so `pip` cannot find it if you install the runtime alone.
 
 ### LangGraph or LangChain extra is missing
 
@@ -106,8 +108,8 @@ The standalone `agentic serve` command defaults to port `8000`, while
 
 The server fails closed when the sanitization layer cannot initialize, so fix the
 startup error or the missing dependency. Setting `AGENTIC_SANITIZER_FAIL_OPEN=1`
-bypasses sanitization and is only suitable for isolated debugging. Do not use it
-on an exposed service.
+bypasses sanitization and is only suitable for isolated debugging, so do not use
+it on an exposed service.
 
 ## Authentication and request limits
 
@@ -126,7 +128,7 @@ that the issuer, audience, and JWKS settings are correct, as described in
 
 ### HTTP 429
 
-There are two independent limits:
+Two independent limits return this status, and each has its own settings:
 
 - the normal per-IP request limit, configured by
   `AGENTIC_RATE_LIMIT_DEFAULT`; and
@@ -147,17 +149,16 @@ runtime does not make this counter global.
 
 ### `--input` does not parse
 
-`agentic run --input` expects a path to a JSON file:
+`agentic run --input` expects a path to a JSON file and does not accept inline
+JSON, so save the input to a file first:
 
 ```text
 agentic run test_deterministic --input .\input.json
 ```
 
-It does not accept inline JSON.
-
 ### Workflow is not found
 
-List packaged workflows:
+List the packaged workflows and check the name you typed against them:
 
 ```text
 agentic list workflows
@@ -181,7 +182,7 @@ consequences of that failure rather than independent failures.
 
 Check the workflow capability response or `agentic compare` output. Conditional
 edges, retry policy, budgets, and other native features may not have matching
-LangGraph behavior. Use the adapter required by the workflow rather than
+LangGraph behavior, so use the adapter required by the workflow rather than
 assuming the engines are interchangeable.
 
 ### Execution reaches its timeout
@@ -202,14 +203,15 @@ start your local Ollama server. For a flow test without a model, set
 ### No model is available for a tier
 
 Confirm that the process received the intended provider variable and that the
-configured model exists for that account. With the backend running, inspect:
+configured model exists for that account. With the backend running, this probe
+repeats the provider check and returns the resulting tier-to-model mapping:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8010/api/models/probe
 ```
 
-For deterministic development, use `AGENTIC_NO_LLM=1`. It proves the runtime
-flow, not provider access or output quality.
+For deterministic development, use `AGENTIC_NO_LLM=1`, which proves the runtime
+flow but not provider access or output quality.
 
 ### Provider returns 401 or 403
 
@@ -226,13 +228,14 @@ on your current account and can change.
 
 ### File or Git tool says `AGENTIC_FILE_BASE_DIR` is not set
 
-Set `AGENTIC_FILE_BASE_DIR` to the absolute directory the tool may access.
-File and Git tools reject operations when this boundary is missing.
+File and Git tools reject operations when this boundary is missing, so set
+`AGENTIC_FILE_BASE_DIR` to the absolute directory the tool may access.
 
 ### Shell command is not allowed
 
-`AGENTIC_SHELL_ALLOWED_COMMANDS` is a comma-separated list of command
-basenames. Keep it as small as possible:
+The shell tool runs only the commands listed in `AGENTIC_SHELL_ALLOWED_COMMANDS`,
+a comma-separated list of command basenames that you should keep as small as
+possible:
 
 ```powershell
 $env:AGENTIC_SHELL_ALLOWED_COMMANDS = "git,python"
@@ -260,12 +263,13 @@ npm --prefix agentic-workflows-v2/ui run dev
 
 ### WebSocket is rejected with 403
 
-Add the dashboard's exact origin to `AGENTIC_CORS_ORIGINS`. Do not include a
+Add the dashboard's exact origin to `AGENTIC_CORS_ORIGINS`, and do not include a
 trailing slash.
 
 ### TypeScript types no longer match Python
 
-From `agentic-workflows-v2`:
+Regenerate the JSON Schemas, then the TypeScript types, and rebuild the UI from
+`agentic-workflows-v2`:
 
 ```text
 python -m scripts.generate_ts_types
@@ -273,11 +277,12 @@ npm --prefix ui run generate:types
 npm --prefix ui run build
 ```
 
-Review and commit the generated JSON Schemas and TypeScript together.
+Review and commit the generated JSON Schemas and TypeScript together, because CI
+fails when either one is stale.
 
 ## Tracing
 
-If no spans arrive:
+If no spans arrive at your collector, work through these checks in order:
 
 1. confirm `AGENTIC_TRACING=true` in the server process;
 2. confirm the `tracing` extra is installed;
@@ -285,21 +290,22 @@ If no spans arrive:
 4. check network access from the server to the collector; and
 5. inspect startup logs for the tracing initialization result.
 
-Prompts, outputs, and tool arguments are excluded by default. Only set
-`AGENTIC_TRACE_SENSITIVE=true` in a trusted environment with an approved data
-handling policy.
+Prompts, outputs, and tool arguments are excluded by default, so their absence
+from a span is not a fault. Only set `AGENTIC_TRACE_SENSITIVE=true` in a trusted
+environment with an approved data handling policy.
 
 ## Tests and documentation
 
 - **Generated contract check fails.** Regenerate both sides as shown in the
-  Dashboard section above. The committed schemas are part of the API contract.
+  Dashboard section above, because the committed schemas are part of the API
+  contract.
 - **Documentation reference check fails.** Run the documentation checks listed
   in [Contributing](../CONTRIBUTING.md#run-checks). `check_docs_refs.py` reports
-  missing local targets; `generate_doc_stats.py --check` reports stale generated
-  counts. Run the generator without `--check` only when the repository facts
-  have changed and the documentation should be updated.
+  missing local targets, and `generate_doc_stats.py --check` reports stale
+  generated counts. Run the generator without `--check` only when the repository
+  facts have changed and the documentation should be updated.
 - **MkDocs strict build fails.** Install the dependencies used by
-  `.github/workflows/docs.yml`, then run `mkdocs build --strict`. Fix every
+  `.github/workflows/docs.yml`, run `mkdocs build --strict`, and fix every
   missing page, broken link, invalid navigation entry, or plugin error. Do not
   hide a content error by disabling strict mode.
 
@@ -310,7 +316,7 @@ handling policy.
 - Use `pathlib.Path` in Python and quote paths that contain spaces.
 - Run the PowerShell development scripts from PowerShell, not through Git Bash
   quoting.
-- If script execution is blocked, review the organization's execution policy;
+- If script execution is blocked, review the organization's execution policy, and
   do not weaken a managed security policy without approval.
 
 ## More help

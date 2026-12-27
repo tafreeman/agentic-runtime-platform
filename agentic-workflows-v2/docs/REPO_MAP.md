@@ -1,6 +1,7 @@
 # Runtime package map
 
-Use this map to find the owner of a change before editing.
+Use this map to find the package that owns a change before you edit it, so new code
+lands next to the code it belongs with.
 
 ## Top level
 
@@ -60,4 +61,5 @@ artifacts.
   model first.
 
 Read the repository [architecture guide](../../docs/ARCHITECTURE.md) and the
-relevant ADR before introducing a cross-package dependency.
+relevant architecture decision record (ADR) before introducing a cross-package
+dependency.

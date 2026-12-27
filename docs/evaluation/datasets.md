@@ -116,8 +116,8 @@ exists.
 
 The server also reads `datasets/<tenant>/` at the repository root for the
 request's tenant, and a request with no OIDC tenant claim and no `X-Tenant-ID`
-header uses the `default` tenant. Only the `default` tenant also sees the three folders
-above, so every other tenant sees only its own datasets.
+header uses the `default` tenant. Only the `default` tenant also sees the three
+folders above, so every other tenant sees only its own datasets.
 
 ## Server API
 

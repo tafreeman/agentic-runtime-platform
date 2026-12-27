@@ -1,10 +1,10 @@
 # Runtime architecture
 
-How `agentic-workflows-v2` is built: the server, the two execution engines, the
-agent and model layers, and the safety controls around them. For the
-repository-wide view, start with [Architecture](ARCHITECTURE.md). This page
-covers the runtime package only,
-because the React UI and the evaluation package have their own pages.
+Read this page before you change `agentic-workflows-v2`, because it shows how the
+server, the two execution engines, the agent and model layers, and the safety
+controls around them fit together. It covers the runtime package only, since the
+React UI and the evaluation package have their own pages. For the
+repository-wide view, start with [Architecture](ARCHITECTURE.md).
 
 `agentic-workflows-v2` is the multi-agent workflow runtime of the platform. It
 exposes a FastAPI HTTP and WebSocket server that accepts workflow requests,
@@ -55,9 +55,9 @@ agentic-workflows-v2/
 
 The runtime keeps two execution engines, and both of them implement the
 `ExecutionEngine` protocol from `core/protocols.py`. Named CLI and API runs
-default to `langchain`. See
-[ADR-001](adr/ADR-001-002-003-architecture-decisions.md) for the decision. A
-proposal to keep only the native engine
+default to `langchain`.
+[ADR-001](adr/ADR-001-002-003-architecture-decisions.md) records the decision,
+and a later proposal to keep only the native engine
 ([ADR-031](adr/ADR-031-native-dag-single-engine.md)) was not adopted.
 
 ### Native DAG executor
@@ -79,10 +79,10 @@ each step at run time, following Kahn's algorithm:
 - `DAG.validate()` detects cycles with a three-color depth-first search and
   reports the full path in `CycleDetectedError`.
 - `DAGExecutor.execute(timeout=...)` runs the whole scheduling loop under
-  `asyncio.timeout`. On expiry it cancels in-flight tasks, marks every running
-  step `FAILED`, and cascade-skips dependents. It also sets the span
-  attributes `workflow.timeout_exceeded` and `workflow.timeout_seconds`. This
-  is in addition to per-step timeouts in `StepExecutor`
+  `asyncio.timeout`, in addition to the per-step timeouts in `StepExecutor`. On
+  expiry it cancels in-flight tasks, marks every running step `FAILED`,
+  cascade-skips dependents, and sets the span attributes
+  `workflow.timeout_exceeded` and `workflow.timeout_seconds`
   ([ADR-019](adr/ADR-019-dag-executor-top-level-timeout.md)).
 
 ```python
@@ -109,8 +109,8 @@ all of them have finished, which matches the behavior of the native executor
 - It honors the same `when:` conditions, `loop_until` loops, and per-step
   observers as the native path. ADR-062 lists the remaining differences, such
   as failure propagation.
-- It needs the `langchain` extra (`pip install -e ".[langchain]"`). Imports are
-  guarded, so the package still imports without it.
+- It needs the `langchain` extra (`pip install -e ".[langchain]"`), but imports
+  are guarded, so the package still imports without it.
 
 ### Adapter registry
 
@@ -129,9 +129,9 @@ engine = get_registry().get_adapter("native")
 result = await engine.execute(dag, ctx, on_update=broadcast_fn)
 ```
 
-The registry caches one instance per adapter name.
-[Integration recipes](getting-started/adapter-recipes.md) provides runnable
-examples for both engines.
+The registry caches one instance per adapter name, so repeated lookups return
+the same engine. [Integration recipes](getting-started/adapter-recipes.md)
+provides runnable examples for both engines.
 
 At server startup, `validate_selected()` checks the adapter named by
 `AGENTIC_DEFAULT_ADAPTER`, which defaults to `langchain`. If its extras
@@ -228,8 +228,8 @@ separate client, which is described in
 
 ### Circuit breaker and fallback
 
-- **Circuit breaker.** Each backend counts consecutive failures. A backend over
-  the threshold is unavailable for a cool-down window. State can be shared
+- **Circuit breaker.** Each backend counts consecutive failures, and a backend
+  over the threshold is unavailable for a cool-down window. State can be shared
   across workers through Redis (`models/redis_state.py`) and falls back to
   in-process state.
 - **Fallback chains.** If the primary provider is unavailable or errors, the
@@ -264,8 +264,9 @@ Source: `agentic_v2/tools/builtin/`
 
 The tool layer denies high-risk operations by default. A workflow step must
 allowlist shell, code execution, file writes and deletes, and outbound HTTP in
-its `tools` block. Low-risk reads are allowed, with path containment enforced.
-Reviewing a workflow's YAML allowlist is enough to review what its agents can do.
+its `tools` block, while low-risk reads are allowed with path containment
+enforced. Reviewing a workflow's YAML allowlist is enough to review what its
+agents can do.
 
 | Module | Description |
 |--------|-------------|
@@ -321,26 +322,27 @@ them in a table. Two implementation details belong here:
 - `ExecutionEngine` is implemented by `DAGExecutor`, `PipelineExecutor`,
   `WorkflowExecutor`, and `LangChainEngine`.
 - `MemoryStoreProtocol` (`core/memory.py`) is an async key-value store with
-  search. Its only implementation is `InMemoryStore`. `MemoryStore` in
-  `core/protocols.py` is a deprecated alias for it.
+  search, and its only implementation is `InMemoryStore`. `MemoryStore` in
+  `core/protocols.py` is a deprecated alias for the protocol.
 
 ---
 
 ## Streaming and concurrency
 
-The runtime is async-first.
+The runtime is async-first, from step scheduling to event delivery:
 
-- **Event queue.** Each active run owns an `asyncio.Queue[dict]`. The execution
-  coroutine puts events on it; the SSE and WebSocket handlers read from it.
+- **Event fan-out.** The execution coroutine hands each event to the connection
+  manager, which sends it straight to every connected WebSocket and puts it on
+  one `asyncio.Queue` per SSE listener, so listeners never share a queue.
 - **WebSocket replay.** The handler keeps a per-run in-process deque
   (`maxlen=500`) as a hot cache and replays missed events to reconnecting
   clients. The replay store below is authoritative across restarts and workers.
 - **Native DAG.** Ready steps run as tasks drained with
-  `asyncio.wait(return_when=FIRST_COMPLETED)`. The pipeline executor uses
+  `asyncio.wait(return_when=FIRST_COMPLETED)`, while the pipeline executor uses
   `asyncio.gather` or semaphore-bounded tasks for parallel groups.
-- **No broker.** The core streaming path is in-process; there is no Kafka or
-  RabbitMQ. Redis is optional (below). Without it, durable history comes from
-  the persisted JSON run logs.
+- **No broker.** The core streaming path is in-process, so there is no Kafka or
+  RabbitMQ to run. Redis is optional (below), and without it durable history
+  comes from the persisted JSON run logs.
 
 ---
 
@@ -352,13 +354,13 @@ details how the server handles authentication, throttling, and sanitization, and
 
 ### Transport and authentication
 
-- HTTPS is the deployment's job (reverse proxy or load balancer). The app does
-  not terminate TLS.
-- API keys are compared with `secrets.compare_digest()`. OIDC/JWT is available
-  ([ADR-021](adr/ADR-021-jwt-oidc-authentication.md)).
+- The app does not terminate TLS, so HTTPS is the deployment's job (reverse proxy
+  or load balancer).
+- API keys are compared with `secrets.compare_digest()`, and OIDC/JWT is available
+  as well ([ADR-021](adr/ADR-021-jwt-oidc-authentication.md)).
 - A per-IP auth throttle returns `429` for 300 seconds after 5 `401` failures
-  in 60 seconds. A global per-IP rate limit (default `60/minute`) uses
-  `slowapi`. Both are in-process only; multi-replica deployments do not share
+  in 60 seconds, and a global per-IP rate limit (default `60/minute`) uses
+  `slowapi`. Both are in-process only, so multi-replica deployments do not share
   state ([ADR-018](adr/ADR-018-api-rate-limiting-and-auth-throttle.md)).
 - CORS defaults are permissive for local development and must be restricted
   with `AGENTIC_CORS_ORIGINS` in production.
@@ -376,10 +378,10 @@ Inbound request bodies pass through the detector pipeline in
 | Unicode anomaly | Zero-width characters, directional overrides, BOM markers |
 | Classification engine | Assigns `CLEAN`, `REDACTED`, `BLOCKED`, or `REQUIRES_APPROVAL` |
 
-A `BLOCKED` request receives `422`, and a malformed body receives `400`.
-`POST /api/run` also re-checks the workflow inputs and returns `400` for blocked
-values. `REDACTED` requests proceed with `[REDACTED]` markers. The
-middleware fails closed: it rejects a request it cannot check.
+A `BLOCKED` request receives `422`, a malformed body receives `400`, and
+`REDACTED` requests proceed with `[REDACTED]` markers. `POST /api/run` also
+re-checks the workflow inputs and returns `400` for blocked values. The
+middleware fails closed, which means it rejects a request it cannot check, unless
 `AGENTIC_SANITIZER_FAIL_OPEN=1` overrides that.
 
 ### Runtime safety controls
@@ -425,15 +427,16 @@ validated:
 
 ## Observability
 
-- **Tracing** (`integrations/otel.py`). Opt in with `AGENTIC_TRACING=1`. The
-  exporter reads `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL`,
-  and `OTEL_SERVICE_NAME` (default: gRPC to `http://localhost:4317`).
-  `get_tracer()` returns `None` when tracing is off, and call sites guard with
-  `if _tracer:`. Spans include `engine.execute` (the top-level workflow span)
-  and `agent.<name>` (one per `BaseAgent.run()`). `shutdown_tracing()` flushes
-  spans on server shutdown. Any OTLP collector works.
+- **Tracing** (`integrations/otel.py`). Opt in with `AGENTIC_TRACING=1`, and
+  point it at any OTLP collector. The exporter reads
+  `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL`, and
+  `OTEL_SERVICE_NAME` (default: gRPC to `http://localhost:4317`). `get_tracer()`
+  returns `None` when tracing is off, and call sites guard with `if _tracer:`.
+  Spans include `engine.execute` (the top-level workflow span) and
+  `agent.<name>` (one per `BaseAgent.run()`), and `shutdown_tracing()` flushes
+  them on server shutdown.
 - **Metrics** (`integrations/metrics.py`). `AGENTIC_METRICS=1` enables a
-  Prometheus-compatible `/metrics` endpoint. The module is a no-op when
+  Prometheus-compatible `/metrics` endpoint, although the module is a no-op when
   `opentelemetry-exporter-prometheus` is not installed. `MetricsMiddleware`
   records request duration and count per route, method, and status.
   `TraceparentMiddleware` adds W3C `traceparent`, `tracestate`, and
@@ -447,8 +450,9 @@ validated:
 
 ### Replay store
 
-`server/replay_store.py` implements the `ReplayStore` protocol. The backend is
-chosen at startup by `ConnectionManager.initialize_store()`:
+`server/replay_store.py` implements the `ReplayStore` protocol, which keeps run
+events so a client that connects late can catch up.
+`ConnectionManager.initialize_store()` chooses the backend at startup:
 
 | Backend | Class | Selected when |
 |---------|-------|---------------|
@@ -465,22 +469,22 @@ All variables above are described in [Configuration](configuration.md).
 Setting `AGENTIC_NO_LLM=1` installs deterministic placeholders at the point where
 each engine obtains its model. `get_client()` returns a `MockBackend` that echoes
 structured JSON, and `get_chat_model()` returns a `PlaceholderChatModel` with
-fixed responses. Both engines then run end to end without provider credentials.
-It is meant for CI smoke tests and keyless local development. See
-[No-LLM mode](NO_LLM_MODE.md).
+fixed responses, so both engines run end to end without provider credentials.
+[No-LLM mode](NO_LLM_MODE.md) is meant for CI smoke tests and keyless local
+development.
 
 !!! note
-    No-LLM mode is not a simulator. Evaluation runs need real provider keys.
+    No-LLM mode is not a simulator, so evaluation runs need real provider keys.
 
 ---
 
 ## Design notes
 
 - **Additive-only contracts.** Models in `contracts/` never remove or rename
-  fields in ways that break persisted run logs or running clients. New fields
+  fields in ways that break persisted run logs or running clients, and new fields
   are optional with defaults. See [Data models](data-models-runtime.md).
-- **Persistence.** Run results are JSON files. The run-list API scans and
-  filters JSON metadata in process, which is not designed for large-scale
+- **Persistence.** Run results are JSON files, and the run-list API scans and
+  filters their metadata in process, which is not designed for large-scale
   analytical queries. Other state backends are listed in
   [Architecture](ARCHITECTURE.md#persistence-and-shared-state).
 - **Contract codegen.** Pydantic contracts generate the committed JSON Schemas
@@ -506,7 +510,7 @@ It is meant for CI smoke tests and keyless local development. See
 - **Large route module.** `server/routes/workflows.py` is the largest route
   module; evaluation and run-history routes are already split out.
 - **Memory store.** `MemoryStoreProtocol` has only the in-memory
-  `InMemoryStore`. Durable memory exists only as the file-backed memory tool
+  `InMemoryStore`, so durable memory exists only as the file-backed memory tool
   (`AGENTIC_MEMORY_PATH`).
 - **No plugin discovery.** Adapter and tool registration happens at import
-  time. There is no `entry_points` or directory scan.
+  time, and there is no `entry_points` or directory scan.

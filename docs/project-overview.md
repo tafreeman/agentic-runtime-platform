@@ -1,7 +1,8 @@
 # Project overview
 
 Agentic Runtime Platform is a monorepo for defining, running, observing, and
-evaluating multi-step AI workflows.
+evaluating multi-step AI workflows. This page shows what each part does and
+where its code lives, so you know where to look before you change something.
 
 ## What the repository contains
 
@@ -13,26 +14,33 @@ evaluating multi-step AI workflows.
 | Evaluation | `agentic-v2-eval/` | Offline scoring, metrics, evaluators, runners, and reports |
 | Cross-package tests | `tests/e2e/` | Verify public behavior across package boundaries |
 
-The repository root installs as the `agentic-runtime-tools` Python package.
-`agentic-workflows-v2` and `agentic-v2-eval` are separate workspace members.
+The repository root installs as the `agentic-runtime-tools` Python package,
+while `agentic-workflows-v2` and `agentic-v2-eval` are separate workspace
+members.
 
 ## Main capabilities
 
 ### Workflow runtime
 
-- Load typed workflow definitions from YAML.
-- Validate inputs, dependencies, conditions, and graph structure.
-- Run compatible workflows through either the native engine or LangGraph.
+The runtime takes a YAML definition through loading, execution, and a saved
+result:
+
+- Load typed workflow definitions from YAML, and validate their inputs,
+  dependencies, conditions, and graph structure.
+- Run compatible workflows through either the native engine or LangGraph, and
+  resume supported runs from checkpoints.
 - Route model-backed steps by tier, provider availability, and fallback policy.
 - Invoke approved tools and deterministic tier-0 steps.
 - Emit typed events and save typed run results.
-- Resume supported runs from checkpoints.
 
 ### Server and dashboard
 
+The server exposes the runtime over HTTP, and the dashboard is a browser client
+for it:
+
 - REST API for workflows, models, settings, runs, datasets, and evaluations.
-- WebSocket execution with replay support.
-- Server-sent events for chat and live run streams.
+- WebSocket execution with replay support, and server-sent events for chat and
+  live run streams.
 - Browser views for workflow editing, live execution, model configuration, run
   history, datasets, and evaluations.
 - API-key and optional OIDC authentication.
@@ -44,7 +52,8 @@ network, storage, secret, and tool-policy configuration deliberately.
 
 ### Evaluation
 
-There are two evaluation paths:
+There are two evaluation paths, one for saved runs and one for results you
+already have on disk:
 
 - the runtime server scores saved runs for the API and dashboard;
 - `agentic-v2-eval` scores structured results offline with rubrics, metrics,
@@ -59,9 +68,10 @@ The two paths exchange data, but they do not share an internal implementation.
 | `native` | Dependency-light Kahn's-algorithm DAG executor; runs runtime-built `DAG` and `Pipeline` objects |
 | `langchain` | Compiles named YAML workflows to LangGraph; the default for `agentic run` and `POST /api/run` |
 
-The CLI defaults to `langchain` for named workflow runs. The native engine is
-not deprecated or replaced. Use `agentic compare` (and `GET /api/adapters` to
-see what is registered) when engine compatibility matters.
+The CLI defaults to `langchain` for named workflow runs, but the native engine
+is not deprecated or replaced. When engine compatibility matters, use
+`agentic compare` to check it and `GET /api/adapters` to see what is
+registered.
 
 ## Technology
 
@@ -116,25 +126,26 @@ agentic-runtime-platform/
 `-- otel/                          telemetry collector configuration
 ```
 
-The tree leaves out some smaller runtime subpackages. To start reading the code,
-begin with one of these entry points. The `agentic` CLI is
+The tree leaves out some smaller runtime subpackages. To start reading the
+code, begin with one of these entry points: the `agentic` CLI is
 `agentic_v2.cli:main`, and the FastAPI app is `agentic_v2.server.app:app`
 (factory `create_app`). The native executor is
 `agentic_v2.engine.dag_executor:DAGExecutor`, and the adapter registry is
 `agentic_v2.adapters.registry:AdapterRegistry`. The model router is
-`agentic_v2.models.smart_router:SmartModelRouter`, and the offline evaluation CLI
-is `agentic-v2-eval`.
+`agentic_v2.models.smart_router:SmartModelRouter`, and the offline evaluation
+CLI is `agentic-v2-eval`.
 
 ## Current boundaries and limits
 
-- Provider-backed behavior requires current credentials and provider access.
+- Provider-backed behavior requires current credentials and provider access,
+  and live provider evaluation is separate from the default unit-test path.
 - `AGENTIC_NO_LLM=1` is a deterministic development mode, not a provider
   integration test.
 - Native and LangGraph execution do not support every feature equally.
 - Some state is process-local even when Redis is configured.
-- Live provider evaluation is separate from the default unit-test path.
 
-The maintained list is [Known limitations](KNOWN_LIMITATIONS.md).
+This is the short version, and the maintained list is
+[Known limitations](KNOWN_LIMITATIONS.md).
 
 ## Where to go next
 

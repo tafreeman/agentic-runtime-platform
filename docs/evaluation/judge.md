@@ -87,11 +87,12 @@ step 3 raises `ValueError` instead of returning a partial score:
 4. Map scores from 1 to 5 onto `0.0` to `1.0`.
 5. Return the mean of those scores.
 
-When you supply `pairwise_reference_output`, the judge scores both
-presentation orders, checks the second reply by the same rules in step 3, and reports each criterion whose raw scores differ by more
-than 1 point, a limit that is fixed in the code rather than configurable. The
-check shows whether the order of presentation changed the score, but it does
-not show that either candidate is correct.
+When you supply `pairwise_reference_output`, the judge scores both presentation
+orders and checks the second reply by the same rules in step 3. It then reports
+each criterion whose raw scores differ by more than 1 point, a limit that is
+fixed in the code rather than configurable. The check shows whether the order of
+presentation changed the score, but it does not show that either candidate is
+correct.
 
 The result records the judge model, model version, prompt version,
 temperature, criterion evidence and pairwise consistency fields, so you can

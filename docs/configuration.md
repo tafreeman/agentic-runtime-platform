@@ -14,7 +14,7 @@ PowerShell:
 Copy-Item .env.example .env
 ```
 
-Do not commit `.env`.
+Do not commit `.env`, because it holds your credentials.
 
 ## Loading and precedence
 
@@ -54,9 +54,9 @@ directly accept only the exact value `1`, and the tables below mark them.
 
 ## Model providers
 
-Set variables only for the providers you use. Model availability still depends on
-the selected adapter, the installed dependency extras, endpoint access, and the
-configured model IDs.
+Set variables only for the providers you use, and remember that model
+availability still depends on the selected adapter, the installed dependency
+extras, endpoint access, and the configured model IDs.
 
 | Provider | Variables |
 |---|---|
@@ -114,13 +114,12 @@ reordering it, so a pinned `model_override` is filtered too. The default, `paid`
 (unset), filters nothing and matches prior behavior.
 
 If every candidate is filtered out, `ModelRouter` and the LangChain model builder
-fail the request with `CostLaneCeilingExceededError`, which names the ceiling.
-They do not silently return nothing or fall back to an unfiltered chain.
+fail the request with `CostLaneCeilingExceededError`, which names the ceiling,
+and they do not silently return nothing or fall back to an unfiltered chain.
 `SmartModelRouter` instead excludes over-ceiling models within a tier, degrades
 to another tier, and records that on `last_selection`, and it raises only when
-every tier is exhausted. See
-[ADR-059](adr/ADR-059-model-cost-lane-ceiling.md) and the
-[integration recipes](getting-started/adapter-recipes.md).
+every tier is exhausted. See [ADR-059](adr/ADR-059-model-cost-lane-ceiling.md)
+and the [integration recipes](getting-started/adapter-recipes.md).
 
 ## Execution and model-call settings
 
@@ -137,8 +136,8 @@ every tier is exhausted. See
 | `SHELL` | `/bin/bash` | Shell executable used by shell-enabled paths |
 
 `AGENTIC_TOKEN_BUDGET` applies to the whole process, not to a single run or
-tenant. The shared client accumulates usage until the process ends. Placeholder
-calls do not consume the budget.
+tenant, and the shared client accumulates usage until the process ends.
+Placeholder calls do not consume the budget.
 
 Named YAML workflows default to the LangGraph engine, while `DAG` and `Pipeline`
 objects that are generated at runtime use the native engine.
@@ -155,9 +154,9 @@ objects that are generated at runtime use the native engine.
 High-impact built-in tools can require approval even when the global flag is off,
 and a required approval with no registered provider is denied.
 
-`AGENTIC_SANITIZE_AGENT_LOOP` fails safe: an unrecognized value leaves
-sanitization enabled. Sanitization is skipped under `AGENTIC_NO_LLM`. What it
-covers differs between the two engines:
+`AGENTIC_SANITIZE_AGENT_LOOP` fails safe, so an unrecognized value leaves
+sanitization enabled, but sanitization is skipped under `AGENTIC_NO_LLM`. What
+it covers differs between the two engines:
 
 - **Native engine:** the shared LLM client sanitizes every prompt and every
   response, including each turn inside the tool loop.

@@ -169,7 +169,7 @@ except CostLaneCeilingExceededError as exc:
 ```
 
 Tiers run from `TIER_0` (deterministic, no model) to `TIER_5`. Mistral and
-DigitalOcean model ids are served only by the LangChain engine; the native
+DigitalOcean model ids are served only by the LangChain engine, and the native
 backend raises an error for them. See [Configuration](../configuration.md) and
 [ADR-059](../adr/ADR-059-model-cost-lane-ceiling.md).
 
@@ -288,8 +288,8 @@ not run in a key-free environment:
 python -m pip install -e "./agentic-workflows-v2[claude]" -c ci-constraints.txt
 ```
 
-`ClaudeSDKAgent` wraps the Claude Agent SDK. It is not a `BaseAgent` and
-bypasses the tool registry; the SDK's own tools (`Read`, `Glob`, `Grep`,
+`ClaudeSDKAgent` wraps the Claude Agent SDK. It is not a `BaseAgent` and it
+bypasses the tool registry, so the SDK's own tools (`Read`, `Glob`, `Grep`,
 `Bash`, ...) do the work:
 
 ```python
@@ -307,15 +307,15 @@ asyncio.run(main())
 ```
 
 To use the same sign-in as a model backend, use an id with the `claude:`
-prefix. The backend registers itself when the SDK is importable. The child
+prefix, and the backend registers itself when the SDK is importable. The child
 process has `ANTHROPIC_API_KEY` blanked so the subscription, not an API key, is
 billed ([ADR-058](../adr/ADR-058-claude-subscription-backend.md)). See
 [Agents deep dive](../deep-dive-agents.md).
 
 ## 5. Score output against a rubric
 
-`CriterionScorer` is the key-free weighted scorer and needs no extra. Weights
-live in the rubric:
+`CriterionScorer` is the key-free weighted scorer. It needs no extra, and it
+reads the weights from the rubric you pass in:
 
 ```python
 from agentic_v2.scoring.criterion_aggregation import CriterionScorer

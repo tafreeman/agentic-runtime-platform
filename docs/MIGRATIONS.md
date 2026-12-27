@@ -31,7 +31,7 @@ python -m pip install -e ".[llm,langchain,media]"
 
 ### What changed
 
-- Every shipped workflow declares a contract for each step output and for each input that comes from another step. A step whose answer breaks one is asked again and then fails, on both engines. With `AGENTIC_NO_LLM=1` only `code_artifact` contracts apply. See [ADR-052](adr/ADR-052-typed-step-artifact-contracts.md).
+- Every shipped workflow declares a contract for each step output and for each input that comes from another step ([ADR-052](adr/ADR-052-typed-step-artifact-contracts.md)). A step whose answer breaks one is asked again and then fails, on both engines, although with `AGENTIC_NO_LLM=1` only `code_artifact` contracts apply.
 - `POST /api/run` refuses a file outside `AGENTIC_FILE_BASE_DIR`, or any file when it is unset, for the workflows that read a source file: `code_review`, `bug_resolution` and `consensus_review`.
 - The native `search` and `grep` tools are held to `AGENTIC_FILE_BASE_DIR` and refuse to run when it is unset, like the other file tools.
 - Ollama models are asked not to reason before they answer.
@@ -89,7 +89,7 @@ A workflow whose reference names a misspelled or removed step now fails to load 
 
 ### Replacement
 
-Correct the step name in the reference. To keep an optional value, wrap the reference in `coalesce(...)`, which is not checked.
+Correct the step name in the reference, or to keep an optional value, wrap the reference in `coalesce(...)`, which is not checked.
 
 ---
 
@@ -130,7 +130,7 @@ Treat those fields as nullable in your consumer code and branch on `status` / `r
 
 ### What changed
 
-[ADR-057](adr/ADR-057-remove-rag-package.md) removed the `agentic_v2.rag` package (17 modules), the `agentic rag` CLI command group, the `[rag]` extra and `docs/rag/`. There is no deprecation shim. The standalone [groundkit](https://github.com/tafreeman/groundkit) repository is the successor.
+[ADR-057](adr/ADR-057-remove-rag-package.md) removed the `agentic_v2.rag` package (17 modules), the `agentic rag` CLI command group, the `[rag]` extra and `docs/rag/`. There is no deprecation shim, and the standalone [groundkit](https://github.com/tafreeman/groundkit) repository is the successor.
 
 ### What breaks
 
@@ -147,7 +147,7 @@ Use groundkit for retrieval and call it from a tool or a workflow step. Remove `
 
 ### What changed
 
-The sanitization middleware's fail-open switch no longer accepts the broad boolean synonyms. The switch controls whether requests pass through when sanitization fails. Prior to 2026-05-09, `AGENTIC_SANITIZER_FAIL_OPEN` accepted `"true"` and `"yes"` as truthy in addition to `"1"`. The current implementation (`server/middleware/__init__.py:_fail_open_enabled()`) strips surrounding whitespace and then compares strictly: **only `"1"` enables fail-open**. Any other value — including `"true"` and `"yes"` — is treated as fail-closed.
+The sanitization middleware's fail-open switch, which controls whether requests pass through when sanitization fails, no longer accepts the broad boolean synonyms. Prior to 2026-05-09, `AGENTIC_SANITIZER_FAIL_OPEN` accepted `"true"` and `"yes"` as truthy in addition to `"1"`. The current implementation (`server/middleware/__init__.py:_fail_open_enabled()`) strips surrounding whitespace and then compares strictly: **only `"1"` enables fail-open**. Any other value — including `"true"` and `"yes"` — is treated as fail-closed.
 
 ### What breaks
 
@@ -155,10 +155,10 @@ Deployments that set `AGENTIC_SANITIZER_FAIL_OPEN=true` or `AGENTIC_SANITIZER_FA
 
 ### Replacement
 
-Update deployment scripts to `AGENTIC_SANITIZER_FAIL_OPEN=1` only when
-deliberately debugging fail-open behavior. Do not use it on an exposed
-deployment. See
-[Configuration](configuration.md#file-shell-http-and-mcp-boundaries).
+Update deployment scripts to `AGENTIC_SANITIZER_FAIL_OPEN=1` only when you are
+deliberately debugging fail-open behavior, and do not use it on an exposed
+deployment. [Configuration](configuration.md#file-shell-http-and-mcp-boundaries)
+describes the switch.
 
 ---
 
@@ -195,7 +195,7 @@ migration.
 
 - **Building a deck:** use the presentation system's new home, a private standalone repository.
 - **Theme data:** do not reference it from here. If a workflow needs theme data, copy it into the workflow's input payload instead of re-introducing a cross-repo dependency.
-- **Layout family names in a persona or prompt:** remove the reference. No agent in this repo authors presentation content.
+- **Layout family names in a persona or prompt:** remove the reference, because no agent in this repo authors presentation content.
 
 Reversing the extraction would take significant rework, so do not try to re-import the folder.
 
@@ -205,14 +205,14 @@ Reversing the extraction would take significant rework, so do not try to re-impo
 
 ### What changed
 
-The `run` method on `AgentProtocol` (in `agentic-workflows-v2/agentic_v2/core/protocols.py`) no longer accepts or returns `Any`. Signature is now:
+The `run` method on `AgentProtocol` (in `agentic-workflows-v2/agentic_v2/core/protocols.py`) no longer accepts or returns `Any`. The signature is now:
 
 ```python
 async def run(self, input_data: object, ctx: Optional[ExecutionContext] = None) -> object:
     ...
 ```
 
-- **Motivation:** Type checkers were treating agent input and output as opaque. Tightening the annotation to `object` keeps call sites permissive while forcing downstream consumers to narrow the type intentionally.
+Type checkers were treating agent input and output as opaque. Tightening the annotation to `object` keeps call sites permissive while forcing downstream consumers to narrow the type intentionally.
 
 ### What breaks
 
@@ -250,9 +250,7 @@ dictionaries, and they are now a Pydantic v2 discriminated union in
 contains workflow, step, token, error, evaluation, and approval events. In your
 consumer code, read the union definition instead of copying this list.
 
-Both WebSocket broadcasts (`/ws/execution/{run_id}`) and SSE streams validate emitted events against this union before sending.
-
-- **Ratifying ADR:** [ADR-014](adr/ADR-014-pydantic-wire-format.md).
+Both WebSocket broadcasts (`/ws/execution/{run_id}`) and SSE streams validate emitted events against this union before sending. [ADR-014](adr/ADR-014-pydantic-wire-format.md) ratified the change.
 
 ### What breaks
 
@@ -283,4 +281,4 @@ External consumers of the WebSocket or SSE stream that previously accepted loose
 
 - Every breaking change gets an entry here in the same pull request that introduces the break.
 - Entries are ordered newest first, so do not reorder or combine them.
-- A replacement path must be real. If it is not written yet, delay the migration.
+- A replacement path must be real, so if it is not written yet, delay the migration.

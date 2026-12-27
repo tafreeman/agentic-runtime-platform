@@ -1,9 +1,9 @@
 # Server internals
 
-How `agentic-workflows-v2/agentic_v2/server/` works: the middleware stack,
-startup, authentication, sanitization, and the WebSocket and SSE (server-sent
-events) hub. Read it before you extend the
-server, review its security, or deploy it. The complete route list is in
+Read this page before you extend the server, review its security, or deploy it.
+It covers the middleware stack, startup, authentication, sanitization, and the
+WebSocket and SSE (server-sent events) hub in
+`agentic-workflows-v2/agentic_v2/server/`. The complete route list is in
 [Runtime API contracts](api-contracts-runtime.md).
 
 The server package is the HTTP, WebSocket, and SSE boundary of the runtime. It
@@ -59,17 +59,17 @@ Source: `server/lifespan.py`
 3. Refuse to start without `slowapi` unless `AGENTIC_DISABLE_RATE_LIMITING=1`
    (or the test override `AGENTIC_RATE_LIMIT_DISABLED=1`) is set.
 4. Probe LLM providers and update tier-to-model mappings for both engines. This
-   is non-fatal; a missing provider leaves the server degraded.
+   is non-fatal, so a missing provider leaves the server running but degraded.
 5. Initialize `SanitizationMiddleware(dry_run=False)` on
    `app.state.sanitization`. A failure aborts startup with `RuntimeError`
-   (fail closed). Only `AGENTIC_SANITIZER_FAIL_OPEN=1` lets the server start
+   (fail closed), and only `AGENTIC_SANITIZER_FAIL_OPEN=1` lets the server start
    without sanitization.
 6. Log OTEL tracing and metrics status.
 7. Install the `SmartModelRouter` (Redis-backed circuit state when `REDIS_URL`
    connects, otherwise in-process).
 8. Initialize the WebSocket replay store (Redis, SQLite, or in-memory).
-9. Build the audit logger. A failure disables audit logging but keeps the
-   server up.
+9. Build the audit logger. If that fails, audit logging is disabled but the
+   server stays up.
 
 **Shutdown:** close the audit logger, drain the router's pending Redis save
 tasks, then call `shutdown_tracing()` and `shutdown_metrics()` to flush OTEL.
@@ -116,10 +116,10 @@ procedure before you rely on it.
 ### CORS
 
 `get_allowed_origins()` reads `AGENTIC_CORS_ORIGINS` (comma-separated), which
-sets the browser origins allowed to call the server. The defaults are
+sets the browser origins allowed to call the server and defaults to
 `http://localhost` and `http://127.0.0.1` on ports 5173, 8000, and 8010. The
-allowed methods are `GET, POST, PUT, DELETE, OPTIONS`, and
-the allowed headers are `Authorization, X-API-Key, Content-Type, Accept`.
+allowed methods are `GET, POST, PUT, DELETE, OPTIONS`, and the allowed headers
+are `Authorization, X-API-Key, Content-Type, Accept`.
 
 ### WebSocket origin validation
 
@@ -132,7 +132,7 @@ conditions is true:
    dev ports); or
 4. the origin is in `AGENTIC_CORS_ORIGINS`.
 
-Otherwise, the server closes the connection with code 1008. It also rejects
+Otherwise, the server closes the connection with code 1008, and it also rejects
 query-string tokens (`?token=...`) for WebSockets, so clients must send the key
 in headers.
 
@@ -143,7 +143,7 @@ in headers.
 Source: `server/middleware/__init__.py`
 
 `SanitizationASGIMiddleware` uses the sanitization service stored in
-`app.state.sanitization`. It inspects only `application/json` request bodies, so
+`app.state.sanitization`, and it inspects only `application/json` request bodies, so
 other content types pass through unchanged. The classification of each body
 determines what happens to the request:
 
@@ -179,12 +179,12 @@ hub that keeps three structures for each run: `connections`, `event_buffers` (a
 
 **`broadcast(run_id, event)`:**
 
-1. Validate the event against the `ExecutionEvent` union. A malformed event
+1. Validate the event against the `ExecutionEvent` union, so a malformed event
    raises `ValueError` and is never sent.
 2. Append it to the circular replay buffer and to the configured replay store. A
    store failure is logged and does not stop the broadcast.
 3. Send to every WebSocket client for the run, on a snapshot of the connection
-   list. Dead sockets are collected and removed after the loop.
+   list, and remove any dead sockets after the loop.
 4. Push to every SSE queue. If a listener registered a bounded queue and it is
    full, the event is dropped with a warning.
 5. After a `workflow_end` or `error` event, schedule the in-process buffer and the
@@ -218,7 +218,8 @@ unregistered, after an `error` event, an `evaluation_complete` event, or a
 Source: `server/execution.py`
 
 `POST /api/run` schedules `_run_and_evaluate()` as a FastAPI background task
-with `BackgroundTasks.add_task`. The task:
+with `BackgroundTasks.add_task`, so the request returns before the run finishes.
+The task:
 
 1. gets the engine from `AdapterRegistry.get_adapter(adapter_name)`;
 2. calls `engine.execute(workflow, ctx, on_update=broadcast_fn)`, where the
@@ -231,13 +232,11 @@ process. The request model accepts an `execution_profile` with a `runtime` of
 `subprocess` or `docker`, but the server does not apply it yet, so do not rely on
 it to isolate a run.
 
-Every `run_id` value must match `^[a-zA-Z0-9_-]{1,128}$`. The pattern excludes
-`/`, `.`, `%`, `\`, and null bytes, so a `run_id` cannot be used for path
-traversal.
+Every `run_id` value must match `^[a-zA-Z0-9_-]{1,128}$`, which excludes `/`,
+`.`, `%`, `\`, and null bytes, so a `run_id` cannot be used for path traversal.
 
-For the run flow end to end, see
-[Runtime architecture](architecture-runtime.md#server-layer). For security
-controls beyond the server, see
+[Runtime architecture](architecture-runtime.md#server-layer) shows the run flow
+end to end. For security controls beyond the server, see
 [Security controls](architecture-runtime.md#security-controls) and
 [Security hardening](operations/security-hardening.md).
 
@@ -272,23 +271,23 @@ controls beyond the server, see
 
 ## 8. Known risks
 
-1. `execution.py` holds a global `_lc_runner` singleton. It is not
-   thread-safe and assumes a single event loop.
-2. The event buffer is in memory and bounded. A restart loses history unless the
-   replay store uses Redis or SQLite, and a full deque silently drops its oldest
-   events.
-3. LangChain is an optional extra. Many routes return `501` without it.
-4. Dataset field matching (`scoring/dataset_matching.py`) is heuristic. Check
+1. `execution.py` holds a global `_lc_runner` singleton that is not thread-safe
+   and assumes a single event loop.
+2. The event buffer is in memory and bounded, so a restart loses history unless
+   the replay store uses Redis or SQLite, and a full deque silently drops its
+   oldest events.
+3. LangChain is an optional extra, and many routes return `501` without it.
+4. Dataset field matching (`scoring/dataset_matching.py`) is heuristic, so check
    the mapping preview in the UI before a run.
 5. A single failed hard gate forces grade F
    (`scoring/evaluation_scoring.py`).
 6. The judge's pairwise consistency check doubles LLM calls and does not fully
    remove positional bias.
-7. `routes/runs.py` relies on `is_within_base()` for path safety. Resolve
+7. `routes/runs.py` relies on `is_within_base()` for path safety, so resolve
    symlinks before the check.
 8. Sanitization may redact legitimate code or pseudocode in prompts.
 9. `PUT /api/workflows/{name}` (`routes/workflows.py`) writes YAML to disk and
-   requires auth. Without auth there is a YAML injection risk.
+   requires auth, because without auth there is a YAML injection risk.
 10. Contract models in `models.py` are additive-only: never drop fields.
 
 ## 9. Run it locally

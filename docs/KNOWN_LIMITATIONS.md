@@ -4,10 +4,10 @@
 > **Last verified:** 2026-12-26 (sections 1.2 and 2.1 to 2.4); 2026-10-18 for the rest
 
 This page records the limitations confirmed in the current checkout, so you can
-tell an accepted design boundary from work that is not complete yet. If your
-branch has moved past the date above, check the linked source and tests. Each
-item lists its **Surface**, **Risk**, **Workaround**, **Status**, and where a fix
-is expected.
+tell an accepted design boundary from work that is not complete yet. Each item
+lists its **Surface**, **Risk**, **Workaround**, **Status**, and where a fix is
+expected. If your branch has moved past the date above, check the linked source
+and tests, because the entry may be out of date.
 
 ---
 
@@ -19,9 +19,9 @@ Python models remain the source for frontend wire contracts, but only selected
 shapes are generated and checked automatically. The drift gate covers
 `ExecutionEvent`, `StepResultRecord`, `DAGResponse`,
 `WorkflowInputSchemaResponse`, `WorkflowEditorStep`, `RunsSummaryResponse`,
-`ChatRequest`, and `ChatStreamEvent`. Their JSON schema snapshots are under
-`tests/schemas/`, and the generated TypeScript files are under `ui/src/api/`.
-Other endpoint payloads remain manually maintained.
+`ChatRequest`, and `ChatStreamEvent`, with JSON schema snapshots under
+`tests/schemas/` and the generated TypeScript files under `ui/src/api/`. Other
+endpoint payloads remain manually maintained.
 
 - **Surface:** Any new event field in the uncovered endpoints requires an edit in both files.
 - **Risk:** Silent shape mismatches between backend emit and frontend decode for endpoints not yet covered by the drift gate.
@@ -58,7 +58,7 @@ A runtime install without the `langchain` extra succeeds, but `--adapter langcha
 - **Risk:** Confusing first-run failure if a contributor installed minimal extras.
 - **Workaround:** Install with the `langchain` extra (included in `just setup`), or pass `--adapter native` explicitly (`--adapters native` for `agentic compare`).
 - **Status:** The extra stays optional by design; only the error timing improved. The server and CLI now fail early. `AdapterRegistry.validate_selected()` runs at FastAPI lifespan startup and raises `ConfigurationError` with an install hint before any request is processed. The CLI path calls it too (in `agentic_v2/adapters/workflows.py`, used by `agentic run` and `agentic compare`), so `agentic run --adapter langchain` fails before any step runs. See [ADR-020](adr/ADR-020-langchain-adapter-eager-validation.md).
-- **Upstream fix:** One rough edge remains, and fixing it is a code change. `agentic compare` shows only a `failed` row for the missing adapter, with no install hint. The command, from the repository root, is `python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt`.
+- **Upstream fix:** One rough edge remains, and fixing it is a code change: `agentic compare` shows only a `failed` row for the missing adapter, with no install hint. If you see that row, the command to run from the repository root is `python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt`.
 
 ### 2.2 A saved run with placeholder output keeps the status `success`
 
@@ -77,7 +77,7 @@ With `AGENTIC_NO_LLM=1` the placeholders are expected, so nothing is reported.
 
 ### 2.4 Some providers work on only one engine
 
-The two engines build model clients in different places, and their provider lists differ.
+The two engines build model clients in different places, so their provider lists differ.
 
 - **LangGraph engine only:** Mistral (`mistral:`) and DigitalOcean (`digitalocean:`). The native backend lists them in `LANGCHAIN_ONLY_PREFIXES` (`agentic_v2/models/backends.py`) and raises an error that says so.
 - **Settings that differ:** The native engine reads `GEMINI_API_KEY` but not `GOOGLE_API_KEY`, and it ignores `OPENAI_BASE_URL`, so a custom OpenAI-compatible endpoint works on LangGraph only.
@@ -94,7 +94,7 @@ The two engines build model clients in different places, and their provider list
 
 The regular CI path uses deterministic tests and `AGENTIC_NO_LLM=1` for its
 no-credential smoke coverage. The evaluation workflow also has a live gate. Its
-scheduled and manual runs fail without provider secrets, and a labelled pull
+scheduled and manual runs fail without provider secrets, but a labelled pull
 request gets no secrets, so its live job only skips.
 
 - **Surface:** `.github/workflows/ci.yml` and
@@ -111,6 +111,8 @@ request gets no secrets, so its live job only skips.
 
 ### 3.2 Windows is a supported target but has specific gotchas
 
+Windows needs some care in four places:
+
 - Use PowerShell for the shipped `.ps1` lifecycle scripts.
 - Use `npm --prefix agentic-workflows-v2/ui ...` from the repository root so
   the working directory is explicit.
@@ -118,7 +120,7 @@ request gets no secrets, so its live job only skips.
 - Avoid passing PowerShell expressions containing `$` through another shell,
   which can expand them before PowerShell receives the command.
 
-**Surface:** Developer workflow scripts. **Status:** Documented here and in [Troubleshooting](operations/troubleshooting.md#windows-notes). No single fix; all require awareness.
+**Surface:** Developer workflow scripts. **Status:** Documented here and in [Troubleshooting](operations/troubleshooting.md#windows-notes). There is no single fix, so you need to know about each one.
 
 ---
 
@@ -180,7 +182,7 @@ Tenant scoping ([ADR-022](adr/ADR-022-tenant-isolation.md)) resolves a tenant fr
 
 ### 4.12 `execute_python` is a best-effort denylist, not a sandbox
 
-`CodeExecutionTool` (`execute_python`) runs model-supplied Python in a child process. Before running, it rejects code matching a denylist of risky imports, attributes and patterns. The `denylist=True` default enables that pre-flight check (the old `sandbox=` keyword is a deprecated alias for it). The check does not isolate the process.
+`CodeExecutionTool` (`execute_python`) runs model-supplied Python in a child process. Before running, it rejects code matching a denylist of risky imports, attributes and patterns. The `denylist=True` default enables that pre-flight check (the old `sandbox=` keyword is a deprecated alias for it), but the check does not isolate the process.
 
 - **Surface:** `agentic_v2/tools/builtin/code_execution.py` (`_check_code_safety`, `_child_preexec`); tests in `tests/test_code_execution.py`.
 - **Risk:** The denylist is in-child and bypassable; the child inherits the server's file system, network access, and environment. Memory and process rlimits are applied only on POSIX (`os.name != "nt"`), so on Windows only the timeout bounds the child. There is no Docker or container backend.
@@ -210,7 +212,7 @@ Epics 1 and 2 had pre-implementation plans, but those planning artifacts are not
 ### 5.2 Historical documents describe the version that created them
 
 ADRs, design plans, audit reports, prompts, and changelog entries are retained
-as records. They may describe files, commands, or behavior that no longer
+as records, so they may describe files, commands, or behavior that no longer
 exist.
 
 - **Status:** Intentional. Current engineer guidance lives outside the

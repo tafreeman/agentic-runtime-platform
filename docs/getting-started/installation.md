@@ -7,7 +7,8 @@ tags:
 
 # Installation
 
-The repository contains three Python packages and one Node application:
+This page installs the platform from a clone of the repository, which contains
+three Python packages and one Node application:
 
 | Path | Package | Purpose |
 |---|---|---|
@@ -20,7 +21,8 @@ Use Python 3.11 or newer and Node.js 22.22.2 or newer (CI uses Node 22).
 
 ## Full development setup
 
-Clone the repository:
+This setup installs all three Python packages, the test tools, and the
+dashboard. Start by cloning the repository:
 
 ```bash
 git clone https://github.com/tafreeman/agentic-runtime-platform.git
@@ -60,7 +62,8 @@ npm --prefix agentic-workflows-v2/ui run build
 
 ## Manual setup
 
-Run these commands from the repository root.
+These commands do the same installation as `just setup`, so use them from the
+repository root when you do not have `just` or want different extras.
 
 ### Bash
 
@@ -131,7 +134,8 @@ Extras are optional groups of dependencies, declared in
 | `postgres` | PostgreSQL LangGraph checkpointer |
 | `claude` | Claude Agent SDK integration |
 
-Add extras to the same editable install command:
+To add one, include it in the same editable install command, as this example
+does with `redis`:
 
 ```bash
 python -m pip install \
@@ -156,9 +160,9 @@ python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.t
 ## Verify with a deterministic run
 
 Run the `test_deterministic` workflow as shown in the
-[quick start](quickstart.md). It does not call a model. Setting
-`AGENTIC_NO_LLM=1` also protects you if you continue with an LLM-backed workflow
-before you have configured provider credentials.
+[quick start](quickstart.md), which does not call a model. Setting
+`AGENTIC_NO_LLM=1` also protects you if you continue with an LLM-backed
+workflow before you have configured provider credentials.
 
 ## Provider configuration
 
@@ -189,7 +193,7 @@ with:
 just dev
 ```
 
-On any system, you can start the two processes yourself.
+On any system, you can start the two processes yourself in separate terminals.
 
 Terminal 1:
 
@@ -203,10 +207,10 @@ Terminal 2:
 npm --prefix agentic-workflows-v2/ui run dev
 ```
 
-Open `http://127.0.0.1:5173`. Vite proxies `/api` and `/ws` to
-`http://127.0.0.1:8010`.
+Then open `http://127.0.0.1:5173`, where Vite proxies `/api` and `/ws` to the
+server on `http://127.0.0.1:8010`.
 
-Build the production UI:
+To serve the dashboard without Vite, build the production UI:
 
 ```bash
 npm --prefix agentic-workflows-v2/ui run build
@@ -217,7 +221,8 @@ same origin as the API.
 
 ## PowerShell bootstrap
 
-The runtime package also includes a Windows setup script:
+The runtime package also includes a Windows setup script that installs the
+dependencies, builds the UI, and runs a workflow smoke check:
 
 ```powershell
 .\agentic-workflows-v2\scripts\setup-dev.ps1
@@ -228,7 +233,8 @@ Run it from the repository root, and add `-SkipFrontend` to skip the UI or
 
 ## Evaluation package
 
-The full setup installs the evaluation package. Verify its command:
+The full setup also installs the evaluation package, and you can verify that
+its command works with:
 
 ```bash
 agentic-v2-eval --help
@@ -240,6 +246,8 @@ See [Evaluation architecture](../architecture-eval.md) and
 
 ## Pre-commit hooks
 
+If you plan to commit changes, install the hooks and run them once:
+
 ```bash
 pre-commit install --install-hooks
 pre-commit run --all-files
@@ -247,7 +255,7 @@ pre-commit run --all-files
 
 The hooks run Black, Ruff with import sorting, docformatter, detect-secrets, and
 strict mypy for the evaluation package source. CI also runs pydocstyle on
-selected runtime modules; the local hook does not. See
+selected runtime modules, which the local hook does not do, so see
 [Contributing](../CONTRIBUTING.md) for the full pre-review checklist.
 
 ## Next steps

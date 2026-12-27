@@ -1,9 +1,8 @@
 # `agentic_v2_eval` package
 
 This package provides rubric scoring, evaluators, batch and streaming runners,
-and JSON, Markdown, and HTML reports.
-
-Import from the installed package name, not from `src`:
+and JSON, Markdown, and HTML reports. Import from the installed package name, not from
+`src`:
 
 ```python
 from agentic_v2_eval import Scorer
@@ -20,8 +19,8 @@ result = scorer.score(
 print(result.weighted_score)
 ```
 
-`Scorer.score()` returns `ScoringResult`; it does not return a bare number.
-Metric names must match the selected rubric.
+`Scorer.score()` returns a `ScoringResult` rather than a bare number, so read
+`weighted_score` from it. Metric names must match the selected rubric.
 
 Public top-level exports include:
 
@@ -29,8 +28,8 @@ Public top-level exports include:
 - pattern, standard, and quality evaluators;
 - evaluator registry and interfaces.
 
-Runner classes live in `agentic_v2_eval.runners`. `AsyncStreamingRunner` must
-be imported from `agentic_v2_eval.runners.streaming`.
+Runner classes live in `agentic_v2_eval.runners`, except that `AsyncStreamingRunner`
+must be imported from `agentic_v2_eval.runners.streaming`.
 
 See the package [README](../../README.md) for installation, CLI usage, and
 reports. The repository docs cover the

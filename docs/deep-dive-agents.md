@@ -2,7 +2,7 @@
 
 The `agentic_v2.agents` package contains typed agent classes for code
 generation, review, testing, architecture, and task delegation. Use these
-classes when a workflow step needs a model-and-tool loop. Use a normal
+classes when a workflow step needs a model-and-tool loop, and use a normal
 `StepDefinition` for deterministic work that does not need one.
 
 ## Available classes
@@ -69,12 +69,13 @@ silently treating incomplete text as success.
 | `enable_streaming` | `False` |
 | `verbose` | `False` |
 
-`max_iterations` prevents an endless model/tool loop.
-`max_tool_calls_per_turn` limits calls from one model response. Neither limit
-replaces a timeout on the model client or tool implementation.
+`max_iterations` prevents an endless model/tool loop, and
+`max_tool_calls_per_turn` limits the calls from one model response. Neither limit
+replaces a timeout on the model client or tool implementation, because both count
+calls rather than time.
 
-Constructor arguments allow injection of a model router, tool registry, and
-LLM client:
+You can pass a model router, tool registry, and LLM client to the constructor,
+and the agent uses the global ones for any you leave out:
 
 ```python
 agent = CoderAgent(
@@ -85,7 +86,7 @@ agent = CoderAgent(
 )
 ```
 
-Use dependency injection in tests so a test cannot reach a real provider by
+Pass your own client this way in tests, so a test cannot reach a real provider by
 accident.
 
 ## Lifecycle
@@ -100,14 +101,13 @@ created -> initializing -> ready -> running
 ```
 
 `run()` initializes a newly created agent, adds the task to memory, and starts
-the bounded execution loop. A model response with tool calls is dispatched,
-recorded as tool-role messages, and followed by another iteration. A final
-response is parsed into the declared output model.
+the bounded execution loop. When a model response contains tool calls, the agent
+dispatches them, records the results as tool-role messages, and runs another
+iteration. A final response is parsed into the declared output model.
 
-Cancellation is re-raised after the state changes to `cancelled`. Other
-exceptions set the state to `failed` and remain visible to the caller.
-
-Call `cleanup()` when an agent instance is no longer needed. It clears memory,
+Cancellation is re-raised after the state changes to `cancelled`, while other
+exceptions set the state to `failed` and remain visible to the caller. Call
+`cleanup()` when you no longer need an agent instance, because it clears memory,
 bound tools, and the current execution context.
 
 ## Tools
@@ -127,19 +127,19 @@ Tool calls follow the shared engine path:
 7. add the result to conversation memory.
 
 Unknown tools, invalid parameters, and execution errors are returned to the
-model as failed tool results. They are not reported as successful calls.
+model as failed tool results, never reported as successful calls.
 
-Tool tier is an availability filter, not an authorization boundary. Configure
-approval policy and keep tool-side validation in place for operations that
+Tool tier is an availability filter, not an authorization boundary, so configure
+an approval policy and keep tool-side validation in place for operations that
 read sensitive data or change state.
 
 ## Memory
 
 `ConversationMemory` stores system, user, assistant, and tool messages. Its
-message and token limits are estimates used to control context growth.
-Summarization can reduce older content when the limits are exceeded.
+message and token limits are estimates used to control context growth, and
+summarization can reduce older content when the limits are exceeded.
 
-Do not use conversation memory as an audit store. Persist workflow events or
+Do not use conversation memory as an audit store, and persist workflow events or
 domain records separately when the data must survive the agent process.
 
 ## Events
@@ -153,22 +153,23 @@ Register a synchronous handler with `on_event()` to observe:
 - streaming chunks;
 - errors.
 
-Handlers are suitable for metrics and UI updates. Handler exceptions are
-logged and do not stop the agent, so critical persistence should happen in
-the workflow or event-storage layer instead.
+Handlers are suitable for metrics and UI updates. Because handler exceptions are
+logged and do not stop the agent, critical persistence should happen in the
+workflow or event-storage layer instead.
 
 ## Capabilities and orchestration
 
-Capability mixins declare what an agent is designed to do.
-`get_agent_capabilities()` combines the declarations and
-`CapabilitySet.score_match()` compares them with a subtask's requirements.
+Capability mixins declare what an agent is designed to do, so the orchestrator
+can match agents to subtasks. `get_agent_capabilities()` combines the
+declarations, and `CapabilitySet.score_match()` compares them with a subtask's
+requirements.
 
-`OrchestratorAgent` uses those scores to assign work. Its plan includes
+`OrchestratorAgent` uses those scores to assign work, and its plan includes
 dependencies, which allow ready subtasks to run in parallel up to
 `OrchestratorInput.max_parallel`. Fallback attempts and exhausted assignments
 are recorded rather than converted into successful results.
 
-This assignment is heuristic. Validate the plan, required capabilities, and
+This assignment is heuristic, so validate the plan, required capabilities, and
 final output for important work.
 
 The CLI's `agentic orchestrate` command does not currently expose this dynamic
@@ -218,5 +219,5 @@ YAML frontmatter from the bundled definitions directory or
    cancellation, and the iteration limit.
 7. Add a workflow example only if the agent's context contract is clear.
 
-Source directory:
+The source for every class on this page is in
 `agentic-workflows-v2/agentic_v2/agents/`.

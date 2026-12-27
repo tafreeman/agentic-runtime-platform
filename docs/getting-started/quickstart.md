@@ -13,9 +13,10 @@ credential.
 
 ## 1. Install
 
-You need Python 3.11+, Node.js 22.22.2+, and npm (CI uses Node 22). Node 20.19+
-or 22.12+ is enough for `npm run dev` and `npm run build`, but the UI test
-dependencies (Vitest 5, jsdom 30) need Node 22.22.2+, 24.15+, or 26+.
+You need Python 3.11+, Node.js 22.22.2+, and npm (CI uses Node 22). An older
+Node (20.19+ or 22.12+) is enough for `npm run dev` and `npm run build`, but
+the UI test dependencies (Vitest 5, jsdom 30) need Node 22.22.2+, 24.15+, or
+26+.
 
 With [`just`](https://github.com/casey/just) on Linux, macOS, or Windows:
 
@@ -82,25 +83,25 @@ $env:AGENTIC_NO_LLM = "1"
 agentic run test_deterministic --input .\agentic-input.json
 ```
 
-When the run succeeds, you should see this status:
+When the run succeeds, it ends with this status:
 
 ```text
 Status: SUCCESS
 ```
 
-The run also prints the workflow outputs, `processed_text` and `step_count`.
-
-The `test_deterministic` workflow has two tier-0 agent steps, where `step1`
-reads and processes `input_text`, and `step2` waits for `step1` and counts the
-processed characters. Tier-0 agents run deterministic Python handlers on both
-execution engines, so this workflow never calls a model. `AGENTIC_NO_LLM=1` is a
+The run also prints the workflow outputs, `processed_text` and `step_count`,
+which come from its two tier-0 agent steps. `step1` reads and processes
+`input_text`, and `step2` waits for `step1` and counts the processed
+characters. Tier-0 agents run deterministic Python handlers on both execution
+engines, so this workflow never calls a model. `AGENTIC_NO_LLM=1` is a
 safeguard that replaces every model call with fixed placeholder text
 (`PlaceholderChatModel` on the LangGraph path, a mock backend on the native
 path). This protects you from an accidental provider call if you move on to an
 LLM-backed workflow, but it does not test response quality. The command may log
 input-mapping or tool-provider warnings while still completing successfully.
 
-Add `--verbose` to print the execution plan and step result table:
+To see what happened at each step, add `--verbose`, which prints the execution
+plan and step result table:
 
 ```bash
 agentic run test_deterministic \
@@ -153,8 +154,8 @@ PowerShell:
 
 ## 5. Check both adapters
 
-Named workflows run on LangGraph by default. Run the same definition through the
-native engine:
+Named workflows run on LangGraph by default, so your first run did not touch
+the native engine. Run the same definition through it with:
 
 ```bash
 agentic run test_deterministic \
@@ -162,7 +163,7 @@ agentic run test_deterministic \
   --adapter native
 ```
 
-Or compare both:
+Or run both in one command and compare them:
 
 ```bash
 agentic compare test_deterministic \
@@ -184,8 +185,8 @@ run the following from the repository root with the environment active:
 python -m pytest agentic-workflows-v2/tests/test_approval_gates.py -k fails_closed -q
 ```
 
-See [Known limitations section 4.3](../KNOWN_LIMITATIONS.md) for what the gate
-covers today.
+The tools the gate covers today are listed in
+[Known limitations section 4.3](../KNOWN_LIMITATIONS.md).
 
 ## 7. Validate another workflow
 
@@ -216,8 +217,9 @@ When you are ready for a real model-backed run:
 3. unset `AGENTIC_NO_LLM`; and
 4. supply the inputs required by the selected workflow.
 
-See [Configuration](../configuration.md) and
-[No-LLM mode](../NO_LLM_MODE.md).
+[Configuration](../configuration.md) lists the credential for each provider,
+and [No-LLM mode](../NO_LLM_MODE.md) covers what placeholder text does and does
+not test.
 
 ## 8. Open the dashboard
 

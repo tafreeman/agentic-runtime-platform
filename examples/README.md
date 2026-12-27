@@ -1,10 +1,8 @@
 # Python examples
 
-These scripts show the runtime's Python APIs in small, independent programs.
-Examples 01 through 06, plus the default resume and tool-choice paths, do not
-need provider credentials.
-
-Run each command from the repository root.
+These scripts demonstrate the runtime's Python APIs in small, independent programs.
+Examples 01 through 06, plus the default resume and tool-choice paths, do not need
+provider credentials, so start with those. Run each command from the repository root.
 
 ## Setup
 
@@ -23,8 +21,8 @@ python -m pip install -e "./agentic-workflows-v2[dev,server,langchain]" -c ci-co
 python -m pip install -e "./agentic-v2-eval[dev]" -c ci-constraints.txt
 ```
 
-Install the runtime's `claude` extra before using the Claude Agent SDK example.
-The live tool-choice run needs only an API key.
+Install the runtime's `claude` extra before using the Claude Agent SDK example. The
+live tool-choice run needs only an API key.
 
 ## Example index
 
@@ -43,6 +41,8 @@ Note: numbering intentionally skips `02_` (retired example).
 
 ## Run the local examples
 
+None of these commands calls a provider:
+
 ```text
 python examples/01_hello_workflow.py
 python examples/03_custom_agent.py
@@ -53,7 +53,7 @@ python examples/resume_and_fork.py demo
 python examples/forced_tool_choice.py
 ```
 
-Resume or fork a saved checkpoint:
+Once you have a saved checkpoint, resume it or fork it into a new session:
 
 ```text
 python examples/resume_and_fork.py --resume my_checkpoint
@@ -62,7 +62,8 @@ python examples/resume_and_fork.py --fork my_checkpoint
 
 ## Run provider-backed examples
 
-In PowerShell:
+These examples call the Anthropic API, so set your credentials in the environment
+first. In PowerShell:
 
 ```powershell
 $env:ANTHROPIC_API_KEY = "<your-key>"
@@ -79,8 +80,8 @@ python examples/forced_tool_choice.py --live
 ```
 
 Do not put credentials in source files, command history, test output, or
-commits. The provider-backed examples print a clear message and stop if the
-required key or SDK is unavailable.
+commits. If the required key or SDK is unavailable, the provider-backed examples print
+a clear message and stop.
 
 ## Main APIs used
 
@@ -93,7 +94,7 @@ required key or SDK is unavailable.
 | `agentic_v2.contracts` | Typed task and workflow results |
 | `agentic_v2_eval` | Rubrics and weighted scores |
 
-For design background on the advanced examples, see
+For the design decisions behind the advanced examples, see
 [ADR-025](../docs/adr/ADR-025-sdk-task-orchestration.md),
 [ADR-026](../docs/adr/ADR-026-resume-vs-summary-session.md), and
 [ADR-027](../docs/adr/ADR-027-forced-tool-choice.md).

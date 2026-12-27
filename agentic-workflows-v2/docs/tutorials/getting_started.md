@@ -1,20 +1,24 @@
 # First native DAG
 
-From the repository root, install the shared root package and then the runtime:
+Install the runtime and execute a two-step workflow in Python without any provider
+credentials. From the repository root, install the shared root package first, because
+the runtime depends on it:
 
 ```powershell
 python -m pip install -e .
 python -m pip install -e .\agentic-workflows-v2
 ```
 
-Check the CLI:
+Check that the CLI responds and finds the shipped workflows:
 
 ```powershell
 agentic version
 agentic list workflows
 ```
 
-The following program runs entirely in process and does not call a model:
+The following program runs entirely in process and does not call a model. It builds a
+DAG, a graph of steps ordered by their dependencies, in which the second step converts
+the first step's text to upper case:
 
 ```python
 import asyncio
@@ -54,8 +58,9 @@ Expected final value:
 HELLO
 ```
 
-`depends_on` controls scheduling. `with_input()` reads a context key and
-`with_output()` maps a returned key back into the shared execution context.
+`depends_on` controls scheduling, so `shout` waits for `produce` to finish.
+`with_input()` reads a context key and `with_output()` maps a returned key back into
+the shared execution context.
 
 Next:
 

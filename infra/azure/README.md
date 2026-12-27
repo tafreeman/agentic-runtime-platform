@@ -18,8 +18,8 @@ The template's minimum replica count defaults to two.
 
 ## Parameters and secrets
 
-`main.bicepparam.example` is a placeholder file. Copy it to `main.bicepparam`
-before an authorized deployment. Git does not ignore that file, so take care not
+`main.bicepparam.example` is a placeholder file, so copy it to `main.bicepparam`
+before an authorized deployment. Git does not ignore that copy, so take care not
 to commit it.
 
 `agenticApiKey` is a required `@secure()` parameter (no default) wired to the
@@ -33,7 +33,8 @@ provider tokens, or service-principal secrets to committed parameter files.
 
 ## Validate without deploying
 
-From the repository root:
+You can compile and lint the template without touching a subscription. From the
+repository root:
 
 ```powershell
 az bicep install
@@ -41,16 +42,16 @@ az bicep build --file infra\azure\main.bicep
 az bicep lint --file infra\azure\main.bicep
 ```
 
-`build` creates `main.json`; treat it as generated output unless a workflow
-explicitly requires it.
+`build` creates `main.json`, which you should treat as generated output unless a
+workflow explicitly requires it.
 
 ## Deployment workflow
 
 `.github/workflows/infra-deploy.yml` is manually triggered. It requires a
-typed confirmation and runs an Azure `what-if` preview before deployment. Its
+typed confirmation and runs an Azure `what-if` preview before deployment, and its
 authentication design uses GitHub OIDC rather than a stored client secret.
 
-As committed, its preview and deploy steps cannot succeed. They read
+As committed, its preview and deploy steps cannot succeed, because they read
 `infra/azure/main.bicepparam`, which is not in the repository, and the job does
 not set the `AGENTIC_API_KEY` variable that the parameter file needs.
 

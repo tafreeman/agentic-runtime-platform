@@ -91,9 +91,9 @@ evaluation:
 A criterion score below its floor is listed in `floor_violations`, which stops the
 evaluation from passing and lowers a grade of `A`, `B` or `C` to `D`. That way a strong
 weighted total cannot hide a failure in one criterion that the workflow treats as
-required. The runtime also applies two floors that you do not declare: 0.70 for
-`correctness` or `correctness_rubric`, and 0.80 for the first of `safety_validation`,
-`validation`, `safety` or `code_quality` that the rubric scores.
+required. The runtime also applies two floors that you do not declare, which are
+0.70 for `correctness` or `correctness_rubric`, and 0.80 for the first of
+`safety_validation`, `validation`, `safety` or `code_quality` that the rubric scores.
 
 ## Rubric resolution
 

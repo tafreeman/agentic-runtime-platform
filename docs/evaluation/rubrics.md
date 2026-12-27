@@ -8,15 +8,14 @@ tags:
 # Rubrics
 
 A scoring rubric names the values you expect in a result and gives each one a
-weight. `Scorer` normalizes each supplied value to `0.0`–`1.0`, applies the
-weights, and returns a weighted score.
-
-Rubric names and result keys are case-sensitive, so spell them exactly as the
-rubric defines them.
+weight, so that results with several measurements can be compared as one number.
+`Scorer` normalizes each supplied value to `0.0`–`1.0`, applies the weights, and
+returns a weighted score. Rubric names and result keys are case-sensitive, so
+spell them exactly as the rubric defines them.
 
 ## Bundled files
 
-The package ships these YAML files:
+The package ships these YAML files, and only some of them work with `Scorer`:
 
 | Rubric | Contents | Used by |
 | --- | --- | --- |
@@ -44,6 +43,8 @@ rubric = load_rubric("agent")
 
 ## Scoring
 
+Load a rubric and pass `score()` a dictionary keyed by criterion name:
+
 ```python
 from agentic_v2_eval import Scorer
 from agentic_v2_eval.rubrics import load_rubric
@@ -63,7 +64,7 @@ print(result.criterion_scores)
 print(result.missing_criteria)
 ```
 
-The returned result object exposes the following fields:
+The result object has these fields:
 
 | Field | Meaning |
 | --- | --- |
@@ -78,7 +79,8 @@ denominator, which lowers both of the aggregate scores.
 ## Normalization
 
 Normalization converts raw measurements on different numerical ranges into
-comparable values. Each criterion may define:
+comparable values, so a 0 to 10 score and a 0 to 1 score can share a rubric. Each
+criterion may define:
 
 ```yaml
 - name: Correctness
@@ -88,7 +90,7 @@ comparable values. Each criterion may define:
   max_value: 10
 ```
 
-`Scorer`:
+For each criterion, `Scorer`:
 
 1. converts the supplied value to `float`;
 2. clamps it to the configured range;
@@ -97,10 +99,8 @@ comparable values. Each criterion may define:
 4. applies the criterion weight.
 
 If you omit `min_value` and `max_value`, they default to `0.0` and `1.0`
-respectively.
-
-The scorer divides the weighted total by the sum of the configured weights.
-Your weights therefore do not need to sum to `1.0`, although normalized weights
+respectively. The scorer divides the weighted total by the sum of the configured
+weights, so your weights do not need to sum to `1.0`, although normalized weights
 are easier to review.
 
 ## Thresholds
@@ -115,9 +115,9 @@ thresholds:
   warning: 0.50
 ```
 
-`Scorer.score()` does not apply these thresholds automatically. A caller
-must compare `weighted_score` with the intended threshold, or use the CLI's
-explicit `--fail-under` option.
+`Scorer.score()` does not apply these thresholds automatically, so a caller must
+compare `weighted_score` with the intended threshold or use the CLI's explicit
+`--fail-under` option:
 
 ```powershell
 agentic-v2-eval evaluate .\results.json --fail-under 0.80
@@ -127,6 +127,8 @@ The command exits with status code `2` when the average weighted score is below
 the requested threshold, so an automated pipeline can detect the failure.
 
 ## Custom rubric
+
+When no bundled file fits, write your own with a `criteria` list:
 
 ```yaml
 name: Release review

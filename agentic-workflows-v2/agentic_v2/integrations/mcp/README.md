@@ -1,14 +1,15 @@
 # MCP client library
 
-This package implements a Model Context Protocol client for Python code in the
-runtime package. It can load server configuration, connect over stdio or
-WebSocket, discover capabilities, call tools, and control output size.
+This package implements a Model Context Protocol (MCP) client for Python code in the
+runtime package, so your code can call tools that a separate server provides. It can
+load server configuration, connect over stdio or WebSocket, discover capabilities,
+call tools, and control output size.
 
-It is not wired into the default CLI or server startup path. Import and manage
-it explicitly when building an MCP-enabled integration.
+It is not wired into the default CLI or server startup path, so import and manage
+it explicitly when you build an MCP-enabled integration.
 
-Install the `mcp` extra first. The connection manager imports the WebSocket
-transport, so it needs `websockets` even if you only use stdio servers. From the
+Install the `mcp` extra first, because the connection manager imports the WebSocket
+transport and needs `websockets` even if you only use stdio servers. From the
 repository root:
 
 ```powershell
@@ -23,8 +24,8 @@ python -m pip install -e . -e "./agentic-workflows-v2[mcp]"
 | `ws` | Connects to a `ws://` or `wss://` endpoint |
 | `http` or `sse` | Parsed as WebSocket configuration; not a native HTTP/SSE transport |
 
-The client asks for protocol version `2024-11-05`. A stdio message can be at most
-16 MiB. The handshake times out after 30 seconds, and the manager retries with a
+The client asks for protocol version `2024-11-05`, and a stdio message can be at most
+16 MiB. The handshake times out after 30 seconds, and the manager then retries with a
 new connection.
 
 Do not configure an HTTP or SSE endpoint unless it is also compatible with
@@ -33,12 +34,13 @@ manager does not build an SSE transport.
 
 ## Configuration
 
-The loader reads:
+Servers are declared in JSON, and the loader reads two files in this order:
 
 1. the user file `~/.mcp.json`;
 2. the workspace file `.mcp.json`.
 
-Workspace entries replace user entries with the same server name.
+Workspace entries replace user entries with the same server name. This example
+declares one server for each supported transport:
 
 ```json
 {
@@ -65,14 +67,14 @@ Workspace entries replace user entries with the same server name.
 }
 ```
 
-Variable expansion accepts `${NAME}`, `${env:NAME}`, and `${input:NAME}`.
-Missing values remain unexpanded and produce a warning. Do not commit tokens
+Variable expansion accepts `${NAME}`, `${env:NAME}`, and `${input:NAME}`, and
+missing values remain unexpanded and produce a warning. Do not commit tokens
 or other credentials to `.mcp.json`.
 
-A stdio server inherits only basic system variables, not your API keys. Put any
+A stdio server inherits only basic system variables, not your API keys, so put any
 other variable it needs in the entry's `env` object.
 
-Load enabled configurations:
+Once the file is in place, load the enabled configurations:
 
 ```python
 from agentic_v2.integrations.mcp import McpConfigLoader
@@ -81,10 +83,13 @@ loader = McpConfigLoader(workspace_root=r"C:\work\project")
 configs = loader.get_enabled()
 ```
 
-Invalid server entries are logged and skipped. Check the returned list instead
+Invalid server entries are logged and skipped, so check the returned list instead
 of assuming every configured server loaded.
 
 ## Connect and discover tools
+
+With a configuration loaded, connect to the server, ask it which tools it offers, and
+wrap one in an adapter you can call:
 
 ```python
 from agentic_v2.integrations.mcp.adapters import McpToolAdapter
@@ -109,14 +114,13 @@ finally:
     await manager.disconnect_all()
 ```
 
-Discovery checks the capabilities returned by the initialize handshake.
-Tool, resource, and prompt lists use a five-minute cache. Register each
-discovery service's notification handlers if the server can announce list
-changes.
+Discovery checks the capabilities returned by the initialize handshake, and tool,
+resource, and prompt lists use a five-minute cache. If the server can announce list
+changes, register each discovery service's notification handlers.
 
 ## Tool result contract
 
-`McpToolAdapter`:
+`McpToolAdapter` wraps a remote tool in a model-facing interface. It:
 
 - prefixes the local name as `mcp_<server>_<tool>`;
 - preserves the server's input JSON Schema;
@@ -133,9 +137,8 @@ if envelope.is_error:
     print(envelope.error_category, envelope.is_retryable)
 ```
 
-The adapter catches call failures so they can be returned to a model. Connection
-and discovery methods can still raise; handle them at the integration
-boundary.
+The adapter catches call failures so they can be returned to a model, but connection
+and discovery methods can still raise, so handle those at the integration boundary.
 
 ## Resources and prompts
 
@@ -146,21 +149,20 @@ The discovery package also provides:
 - `McpResourceAdapter` meta-tools for listing and reading resources;
 - `McpPromptAdapter` for retrieving a configured prompt.
 
-Treat all remote content as untrusted input. A server capability declaration
+Treat all remote content as untrusted input, because a server capability declaration
 does not establish source trust or authorize a tool action.
 
 ## Large outputs
 
-`ContextBudgetGuard` estimates size at roughly four characters per token. Its
-default limit is 25,000 tokens and can be changed with
-`MAX_MCP_OUTPUT_TOKENS`.
-
+Two helpers deal with results that are too large to return to a model.
+`ContextBudgetGuard` estimates size at roughly four characters per token, with a
+default limit of 25,000 tokens that you can change with `MAX_MCP_OUTPUT_TOKENS`.
 `McpOutputStorage` can save large text or binary results below
 `.temp/mcp-outputs/` and return a workspace-relative pointer. The caller must
-invoke these helpers; `McpToolAdapter` does not automatically move every large
+invoke these helpers, because `McpToolAdapter` does not automatically move every large
 result to disk.
 
-Output files may contain sensitive remote data. Apply workspace access
+Output files may contain sensitive remote data, so apply workspace access
 controls and an explicit retention policy.
 
 ## Package layout
@@ -184,5 +186,5 @@ From the repository root:
 python -m pytest agentic-workflows-v2/tests/integrations/mcp -q
 ```
 
-The tests use mocks, fixtures, and a small local stdio server. Add an explicit opt-in boundary before
-introducing tests that start external servers or use credentials.
+The tests use mocks, fixtures, and a small local stdio server. Add an explicit opt-in
+boundary before introducing tests that start external servers or use credentials.

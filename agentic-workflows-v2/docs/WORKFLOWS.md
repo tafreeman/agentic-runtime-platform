@@ -1,11 +1,11 @@
 # Built-in workflows
 
 The runtime loads its built-in workflow definitions from
-`agentic_v2/workflows/definitions/`. Each definition is a YAML file that
-declares inputs, steps, dependencies, conditions, loops, and outputs.
-
-The repository-level [workflow reference](../../docs/workflows/index.md)
-explains every definition in more detail.
+`agentic_v2/workflows/definitions/`, where each definition is a YAML file that
+declares inputs, steps, dependencies, conditions, loops, and outputs. The table lists
+the inputs each one accepts, and the repository-level
+[workflow reference](../../docs/workflows/index.md) explains every definition in more
+detail.
 
 ## Definitions
 
@@ -24,7 +24,8 @@ explains every definition in more detail.
 
 ## Validate and run
 
-Run these commands from an activated development environment:
+Validate the definition and review its execution plan with `--dry-run` before you run
+it with real input. Use an activated development environment:
 
 ```powershell
 agentic validate code_review
@@ -32,8 +33,8 @@ agentic run code_review --dry-run
 agentic run code_review --input .\input.json --output .\result.json
 ```
 
-`--input` accepts a path to a JSON file. A named workflow uses the
-`langchain` adapter unless `--adapter native` is supplied.
+`--input` accepts a path to a JSON file, and a named workflow uses the
+`langchain` adapter unless you supply `--adapter native`.
 
 ## Add a workflow
 
@@ -41,9 +42,9 @@ agentic run code_review --input .\input.json --output .\result.json
 2. Declare the public inputs and outputs.
 3. Give every step a stable name and explicit dependencies.
 4. Keep `when:` expressions and loop limits small enough to review easily.
-5. Run `agentic validate <workflow-name>`.
+5. Run `agentic validate <workflow-name>` to check that the file loads and compiles.
 6. Add loader tests and behavior tests under `tests/`.
-7. Update this table and `../../docs/workflows/index.md`.
+7. Update this table and `../../docs/workflows/index.md` so readers can find it.
 
 See [Workflow Authoring](../../docs/WORKFLOW_AUTHORING.md) for the supported
 schema and expression syntax.

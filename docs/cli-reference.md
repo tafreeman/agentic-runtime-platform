@@ -62,7 +62,7 @@ adding it to the package.
 | `--log/--no-log` | flag | on | Save a JSON log of the run under `runs/default/` in the repository root |
 
 The log holds each step's input, output, model and errors, in the same format
-the app writes for its own runs. The command prints the file's path.
+the app writes for its own runs, and the command prints the file's path.
 
 The input option takes the path to a JSON file whose keys match the inputs that
 the workflow declares:
@@ -100,8 +100,8 @@ status. For how the server reports this, see
 agentic compare [OPTIONS] WORKFLOW
 ```
 
-`WORKFLOW` is the name of a built-in workflow. Unlike `agentic run`, this command
-rejects a path to a YAML file.
+`WORKFLOW` is the name of a built-in workflow, and unlike `agentic run`, this
+command rejects a path to a YAML file.
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
@@ -290,7 +290,7 @@ fails the check.
 - Settings are read from process environment variables and the repository
   `.env` file. See [Configuration](configuration.md).
 - `AGENTIC_NO_LLM=1` installs fixed-response model substitutes for both
-  execution engines. It does not install missing optional packages.
+  execution engines, but it does not install missing optional packages.
 - Named YAML runs default to `langchain`; runtime-generated DAGs use the native
   engine.
 - Paths are relative to the shell's current directory.

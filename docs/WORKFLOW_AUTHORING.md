@@ -1,12 +1,11 @@
 # Workflow authoring guide
 
-This guide shows you how to write, validate, and run a YAML workflow.
-
-A workflow is a YAML file of steps and the dependencies between them. Each step
-runs either deterministic Python or a model-backed agent, and it can read the
-workflow inputs and the outputs of earlier steps. The executor starts a step as
-soon as its dependencies finish, up to its concurrency limit, so independent
-steps with satisfied dependencies can run in parallel.
+This guide shows you how to write, validate, and run a YAML workflow, which is
+a file of steps and the dependencies between them. Each step runs either
+deterministic Python or a model-backed agent, and it can read the workflow
+inputs and the outputs of earlier steps. The executor starts a step as soon as
+its dependencies finish, up to its concurrency limit, so independent steps with
+satisfied dependencies can run in parallel.
 
 The built-in workflow definitions live in
 `agentic-workflows-v2/agentic_v2/workflows/definitions/*.yaml`. At run time:
@@ -97,9 +96,9 @@ but runtime validation enforces only required values and `enum` constraints.
 
 ## Outputs
 
-Outputs determine what the caller receives after execution finishes. Each key
-under `outputs:` maps a workflow-level output name to a `from:` expression, which
-is resolved against the step results.
+Outputs determine what the caller receives after execution finishes, and each
+key under `outputs:` maps a workflow-level output name to a `from:` expression,
+which is resolved against the step results.
 
 ```yaml
 outputs:
@@ -186,8 +185,8 @@ workflow currently uses either of them.
 
 The role suffix (for example `coder`) selects the persona prompt file at
 `agentic_v2/prompts/{role}.md`. When that file does not exist, the loader falls
-back to `prompts/default.md`. No `default.md` ships with the repository, so the
-agent then runs with only the engine's inline output-format instructions.
+back to `prompts/default.md`, but no `default.md` ships with the repository, so
+the agent then runs with only the engine's inline output-format instructions.
 
 ### Typed artifact contracts
 
@@ -235,8 +234,9 @@ or JSON file that does not parse.
 - Use one canonical name in `outputs`. A contract alias is not requested from
   the model; it is promoted only when the canonical value is absent or
   invalid and the alias validates on its own.
-- Put the canonical expression first in downstream `coalesce()` calls. The
-  contract, not `coalesce()`, decides whether content is usable.
+- Put the canonical expression first in downstream `coalesce()` calls, because
+  `coalesce()` takes the first non-null value and only the contract decides
+  whether content is usable.
 - Contracts are optional. Without one, an LLM step that leaves out a declared
   output still counts as a success, and later steps receive null.
 - Use `kind: non_empty` for a value that is not code, such as a report or a spec.
@@ -248,21 +248,24 @@ or JSON file that does not parse.
   passes. Case is ignored, and `{"status": "APPROVED"}` is reduced to `APPROVED`.
 - Add a contract to every output and every input that comes from another step.
   `tests/test_workflow_contracts.py` checks this for the shipped workflows.
-- Give a step the content it needs as an input, not a file path, and set `tools: []`
-  when its inputs are complete. A `tier0_parser` step returns a file's `source`.
+- Give a step the content it needs as an input, not a file path, and set
+  `tools: []` when its inputs are complete. To get that content from a file,
+  use a `tier0_parser` step, which returns the file's `source`.
 - Set `required: false` on an output the model may leave out. The prompt then
   tells the model to omit the block instead of writing "no changes", which a
   `code_artifact` contract would reject.
 
-When an answer breaks its contract, both engines ask again and tell the model what
-was wrong. The native engine uses the step's retry budget. The LangChain engine tries
-the other model candidates, then asks the first rejected model again, at most twice.
-If no answer passes, the step fails. The run log records why each attempt was rejected.
+When an answer breaks its contract, both engines ask again and tell the model
+what was wrong. The native engine uses the step's retry budget, while the
+LangChain engine tries the other model candidates and then asks the first
+rejected model again, at most twice. If no answer passes, the step fails, and
+the run log records why each attempt was rejected.
 
 This inline content contract does not implement the run-scoped path
 materialization proposed in
-[ADR-034](adr/ADR-034-path-first-workflow-io-contracts.md). See
-[ADR-052](adr/ADR-052-typed-step-artifact-contracts.md) for what it does cover.
+[ADR-034](adr/ADR-034-path-first-workflow-io-contracts.md), and
+[ADR-052](adr/ADR-052-typed-step-artifact-contracts.md) records what it does
+cover.
 
 ---
 
@@ -297,12 +300,13 @@ evidence: ${coalesce(
 ```
 
 When you split an expression over several lines, indent every line after the
-first more than its key, including the closing `)}`. Otherwise the file is not
-valid YAML.
+first more than its key, including the closing `)}`, because otherwise the file
+is not valid YAML.
 
 ### Conditions
 
-A step whose `when:` evaluates to `false` is skipped.
+A `when:` expression decides whether a step runs, and a step whose `when:`
+evaluates to `false` is skipped.
 
 ```yaml
 when: ${inputs.review_depth} != 'quick'
@@ -330,8 +334,11 @@ comparisons, and is ignored by `coalesce()`. So
 
 ## Execution patterns
 
-**Sequential.** Chain steps with `depends_on`. Each step waits for the previous
-one.
+These are the shapes you build a graph from, and one workflow can use several
+of them.
+
+**Sequential.** Chain steps with `depends_on`, so that each step waits for the
+previous one.
 
 **Fan-out and fan-in.** Steps that share the same dependency can run in
 parallel. A downstream step that lists all of those parallel steps as
@@ -453,11 +460,11 @@ it defines its own `name`, `description`, `depends_on`, `inputs`, and `outputs`.
 
 ### Inline evaluation rubrics
 
-A workflow can embed a scoring rubric. Each criterion has a 1-5 rating scale, a
-relative weight, and a critical floor, which is a minimum normalized score. The
-following excerpt is from the shipped `code_review.yaml`, which declares four
-criteria (`correctness_rubric`, `code_quality`, `efficiency`, `documentation`)
-whose weights sum to 1.0:
+A workflow can embed a scoring rubric, in which each criterion has a 1-5 rating
+scale, a relative weight, and a critical floor, which is a minimum normalized
+score. The following excerpt is from the shipped `code_review.yaml`, which
+declares four criteria (`correctness_rubric`, `code_quality`, `efficiency`,
+`documentation`) whose weights sum to 1.0:
 
 ```yaml
 evaluation:
@@ -479,7 +486,8 @@ evaluation:
 ```
 
 The native loader (`WorkflowLoader`) applies these rules to the evaluation
-configuration. The LangGraph loader and `agentic validate` do not check them:
+configuration, but the LangGraph loader and `agentic validate` do not check
+them:
 
 - Criterion weights must sum to 1.0 (+/- 0.01).
 - `critical_floor` must be in `[0.0, 1.0]`.
@@ -492,8 +500,8 @@ affect the final evaluation result.
 
 A step's capability tier comes from the `tier{N}_` prefix of the agent name. To
 pin a specific model for one step on the LangGraph engine, use `model_override`,
-which can read an environment variable and fall back to a fixed model. The native
-engine ignores it:
+which can read an environment variable and fall back to a fixed model. The
+native engine ignores this field:
 
 ```yaml
 - name: review_code
@@ -584,8 +592,8 @@ result = await run_workflow("code_review", code_file="main.py")
 
 ## Worked example: bounded review with conditional rework
 
-This example generates an implementation and reviews it. It reworks the code
-only if the first review does not approve it. A second review then checks the
+This example generates an implementation, reviews it, and reworks the code only
+if the first review does not approve it. A second review then checks the
 reworked code, and the final step picks the best available code with
 `coalesce()`.
 

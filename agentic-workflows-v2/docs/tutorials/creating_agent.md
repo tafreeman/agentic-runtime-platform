@@ -1,7 +1,7 @@
 # Create an agent
 
 Use `BaseAgent` when a step needs the agent lifecycle, memory, model calls, or
-tools. A deterministic step is simpler when none of those features are needed.
+tools. When it needs none of those, a deterministic step is simpler.
 
 This minimal agent echoes its input without contacting a provider:
 
@@ -96,6 +96,8 @@ success.
 
 ## Test the boundary
 
+The echo agent needs no credentials, so its test can execute the complete lifecycle:
+
 ```python
 import asyncio
 
@@ -113,7 +115,7 @@ def test_echo_agent() -> None:
     asyncio.run(run())
 ```
 
-For model-backed agents, inject a fake client and tool registry. Add tests for
+For model-backed agents, inject a fake client and tool registry, and add tests for
 malformed output, provider failure, tool failure, cancellation, and the
 iteration limit.
 

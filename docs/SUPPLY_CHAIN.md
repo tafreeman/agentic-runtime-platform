@@ -1,10 +1,9 @@
 # Local model integrity
 
 The repository includes a SHA-256 verifier for local model files and
-directories. It compares a model path with a reviewed trust file.
-
-This is an integrity check, not signed provenance. It proves only that the
-local bytes match the configured digest.
+directories, which compares a model path with a reviewed trust file so that you
+can spot a changed or unreviewed model. This is an integrity check, not signed
+provenance, so it proves only that the local bytes match the configured digest.
 
 ## Current enforcement boundary
 
@@ -13,11 +12,12 @@ check. It runs before both local-model load paths: `tools/llm/provider_adapters.
 and the native `OnnxBackend` (once per cached model path; the LangChain `onnx:`
 builder uses that backend). The legacy LangChain `local:` builder delegates to
 the shared-tools provider, which also verifies. Strict mode therefore makes
-these loaders fail closed; in non-strict mode problems only log warnings.
+these loaders fail closed, while in non-strict mode problems only log warnings.
 
 ## Trust file
 
-The default file is:
+The trust file pairs each model you have reviewed with its expected digest. The
+default file is:
 
 ```text
 agentic-workflows-v2/agentic_v2/config/defaults/trusted_model_hashes.yaml
@@ -29,7 +29,7 @@ Its JSON Schema is:
 agentic-workflows-v2/schemas/trusted_model_hashes.schema.json
 ```
 
-Entry shape:
+Each entry has this shape:
 
 ```yaml
 schema_version: trusted-model-hashes.v1
@@ -42,16 +42,17 @@ models:
     notes: Optional review context
 ```
 
-Paths may contain `~` or environment variables. Matching uses resolved paths.
-IDs must be unique and unknown entry fields are rejected.
+Paths may contain `~` or environment variables, and matching uses the resolved
+path. IDs must be unique, and unknown entry fields are rejected.
 
-For a directory, the digest is deterministic: each file's relative path and
-SHA-256 digest are added in sorted order. Adding, removing, renaming, or
-changing a file changes the directory digest.
+For a directory, the digest is deterministic, because each file's relative path
+and SHA-256 digest are added in sorted order. Adding, removing, renaming, or
+changing a file therefore changes the directory digest.
 
 ## Compute a digest
 
-From the repository root:
+To get the value for a new entry, run this from the repository root with your own
+model path:
 
 ```powershell
 python -c "from pathlib import Path; from agentic_v2.models.weight_integrity import compute_model_sha256; print(compute_model_sha256(Path(r'C:\models\reviewed-model')))"
@@ -63,11 +64,13 @@ establish a trustworthy source.
 
 ## Verify explicitly
 
+You can also run the check yourself, without loading the model:
+
 ```powershell
 python -c "from pathlib import Path; from agentic_v2.models.weight_integrity import verify_model_weights; print(verify_model_weights(Path(r'C:\models\reviewed-model')))"
 ```
 
-Without strict mode:
+Without strict mode, the verifier reports a problem but does not stop you:
 
 - a match returns `verified`;
 - an unknown path returns `unknown` and logs a warning;
@@ -88,7 +91,7 @@ Select another trust file with:
 $env:AGENTIC_TRUSTED_MODEL_HASHES = "C:\secure-config\model-hashes.yaml"
 ```
 
-Protect that file separately from the model artifacts. If an attacker can
+Protect that file separately from the model artifacts, because if an attacker can
 change both the model and its expected digest, the check has no value.
 
 ## Test
@@ -108,7 +111,7 @@ The current control does not provide:
 - proof that the model is safe or suitable;
 - complete enforcement across all model loaders.
 
-Signed SLSA or in-toto provenance could add producer and build identity in a
-future design. Sigstore could verify signatures and transparency-log inclusion.
-Those mechanisms are not implemented here and should not be claimed as current
-protection.
+In a future design, signed SLSA or in-toto provenance could add producer and
+build identity, and Sigstore could verify signatures and transparency-log
+inclusion. Those mechanisms are not implemented here and should not be claimed as
+current protection.

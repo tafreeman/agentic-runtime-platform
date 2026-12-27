@@ -1,8 +1,9 @@
 # Deployment guide
 
 Use this guide to build and run the platform in containers and to configure it
-for a production deployment. It also lists the network ports, a pre-deployment
-checklist, the security scanning tools, and the release workflows.
+for a production deployment. It also has the network ports, a checklist to work
+through before you deploy, the security scanning tools, and the release
+workflows.
 
 ## Docker builds
 
@@ -62,8 +63,8 @@ The server reads one Azure OpenAI pair, `AZURE_OPENAI_API_KEY` and
 `AZURE_OPENAI_ENDPOINT`. Only the tools under `tools/llm/` read numbered pairs such
 as `AZURE_OPENAI_API_KEY_0`, so those do not give the server failover. The
 variables for Windows AI (Phi Silica) are covered in
-[Windows AI](tools/windows-ai.md). See
-[Security hardening](operations/security-hardening.md) for how each control
+[Windows AI](tools/windows-ai.md), and
+[Security hardening](operations/security-hardening.md) explains how each control
 behaves.
 
 ## Ports
@@ -79,7 +80,8 @@ behaves.
 
 ## Production configuration checklist
 
-Before deploying to a production or shared environment, verify the following.
+Work through this checklist before you deploy to a production or shared
+environment, because the defaults are set for local development.
 
 ### Authentication and network
 
@@ -113,6 +115,9 @@ Before deploying to a production or shared environment, verify the following.
 
 ## Security scanning
 
+These three tools check the source, the dependencies, and your commits for
+security problems:
+
 - **SAST (bandit).** `bandit` scans Python source for common anti-patterns. No
   CI job runs it, so run it manually during security audits. The `-ll` flag
   reports findings of MEDIUM severity and above, but still review LOW findings in
@@ -131,15 +136,17 @@ Before deploying to a production or shared environment, verify the following.
   pip-audit --progress-spinner off --desc
   ```
 
-- **Secret detection (detect-secrets).** It scans for API keys, tokens, and
-  passwords before every commit. A `.secrets.baseline` file in the repository
-  root records approved false positives.
+- **Secret detection (detect-secrets).** `detect-secrets` runs as a pre-commit
+  hook that scans for API keys, tokens, and passwords before every commit, and a
+  `.secrets.baseline` file in the repository root records approved false
+  positives.
 
 ## CI and release workflows
 
 `.github/workflows/ci.yml` is the main pipeline and runs on pushes to `main` and
-on pull requests targeting `main`. [Contributing](CONTRIBUTING.md#what-ci-checks)
-describes what it checks. The other workflows in `.github/workflows/`:
+on pull requests targeting `main`, and
+[Contributing](CONTRIBUTING.md#what-ci-checks) describes what it checks. These
+are the other workflows in `.github/workflows/`:
 
 | File | Purpose |
 |---|---|

@@ -7,10 +7,12 @@ hide:
 
 # Agentic Runtime Platform
 
-Agentic Runtime Platform runs YAML-defined AI workflows. Each workflow is a
-directed acyclic graph: steps declare their inputs, outputs, and dependencies;
-the runtime schedules ready steps, runs independent work concurrently, and
-prevents downstream steps from using failed or missing outputs.
+Agentic Runtime Platform runs multi-step AI workflows that you define in YAML.
+Each workflow is a directed acyclic graph (steps linked by dependencies, with
+no loops back), and each step declares its inputs, outputs, and dependencies.
+The runtime schedules the steps that are ready, runs independent work
+concurrently, and prevents downstream steps from using failed or missing
+outputs.
 
 You get a Python runtime and CLI, a FastAPI server, a React dashboard, an
 evaluation package, and shared model utilities. You can develop locally without
@@ -31,8 +33,8 @@ uv sync --all-packages --all-extras
 npm --prefix agentic-workflows-v2/ui install
 ```
 
-For this setup, prefix the `agentic` commands below with `uv run` to use the
-workspace virtual environment.
+If you use this setup, prefix the `agentic` commands below with `uv run` so
+they use the workspace virtual environment.
 
 Or with [`just`](https://github.com/casey/just) (Linux, macOS, and Windows):
 
@@ -42,10 +44,11 @@ cd agentic-runtime-platform
 just setup
 ```
 
-After `just setup`, activate `.venv`: use `source .venv/bin/activate` on
-Linux or macOS, or `.\.venv\Scripts\Activate.ps1` in PowerShell.
+After `just setup`, activate `.venv` yourself with `source .venv/bin/activate`
+on Linux or macOS, or `.\.venv\Scripts\Activate.ps1` in PowerShell.
 
-Create a JSON input file and run the deterministic workflow:
+Next, create a JSON input file and run the deterministic workflow, which needs
+no provider key:
 
 ```bash
 printf '{"input_text":"Hello World"}\n' > /tmp/agentic-input.json
@@ -62,10 +65,11 @@ $env:AGENTIC_NO_LLM = "1"
 agentic run test_deterministic --input .\agentic-input.json
 ```
 
-Expected result: `Status: SUCCESS`. The input option takes a file path, not
-inline JSON. `AGENTIC_NO_LLM=1` replaces model calls with a fixed response, so
-it checks workflow structure and event streaming, not response quality. See the
-[detailed quick start](getting-started/quickstart.md).
+The run should end with `Status: SUCCESS`. The input option takes a file path,
+not inline JSON. `AGENTIC_NO_LLM=1` replaces model calls with a fixed response,
+so it checks workflow structure and event streaming, not response quality. The
+[detailed quick start](getting-started/quickstart.md) covers saving the result
+and opening the dashboard.
 
 ## Choose a starting point
 
@@ -98,11 +102,11 @@ flowchart LR
     O --> V["Evaluation"]
 ```
 
-Named YAML workflows default to the LangGraph adapter. Pass
-`--adapter native` for the built-in DAG engine. Runtime-generated `DAG` and
-`Pipeline` objects use the native engine. Both engines remain supported. See
-the [project overview](project-overview.md) for capabilities and the repository
-map.
+Named YAML workflows default to the LangGraph adapter, and you can pass
+`--adapter native` to use the built-in DAG engine instead. Runtime-generated
+`DAG` and `Pipeline` objects use the native engine, and both engines remain
+supported. The [project overview](project-overview.md) lists the capabilities
+and has the repository map.
 
 ## Repository numbers
 
@@ -128,14 +132,14 @@ the runtime package except the modules that need the `ek` or `claude` extra
 (see [Known limitations](KNOWN_LIMITATIONS.md)).
 
 58 architecture decision records capture accepted, rejected, superseded, and
-proposed choices. The [ADR index](adr/ADR-INDEX.md) is the source of truth for
-their status. For test results, see the
+proposed choices, and the [ADR index](adr/ADR-INDEX.md) is the source of truth
+for their status. For current test results, see the
 [CI workflow](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/ci.yml).
 
 ## Scope and limitations
 
 The repository includes controls for serious development and testing, but a
-deployment still needs operator decisions:
+deployment still needs decisions only the operator can make:
 
 - configure API-key or OIDC authentication;
 - place shared rate limiting at the edge for multiple replicas;

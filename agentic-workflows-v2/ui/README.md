@@ -1,6 +1,7 @@
 # Runtime dashboard
 
-This package is the React 19 dashboard for Agentic Workflows v2. It uses
+This package is the React 19 dashboard for Agentic Workflows v2, where you browse
+workflows, start runs, follow live execution, and review saved results. It uses
 TypeScript, Vite 8, React Router, TanStack Query, and XYFlow.
 
 ## Start development
@@ -12,16 +13,14 @@ just dev
 ```
 
 It starts the FastAPI backend on port `8010` and this Vite server on port
-`5173`.
-
-To work on the UI by itself, first start the backend, then run:
+`5173`. To run the two separately, start the backend first and then run:
 
 ```text
 npm --prefix agentic-workflows-v2/ui ci
 npm --prefix agentic-workflows-v2/ui run dev
 ```
 
-Vite forwards `/api` requests to `http://localhost:8010`. In development, the
+Vite forwards `/api` requests to `http://localhost:8010`, while in development the
 WebSocket client connects directly to that backend because Vite's hot-module
 reload also uses WebSockets.
 
@@ -49,7 +48,7 @@ npm --prefix agentic-workflows-v2/ui run dev
 
 `/settings` redirects to the provider tab under `/models`.
 
-The workflow editor is enabled by default in development. Production builds
+The workflow editor is enabled by default in development, but production builds
 require `VITE_AGENTIC_ENABLE_WORKFLOW_BUILDER=1` or
 `AGENTIC_ENABLE_WORKFLOW_BUILDER=1`.
 
@@ -68,7 +67,7 @@ npm --prefix agentic-workflows-v2/ui run test:e2e
 - `build` runs TypeScript project checks before creating `dist/`.
 - `test` runs the Vitest unit suite once.
 - `test:coverage` enforces 60% for lines, statements, and functions, and 56%
-  for branches. The branch threshold is a temporary ratchet recorded in
+  for branches, where the branch threshold is a temporary ratchet recorded in
   `vitest.config.ts`.
 - `test:e2e` runs Playwright and requires its configured backend and browser
   setup.
@@ -99,14 +98,14 @@ update the TypeScript types with:
 npm --prefix agentic-workflows-v2/ui run generate:types
 ```
 
-Commit the schemas and generated TypeScript together. CI regenerates both and
+Commit the schemas and generated TypeScript together, because CI regenerates both and
 fails when they do not match.
 
 ## Production serving
 
-`npm run build` writes `dist/`. When that directory exists, FastAPI serves it
-as a single-page application and keeps `/api`, `/ws`, `/docs`, and
-`/openapi.json` on their backend routes.
+`npm run build` writes `dist/`, and when that directory exists, FastAPI serves it as a
+single-page application and keeps `/api`, `/ws`, `/docs`, and `/openapi.json` on their
+backend routes.
 
 See the central [runtime API guide](../../docs/api-contracts-runtime.md) for
 the route contracts.

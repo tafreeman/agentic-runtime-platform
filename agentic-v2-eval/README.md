@@ -1,6 +1,7 @@
 # Agentic v2 evaluation
 
-`agentic-v2-eval` scores structured evaluation results. It can:
+`agentic-v2-eval` scores structured evaluation results against a weighted rubric and
+can fail a build when the average drops below a threshold. It can:
 
 - apply weighted YAML rubrics;
 - calculate accuracy, quality, and performance metrics;
@@ -9,13 +10,13 @@
 - write JSON, Markdown, and HTML reports; and
 - execute code in a restricted local subprocess sandbox.
 
-The package does not run an Agentic workflow by itself. Produce results with
+The package does not run an Agentic workflow by itself, so produce results with
 the runtime, a test harness, or another system, then pass those results to this
 package.
 
 ## Install
 
-The repository-wide contributor setup is:
+Python 3.11 or newer is required. The repository-wide contributor setup is:
 
 ```text
 just setup
@@ -29,18 +30,17 @@ python -m pip install -e ..
 python -m pip install -e .
 ```
 
-For its test and lint dependencies:
+To develop the package, add its test and lint dependencies:
 
 ```text
 python -m pip install -e ".[dev]"
 ```
 
-Python 3.11 or newer is required.
-
 ## Score results from Python
 
-The bundled default rubric contains `Accuracy`, `Completeness`, and
-`Efficiency`, with values normalized to the range from `0.0` to `1.0`.
+The bundled default rubric contains three weighted criteria, `Accuracy`,
+`Completeness`, and `Efficiency`, with values normalized to the range from `0.0` to
+`1.0`.
 
 ```python
 from agentic_v2_eval import Scorer
@@ -60,10 +60,11 @@ print(score.missing_criteria)
 ```
 
 A missing criterion contributes no points and is reported in
-`missing_criteria`. Values outside a criterion's configured range are clamped
+`missing_criteria`, and values outside a criterion's configured range are clamped
 before scoring.
 
-`Scorer` also accepts a path to a custom YAML file or an in-memory dictionary:
+`Scorer` also accepts a path to a custom YAML file or an in-memory dictionary, for
+results that need different criteria:
 
 ```yaml
 name: Release check
@@ -83,7 +84,8 @@ Criterion names are case-sensitive and must match the keys in the result.
 
 ## Use the command line
 
-Create a JSON file containing one result object or a list of result objects:
+The command line applies the same scoring to saved results, so first create a JSON file
+containing one result object or a list of result objects:
 
 ```json
 [
@@ -95,19 +97,19 @@ Create a JSON file containing one result object or a list of result objects:
 ]
 ```
 
-Score the file:
+Then score the file:
 
 ```text
 agentic-v2-eval evaluate results.json --output scored.json
 ```
 
-Use a custom rubric:
+To evaluate against your own criteria, pass a custom rubric:
 
 ```text
 agentic-v2-eval evaluate results.json --rubric rubric.yaml
 ```
 
-Turn the average score into a build gate:
+To turn the average score into a build gate, set the minimum acceptable value:
 
 ```text
 agentic-v2-eval evaluate results.json --fail-under 0.80
@@ -121,7 +123,7 @@ The command exits with:
 | `1` | A file, JSON, rubric, or scoring error occurred |
 | `2` | The average score was below `--fail-under` |
 
-Generate a report:
+Generate a report from the scored file in Markdown, HTML, or JSON:
 
 ```text
 agentic-v2-eval report scored.json --format markdown --output report.md
@@ -155,7 +157,8 @@ print(batch.success_rate)
 ```
 
 `success_rate` describes whether the evaluator function completed without an
-exception. It does not mean the evaluated output was correct.
+exception, not whether the evaluated output was correct, so it is `1.0` here even
+though the second case does not match.
 
 ## Package map
 
@@ -171,7 +174,7 @@ exception. It does not mean the evaluated output was correct.
 | `interfaces.py` | Protocols for evaluator and LLM-client implementations |
 | `sandbox/` | Restricted local subprocess execution |
 
-LLM-backed evaluators use an injected `LLMClientProtocol`. This keeps provider
+LLM-backed evaluators use an injected `LLMClientProtocol`, which keeps provider
 selection and credentials outside the evaluation package.
 
 ## Test

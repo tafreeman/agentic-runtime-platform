@@ -1,7 +1,7 @@
 # Contributor onboarding
 
-Follow these steps to get from a clean checkout to a verified workflow run and
-your first change, with a link at each step to the page that holds the details.
+These steps take you from a clean checkout to a verified workflow run and your
+first change, with a link at each step to the page that holds the details.
 
 ## What is in this repository
 
@@ -50,8 +50,8 @@ Follow the [quick start](getting-started/quickstart.md), which runs
 `test_deterministic` with `AGENTIC_NO_LLM=1` and expects `Status: SUCCESS`. That
 result confirms workflow discovery, JSON input loading, dependency ordering, and
 result construction, but it does not test a provider. `--input` always takes the
-path to a JSON file. For every command, see the
-[CLI reference](cli-reference.md).
+path to a JSON file, and the [CLI reference](cli-reference.md) covers every
+command.
 
 ## 3. Start the backend and dashboard
 
@@ -63,9 +63,9 @@ You can find the ports, health endpoints, and lifecycle commands in the
 
 Start with
 `agentic-workflows-v2/agentic_v2/workflows/definitions/test_deterministic.yaml`.
-It has two tier-0 agent steps. Tier-0 agents run deterministic Python handlers
-on both engines, so this workflow never calls a model, with or without
-`AGENTIC_NO_LLM=1`.
+It has two tier-0 agent steps, and because tier-0 agents run deterministic
+Python handlers on both engines, this workflow never calls a model, with or
+without `AGENTIC_NO_LLM=1`.
 
 Next, read `code_review.yaml` and follow how a run moves through it:
 
@@ -162,8 +162,8 @@ commit, and pull request rules.
 | A model-backed step fails | Check its provider variable and use the dashboard Models page or `/api/models/probe` |
 | Native works but LangGraph fails | Inspect workflow capabilities and adapter support |
 
-See [Troubleshooting](operations/troubleshooting.md) for more. For security
-reports, follow the
-[security policy](https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/SECURITY.md).
-For usage questions, use
+If none of these match, [Troubleshooting](operations/troubleshooting.md) covers
+more cases. Report a security problem through the
+[security policy](https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/SECURITY.md),
+and take usage questions to
 [support](https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/SUPPORT.md).

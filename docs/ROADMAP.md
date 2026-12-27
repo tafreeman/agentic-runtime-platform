@@ -1,9 +1,10 @@
 # Roadmap
 
 This is the backlog kept in the repository. Day-to-day tracking lives in issues,
-and this file records the load-bearing multi-week arcs. To propose an
-initiative, add a stub under **Proposed** and open a pull request for review. A
-roadmap entry without a pull request is only an aspiration.
+while this file records the load-bearing multi-week arcs, so read it to see what
+is planned, half done, or deliberately left out. To propose an initiative, add a
+stub under **Proposed** and open a pull request for review, because a roadmap
+entry without a pull request is only an aspiration.
 
 > **Last verified against the repository:** 2026-12-26
 
@@ -34,18 +35,18 @@ exist: `agentic compare` runs one input through both engines, and the Evaluation
 page compares two scored runs. That comparison is not saved, and the full
 experience has not been built.
 
-**Status:** Partially proposed in [ADR-012](adr/ADR-012-ui-evaluation-hub.md).
-Consolidate into an epic if prioritized.
+**Status:** Partially proposed in [ADR-012](adr/ADR-012-ui-evaluation-hub.md), to
+be consolidated into an epic if prioritized.
 
 ## Out of scope
 
 These items are listed here so that nobody quietly adds them to a sprint:
 
-- **Presentation / deck system.** Extracted to a separate repository on
-  2026-04-22; see [Migrations](MIGRATIONS.md). Not returning to this repo.
-- **Cross-language agent workers.** This runtime is Python. Polyglot agents are
-  intentionally deferred.
-- **Multi-tenant billing and quotas.** Tenant isolation shipped in Epic 8;
+- **Presentation / deck system.** It was extracted to a separate repository on
+  2026-04-22 (see [Migrations](MIGRATIONS.md)) and is not returning to this repo.
+- **Cross-language agent workers.** This runtime is Python, and polyglot agents
+  are intentionally deferred.
+- **Multi-tenant billing and quotas.** Tenant isolation shipped in Epic 8, while
   billing and quota enforcement are deferred.
 
 ## Shipped
@@ -124,10 +125,10 @@ Epics 1, 2, 3, 5, and 6:
 - A contract on every step handoff in the shipped workflows, on both engines
   ([ADR-052](adr/ADR-052-typed-step-artifact-contracts.md)).
 - An MCP client library that completes the handshake with standard servers over
-  stdio and WebSocket. It is not wired into the CLI or server.
+  stdio and WebSocket, though it is not wired into the CLI or server.
 
 There is no Epic 4, because the number was allocated during planning but never
-used. Do not reclaim it.
+used, so do not reclaim it.
 
 ## How to propose new work
 

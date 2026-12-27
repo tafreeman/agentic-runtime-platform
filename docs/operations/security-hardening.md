@@ -177,9 +177,20 @@ by default:
 AGENTIC_SANITIZE_AGENT_LOOP=1
 ```
 
-This setting checks content returned by tools or retrieval before it goes back to the model, which is where an instruction hidden in a fetched page or file would reach it. The native engine blocks any content that fails the check. The default LangChain engine withholds a failing result only from `web_search` and `http_get`; file and shell output passes unchanged with a logged warning, because ordinary source code often matches the injection patterns. It also masks secrets in each step's final response. An instruction planted in a repository you review can therefore still reach the model on the default engine. An unrecognized value counts as
-on, so a typo in the setting cannot turn it off, and the check is skipped in
-no-LLM mode, where no model receives the content. Sanitization reduces risk, but it cannot prove that an instruction is safe or
+This setting checks content returned by tools or retrieval before it goes back to
+the model, which is where an instruction hidden in a fetched page or file would
+reach it. What happens to content that fails depends on the engine:
+
+- The native engine blocks any content that fails the check.
+- The default LangChain engine withholds a failing result only from `web_search`
+  and `http_get`, and it also masks secrets in each step's final response. File
+  and shell output passes unchanged with a logged warning, because ordinary
+  source code often matches the injection patterns, so an instruction planted in
+  a repository you review can still reach the model on the default engine.
+
+An unrecognized value counts as on, so a typo in the setting cannot turn it off,
+and the check is skipped in no-LLM mode, where no model receives the content.
+Sanitization reduces risk, but it cannot prove that an instruction is safe or
 true.
 
 ## File, Git, and shell tools
@@ -229,7 +240,7 @@ The HTTP tools validate DNS results and redirect targets, so a public hostname
 that resolves or redirects to a blocked address is still refused. Metadata
 addresses remain blocked even when private-address blocking is disabled.
 
-Application checks cannot replace egress controls. Restrict outbound network
+Application checks cannot replace egress controls, so restrict outbound network
 destinations at the firewall, container network, service mesh or cloud policy.
 Set `AGENTIC_BLOCK_PRIVATE_IPS=0` only when a reviewed workflow must contact
 internal services and compensating controls are in place.
@@ -320,7 +331,7 @@ that preflight responses return before any other layer can reject the request:
 6. OIDC or API-key authentication
 
 Some public paths bypass authentication and application rate limiting as
-described above. Network controls still apply.
+described above, but network controls still apply to them.
 
 ## Verification
 

@@ -3,7 +3,8 @@
 This demo proves that the runtime, API, WebSocket stream, and dashboard work
 together on your machine, and it does not require a provider credential.
 
-Before you start, complete [Installation](getting-started/installation.md).
+Before you start, complete the [Installation](getting-started/installation.md)
+steps, because the commands below use the `.venv` it creates.
 
 ## 1. Run the deterministic workflow
 
@@ -27,14 +28,14 @@ order are working, but it does not test provider access.
 
 ## 2. Start the development services
 
-Keep `AGENTIC_NO_LLM=1` set in the same environment, and then start the backend
+Next, keep `AGENTIC_NO_LLM=1` set in the same environment and start the backend
 and dashboard with:
 
 ```text
 just dev
 ```
 
-Once they are running, check that each of these addresses responds:
+Once they are running, open each of these addresses and check that it responds:
 
 | Service | Address |
 |---|---|
@@ -53,17 +54,14 @@ npm --prefix agentic-workflows-v2/ui run dev
 
 ## 3. Run from the dashboard
 
-1. Open `http://127.0.0.1:5173`.
-2. Open **Workflows**.
-3. Select `test_deterministic`.
-4. Enter the required `input_text`.
-5. Start the run.
-6. Open the live view and watch each step change state.
-7. Open the saved run after it completes and inspect its step results.
+1. Open `http://127.0.0.1:5173` and go to **Workflows**.
+2. Select `test_deterministic` and enter the required `input_text`.
+3. Start the run, then open the live view and watch each step change state.
+4. Open the saved run after it completes and inspect its step results.
 
-The deterministic workflow has two tier-0 steps. A successful live run confirms
-that the HTTP request, execution event stream, and saved result reached the
-dashboard.
+The deterministic workflow has two tier-0 steps, so you should see both change
+state. A successful live run confirms that the HTTP request, execution event
+stream, and saved result reached the dashboard.
 
 ## 4. Optional provider-backed run
 
@@ -101,10 +99,11 @@ runtime test, so inspect the provider probe and the failed step separately.
 
 ## Troubleshooting
 
-Start with [Troubleshooting](operations/troubleshooting.md). For a port conflict,
-run `agentic devex port-guard --backend-port 8010 --frontend-port 5173`. If the
-provider-backed step fails, inspect `/api/models/probe`, the run result, and the
-provider variable.
+Start with the [Troubleshooting](operations/troubleshooting.md) page, and for a
+port conflict, run
+`agentic devex port-guard --backend-port 8010 --frontend-port 5173`. If the
+provider-backed step fails, inspect `/api/models/probe`, the run result, and
+the provider variable.
 
 For more detail, see [Runtime architecture](architecture-runtime.md) and the
 [Runtime API](api-contracts-runtime.md).

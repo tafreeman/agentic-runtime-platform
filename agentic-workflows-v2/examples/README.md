@@ -1,7 +1,8 @@
 # Runtime examples
 
-Run these files from the repository root after installing
-`agentic-workflows-v2`.
+These scripts show the runtime's Python APIs, but two of the five are broken, so check
+the status column before you copy from one. Run them from the repository root after
+installing `agentic-workflows-v2`.
 
 | File | Provider needed | Current status |
 | --- | --- | --- |
@@ -18,9 +19,9 @@ python agentic-workflows-v2\examples\custom_tool.py
 ```
 
 `yaml_workflow.py` needs no provider, but its workflow fails. Its context setup
-does not match the input mapping, so `code_file` is null. Its step also declares an
-output that the agent does not return. Do not copy its mappings; use the repository
-[workflow authoring guide](../../docs/WORKFLOW_AUTHORING.md).
+does not match the input mapping, so `code_file` is null, and its step also declares
+an output that the agent does not return. Do not copy its mappings. Use the repository
+[workflow authoring guide](../../docs/WORKFLOW_AUTHORING.md) instead.
 
 ## Provider-backed workflow
 
@@ -40,17 +41,18 @@ file named **.mcp.json**, connects to enabled external servers, discovers
 capabilities, and creates adapters explicitly.
 
 The included [MCP configuration example](mcp_config_example.json) contains
-placeholder endpoints and paths. Copy only the entries you need into a local
+placeholder endpoints and paths, so copy only the entries you need into a local
 file named **.mcp.json**, replace the placeholders, and keep credentials in
 environment variables.
 
-The current MCP connection manager implements stdio and WebSocket transports.
-Entries declared as `http` or `sse` are mapped to the WebSocket client rather
+The current MCP connection manager implements stdio and WebSocket transports, and
+entries declared as `http` or `sse` are mapped to the WebSocket client rather
 than a native HTTP/SSE transport.
 
 ## Shipped YAML patterns
 
-The runtime definitions include:
+The YAML definitions shipped with the runtime are better patterns to copy than the
+broken scripts above. They include:
 
 - [Conditional branching](../agentic_v2/workflows/definitions/conditional_branching.yaml)
   for `when` expressions;
