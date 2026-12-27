@@ -39,6 +39,8 @@ MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 # the steps before it are bounded here.
 _TIMEOUT = httpx.Timeout(10.0, read=None)
 _CLOSE_TIMEOUT_SEC = 5.0
+# A notification gets no JSON-RPC answer, only an HTTP status.
+_NOTIFY_TIMEOUT_SEC = 10.0
 
 # JSON-RPC code for a request that got no usable answer. It is in the range
 # that JSON-RPC leaves to implementations.
@@ -109,11 +111,15 @@ class StreamableHttpTransport(McpTransport):
             task.add_done_callback(lambda _: self._in_flight.pop(message.id, None))
             return
         try:
-            async with self._post(message) as response:
+            async with (
+                asyncio.timeout(_NOTIFY_TIMEOUT_SEC),
+                self._post(message) as response,
+            ):
                 if response.is_error or response.has_redirect_location:
                     raise _AnswerError(_describe(response))
-        except (httpx.HTTPError, ValueError, _AnswerError) as e:
-            raise ConnectionError(f"HTTP send failed: {e}") from e
+        except (httpx.HTTPError, ValueError, TimeoutError, _AnswerError) as e:
+            reason = str(e) or type(e).__name__
+            raise ConnectionError(f"HTTP send failed: {reason}") from e
 
     def abandon(self, request_id: Union[str, int]) -> None:
         """Stop waiting for a response by closing its connection."""
@@ -210,6 +216,10 @@ class StreamableHttpTransport(McpTransport):
         """Pass on the messages in *response*, which must include the answer."""
         if response.status_code == 202:
             raise _AnswerError(_describe(response))  # for notifications only
+        if response.status_code == 401:
+            # The connection manager looks for the status, so a JSON-RPC error
+            # in the body must not take its place.
+            raise _AnswerError(_describe(response))
         if response.status_code == 404 and self._uses_session(request):
             # The body may hold a JSON-RPC error, but the status is what counts.
             # Closing makes the connection manager start a new session.

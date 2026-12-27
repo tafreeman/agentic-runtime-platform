@@ -9,6 +9,7 @@ import asyncio
 import base64
 import json
 import socket
+import time
 from collections.abc import AsyncIterator, Iterator
 from http.server import BaseHTTPRequestHandler
 from typing import Any
@@ -35,6 +36,9 @@ from agentic_v2.settings import get_settings
 from . import local_server
 from .http_server import HttpServer, serve_http
 from .local_server import CurrentServer, LocalServer
+
+# A server can explain an HTTP error status with a JSON-RPC error.
+REJECTED = b'{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"No"}}'
 
 
 def _config(url: str, **headers: str) -> McpServerConfig:
@@ -120,8 +124,12 @@ async def test_annotated_arguments_are_mirrored_into_headers(
     monkeypatch.setattr(
         local_server, "TOOLS", [{"name": "echo", "inputSchema": schema}]
     )
+    discovery = ToolDiscovery()
     client = await manager.connect(_config(current.url))
-    await ToolDiscovery().discover_tools("remote", client)
+    await discovery.discover_tools("remote", client)
+    # A new connection has to learn the headers again.
+    client = await manager.connect(_config(current.url), force_new=True)
+    await discovery.discover_tools("remote", client)
     await client.call_tool(
         "echo",
         {"text": "Zoë", "where": {"region": "us-1"}, "dry": True, "note": "private"},
@@ -237,6 +245,17 @@ async def test_an_oversized_answer_is_refused(
         await client.request("tools/list")
 
 
+async def test_an_unanswered_notification_does_not_wait_forever(
+    current: HttpServer, manager: McpConnectionManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = await manager.connect(_config(current.url))
+    monkeypatch.setattr(http_mod, "_NOTIFY_TIMEOUT_SEC", 0.1, raising=False)
+    current.scripted.append(lambda handler: time.sleep(2))
+    async with asyncio.timeout(1):
+        with pytest.raises(ConnectionError):
+            await client.notify("notifications/cancelled")
+
+
 async def test_a_request_that_times_out_closes_its_connection(
     current: HttpServer, manager: McpConnectionManager
 ) -> None:
@@ -270,13 +289,7 @@ async def test_the_session_is_ended_on_disconnect(
     assert not older.sessions
 
 
-@pytest.mark.parametrize(
-    "body",
-    [
-        b"",
-        b'{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Not found"}}',
-    ],
-)
+@pytest.mark.parametrize("body", [b"", REJECTED])
 async def test_an_expired_session_is_replaced_on_the_next_connect(
     older: HttpServer, manager: McpConnectionManager, body: bytes
 ) -> None:
@@ -290,10 +303,11 @@ async def test_an_expired_session_is_replaced_on_the_next_connect(
     assert await client.request("tools/list")
 
 
+@pytest.mark.parametrize("body", [b"", REJECTED])
 async def test_a_rejected_login_is_not_retried(
-    current: HttpServer, manager: McpConnectionManager
+    current: HttpServer, manager: McpConnectionManager, body: bytes
 ) -> None:
-    current.scripted += [_status(401), _status(401)]
+    current.scripted += [lambda handler: handler.answer(401, body)] * 2
     with pytest.raises(RuntimeError, match="Auth failure"):
         await manager.connect(_config(current.url))
     assert not current.scripted
