@@ -210,6 +210,13 @@ class StreamableHttpTransport(McpTransport):
         """Pass on the messages in *response*, which must include the answer."""
         if response.status_code == 202:
             raise _AnswerError(_describe(response))  # for notifications only
+        if response.status_code == 404 and self._uses_session(request):
+            # The body may hold a JSON-RPC error, but the status is what counts.
+            # Closing makes the connection manager start a new session.
+            self._session_headers = {}
+            self._fail(request, "the server ended the session (HTTP 404)")
+            self._emit_close()
+            return
         content_type = response.headers.get("content-type", "").partition(";")[0]
         if response.is_success and content_type == "text/event-stream":
             async for data in _events(response):
@@ -223,12 +230,6 @@ class StreamableHttpTransport(McpTransport):
                 if self._accept(request, _parse(body), response):
                     return
                 raise _AnswerError("the server did not answer the request")
-        if response.status_code == 404 and self._uses_session(request):
-            # Closing makes the connection manager start a new session.
-            self._session_headers = {}
-            self._fail(request, "the server ended the session (HTTP 404)")
-            self._emit_close()
-            return
         raise _AnswerError(_describe(response))
 
     def _accept(

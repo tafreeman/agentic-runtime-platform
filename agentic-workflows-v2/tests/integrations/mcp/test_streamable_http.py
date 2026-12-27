@@ -270,12 +270,20 @@ async def test_the_session_is_ended_on_disconnect(
     assert not older.sessions
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"",
+        b'{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Not found"}}',
+    ],
+)
 async def test_an_expired_session_is_replaced_on_the_next_connect(
-    older: HttpServer, manager: McpConnectionManager
+    older: HttpServer, manager: McpConnectionManager, body: bytes
 ) -> None:
     config = _config(older.url)
     client = await manager.connect(config)
     older.sessions.clear()
+    older.scripted.append(lambda handler: handler.answer(404, body))
     with pytest.raises(McpProtocolError, match="session"):
         await client.request("tools/list")
     client = await manager.connect(config)

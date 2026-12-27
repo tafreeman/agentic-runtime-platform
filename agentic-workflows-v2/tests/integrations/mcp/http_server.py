@@ -57,8 +57,11 @@ class _Handler(BaseHTTPRequestHandler):
         if "id" not in body:
             self.answer(202, b"")
         elif "error" in messages[0]:
-            code = messages[0]["error"]["code"]
-            self.answer(404 if code == -32601 else 400, json.dumps(messages[0]))
+            # Only the current protocol gives these errors an HTTP error status.
+            unknown = messages[0]["error"]["code"] == -32601
+            current = isinstance(self.server.mcp, CurrentServer)
+            status = (404 if unknown else 400) if current else 200
+            self.answer(status, json.dumps(messages[0]))
         elif body["method"] == "initialize":
             session = f"session-{len(self.server.sessions) + 1}"
             self.server.sessions.add(session)
