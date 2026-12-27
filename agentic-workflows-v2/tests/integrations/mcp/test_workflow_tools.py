@@ -288,6 +288,12 @@ async def test_a_server_that_stopped_is_connected_again(project: Path) -> None:
     (echo,) = await load_mcp_tools([ECHO])
     first = await echo.execute(text="stop after this")
     assert first.success
+    # The server says that its tools changed and then stops. A call that is sent
+    # before that arrives fails and is not repeated, so wait for it.
+    tools_cache = workflow_tools._connections()._discovery._cache
+    async with asyncio.timeout(10):
+        while tools_cache:
+            await asyncio.sleep(0.01)
     assert (await echo.execute(text="hello")).data == "hello"
     assert _calls(project).count("initialize") == 2
 
