@@ -182,8 +182,8 @@ which one a run used before you look for a span by name:
   model name or token counts.
 - Spans export over OTLP to `OTEL_EXPORTER_OTLP_ENDPOINT`, and the file
   `otel/otel-collector-config.yaml` configures a local OpenTelemetry Collector.
-- Prompt text, LLM outputs, and tool arguments stay out of spans unless
-  `AGENTIC_TRACE_SENSITIVE=1`.
+- Prompt text, LLM outputs, tool arguments and a failed agent's error message
+  stay out of spans unless `AGENTIC_TRACE_SENSITIVE=1`.
 
 ---
 

@@ -69,15 +69,21 @@ async def test_a_native_run_names_the_workflow_and_the_agent(
     }
 
 
+@pytest.mark.parametrize("sensitive", [False, True])
 async def test_a_failed_agent_names_the_error_type(
-    exporter: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
+    sensitive: bool, exporter: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def fail(*args: Any, **kwargs: Any) -> dict[str, Any]:
-        raise ValueError("no model")
+        raise ValueError("SECRET OUTPUT")
 
+    monkeypatch.setenv("AGENTIC_TRACE_SENSITIVE", "1" if sensitive else "0")
     await _run_agent_step(monkeypatch, fail)
     span = _attributes(exporter, "agent.tier2_reviewer")
     assert span["error.type"] == "ValueError"
+    # An error message can quote model output, so it needs the same opt-in.
+    spans = [s for s in exporter.get_finished_spans() if s.name.startswith("agent.")]
+    assert not any(s.status.is_ok for s in spans)
+    assert ("SECRET" in "".join(s.to_json() for s in spans)) is sensitive
 
 
 def test_a_langgraph_run_names_the_workflow(exporter: InMemorySpanExporter) -> None:
