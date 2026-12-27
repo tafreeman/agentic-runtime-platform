@@ -274,6 +274,10 @@ function WorkflowDAGInner({
         label = de.label ?? "order";
       }
 
+      const ariaLabel = label
+        ? `Edge from ${de.source} to ${de.target} (${label})`
+        : `Edge from ${de.source} to ${de.target}`;
+
       return {
         id: edgeId,
         source: de.source,
@@ -281,6 +285,7 @@ function WorkflowDAGInner({
         type: "smoothstep" as const,
         animated: look.active,
         className: look.active ? "dag-edge--active" : undefined,
+        ariaLabel,
         label,
         // 11px is the type floor (text-micro) for edge labels and counts.
         labelStyle: {
@@ -331,6 +336,23 @@ function WorkflowDAGInner({
     [onEdgeClick]
   );
 
+  const handleCanvasKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (!onEdgeClick) return;
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const edgeEl = target.closest(".react-flow__edge[data-id]");
+      const edgeId = edgeEl?.getAttribute("data-id");
+      if (!edgeId) return;
+      if (event.key === " ") {
+        event.preventDefault();
+      }
+      onEdgeClick(edgeId);
+    },
+    [onEdgeClick]
+  );
+
   const handleConnect = useCallback(
     (connection: Connection) => {
       if (connection.source && connection.target) {
@@ -341,11 +363,15 @@ function WorkflowDAGInner({
   );
 
   return (
-    <div className={`h-full w-full ${className}`}>
+    <div
+      className={`h-full w-full ${className}`}
+      onKeyDown={onEdgeClick ? handleCanvasKeyDown : undefined}
+    >
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgesFocusable
         onNodeClick={handleNodeClick}
         onEdgeClick={onEdgeClick ? handleEdgeClick : undefined}
         onConnect={onConnect ? handleConnect : undefined}

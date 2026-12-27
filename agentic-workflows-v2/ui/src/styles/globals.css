@@ -403,6 +403,7 @@
 .react-flow .react-flow__edge:focus-visible .react-flow__edge-path {
   stroke: rgb(var(--el-focus)) !important;
   stroke-width: 3px !important;
+  filter: drop-shadow(0 0 2px rgb(var(--el-focus)));
 }
 
 .react-flow__viewport {

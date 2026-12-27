@@ -1,7 +1,8 @@
-import { useId, type RefObject } from "react";
+import { useEffect, useId, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
 import { Button } from "../../components/ui/button";
+import { useLiveAnnouncer } from "../../hooks/useLiveAnnouncer";
 import type { RunSummary } from "../../api/types";
 import {
   STATUS_FILTERS,
@@ -12,6 +13,9 @@ import {
 
 const selectClass =
   "focus-ring rounded-md border border-el-control-border bg-el-raised px-2 py-1.5 text-xs text-el-ink";
+
+/** Debounce window for live-region announcements during rapid run search typing. */
+const FILTER_ANNOUNCE_DEBOUNCE_MS = 300;
 
 export interface RunsFilterBarProps {
   runs: RunSummary[] | undefined;
@@ -57,6 +61,15 @@ export default function RunsFilterBar({
   inputRef,
 }: RunsFilterBarProps) {
   const triggerReasonId = useId();
+  const { announce } = useLiveAnnouncer();
+
+  useEffect(() => {
+    if (!query) return;
+    announce(`${filteredCount} match${filteredCount === 1 ? "" : "es"}`, {
+      politeness: "polite",
+      debounceMs: FILTER_ANNOUNCE_DEBOUNCE_MS,
+    });
+  }, [query, filteredCount, announce]);
 
   return (
     <>

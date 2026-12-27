@@ -165,4 +165,17 @@ describe("App shell", () => {
     expect(skip.className).toContain("focus-ring");
     expect(skip.className).not.toMatch(/outline-hidden|ring-b-clay|b-bg1|text-\[11px\]/);
   });
+
+  it("mounts polite and assertive shell live-announcer regions", async () => {
+    healthy();
+    await renderAppAt("/", false);
+    expect(await screen.findByText("Dashboard Page")).toBeInTheDocument();
+
+    const polite = screen.getByTestId("live-announcer-polite");
+    const assertive = screen.getByTestId("live-announcer-assertive");
+    expect(polite).toHaveAttribute("role", "status");
+    expect(polite).toHaveAttribute("aria-live", "polite");
+    expect(assertive).toHaveAttribute("role", "alert");
+    expect(assertive).toHaveAttribute("aria-live", "assertive");
+  });
 });

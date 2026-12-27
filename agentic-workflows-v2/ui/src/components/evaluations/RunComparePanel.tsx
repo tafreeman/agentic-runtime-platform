@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { compareRuns } from "../../api/client";
 import type {
@@ -10,6 +10,7 @@ import BPill from "../common/BPill";
 import StatusBadge from "../common/StatusBadge";
 import NoData from "../states/NoData";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
+import { useLiveAnnouncer } from "../../hooks/useLiveAnnouncer";
 import { describeApiError } from "../../lib/apiErrors";
 import { gradeColorClass, gradeLetter, scoreToPercent } from "../../lib/grades";
 
@@ -237,9 +238,16 @@ export default function RunComparePanel({
   const [runB, setRunB] = useState<string | null>(null);
   const [rubricId, setRubricId] = useState("");
   const { apiDown, reason: apiDownReason } = useApiAvailability();
+  const { announce } = useLiveAnnouncer();
   const apiDownReasonId = useId();
 
   const compareMutation = useMutation({ mutationFn: compareRuns });
+
+  useEffect(() => {
+    if (compareMutation.isPending) {
+      announce("Scoring both runs under one rubric…", { politeness: "polite" });
+    }
+  }, [compareMutation.isPending, announce]);
 
   // Recent runs, grouped by workflow so same-workflow candidates sit together
   // (cross-workflow comparisons are allowed but rarely meaningful). sort() is

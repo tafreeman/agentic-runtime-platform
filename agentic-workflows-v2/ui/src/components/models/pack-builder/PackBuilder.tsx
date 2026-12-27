@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type Dispatch } from "react";
+import { useEffect, useId, useMemo, useState, type Dispatch } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -12,6 +12,7 @@ import {
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import type { TierModelInfo } from "../../../api/types";
+import { useLiveAnnouncer } from "../../../hooks/useLiveAnnouncer";
 import { usePrefersReducedMotion } from "../../../hooks/usePrefersReducedMotion";
 import { ModelPalette } from "./ModelPalette";
 import { TierChainBoard } from "./TierChainBoard";
@@ -117,6 +118,7 @@ function ProvidersSection({
   dispatch: Dispatch<DraftAction>;
 }>) {
   const { allowedProviders } = draft;
+  const { announce } = useLiveAnnouncer();
   // The server rejects a chain model whose provider is outside a non-empty
   // allowed set (pack_validation: provider_not_allowed).
   const blocked = allowedProviders.length === 0 ? [] : [
@@ -126,6 +128,19 @@ function ProvidersSection({
         .filter((id) => !allowedProviders.includes(providerOf(id))),
     ),
   ];
+  const blockedMessage =
+    blocked.length > 0
+      ? `Validation will fail: ${blocked.join(", ")} ${
+          blocked.length === 1 ? "uses a provider" : "use providers"
+        } outside the allowed set.`
+      : null;
+
+  useEffect(() => {
+    if (blockedMessage) {
+      announce(blockedMessage, { politeness: "assertive" });
+    }
+  }, [blockedMessage, announce]);
+
   return (
     <section className="space-y-2">
       <h3 className="text-[15px] font-semibold text-el-ink">Allowed providers</h3>
@@ -145,11 +160,8 @@ function ProvidersSection({
           </ToggleChip>
         ))}
       </div>
-      {blocked.length > 0 && (
-        <p className="text-xs text-el-warning">
-          Validation will fail: {blocked.join(", ")}{" "}
-          {blocked.length === 1 ? "uses a provider" : "use providers"} outside the allowed set.
-        </p>
+      {blockedMessage && (
+        <p className="text-xs text-el-warning">{blockedMessage}</p>
       )}
     </section>
   );

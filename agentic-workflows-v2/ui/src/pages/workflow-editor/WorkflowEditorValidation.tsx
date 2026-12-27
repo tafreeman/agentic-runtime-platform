@@ -1,4 +1,6 @@
+import { useEffect, useRef } from "react";
 import type { WorkflowEditorValidationIssue } from "../../api/types";
+import { useLiveAnnouncer } from "../../hooks/useLiveAnnouncer";
 import { formatApiError } from "../../lib/apiErrors";
 import { OVERLINE_CLASS, PANEL_CLASS, type ValidationBadge } from "./styles";
 
@@ -17,6 +19,64 @@ export default function WorkflowEditorValidation({
   validateError,
   saveError,
 }: Readonly<WorkflowEditorValidationProps>) {
+  const { announce } = useLiveAnnouncer();
+  const prevValidatingRef = useRef(isValidating);
+  const didMountRef = useRef(false);
+
+  const validateErrorMessage =
+    validateError != null ? formatApiError(validateError) : null;
+  const saveErrorMessage =
+    saveError != null ? formatApiError(saveError) : null;
+
+  useEffect(() => {
+    if (validateErrorMessage) {
+      announce(`Validation error: ${validateErrorMessage}`, {
+        politeness: "assertive",
+      });
+    }
+  }, [validateErrorMessage, announce]);
+
+  useEffect(() => {
+    if (saveErrorMessage) {
+      announce(`Save error: ${saveErrorMessage}`, {
+        politeness: "assertive",
+      });
+    }
+  }, [saveErrorMessage, announce]);
+
+  useEffect(() => {
+    const finishedValidating = prevValidatingRef.current && !isValidating;
+    prevValidatingRef.current = isValidating;
+
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      if (issues.length === 0) return;
+    }
+
+    if (isValidating) return;
+
+    const errorCount = issues.filter((issue) => issue.level === "error").length;
+    const warningCount = issues.length - errorCount;
+
+    if (errorCount > 0) {
+      const warningPart =
+        warningCount > 0
+          ? `, ${warningCount} ${warningCount === 1 ? "warning" : "warnings"}`
+          : "";
+      announce(
+        `Validation found ${errorCount} ${errorCount === 1 ? "error" : "errors"}${warningPart}.`,
+        { politeness: "assertive" }
+      );
+    } else if (warningCount > 0) {
+      announce(
+        `Validation found ${warningCount} ${warningCount === 1 ? "warning" : "warnings"}.`,
+        { politeness: "polite" }
+      );
+    } else if (finishedValidating) {
+      announce(`Validation status: ${badge.text}.`, { politeness: "polite" });
+    }
+  }, [issues, isValidating, badge.text, announce]);
+
   return (
     <div className={`p-[18px] xl:col-span-2 ${PANEL_CLASS}`}>
       <div className="mb-3.5 flex items-center gap-3">
@@ -32,14 +92,14 @@ export default function WorkflowEditorValidation({
         </span>
       </div>
 
-      {validateError != null && (
+      {validateErrorMessage != null && (
         <div className="mb-2 rounded-md border border-el-danger/40 bg-el-danger-soft px-3 py-2 text-sm text-el-danger">
-          {formatApiError(validateError)}
+          {validateErrorMessage}
         </div>
       )}
-      {saveError != null && (
+      {saveErrorMessage != null && (
         <div className="mb-2 rounded-md border border-el-danger/40 bg-el-danger-soft px-3 py-2 text-sm text-el-danger">
-          {formatApiError(saveError)}
+          {saveErrorMessage}
         </div>
       )}
       {issues.length === 0 && !isValidating && (
@@ -60,7 +120,12 @@ export default function WorkflowEditorValidation({
                   : "border-el-warning/40 bg-el-warning-soft text-el-warning"
               }`}
             >
-              <div className="font-medium">{issue.message}</div>
+              <div className="flex items-baseline gap-2">
+                <span className="shrink-0 font-semibold uppercase tracking-wide">
+                  {isIssueError ? "Error" : "Warning"}
+                </span>
+                <span className="font-medium">{issue.message}</span>
+              </div>
               {issue.path && (
                 <div className="mt-1 font-mono text-xs">{issue.path}</div>
               )}

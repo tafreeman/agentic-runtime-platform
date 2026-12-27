@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { evaluateRun } from "../api/client";
 import { useRuns } from "../hooks/useRuns";
 import { useApiAvailability } from "../hooks/useApiAvailability";
+import { useLiveAnnouncer } from "../hooks/useLiveAnnouncer";
 import { describeApiError, formatApiError } from "../lib/apiErrors";
 import BTopBar from "../components/layout/BTopBar";
 import StatusBadge from "../components/common/StatusBadge";
@@ -92,11 +93,17 @@ export default function EvaluationsPage() {
   // that already carry a score.
   const recentRuns = useMemo(() => (runs ?? []).slice(0, 6), [runs]);
 
+  const { announce } = useLiveAnnouncer();
+
   const evalMutation = useMutation({
     mutationFn: (filename: string) => evaluateRun(filename),
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["runs"] });
       queryClient.invalidateQueries({ queryKey: ["run-evaluation"] });
+      const message = data?.evaluation
+        ? `Scored ${data.evaluation.weighted_score.toFixed(1)} · ${data.evaluation.grade}`
+        : "Scored — refresh to see details";
+      announce(message, { politeness: "polite" });
     },
   });
 

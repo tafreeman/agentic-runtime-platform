@@ -8,6 +8,7 @@ import ApiOfflineBanner from "./components/states/ApiOfflineBanner";
 import CliStrip from "./components/layout/CliStrip";
 import CommandPalette from "./components/common/CommandPalette";
 import { CliProvider, useCliRouteSync } from "./hooks/useCli";
+import { LiveAnnouncerProvider } from "./hooks/useLiveAnnouncer";
 import { useGoNav } from "./hooks/useGoNav";
 import { Toaster } from "./components/ui/sonner";
 
@@ -63,6 +64,7 @@ export default function App() {
   }, [location.pathname]);
 
   return (
+    <LiveAnnouncerProvider>
     <CliProvider>
     <GoNav />
     <div className="el-app flex h-svh flex-col overflow-hidden">
@@ -116,5 +118,6 @@ export default function App() {
       <Toaster position="bottom-right" richColors closeButton />
     </div>
     </CliProvider>
+    </LiveAnnouncerProvider>
   );
 }

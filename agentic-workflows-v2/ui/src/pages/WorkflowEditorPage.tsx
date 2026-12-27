@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useParams } from "react-router-dom";
@@ -16,6 +16,7 @@ import {
   probeModels,
 } from "../api/client";
 import { useApiAvailability } from "../hooks/useApiAvailability";
+import { useLiveAnnouncer } from "../hooks/useLiveAnnouncer";
 import { useWorkflowEditor } from "../hooks/useWorkflows";
 import { formatApiError } from "../lib/apiErrors";
 import WorkflowEditorCanvas from "./workflow-editor/WorkflowEditorCanvas";
@@ -70,6 +71,21 @@ function EditorStatusNotice({
   isError,
   error,
 }: Readonly<{ isLoading: boolean; isError: boolean; error: unknown }>) {
+  const { announce } = useLiveAnnouncer();
+  const errorMessage = isError ? formatApiError(error) : null;
+
+  useEffect(() => {
+    if (isLoading) {
+      announce("Loading workflow editor...", { politeness: "polite" });
+    } else if (isError) {
+      announce(`Unable to load workflow editor. ${errorMessage ?? ""}`, {
+        politeness: "assertive",
+      });
+    } else {
+      announce("No workflow editor data available.", { politeness: "polite" });
+    }
+  }, [isLoading, isError, errorMessage, announce]);
+
   if (isLoading) {
     return (
       <div className="flex flex-1 items-center justify-center text-sm text-el-muted">
@@ -83,7 +99,7 @@ function EditorStatusNotice({
         <TriangleAlert aria-hidden="true" className="h-5 w-5" />
         <div>Unable to load workflow editor.</div>
         <div className="text-xs text-el-secondary">
-          {formatApiError(error)}
+          {errorMessage}
         </div>
       </div>
     );

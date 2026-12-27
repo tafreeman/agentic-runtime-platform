@@ -1,6 +1,12 @@
+import { useEffect, useRef } from "react";
+import { useLiveAnnouncer } from "../../../hooks/useLiveAnnouncer";
+
 /** Filter toggle: 40px tall to match the search field beside it. */
 const FILTER_TOGGLE =
   "focus-ring flex h-10 flex-none items-center rounded-md border px-3 font-mono text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+
+/** Debounce window for live-region announcements during rapid filter typing. */
+const FILTER_ANNOUNCE_DEBOUNCE_MS = 300;
 
 interface ProbeFilterToolbarProps {
   search: string;
@@ -21,6 +27,24 @@ export default function ProbeFilterToolbar({
   filteredCount,
   totalCount,
 }: Readonly<ProbeFilterToolbarProps>) {
+  const { announce } = useLiveAnnouncer();
+  const didMountRef = useRef(false);
+
+  const countText = priceFilterActive
+    ? `Showing ${filteredCount} of ${totalCount} models`
+    : `${filteredCount} / ${totalCount} models`;
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    announce(`Showing ${filteredCount} of ${totalCount} models`, {
+      politeness: "polite",
+      debounceMs: FILTER_ANNOUNCE_DEBOUNCE_MS,
+    });
+  }, [search, priceFilterActive, filteredCount, totalCount, announce]);
+
   return (
     <div className="mb-3 flex flex-wrap items-center gap-3">
       <input
@@ -53,9 +77,7 @@ export default function ProbeFilterToolbar({
         data-testid="catalog-search-count"
         className="text-xs text-el-muted"
       >
-        {priceFilterActive
-          ? `Showing ${filteredCount} of ${totalCount} models`
-          : `${filteredCount} / ${totalCount} models`}
+        {countText}
       </span>
     </div>
   );

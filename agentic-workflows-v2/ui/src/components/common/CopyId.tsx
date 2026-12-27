@@ -1,5 +1,6 @@
 import { useState, type MouseEvent } from "react";
 import { Check, Copy } from "lucide-react";
+import { useLiveAnnouncer } from "../../hooks/useLiveAnnouncer";
 
 /**
  * Click-to-copy identifier (run ids, eval ids, change ids…). Renders the id as
@@ -16,11 +17,13 @@ export default function CopyId({
   className?: string;
 }) {
   const [copied, setCopied] = useState(false);
+  const { announce } = useLiveAnnouncer();
 
   const copy = (e: MouseEvent) => {
     e.stopPropagation();
     navigator.clipboard?.writeText(text);
     setCopied(true);
+    announce(`Copied ${text}`, { politeness: "polite" });
     setTimeout(() => setCopied(false), 1200);
   };
 
