@@ -94,6 +94,7 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         # engine/executor.py uses the tool registry, and engine/tool_execution.py
         # re-exports the helpers from tools/tool_payloads.py.
         ("engine", "tools"),
+        ("engine", "utils"),
         ("governance", "settings"),
         ("integrations", "core"),
         # Two-way: integrations/langchain.py wraps models.client and
