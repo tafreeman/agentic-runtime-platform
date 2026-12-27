@@ -55,6 +55,7 @@ _GENESIS_HASH = "0" * 64
 _DEFAULT_FILE_PATH = ".agentic_audit.jsonl"
 _DEFAULT_REDIS_STREAM = "agentic:audit"
 _DEFAULT_MAX_EVENTS = 10000
+_TAIL_READ_CHUNK_SIZE = 8192
 
 
 @runtime_checkable
@@ -120,22 +121,25 @@ class FileAuditStore:
         return str(self.path)
 
     async def get_last_hash(self) -> str | None:
-        if not self.path.exists():
-            return None
-        try:
-            last_line = ""
-            with self.path.open("r", encoding="utf-8") as fh:
-                for line in fh:
-                    if line.strip():
-                        last_line = line
-            if not last_line:
+        path = self.path
+
+        def _read_tail_hash() -> str | None:
+            if not path.exists():
                 return None
-            record = json.loads(last_line)
-            value = record.get("hash")
-            return value if isinstance(value, str) and value else None
-        except (OSError, json.JSONDecodeError) as exc:
-            logger.warning("Failed to read audit log tail from %s: %s", self.path, exc)
-            return None
+            try:
+                last_line = _read_last_non_empty_line(path)
+                if not last_line:
+                    return None
+                record = json.loads(last_line)
+                if not isinstance(record, dict):
+                    return None
+                value = record.get("hash")
+                return value if isinstance(value, str) and value else None
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+                logger.warning("Failed to read audit log tail from %s: %s", path, exc)
+                return None
+
+        return await asyncio.to_thread(_read_tail_hash)
 
     async def close(self) -> None:
         return None
@@ -291,6 +295,12 @@ class AuditLogger:
         metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Create and append one tamper-evident audit record."""
+        if not self.enabled:
+            return {
+                "event_type": event_type,
+                "outcome": outcome,
+                "prev_hash": _GENESIS_HASH,
+            }
         async with self._lock:
             if self._last_hash is None:
                 self._last_hash = await self.store.get_last_hash() or _GENESIS_HASH
@@ -305,22 +315,19 @@ class AuditLogger:
                 metadata=metadata,
                 prev_hash=self._last_hash,
             )
-            if self.enabled:
-                try:
-                    await self.store.append(record)
-                except Exception as exc:
-                    # The record was not persisted: leave self._last_hash on the
-                    # last durable hash so the chain does not advance to an
-                    # orphaned value that would make the JSONL unverifiable.
-                    logger.critical(
-                        "Audit store append failed; hash chain not advanced: %s",
-                        exc,
-                    )
-                    raise
-                self._last_hash = record["hash"]
-                _log_audit_event(event_type, outcome, record["hash"])
-            else:
-                self._last_hash = record["hash"]
+            try:
+                await self.store.append(record)
+            except Exception as exc:
+                # The record was not persisted: leave self._last_hash on the
+                # last durable hash so the chain does not advance to an
+                # orphaned value that would make the JSONL unverifiable.
+                logger.critical(
+                    "Audit store append failed; hash chain not advanced: %s",
+                    exc,
+                )
+                raise
+            self._last_hash = record["hash"]
+            _log_audit_event(event_type, outcome, record["hash"])
             return record
 
     def _build_record(
@@ -428,6 +435,8 @@ async def audit_request_event(
             event_type,
         )
         return
+    if not audit_logger.enabled:
+        return
     client = getattr(request, "client", None)
     request_id = None
     headers = getattr(request, "headers", None)
@@ -467,6 +476,30 @@ def verify_audit_chain(records: list[dict[str, Any]]) -> bool:
             return False
         expected_prev = str(record["hash"])
     return True
+
+
+def _read_last_non_empty_line(
+    path: Path, chunk_size: int = _TAIL_READ_CHUNK_SIZE
+) -> str | None:
+    """Read backward from EOF in bounded chunks to find the last non-blank line."""
+    with path.open("rb") as fh:
+        fh.seek(0, os.SEEK_END)
+        pos = fh.tell()
+        if pos == 0:
+            return None
+        tail = b""
+        while pos > 0:
+            read_size = min(chunk_size, pos)
+            pos -= read_size
+            fh.seek(pos)
+            buf = fh.read(read_size) + tail
+            lines = buf.split(b"\n")
+            complete_lines = lines if pos == 0 else lines[1:]
+            for raw_line in reversed(complete_lines):
+                if raw_line.strip():
+                    return raw_line.decode("utf-8")
+            tail = lines[0]
+    return None
 
 
 def _canonical_json(value: Any) -> str:

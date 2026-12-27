@@ -122,18 +122,23 @@ async def list_runs(
                     "evaluation_grade": evaluation.get("grade"),
                 }
             )
-            await _audit_data_accessed(
-                request,
-                tenant,
-                "run.list",
-                run_id=(
-                    record.get("run_id")
-                    if isinstance(record.get("run_id"), str)
-                    else None
-                ),
-            )
         except Exception as e:
             logger.warning("Failed to load run %s: %s", p.name, e, exc_info=True)
+
+    run_ids = [
+        item["run_id"] for item in results if isinstance(item.get("run_id"), str)
+    ]
+    await _audit_data_accessed(
+        request,
+        tenant,
+        "run.list",
+        metadata={
+            "count": len(results),
+            "run_ids": run_ids,
+            "limit": limit,
+            "workflow": workflow,
+        },
+    )
     return results
 
 
@@ -621,9 +626,14 @@ async def _audit_data_accessed(
     target_type: str,
     *,
     run_id: str | None = None,
+    metadata: dict[str, Any] | None = None,
 ) -> None:
     from ..audit_log import audit_request_event
 
+    event_metadata: dict[str, Any] = {
+        **(metadata or {}),
+        "tenant_source": tenant.source,
+    }
     await audit_request_event(
         request,
         "data.accessed",
@@ -631,7 +641,7 @@ async def _audit_data_accessed(
         target={"type": target_type},
         run_id=run_id,
         tenant_id=tenant.tenant_id,
-        metadata={"tenant_source": tenant.source},
+        metadata=event_metadata,
     )
 
 
