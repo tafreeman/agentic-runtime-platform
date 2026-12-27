@@ -12,6 +12,8 @@ import os
 import tempfile
 from pathlib import Path
 
+import pytest
+
 from agentic_v2.integrations.mcp.config import (
     McpConfigLoader,
     deduplicate_configs,
@@ -125,18 +127,23 @@ class TestServerConfigParsing:
 
         assert config is not None
         assert config.name == "http-server"
-        assert config.transport_type == TransportType.WEBSOCKET
-        assert config.websocket.url == "https://api.example.com"
-        assert config.websocket.headers["Authorization"] == "Bearer abc123"
+        assert config.transport_type == TransportType.HTTP
+        assert config.http.url == "https://api.example.com"
+        assert config.http.headers["Authorization"] == "Bearer abc123"
 
-    def test_parse_sse_config(self):
-        """Test parsing SSE server config (mapped to WebSocket)."""
-        server_data = {"type": "sse", "url": "https://api.example.com/sse"}
-
-        config = parse_server_config("sse-server", server_data)
+    @pytest.mark.parametrize(
+        ("kind", "url", "expected"),
+        [
+            ("sse", "https://api.example.com/sse", TransportType.HTTP),
+            ("ws", "wss://api.example.com/mcp", TransportType.WEBSOCKET),
+            ("http", "wss://api.example.com/mcp", TransportType.WEBSOCKET),
+        ],
+    )
+    def test_the_url_scheme_picks_the_remote_transport(self, kind, url, expected):
+        config = parse_server_config("remote", {"type": kind, "url": url})
 
         assert config is not None
-        assert config.transport_type == TransportType.WEBSOCKET
+        assert config.transport_type == expected
 
     def test_parse_missing_command(self):
         """Test parsing fails gracefully with missing command."""
