@@ -4,7 +4,7 @@ This package provides a production-ready Python implementation of an MCP client
 for dynamically loading tools, resources, and prompts from external MCP servers.
 
 Architecture:
-- transports/: Raw byte-stream adapters (stdio, websocket)
+- transports/: Raw byte-stream adapters (stdio, websocket, http)
 - protocol/: JSON-RPC message correlation and timeout management
 - runtime/: Connection lifecycle, reconnection, exponential backoff
 - discovery/: Tool/resource/prompt capability fetching with LRU caching
@@ -21,6 +21,7 @@ from agentic_v2.integrations.mcp.error_envelope import (
 )
 from agentic_v2.integrations.mcp.types import (
     McpConnectionState,
+    McpHttpConfig,
     McpServerConfig,
     McpSSEConfig,
     McpStdioConfig,
@@ -33,6 +34,7 @@ __all__ = [
     "ErrorCategory",
     "McpConfigLoader",
     "McpConnectionState",
+    "McpHttpConfig",
     "McpServerConfig",
     "McpStdioConfig",
     "McpTransportConfig",

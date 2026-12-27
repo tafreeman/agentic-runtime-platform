@@ -1,6 +1,8 @@
-"""A small MCP server that answers with the shapes the specification gives.
+"""Two small MCP servers that answer with the shapes the specification gives.
 
-``reply`` holds the protocol. The tests serve it over a loopback WebSocket,
+``LocalServer`` speaks the versions that start with an ``initialize``
+handshake and ``CurrentServer`` speaks 2026-07-28, which has none. ``reply``
+holds the protocol. The tests serve both over loopback HTTP and WebSocket,
 and run this file as a subprocess for stdio. The payloads match what the
 official Python SDK's server sends.
 """
@@ -37,8 +39,12 @@ CONTENTS = {
 }
 
 
+CURRENT_VERSION = "2026-07-28"
+META = "io.modelcontextprotocol/"
+
+
 class LocalServer:
-    """One client session."""
+    """One client session with a server that needs the handshake."""
 
     def __init__(self) -> None:
         self.ready = False
@@ -53,32 +59,39 @@ class LocalServer:
         if method != "initialize" and not self.ready:
             return [self._error(message, -32600, "Not initialized")]
 
-        after: list[dict[str, Any]] = []
         if method == "initialize":
             result: Any = {
                 "protocolVersion": params["protocolVersion"],
                 "capabilities": CAPABILITIES,
                 "serverInfo": {"name": "local", "version": "1.0"},
             }
-        elif method == "tools/list":
-            result = {"tools": TOOLS}
-        elif method == "resources/list":
-            result = {"resources": RESOURCES}
-        elif method == "resources/read":
-            result = {"contents": CONTENTS[params["uri"]]}
-        elif method == "prompts/list":
-            result = {"prompts": PROMPTS}
-        elif method == "prompts/get":
+        else:
+            result = self._result(method, params)
+        if result is None:
+            return [self._error(message, -32601, "Method not found")]
+        after: list[dict[str, Any]] = []
+        if method == "tools/call":
+            after = [{"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}]
+        return [{"jsonrpc": "2.0", "id": message["id"], "result": result}, *after]
+
+    @staticmethod
+    def _result(method: str, params: dict[str, Any]) -> dict[str, Any] | None:
+        if method == "tools/list":
+            return {"tools": TOOLS}
+        if method == "resources/list":
+            return {"resources": RESOURCES}
+        if method == "resources/read":
+            return {"contents": CONTENTS[params["uri"]]}
+        if method == "prompts/list":
+            return {"prompts": PROMPTS}
+        if method == "prompts/get":
             text = f"Greet {params.get('arguments', {}).get('who', 'nobody')}"
             content = {"type": "text", "text": text}
-            result = {"messages": [{"role": "user", "content": content}]}
-        elif method == "tools/call":
+            return {"messages": [{"role": "user", "content": content}]}
+        if method == "tools/call":
             text = params["arguments"]["text"] * params["arguments"].get("times", 1)
-            result = {"content": [{"type": "text", "text": text}]}
-            after = [{"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}]
-        else:
-            return [self._error(message, -32601, "Method not found")]
-        return [{"jsonrpc": "2.0", "id": message["id"], "result": result}, *after]
+            return {"content": [{"type": "text", "text": text}]}
+        return None
 
     @staticmethod
     def _error(message: dict[str, Any], code: int, text: str) -> dict[str, Any]:
@@ -86,8 +99,45 @@ class LocalServer:
         return {"jsonrpc": "2.0", "id": message["id"], "error": error}
 
 
+class CurrentServer(LocalServer):
+    """A server that has only 2026-07-28 and checks every request for it."""
+
+    def __init__(self, versions: tuple[str, ...] = (CURRENT_VERSION,)) -> None:
+        super().__init__()
+        self.versions = versions
+
+    def reply(self, message: dict[str, Any]) -> list[dict[str, Any]]:
+        """Return the one answer to *message*."""
+        method, params = message["method"], message.get("params") or {}
+        meta = params.get("_meta") or {}
+        if META + "clientCapabilities" not in meta:
+            return [self._error(message, -32602, "Missing request metadata")]
+        if meta.get(META + "protocolVersion") not in self.versions:
+            error = self._error(message, -32022, "Unsupported protocol version")
+            error["error"]["data"] = {"supported": list(self.versions)}
+            return [error]
+        if method == "server/discover":
+            result: Any = {
+                "supportedVersions": list(self.versions),
+                "capabilities": CAPABILITIES,
+                "_meta": {META + "serverInfo": {"name": "local", "version": "1.0"}},
+            }
+        elif params.get("arguments", {}).get("text") == "ask me":
+            result = {"resultType": "input_required", "inputRequests": {}}
+        else:
+            result = self._result(method, params)
+        if result is None:
+            return [self._error(message, -32601, "Method not found")]
+        result = {"resultType": "complete", **result}
+        return [{"jsonrpc": "2.0", "id": message["id"], "result": result}]
+
+
 def main(args: list[str]) -> None:
     """Serve stdio.
+
+    ``--current`` serves 2026-07-28 only. ``--exit-on-probe`` and
+    ``--ignore-probe`` are older servers that stop, or say nothing, when the
+    first message is not ``initialize``.
 
     ``--hang-once FILE`` ignores the client on the first run, and
     ``--stubborn`` does not stop when it is asked to.
@@ -101,9 +151,15 @@ def main(args: list[str]) -> None:
             marker.touch()
             time.sleep(60)
     sys.stderr.write("log line\n" * 20_000)  # 180 KB
-    server = LocalServer()
+    server = CurrentServer() if "--current" in args else LocalServer()
     for line in sys.stdin:
-        for message in server.reply(json.loads(line)):
+        request = json.loads(line)
+        if request["method"] == "server/discover":
+            if "--exit-on-probe" in args:
+                return
+            if "--ignore-probe" in args:
+                continue
+        for message in server.reply(request):
             print(json.dumps(message), flush=True)
     if "--stubborn" in args:
         time.sleep(60)

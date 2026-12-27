@@ -30,7 +30,9 @@ class ToolDiscovery:
 
     def __init__(self) -> None:
         """Initialize tool discovery service."""
-        self._cache: TTLCache = TTLCache(maxsize=CACHE_MAX_SIZE, ttl=CACHE_TTL_SECONDS)
+        self._cache: TTLCache[
+            str, tuple[McpProtocolClient, list[McpToolDescriptor]]
+        ] = TTLCache(maxsize=CACHE_MAX_SIZE, ttl=CACHE_TTL_SECONDS)
 
     async def discover_tools(
         self,
@@ -53,10 +55,11 @@ class ToolDiscovery:
         if not client.capabilities or not client.capabilities.tools:
             raise RuntimeError(f"Server {server_name} does not support tools")
 
-        # Check cache
-        if server_name in self._cache:
+        # Check cache. A new connection lists again: the server may have
+        # changed, and the HTTP transport learns its headers from the listing.
+        cached_client, cached = self._cache.get(server_name, (None, []))
+        if cached_client is client:
             logger.debug(f"Using cached tools for {server_name}")
-            cached: list[McpToolDescriptor] = self._cache[server_name]
             return cached
 
         # Fetch from server
@@ -81,7 +84,7 @@ class ToolDiscovery:
                     )
 
             # Cache result
-            self._cache[server_name] = tools
+            self._cache[server_name] = (client, tools)
             logger.info(f"Discovered {len(tools)} tools from {server_name}")
 
             return tools

@@ -13,11 +13,14 @@ import time
 from collections.abc import Callable
 
 from agentic_v2.integrations.mcp.protocol.client import (
+    McpProbeClosedError,
     McpProtocolClient,
     McpProtocolError,
     McpTimeoutError,
 )
 from agentic_v2.integrations.mcp.runtime.backoff import ExponentialBackoff
+from agentic_v2.integrations.mcp.transports.base import McpTransport
+from agentic_v2.integrations.mcp.transports.http import StreamableHttpTransport
 from agentic_v2.integrations.mcp.transports.stdio import StdioTransport
 from agentic_v2.integrations.mcp.transports.websocket import WebSocketTransport
 from agentic_v2.integrations.mcp.types import (
@@ -173,8 +176,12 @@ class McpConnectionManager:
                         f"Auth failures suppressed for {name} (retry after {AUTH_FAILURE_CACHE_DURATION}s)"
                     )
 
-                # Return existing if connected
-                if metadata.state == McpConnectionState.CONNECTED:
+                # Return existing if connected. A server that exited or ended
+                # the session leaves its client uninitialized.
+                if (
+                    metadata.state == McpConnectionState.CONNECTED
+                    and metadata.client.is_initialized
+                ):
                     logger.debug(f"Reusing existing connection: {name}")
                     return metadata.client
 
@@ -219,6 +226,7 @@ class McpConnectionManager:
 
         # Attempt connection with backoff
         last_error: Exception | None = None
+        handshake_only = False
 
         while not backoff.is_exhausted:
             if backoff.attempt_count:
@@ -226,7 +234,7 @@ class McpConnectionManager:
                 client = McpProtocolClient(self._build_transport(config))
                 metadata.client = client
             try:
-                return await self._attempt_connect(client, metadata)
+                return await self._attempt_connect(client, metadata, handshake_only)
 
             except (TimeoutError, McpTimeoutError) as e:
                 last_error = e
@@ -244,6 +252,9 @@ class McpConnectionManager:
             except McpProtocolError as e:
                 last_error = e
                 metadata.last_error = f"Protocol error: {e}"
+                # Some older servers stop when the first message is not
+                # ``initialize``, so the next attempt opens with that.
+                handshake_only = handshake_only or isinstance(e, McpProbeClosedError)
                 self._raise_if_auth_failure(metadata, e)
 
                 def describe(delay: float, reason: str = str(e)) -> str:
@@ -322,9 +333,7 @@ class McpConnectionManager:
         return True
 
     @staticmethod
-    def _build_transport(
-        config: McpServerConfig,
-    ) -> "StdioTransport | WebSocketTransport":
+    def _build_transport(config: McpServerConfig) -> McpTransport:
         """Create the transport for a server config based on its transport_type."""
         if config.transport_type == TransportType.STDIO and config.stdio is not None:
             return StdioTransport(
@@ -340,6 +349,11 @@ class McpConnectionManager:
                 url=config.websocket.url,
                 headers=config.websocket.headers or {},
             )
+        if config.transport_type == TransportType.HTTP and config.http is not None:
+            return StreamableHttpTransport(
+                url=config.http.url,
+                headers=config.http.headers or {},
+            )
         raise ValueError(
             f"Unsupported or misconfigured transport: {config.transport_type}"
         )
@@ -348,15 +362,16 @@ class McpConnectionManager:
     async def _attempt_connect(
         client: McpProtocolClient,
         metadata: ConnectionMetadata,
+        handshake_only: bool = False,
     ) -> McpProtocolClient:
-        """Connect and perform the initialize handshake for a single attempt.
+        """Connect and agree on a protocol version for a single attempt.
 
         On success, updates metadata state and returns the connected
         client.
         """
         try:
             await client.connect()
-            init_response = await client.initialize()
+            init_response = await client.initialize(handshake_only=handshake_only)
         except BaseException:
             # Leave no subprocess or socket behind from a failed attempt.
             await client.close()
