@@ -410,14 +410,12 @@ _OPENROUTER_DEFAULT_BASE = "https://openrouter.ai/api/v1"
 # by ``_dedup_prefixed``). Free-tier ids carry OpenRouter's ``:free`` suffix, so
 # a full app id has two colons.
 _OPENROUTER_STATIC_FALLBACK: tuple[str, ...] = (
-    "deepseek/deepseek-chat-v3-0324:free",
-    "meta-llama/llama-3.1-8b-instruct:free",
-    "mistralai/mistral-7b-instruct:free",
-    "qwen/qwen3-14b:free",
-    "anthropic/claude-sonnet-4",
-    "deepseek/deepseek-chat",
-    "google/gemini-2.5-flash",
-    "openai/gpt-4o-mini",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "z-ai/glm-5.3:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "anthropic/claude-sonnet-5.6",
+    "openai/gpt-6-luna",
 )
 
 # TTL cache holding the LIVE catalog fetch only (never the static fallback).
