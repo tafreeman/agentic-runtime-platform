@@ -145,6 +145,7 @@ class TestPatternEvaluator:
                 prompt_content="Test prompt",
                 model_output="Test output",
                 pattern="invalid_pattern",
+                model="local:judge",
             )
 
     def test_score_pattern_calls_llm(self):
@@ -198,6 +199,7 @@ class TestPatternEvaluator:
             model_output="Thought: ...",
             pattern="react",
             runs=2,
+            model="local:judge",
         )
 
         assert result.universal_scores["PIF"] == 5
@@ -223,6 +225,7 @@ class TestPatternEvaluator:
             model_output="The answer is 42",
             pattern="react",
             runs=1,
+            model="local:judge",
         )
 
         assert result.hard_gates_passed is False
@@ -246,6 +249,7 @@ class TestPatternEvaluator:
             model_output="Output",
             pattern="cove",
             runs=1,
+            model="local:judge",
         )
 
         assert result.hard_gates_passed is False
@@ -264,6 +268,7 @@ class TestPatternEvaluator:
             model_output="Output",
             pattern="reflexion",
             runs=1,
+            model="local:judge",
         )
 
         assert result.hard_gates_passed is False
@@ -313,6 +318,7 @@ Here is my evaluation:
                 model_output="Test output",
                 pattern=pattern,
                 runs=1,
+                model="local:judge",
             )
             assert result.pattern == pattern
             assert isinstance(result, PatternScore)
@@ -331,6 +337,7 @@ Here is my evaluation:
             model_output="Result: {value}",
             pattern="react",
             runs=1,
+            model="local:judge",
         )
 
         # Check that the call was made (no KeyError from format())

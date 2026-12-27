@@ -45,7 +45,7 @@ class TestLLMEvaluatorDefinition:
             choices=STANDARD_CHOICES,
         )
         assert defn.name == "test"
-        assert defn.model_id == "gh:gpt-4o"  # default
+        assert defn.model_id is None
 
     def test_create_with_model(self):
         """Test creating with custom model."""
@@ -93,6 +93,7 @@ class TestQualityEvaluator:
             definition=definition,
             inputs={"input": "What is 2+2?"},
             output="4",
+            model_override="local:judge",
         )
 
         mock_client.generate_text.assert_called_once()
@@ -180,6 +181,7 @@ class TestQualityEvaluator:
                 definition=definition,
                 inputs={},
                 output="test",
+                model_override="local:judge",
             )
 
     def test_extract_score_ignores_numbers_in_the_reasoning(self):
@@ -210,6 +212,7 @@ class TestQualityEvaluator:
             definition=definition,
             inputs={"query": "What is AI?"},
             output="AI is artificial intelligence.",
+            model_override="local:judge",
         )
 
         call_args = mock_client.generate_text.call_args
@@ -236,6 +239,7 @@ class TestQualityEvaluator:
             definition=definition,
             inputs={},
             output="test",
+            model_override="local:judge",
         )
 
         call_args = mock_client.generate_text.call_args
@@ -256,6 +260,7 @@ class TestQualityEvaluatorIntegration:
             definition=COHERENCE,
             inputs={"input": "Explain quantum computing"},
             output="Quantum computing uses qubits instead of classical bits...",
+            model_override="local:judge",
         )
 
         assert score == 0.75  # "4" maps to 0.75
@@ -287,6 +292,7 @@ class TestQualityEvaluatorIntegration:
             definition=definition,
             inputs={},
             output="The sky is blue.",
+            model_override="local:judge",
         )
 
         assert score == 1.0

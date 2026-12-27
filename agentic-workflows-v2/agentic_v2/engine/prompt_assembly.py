@@ -20,12 +20,14 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from ..artifact_contracts import ArtifactContract, output_key_instructions
 from ..prompts.registry import PROMPTS_DIR, default_registry
+from ..utils.path_safety import ensure_within_base
 from .tool_execution import parameter_spec_to_json_schema
 
 logger = logging.getLogger(__name__)
@@ -84,6 +86,27 @@ ARTIFACT_NAME_RULE = (
 # ---------------------------------------------------------------------------
 
 
+def _resolve_prompt_path(candidate: str, base_dir: Path) -> Path:
+    """Resolve a relative prompt path strictly inside *base_dir*."""
+    if not candidate.strip():
+        raise ValueError("Prompt path must not be empty or whitespace-only.")
+    if "\0" in candidate:
+        raise ValueError("Prompt path must not contain null bytes.")
+    candidate_path = Path(candidate)
+    if candidate_path.is_absolute():
+        raise ValueError(f"Prompt path must be relative: {candidate!r}")
+    if ".." in candidate_path.parts:
+        raise ValueError(
+            f"Prompt path must not contain parent traversal: {candidate!r}"
+        )
+    resolved: Path = ensure_within_base(base_dir / candidate_path, base_dir)
+    if resolved == Path(os.path.realpath(base_dir)):
+        raise ValueError(
+            f"Prompt path must reference a file inside prompts directory: {candidate!r}"
+        )
+    return resolved
+
+
 def load_agent_system_prompt(
     agent_name: str,
     prompt_file_override: str | None = None,
@@ -105,9 +128,9 @@ def load_agent_system_prompt(
     to describe the agent's persona/expertise.
     """
     # 1. Explicit override
-    if prompt_file_override:
-        override_path = _PROMPTS_DIR / prompt_file_override
-        if override_path.exists():
+    if prompt_file_override is not None:
+        override_path = _resolve_prompt_path(prompt_file_override, _PROMPTS_DIR)
+        if override_path.is_file():
             return override_path.read_text(encoding="utf-8")
         logger.warning(
             "prompt_file '%s' for agent '%s' not found in %s; "
@@ -120,6 +143,8 @@ def load_agent_system_prompt(
     # 2. Role-based lookup
     if "_" in agent_name:
         role = agent_name.split("_", 1)[1]  # "tier2_coder" → "coder"
+        if not role.strip():
+            raise ValueError(f"Invalid agent role in {agent_name!r}.")
         record = default_registry().get_or_none(role)
         if record is not None:
             logger.debug(
@@ -132,8 +157,8 @@ def load_agent_system_prompt(
             # declared return type at the boundary.
             content: str = record.content
             return content
-        role_path = _PROMPTS_DIR / f"{role}.md"
-        if role_path.exists():
+        role_path = _resolve_prompt_path(f"{role}.md", _PROMPTS_DIR)
+        if role_path.is_file():
             return role_path.read_text(encoding="utf-8")
 
     # 3. Default fallback

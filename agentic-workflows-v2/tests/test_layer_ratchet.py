@@ -94,6 +94,7 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         # engine/executor.py uses the tool registry, and engine/tool_execution.py
         # re-exports the helpers from tools/tool_payloads.py.
         ("engine", "tools"),
+        ("engine", "utils"),
         ("governance", "settings"),
         ("integrations", "core"),
         # MCP tools ask the approval gate before a server is used (ADR-066).
