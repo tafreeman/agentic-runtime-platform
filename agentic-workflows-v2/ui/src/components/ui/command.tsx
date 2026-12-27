@@ -37,26 +37,34 @@ function CommandDialog({
   children,
   className,
   showCloseButton = false,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
-}: React.ComponentProps<typeof Dialog> & {
-  title?: string
-  description?: string
-  className?: string
-  showCloseButton?: boolean
-}) {
+}: React.ComponentProps<typeof Dialog> &
+  Pick<
+    React.ComponentProps<typeof DialogContent>,
+    "onOpenAutoFocus" | "onCloseAutoFocus"
+  > & {
+    title?: string
+    description?: string
+    className?: string
+    showCloseButton?: boolean
+  }) {
   return (
     <Dialog {...props}>
-      <DialogHeader className="sr-only">
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </DialogHeader>
       <DialogContent
         className={cn(
           "top-1/3 translate-y-0 overflow-hidden rounded-lg p-0",
           className
         )}
         showCloseButton={showCloseButton}
+        onOpenAutoFocus={onOpenAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
+        <DialogHeader className="sr-only">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
         {children}
       </DialogContent>
     </Dialog>
@@ -65,13 +73,51 @@ function CommandDialog({
 
 function CommandInput({
   className,
+  wrapperClassName,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input>) {
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+  wrapperClassName?: string
+}) {
+  const inputRef = React.useRef<HTMLInputElement>(null)
+
+  React.useEffect(() => {
+    const input = inputRef.current
+    const root = input?.closest("[cmdk-root]")
+    if (!input || !root) return
+
+    const syncActiveDescendant = () => {
+      const selected = root.querySelector<HTMLElement>(
+        '[cmdk-item][aria-selected="true"]'
+      )
+      if (selected?.id) {
+        if (input.getAttribute("aria-activedescendant") !== selected.id) {
+          input.setAttribute("aria-activedescendant", selected.id)
+        }
+      } else {
+        input.removeAttribute("aria-activedescendant")
+      }
+    }
+
+    syncActiveDescendant()
+    const observer = new MutationObserver(syncActiveDescendant)
+    observer.observe(root, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["aria-selected", "id"],
+    })
+    return () => observer.disconnect()
+  }, [])
+
   return (
-    <div data-slot="command-input-wrapper" className="p-1 pb-0">
+    <div
+      data-slot="command-input-wrapper"
+      className={cn("p-1 pb-0", wrapperClassName)}
+    >
       <InputGroup className="h-9! rounded-md! border-el-control-border bg-el-subtle shadow-none! data-[slot=input-group-addon]:*:pl-2!">
         {/* outline-hidden: the InputGroup wrapper draws the focus ring. */}
         <CommandPrimitive.Input
+          ref={inputRef}
           data-slot="command-input"
           className={cn(
             "w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
@@ -80,7 +126,7 @@ function CommandInput({
           {...props}
         />
         <InputGroupAddon>
-          <Search className="size-4 shrink-0 opacity-50" />
+          <Search className="size-4 shrink-0 opacity-50" aria-hidden="true" />
         </InputGroupAddon>
       </InputGroup>
     </div>
@@ -110,11 +156,13 @@ function CommandEmpty({
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Empty>) {
   return (
-    <CommandPrimitive.Empty
-      data-slot="command-empty"
-      className={cn("py-6 text-center text-sm", className)}
-      {...props}
-    />
+    <div role="status" aria-live="polite" aria-atomic="true">
+      <CommandPrimitive.Empty
+        data-slot="command-empty"
+        className={cn("py-6 text-center text-sm", className)}
+        {...props}
+      />
+    </div>
   )
 }
 
@@ -159,7 +207,7 @@ function CommandItem({
       // data-selected state: the tint alone is under 3:1, so it also gets a
       // 2px accent-strong rail (>=3:1 on the menu), per the selected-row rule.
       className={cn(
-        "group/command-item relative flex min-h-9 cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-selected:bg-el-subtle data-selected:text-foreground data-selected:shadow-[inset_2px_0_0_rgb(var(--el-accent-strong))] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [svg]:*:data-selected:text-foreground",
+        "group/command-item relative flex min-h-9 cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-el-subtle data-[selected=true]:text-foreground data-[selected=true]:shadow-[inset_2px_0_0_rgb(var(--el-accent-strong))] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [svg]:*:data-[selected=true]:text-foreground",
         className
       )}
       {...props}
@@ -178,7 +226,7 @@ function CommandShortcut({
     <span
       data-slot="command-shortcut"
       className={cn(
-        "ml-auto text-xs tracking-widest text-muted-foreground group-data-selected/command-item:text-foreground",
+        "ml-auto text-xs tracking-widest text-muted-foreground group-data-[selected=true]/command-item:text-foreground",
         className
       )}
       {...props}
