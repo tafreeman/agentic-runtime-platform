@@ -21,12 +21,11 @@ the Anthropic and OpenAI clients, `langchain` for the repository analyzer, and
 | `core/` | Shared configuration, errors, caching, and encoding |
 | `llm/` | Provider clients, local-model discovery, probing, and comparisons |
 | `agents/benchmarks/` | Benchmark registry, loaders, runner, and evaluators |
-| `research/` | Research-library construction helpers |
+| `agents/repo_analyzer/` | LangChain agent and tools that analyze a repository |
 
-The LLM utilities cover remote providers and local servers. Availability
-depends on installed extras, credentials, network access, and local services.
-A provider listed in code is not necessarily configured on the current
-machine.
+The LLM utilities cover remote providers and local servers, and availability
+depends on installed extras, credentials, network access, and local services, so
+a provider listed in code is not necessarily configured on the current machine.
 
 ## Commands
 
@@ -40,7 +39,7 @@ python -m tools.llm.check_provider_limits --help
 python -m tools.agents.benchmarks.runner --help
 ```
 
-`python -m tools.llm.model_inventory` builds a passive capability inventory;
+`python -m tools.llm.model_inventory` builds a passive capability inventory, while
 `model_probe` is the tool for live discovery.
 
 Some commands contact model providers, download datasets, or write reports.

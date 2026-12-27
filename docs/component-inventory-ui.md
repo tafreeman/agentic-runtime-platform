@@ -3,9 +3,10 @@
 **Source:** `agentic-workflows-v2/ui/src/`  
 **System:** [Evidence Ledger](ui/evidence-ledger-design-system.md)
 
-These are the production component boundaries of the dashboard. A component gets
-its own specialized version when a generic one would lose semantic fidelity,
-accessibility, or performance. For the stack and the routes, see
+This page lists the production components of the dashboard and what each one is
+responsible for, so you can find the right one before you add another. A
+component gets its own specialized version when a generic one would lose semantic
+fidelity, accessibility, or performance. For the stack and the routes, see
 [UI architecture](architecture-ui.md).
 
 ## Application and layout
@@ -39,9 +40,9 @@ compatibility aliases, and they define no separate theme.
 | `ModelFinderPage` | URL-backed Model Router workspace |
 | `NotFoundPage` | Unknown-route recovery |
 
-`SettingsPage` is a direct-component wrapper kept for tests and embedding.
-Production `/settings` redirects to the Providers tab.
-`PrototypeLabPage` is not imported by production code.
+`SettingsPage` is a direct-component wrapper kept for tests and embedding, since
+production `/settings` redirects to the Providers tab. `PrototypeLabPage` is not
+imported by production code.
 
 ## Model Router
 
@@ -95,25 +96,25 @@ primitive instead of another helper.
 or production component imports them. Only the helper `components/el/status`
 is used elsewhere, by `runSentence.ts`, so treat the rest as available rather
 than shipped. `ApprovalGate` is presentational and has no backend pause or resume
-contract
-(see
+contract (see
 [Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet)).
 
 ## Primitives, icons, and styling
 
 - **shadcn/ui primitives.** The committed source in `src/components/ui/` is
-  owned by this repo and may be changed locally. Radix supplies behavior; the
-  repo owns appearance and composition. Customizations are listed in the
-  [design-system specification](ui/evidence-ledger-design-system.md).
-- **Icons and feedback.** Lucide supplies tree-shaken icons. Icons do not
-  replace text for primary actions, and icon-only controls have accessible names.
-  Sonner is the one policy for transient mutation notices; persistent errors
-  stay in the page near their cause.
+  owned by this repo and may be changed locally. Radix supplies the behavior,
+  while the repo owns appearance and composition, and the
+  [design-system specification](ui/evidence-ledger-design-system.md) lists the
+  customizations.
+- **Icons and feedback.** Lucide supplies tree-shaken icons, which do not replace
+  text for primary actions, and icon-only controls have accessible names. Sonner
+  is the one policy for transient mutation notices, and persistent errors stay in
+  the page near their cause.
 - **Styling.** `styles/tokens.css` holds the semantic values and the temporary
   aliases. `styles/globals.css` holds typography, the page canvas, focus, and
   base behavior, and its `@theme` block bridges the tokens to Tailwind v4
-  utilities. Route and component CSS is for graph and layout mechanics only. New
-  code should use `el-*` or shadcn semantic classes, not `b-*`.
+  utilities. Route and component CSS is for graph and layout mechanics only, and
+  new code should use `el-*` or shadcn semantic classes, not `b-*`.
 
 Component tests live in `ui/src/__tests__/`, and the browser tests that cover
 flows across several routes live in `ui/e2e/`.

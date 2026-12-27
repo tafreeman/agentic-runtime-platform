@@ -1,24 +1,29 @@
 # Agent benchmark runner
 
 This package loads coding task datasets, runs them through a selected model or
-agent workflow, and writes task-level artifacts.
-
-Run commands from the repository root:
+agent workflow, and writes task-level artifacts, so you can see how a model did on each
+task. Start by listing the datasets and presets from the repository root, which does
+not call a model:
 
 ```powershell
 python -m tools.agents.benchmarks.runner --list
 python -m tools.agents.benchmarks.runner --presets
 ```
 
-Run a small sample:
+Next, run a small sample:
 
 ```powershell
 python -m tools.agents.benchmarks.runner `
   --benchmark humaneval `
-  --model gh:gpt-4o-mini `
+  --model ollama:qwen2.5-coder `
   --workflow single-agent `
   --limit 5
 ```
+
+Always pass `--model` and `--workflow`. The default model, `gh:gpt-4o-mini`, is a
+GitHub Models ID, and that service was retired on 2026-07-30. The default
+workflow, `multi-agent`, imports an orchestrator module that is not in the
+repository, so it fails before the first task. All four presets use it too.
 
 Running the module with no options starts its interactive configuration flow.
 
@@ -28,8 +33,8 @@ The registry currently includes SWE-bench, HumanEval, MBPP, CodeClash, and
 local task variants. `--list` is the authoritative list of IDs.
 
 External datasets are loaded on demand and may be cached under this package's
-`.cache/` directory. Availability depends on optional dependencies and network
-access. `custom-local` reads the repository's local task data.
+`.cache/` directory, so availability depends on optional dependencies and network
+access. `custom-local` reads the repository's local task data instead.
 
 ## Configuration
 
@@ -41,6 +46,9 @@ access. `custom-local` reads the repository's local task data.
 - timeout, retry, and parallel execution settings;
 - result directory and intermediate artifacts;
 - dataset cache behavior.
+
+The runner does not yet enforce the timeout and parallel settings, and it ignores
+`output_dir`.
 
 Validate a programmatic configuration before running it:
 
@@ -69,18 +77,18 @@ workflow is suitable for a given task.
 
 ## Output
 
-Each run creates a timestamped directory under `benchmark_results/` unless
-`output_dir` supplies another base path. The directory contains
+Each run creates `results/benchmark_runs/<benchmark>_<timestamp>/` at the
+repository root. The directory contains
 `results_summary.json` and available per-task output, evaluation, and workflow
 files.
 
-`--output <path>` writes another copy of the returned results JSON. It does not
+`--output <path>` writes another copy of the returned results JSON and does not
 disable the timestamped run directory.
 
-Success means the configured execution path produced output without reporting
-failure. Evaluator scores may be LLM judgments. Inspect the task artifacts and
-record the model, workflow, dataset revision, and configuration before drawing
-conclusions.
+Success means only that the configured execution path produced output without
+reporting failure, and evaluator scores may be LLM judgments. Inspect the task
+artifacts and record the model, workflow, dataset revision, and configuration before
+drawing conclusions.
 
 ## Main modules
 

@@ -8,20 +8,18 @@ tags:
 
 # agentic-v2-eval: deep dive
 
-Scope: `agentic-v2-eval/src/agentic_v2_eval/`. This page covers behavior you
-need when extending the package or debugging a score. For the component
-overview, see
-[Architecture](architecture-eval.md). For usage instructions, see
+This page covers the behavior of `agentic-v2-eval/src/agentic_v2_eval/` that you
+need when you extend the package or debug a score. The component overview is in
+[Architecture](architecture-eval.md), and usage instructions are in
 [Runners](evaluation/runners.md), [Judges](evaluation/judge.md),
 [Rubrics](evaluation/rubrics.md), and [Datasets](evaluation/datasets.md).
 
-Static scoring is deterministic for the same inputs. An LLM judge is not, even
-with a fixed prompt and temperature.
+Static scoring is deterministic for the same inputs, but an LLM judge is not,
+even with a fixed prompt and temperature.
 
 `agentic-runtime-tools` is a declared dependency, but the LLM adapter and the
-dataset bridge import it only when they are first used. The runtime imports
-`LLMClientProtocol` and optional scoring helpers; this package never
-imports the runtime.
+dataset bridge import it only when they are first used. This package and the
+runtime never import each other, and a test in each one keeps it that way.
 
 ---
 
@@ -75,8 +73,8 @@ or that lack a `name`.
 
 The final result is `weighted_score = weighted_sum / total_weight`, which falls
 within `[0.0, 1.0]`, while `total_score` is the unweighted mean of the
-normalized scores. The `criterion_scores` field holds the clamped raw values. If you only
-want to check completeness, `validate_results(results)` returns the missing
+normalized scores and `criterion_scores` holds the clamped raw values. If you
+only want to check completeness, `validate_results(results)` returns the missing
 criterion names without scoring anything.
 
 ---
@@ -87,23 +85,26 @@ criterion names without scoring anything.
 
 `LLMEvaluator` is a dataclass whose configuration fields are `model_id`,
 `system_prompt`, `prompt_template`, `choices`, `llm_client`, and `seed`, which
-defaults to 0. During evaluation, it substitutes values from `kwargs` for the `{{variable}}` placeholders, prefixes
-the system prompt with `"System: "`, and calls the client with `temperature=0.0`
-and the configured seed.
+defaults to 0. During evaluation, it substitutes values from `kwargs` for the
+`{{variable}}` placeholders, prefixes the system prompt with `"System: "`, and
+calls the client with `temperature=0.0` and the configured seed.
 
-**Score extraction.** The evaluator first looks for an exact match of a
+**Score extraction.** `match_choice()` first looks for an exact match of a
 configured choice label on the last line of the response, after stripping and
-lowercasing that line. Failing that, it looks for a contained match anywhere in
-the last three lines. With no match, the evaluator assigns a score of `0.0` and
-sets `passed` to `False`. The raw response is always returned as
-`raw_response`. Write your evaluation prompts so that the response ends with the
-choice label alone.
+lowercasing that line. Failing that, it searches the last line, and then the last
+three lines, for labels as whole words. It ignores a rating scale such as `/5`,
+and it accepts a label only when exactly one appears, so write your evaluation
+prompts so that the response ends with the choice label alone.
+
+With no match, the evaluator assigns a score of `0.0` and sets `passed` to
+`False`, and every reply is returned as `raw_response`. A client call that raises
+also scores `0.0`, and the result carries the message in `error` instead.
 
 `QualityEvaluator` uses the same extraction.
 
 ### `PatternEvaluator`
 
-`PatternScore` has 17 fields. The ones that need explaining:
+`PatternScore` has 17 fields, and these are the ones that need explaining:
 
 - `overall_universal` is the sum of PIF, POI, PC, CA, SRC, and IR (maximum 30).
   PR is used only as a gate, so it is not included in the sum.
@@ -125,7 +126,7 @@ which strips Markdown code fences. Replies that do not parse are logged and
 skipped.
 
 **Aggregation and gates.** `_aggregate_scores()` takes the median for each
-dimension across the successful runs. The hard gates apply to those medians
+dimension across the successful runs, and the hard gates apply to those medians
 rather than to single runs. POI, PC, and CA must each be at least 4, and PR must
 be at least 0.75 on its 0-1 scale. Failure messages from all runs are
 deduplicated, and their original order is kept.
@@ -139,8 +140,8 @@ template with `inputs` plus `completion=output` and calls the client at
 temperature 0.0.
 
 `_load_definitions()` builds the five built-in definitions from
-`rubrics/quality.yaml` at import time. The only supported `choices_type` is
-`"standard_5_point"`. The shipped YAML sets no `model_id`, so every built-in
+`rubrics/quality.yaml` at import time, and every one uses the 1-5
+`STANDARD_CHOICES` scale. The shipped YAML sets no `model_id`, so every built-in
 definition uses the `gh:gpt-4o` model identifier by default. The known
 limitations at the end of this page explain why that matters.
 
@@ -160,7 +161,8 @@ is the median judge confidence.
 - **Grade.** A at 90% of 10 or more, B at 80%, C at 70%, D at 60%, F below.
   `passed` means `overall_score >= 7.0`.
 
-The judge must return only a JSON object, without Markdown code fences. The
+The judge prompt asks for only a JSON object. If the reply wraps it in a Markdown
+code fence or adds text around it, the parser still extracts the object. The
 expected response schema is in [Judges](evaluation/judge.md).
 
 ---
@@ -265,18 +267,20 @@ are read by specific evaluators. The shipped rubrics are in
 ## Known limitations
 
 1. **`safe_mode` is text scanning, not syscall interception.** Obfuscated code
-   can bypass it. Use Docker for stronger isolation.
+   can bypass it, so use Docker for stronger isolation.
 2. **`PatternEvaluator` and `StandardEvaluator` default to one judge run.** More
    runs can reduce the effect of one unusual reply but raise cost. Repeated calls
    do not establish that the judge is valid.
-3. **`QualityEvaluator.evaluate()` returns `0.0` when the LLM call raises.** It
-   reports the exception with `print()`, not a structured logger, so a failed
-   call looks like a low score. Log the exception in your wrapper if you need to
-   tell them apart. The same `print()` reports a failed `quality.yaml` load.
+3. **A failed judge call is handled differently by each evaluator.**
+   `QualityEvaluator.evaluate()` logs the exception and raises it again.
+   `LLMEvaluator` returns a `0.0` score with an `error` field. `PatternEvaluator`
+   and `StandardEvaluator` report the failed run with `print()` and skip it. A
+   reply with no usable choice label still scores `0.0` in `QualityEvaluator`, so
+   it looks the same as the lowest rating.
 4. **The built-in quality definitions default to `gh:gpt-4o`.** GitHub Models was
    retired upstream, so an explicit `gh:` model id fails at the network (see
    [Configuration](configuration.md#model-providers)). Pass `model_override` to
    `evaluate()`.
 5. **Dataset loading needs `agentic-runtime-tools` installed and importable.** The
-   lazy import defers the failure to first use. Call `list_benchmarks()` early in
-   setup to check.
+   lazy import defers the failure to first use, so call `list_benchmarks()` early
+   in setup to check.

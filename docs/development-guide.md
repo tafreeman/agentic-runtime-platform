@@ -6,28 +6,37 @@ your machine. For review and change-management rules, see
 
 ## Set up
 
-You need Python 3.11 or newer, Node.js 22.22.2 or newer (CI uses Node 22), Git,
-and PowerShell for the repository's `just` recipes and `.ps1` scripts. Docker,
-Redis, PostgreSQL, provider credentials, and telemetry services are optional
-unless the feature you are testing needs them.
+You need Python 3.11 or newer, Node.js 22.22.2 or newer (CI uses Node 22), and
+Git. [`just`](https://github.com/casey/just) runs the repository's recipes on
+Linux, macOS, and Windows, but the `just dev*` recipes and the `.ps1` scripts
+are for Windows with PowerShell. Docker, Redis, PostgreSQL, provider credentials,
+and telemetry services are optional unless the feature you are testing needs
+them.
 
-On Windows, from the repository root:
+With `just`, from the repository root:
 
 ```text
 just setup
+```
+
+Activate `.venv` (`source .venv/bin/activate`, or
+`.\.venv\Scripts\Activate.ps1` in PowerShell), and then install the hooks:
+
+```text
 python -m pip install pre-commit
 pre-commit install --install-hooks
 ```
 
-On Linux, macOS, or a Windows machine without `just`, use the
+Without `just`, use the
 [manual installation steps](getting-started/installation.md#manual-setup).
-Copy `.env.example` to `.env` only when your work needs runtime configuration,
-and set only the providers and features you use. Git ignores `.env`. See [Configuration](configuration.md) for the
-current variables and how they are loaded.
+Copy `.env.example` to `.env`, which Git ignores, only when your work needs
+runtime configuration, and set only the providers and features you use. See
+[Configuration](configuration.md) for the current variables and how they are
+loaded.
 
 ## Start the development services
 
-On Windows:
+On Windows, one recipe starts both the backend and the dashboard:
 
 ```text
 just dev
@@ -50,7 +59,8 @@ just dev-stop
 
 The scripts write logs under `agentic-workflows-v2/.run-logs/`.
 
-For separate terminals:
+On Linux or macOS, or when you want the two processes in separate terminals, run
+one of these commands in each:
 
 ```text
 python -m uvicorn agentic_v2.server.app:app --host 127.0.0.1 --port 8010 --reload
@@ -92,7 +102,7 @@ For `run` and `compare`, the input is the path to a JSON file. The
 
 ## Choose the right test
 
-Run the smallest relevant suite while editing:
+Run the smallest relevant suite while you edit:
 
 ```text
 python -m pytest agentic-workflows-v2/tests -q
@@ -102,7 +112,7 @@ python -m pytest tests/e2e -q
 npm --prefix agentic-workflows-v2/ui test
 ```
 
-Useful focused forms:
+You can narrow each suite further to one file, a set of markers, or one test:
 
 ```text
 python -m pytest agentic-workflows-v2/tests/test_<area>.py -q
@@ -123,8 +133,8 @@ an unregistered marker to skip a test.
 
 ## Coverage
 
-The runtime and evaluation packages each configure a coverage floor. Run with
-coverage:
+The runtime and evaluation packages each configure a coverage floor, so check
+yours before you push. The backticks here continue a line in PowerShell:
 
 ```text
 python -m pytest agentic-workflows-v2/tests `
@@ -136,7 +146,8 @@ python -m pytest agentic-v2-eval/tests `
   --cov-report=term-missing
 ```
 
-The UI thresholds are in `agentic-workflows-v2/ui/vitest.config.ts`:
+The UI thresholds are in `agentic-workflows-v2/ui/vitest.config.ts`, and this
+command checks them:
 
 ```text
 npm --prefix agentic-workflows-v2/ui run test:coverage
@@ -186,9 +197,9 @@ docker compose up --build backend frontend otel-collector jaeger
 ```
 
 Stop it with `docker compose down --remove-orphans`. Redis, SQLite, PostgreSQL,
-MCP, Claude SDK, and tracing dependencies are installed through runtime extras.
-See [Installation](getting-started/installation.md#runtime-extras) before
-testing one of those paths.
+MCP, Claude SDK, and tracing dependencies are installed through runtime extras,
+so see [Installation](getting-started/installation.md#runtime-extras) before you
+test one of those paths.
 
 ## Common development problems
 
@@ -196,8 +207,8 @@ testing one of those paths.
 - If ports are busy, identify the owning process before stopping it.
 - If only a provider-backed test fails, inspect provider configuration before
   changing engine code.
-- If native and LangGraph differ, check workflow capabilities; the engines do
-  not support every feature equally.
+- If native and LangGraph differ, check workflow capabilities, because the
+  engines do not support every feature equally.
 - If generated UI types fail, regenerate Python schemas first and TypeScript
   second.
 - On Windows, use `npm run` or `npm exec --` instead of relying on `npx`

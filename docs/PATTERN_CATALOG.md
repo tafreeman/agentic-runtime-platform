@@ -1,7 +1,8 @@
 # Runtime pattern catalog
 
-This page points to concrete implementations in `agentic-workflows-v2`. It is an
-implementation map, not a list of AI design ideas.
+This page points to the files in `agentic-workflows-v2` that implement each
+pattern, so you can read or reuse the real code. It is an implementation map, not
+a list of AI design ideas.
 
 A pattern that exists in the library is not automatically active in every
 workflow. Check the selected adapter and the workflow definition before you
@@ -34,7 +35,7 @@ branches, but they do not infer dependencies between arbitrary steps.
 
 ### Conditional steps
 
-Workflow `when` expressions decide whether a step runs.
+Use a `when` expression in a workflow to decide whether a step runs.
 
 - Native evaluator: `agentic_v2/engine/expressions.py`
 - LangGraph evaluator: `agentic_v2/langchain/expressions.py`
@@ -87,8 +88,7 @@ results.
 ### Capability-based assignment
 
 Agents declare capabilities such as code generation, review, testing, and
-orchestration. The orchestrator can score those capabilities against a
-subtask.
+orchestration, which the orchestrator can score against a subtask.
 
 - Capability types and scoring: `agentic_v2/agents/capabilities.py`
 - Assignment and fallback handling: `agentic_v2/agents/orchestrator.py`
@@ -137,7 +137,8 @@ configured store, so they are not a service-level guarantee from the provider.
 
 ### Consensus
 
-The engine provides majority voting and repeated-sample consistency helpers.
+The engine provides majority voting and repeated-sample consistency helpers for
+steps where you want more than one model answer before you act on it.
 
 - Implementation: `agentic_v2/engine/consensus.py`
 - Shipped workflow:
@@ -156,8 +157,8 @@ the same error. Keep your evidence-based checks outside the vote.
 - Contract: `agentic_v2/agents/capabilities.py`
 - Coder implementation: `agentic_v2/agents/coder.py`
 
-Because a model generates the self-review, it may repeat the original mistake.
-Treat it as one more signal rather than independent verification.
+Because a model generates the self-review, it may repeat the original mistake, so
+treat it as one more signal rather than independent verification.
 
 ### Workflow and output evaluation
 

@@ -1,7 +1,9 @@
 # Integration architecture — Agentic Runtime Platform
 
-How the packages talk to each other: the boundaries, the contract at each one,
-ports, and the path from a workflow run to the UI and to offline evaluation.
+This page shows how the packages talk to each other, so you can tell which
+contract a change affects before you make it. It covers the boundary between each
+pair of packages, the ports, and the path from a workflow run to the UI and to
+offline evaluation.
 
 ---
 
@@ -20,11 +22,10 @@ agentic-workflows-v2/ui
 ```
 
 In this diagram, dependencies point downward or sideways. `agentic-workflows-v2`
-does not import `agentic-v2-eval`, and a test in each
-package keeps it that way.
-`devex/workspace_test_runner.py` also names the evaluation package. The
-evaluation package does not import the runtime. The UI has no Python imports,
-and it talks to the server over HTTP and WebSocket only.
+and `agentic-v2-eval` do not import each other, and a test in each package keeps
+it that way, although `devex/workspace_test_runner.py` does name the evaluation
+package. The UI has no Python imports, and it talks to the server over HTTP and
+WebSocket only.
 
 ---
 
@@ -78,7 +79,7 @@ incoming events to React state.
 ## Runtime imports from Tools
 
 The runtime package, `agentic-workflows-v2`, imports `agentic-runtime-tools` in
-three places.
+two modules.
 
 | Location | Imports | Notes |
 |---|---|---|
@@ -92,7 +93,7 @@ three places.
 import the evaluation package even where the tools package is not on `sys.path`.
 
 - `agentic_v2_eval/adapters/llm_client.py`: `LLMClientAdapter` imports
-  `tools.llm.llm_client.LLMClient` when constructed. If the import fails, it
+  `tools.llm.llm_client.LLMClient` when it is constructed. If the import fails, it
   logs a warning and the evaluator needs an injected client.
 - `agentic_v2_eval/datasets.py`: `_ensure_imports()` imports
   `tools.agents.benchmarks.datasets`, `loader`, and `registry` on first access.
@@ -107,14 +108,14 @@ The two packages have **no Python import relationship**. They meet at the data
 level: the runtime writes run results as JSON files, by default under `runs/` in
 the project root. `agentic-v2-eval evaluate` does not read those files
 directly, because it takes a JSON list of per-criterion score objects (see
-[Evaluation architecture](architecture-eval.md)). A run file must therefore be
-converted first.
+[Evaluation architecture](architecture-eval.md)), so you must convert a run file
+first.
 
-The separation is deliberate. The evaluation framework can score outputs from
-any source, for either offline analysis or CI batch scoring.
+The separation is deliberate, because it lets the evaluation framework score
+outputs from any source, for either offline analysis or CI batch scoring.
 
 ```text
-[Runtime]   writes  runs/{run_id}.json
+[Runtime]   writes  runs/<timestamp>_<workflow>_<run_id>_<status>.json
 [Converter] reads that file, writes results.json (a list of score dicts)
 [Eval CLI]  agentic-v2-eval evaluate results.json  ->  reports/{run_id}.{json|md|html}
 ```
@@ -140,7 +141,7 @@ uses the v1 `.dict()` or `.parse_obj()` methods.
 
 1. The UI sends `POST /api/run`.
 2. The sanitization middleware runs the secret, PII, injection, and Unicode
-   detectors. A blocked request gets `422` before any route handler runs.
+   detectors, and a blocked request gets `422` before any route handler runs.
 3. `server/routes/workflows.py` validates inputs against the workflow schema,
    starts a background task in `server/execution.py`, and returns the `run_id`.
 4. The task picks an engine through `adapters/registry.py` (`native`, which uses
@@ -149,7 +150,7 @@ uses the v1 `.dict()` or `.parse_obj()` methods.
    `models/smart_router.py`, runs tools, and verifies the output.
 5. Each step event is broadcast over WebSocket and SSE, and the UI updates the
    DAG node colors.
-6. The result is saved to `runs/{run_id}.json`. If the request asked for
+6. The result is saved as a JSON file under `runs/`. If the request asked for
    evaluation, `scoring/evaluation_scoring.py` and the judge in
    `scoring/judge.py` score it.
 7. Offline, `agentic-v2-eval` can score exported results.
@@ -162,9 +163,10 @@ For more detail about the server side of this flow, see
 
 ## OpenTelemetry tracing
 
-OpenTelemetry tracing is disabled unless you set `AGENTIC_TRACING=1`.
+OpenTelemetry tracing is disabled unless you set `AGENTIC_TRACING=1`, and
 [Runtime architecture](architecture-runtime.md#observability) describes the span
-names and exporter variables. The spans differ between the two engines.
+names and exporter variables. The spans differ between the two engines, so check
+which one a run used before you look for a span by name:
 
 - The native path creates `engine.execute` and `agent.<name>` spans.
 - The LangGraph path emits `workflow_start`, `workflow_end`, `step_start`, and
@@ -172,7 +174,7 @@ names and exporter variables. The spans differ between the two engines.
   adapter (`integrations/tracing.py`) turns them into workflow and step spans,
   with step spans parented to the workflow span.
 - There are no dedicated `llm.call` or `tool.execute` spans.
-- Spans export over OTLP to `OTEL_EXPORTER_OTLP_ENDPOINT`. The file
+- Spans export over OTLP to `OTEL_EXPORTER_OTLP_ENDPOINT`, and the file
   `otel/otel-collector-config.yaml` configures a local OpenTelemetry Collector.
 - Prompt text, LLM outputs, and tool arguments stay out of spans unless
   `AGENTIC_TRACE_SENSITIVE=1`.

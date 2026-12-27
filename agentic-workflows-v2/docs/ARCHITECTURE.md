@@ -1,9 +1,13 @@
 # Runtime package architecture
 
 `agentic-workflows-v2` contains the Python runtime, FastAPI server, and React
-dashboard.
+dashboard. Read this page before you move code between packages, because it records
+which package owns each responsibility.
 
 ## Main request paths
+
+A workflow can start from the command line or from the API, and both paths reach the
+same execution engines.
 
 ### CLI
 
@@ -26,8 +30,9 @@ React UI or API client
   -> run, SSE, or WebSocket response
 ```
 
-`POST /api/run` returns an accepted run ID. It does not hold the request open
-for the completed workflow result.
+`POST /api/run` returns an accepted run ID and does not hold the request open
+for the completed workflow result, so clients follow the live stream or read the run
+afterwards.
 
 ## Package boundaries
 
@@ -46,8 +51,8 @@ for the completed workflow result.
 | `server/` | FastAPI routes, background runs, auth, and live streams |
 | `ui/` | React application |
 
-Keep these boundaries intact. In particular, shared execution behavior belongs
-in the engine or a declared adapter, not in a route or UI component.
+Keep these boundaries intact. In particular, put shared execution behavior in the
+engine or a declared adapter, not in a route or UI component.
 
 ## Workflow ownership
 
@@ -63,9 +68,9 @@ a second workflow schema.
 
 ## State and persistence
 
-Execution context is in memory while a run is active. Completed run data is
+Execution context stays in memory while a run is active, and completed run data is
 written as JSON run logs for history and diagnostics. Checkpoint support is
-separate and must be configured for resumable work.
+separate, and you must configure it for resumable work.
 
 Do not assume process-local state is shared between server replicas. Rate
 limits, caches, and other in-memory components need external coordination or
@@ -73,21 +78,20 @@ storage when replicas must agree.
 
 ## Model and tool boundaries
 
-Agents and model-backed steps request a model through routing interfaces. A
-model identifier selects a route; it does not prove the provider is reachable.
+Agents and model-backed steps request a model through routing interfaces, where the
+model identifier selects a route but does not prove the provider is reachable.
 
 Tools are registered separately and bound according to agent or step
 configuration. Tool availability, approval, parameter validation, and
-execution failure are distinct checks. A model request must not bypass them.
+execution failure are distinct checks, and a model request must not bypass them.
 
 ## Wire contracts
 
 Pydantic models in `agentic_v2/contracts/` and
 `agentic_v2/server/models.py` define server and stream shapes. Selected
-contracts are generated into TypeScript and checked for drift.
-
-Prefer additive contract changes. A breaking change needs a migration entry
-and compatibility tests.
+contracts are generated into TypeScript and checked for drift. Prefer additive
+contract changes, because a breaking change needs a migration entry and
+compatibility tests.
 
 ## Further reading
 

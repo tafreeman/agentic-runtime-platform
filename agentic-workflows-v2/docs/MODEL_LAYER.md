@@ -6,12 +6,13 @@ The runtime separates three questions:
 2. Is the matching provider configured?
 3. Can that exact model answer a request now?
 
-The tier registry answers the first question. Provider probing helps with the
-second. Only a real model call answers the third.
+The tier registry answers the first question and provider probing helps with the
+second, but only a real model call answers the third. Keep the three apart when you
+diagnose a run, because a configured provider can still fail its first call.
 
 ## Model IDs
 
-Use a provider prefix:
+Give each model ID a provider prefix, which tells the runtime which client to use:
 
 ```text
 gh:openai/gpt-4o
@@ -26,14 +27,19 @@ lmstudio:publisher/model
 onnx:path/to/model
 ```
 
-Supported prefixes differ between execution paths. The LangChain model builder
-supports GitHub Models, OpenAI, NVIDIA, OpenRouter, Mistral, Anthropic, Gemini,
-NotebookLM-as-Gemini, Ollama, LM Studio, local API, and its `local:` ONNX
-builder. The native backend also supports Azure, Azure Foundry, and `onnx:`.
+Supported prefixes differ between execution paths, so check the path you run on. The
+LangChain model builder
+supports GitHub Models, OpenAI, NVIDIA, OpenRouter, DigitalOcean, Mistral,
+Anthropic, Gemini, NotebookLM-as-Gemini, Azure OpenAI, Azure AI Foundry, Ollama,
+LM Studio, local API, `onnx:`, and its `local:` ONNX builder. The native backend
+does not serve `digitalocean:` or `mistral:`.
 
-The probe can discover `onnx:` IDs, but `POST /api/chat` uses the LangChain
-builder and does not accept that prefix. Use the native backend for an
-`onnx:` model or the LangChain path's documented `local:` form.
+Two prefixes mean different things on each path:
+
+- `claude:` uses the Anthropic API key on LangChain, and a Claude subscription
+  sign-in on the native backend.
+- `local:` loads an ONNX model on LangChain, and routes to Ollama on the native
+  backend.
 
 ## Curated tier registry
 
@@ -45,7 +51,7 @@ builder and does not accept that prefix. Use the native backend for an
 - per-agent defaults;
 - known token prices.
 
-Availability and health are runtime facts. Tier placement and pricing are
+Availability and health are runtime facts, while tier placement and pricing are
 reviewed configuration. Discovery may add catalog entries for display, but it
 does not automatically promote them into a tier chain.
 
@@ -65,10 +71,11 @@ lane on its last attempt. GitHub Models was retired upstream on 2026-07-30
 (ADR-016): no chain routes to `gh:`, and a `GITHUB_TOKEN` no longer adds backup
 candidates. An explicit `gh:` id still builds, then fails at the network.
 
-Duplicate and quarantined entries are removed. Fallback candidates whose
-provider does not appear configured are skipped.
+The builder removes duplicate and quarantined entries and skips fallback candidates
+whose provider does not appear configured. `AGENTIC_MAX_COST_LANE` sets a cost
+ceiling that also filters candidates.
 
-A step override may read an environment variable:
+A step override may read an environment variable, with a fallback after the `|`:
 
 ```yaml
 model_override: env:REVIEW_MODEL|ollama:qwen3:8b
@@ -79,7 +86,8 @@ error.
 
 ## Provider configuration
 
-The availability gate checks for configuration, not network liveness:
+The availability gate checks for configuration, not network liveness, so passing it
+does not mean that the provider answers:
 
 | Provider | Availability input |
 | --- | --- |
@@ -90,15 +98,18 @@ The availability gate checks for configuration, not network liveness:
 | NVIDIA | `NVIDIA_API_KEY` |
 | OpenRouter | `OPENROUTER_API_KEY` |
 | Mistral | `MISTRAL_API_KEY` |
+| DigitalOcean | `DIGITALOCEAN_TOKEN` |
+| Azure OpenAI | `AZURE_OPENAI_API_KEY` |
+| Azure AI Foundry | `AZURE_FOUNDRY_API_KEY` |
 | Ollama, LM Studio, local API, local ONNX | No key required by the gate |
 
-Secret-backed native clients can support additional aliases such as
-`GH_TOKEN` and Azure-specific credentials. See the repository
+The Azure providers also need their endpoint variables, and native clients can accept
+more aliases, such as `GH_TOKEN`. See the repository
 [configuration reference](../../docs/configuration.md) for the complete
 environment contract.
 
-A local provider can be marked available while its process is stopped. A
-present cloud key can be expired or lack access to a model.
+A local provider can therefore be marked available while its process is stopped, and
+a cloud key that is present can be expired or lack access to a model.
 
 ## Provider probe
 
@@ -119,11 +130,11 @@ Discovery currently covers:
 - OpenAI, Anthropic, Gemini, GitHub Models, NVIDIA, OpenRouter, and Mistral
   catalogs.
 
-Cloud calls are skipped in no-LLM mode. Individual discovery failures degrade
-to the remaining static or discovered entries rather than failing the entire
-catalog.
+Cloud calls are skipped in no-LLM mode. If one discovery source fails, the catalog
+degrades to the remaining static or discovered entries rather than failing as a
+whole.
 
-The response is a snapshot. It is not a durable model inventory and does not
+The response is a snapshot, so it is not a durable model inventory and does not
 prove inference succeeds.
 
 ## Local discovery
@@ -131,13 +142,13 @@ prove inference succeeds.
 ### Ollama
 
 Local discovery uses `OLLAMA_BASE_URL`, defaulting to
-`http://localhost:11434`, and reads `/api/tags` and `/api/ps`.
-`OLLAMA_API_KEY` enables the Ollama cloud catalog and cloud-routed calls.
+`http://localhost:11434`, and reads `/api/tags` and `/api/ps`. Setting
+`OLLAMA_API_KEY` also enables the Ollama cloud catalog and cloud-routed calls.
 
 ### LM Studio
 
-`LMSTUDIO_HOST` selects the server. When unset, discovery tries the configured
-default local ports. `LM_API_TOKEN` is sent when configured.
+`LMSTUDIO_HOST` selects the server. When it is unset, discovery tries port `1234`
+and then `12340`, and it sends `LM_API_TOKEN` when that is configured.
 
 `POST /api/models/lmstudio/load` loads a discovered, chat-capable library
 model when the LM Studio server exposes its native load API. It does not load
@@ -151,8 +162,9 @@ Discovery looks for files named *genai_config.json* below roots configured with
 
 ## Hardware recommendations
 
-`/api/model-finder/*` is separate from provider discovery. It profiles local
-hardware and ranks a static model catalog for fit.
+Use `/api/model-finder/*` to estimate which models fit your machine. It is separate
+from provider discovery, and it profiles local hardware and ranks a static model
+catalog for fit.
 
 Routes include:
 
@@ -170,8 +182,8 @@ installed or runnable.
 ## Test an exact model
 
 `POST /api/chat` sends the supplied conversation to one exact model through
-the LangChain builder. Provider failures are returned as categorized stream
-events. Request validation may return HTTP 422; errors after streaming starts
+the LangChain builder, and it returns provider failures as categorized stream
+events. Request validation may return HTTP 422, while errors after streaming starts
 remain in the stream.
 
 Use this route to test credentials and liveness. Do not treat a successful
@@ -183,18 +195,18 @@ probe listing as the same result.
 deterministic placeholder and skips cloud discovery.
 
 This flag does not automatically disable every independent AI integration in
-the repository. RAG embedding providers, standalone benchmark tools, and
-other explicit clients have their own configuration. Keep network-denial
-tests around workflows that must be fully offline.
+the repository, because standalone benchmark tools and other explicit clients have
+their own configuration. Keep network-denial tests around workflows that must be
+fully offline.
 
 ## ExecutionKit boundary
 
 `AGENTIC_EK_PROVIDER` controls the optional ExecutionKit-backed client path and
 defaults to enabled. The `[ek]` package extra supplies `executionkit`.
 
-This flag changes how a selected model call executes. It does not own model
+This flag changes how a selected model call executes, but it does not own model
 discovery or tier selection. Set `AGENTIC_EK_PROVIDER=0` to use the legacy
-client path while diagnosing that integration.
+client path while you diagnose that integration.
 
 ## Source map
 

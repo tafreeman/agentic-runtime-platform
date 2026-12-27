@@ -3,8 +3,8 @@
 **Client:** `agentic-workflows-v2/ui/src/api/client.ts`  
 **Types:** `ui/src/api/types.ts` plus `*.generated.ts`
 
-The browser calls only `/api` paths on the same origin. `requestJson` owns status
-handling, JSON decoding, and safe errors, and TanStack Query owns the cache and
+The browser calls only `/api` paths on the same origin. `fetchJSON` owns status
+handling, JSON decoding, and errors, and TanStack Query owns the cache and
 its invalidation, so components do not maintain a second copy of server state.
 
 ## Cache policy
@@ -73,7 +73,7 @@ settings.
 ```ts
 type ChatContentPart =
   | { type: "text"; text: string }
-  | { type: "image"; mime_type: RasterMime; data_url: string; alt?: string };
+  | { type: "image_url"; url: string; detail?: "auto" | "low" | "high" };
 
 type ChatMessage = {
   role: "user" | "assistant" | "system";
@@ -81,8 +81,9 @@ type ChatMessage = {
 };
 ```
 
-The request validator accepts 1–12 ordered parts, PNG/JPEG/WebP/GIF data URLs,
-and at most five decoded MiB per image. Remote image input and SVG are
+The `url` of an image part is a base64 data URL. The request validator accepts
+1–12 ordered parts, PNG/JPEG/WebP/GIF data URLs, and at most five decoded MiB per
+image. Remote image input and SVG are
 rejected. The route then converts the parts to the block format of the installed
 LangChain provider.
 

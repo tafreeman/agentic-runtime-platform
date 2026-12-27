@@ -149,9 +149,9 @@ identifier in each result as the example does.
 
 - `continue_on_error=True` records or skips a failed case and continues.
 - `continue_on_error=False` raises the first observed evaluator exception.
-- Callbacks run in the same process as the evaluator. Keep them fast and avoid
+- Callbacks run in the same process as the evaluator, so keep them fast and avoid
   modifying shared state without synchronization.
-- A process interruption can leave a partial result set. Persist results in an
+- A process interruption can leave a partial result set, so persist results in an
   `on_result` callback when partial recovery matters.
 
 ## Reporting results

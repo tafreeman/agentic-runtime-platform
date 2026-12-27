@@ -11,11 +11,11 @@ also the `uv` workspace root, and there is no `tools/pyproject.toml`. The member
 workspace dependency, while the dependency ranges live in the root
 `pyproject.toml` and `uv.lock`.
 
-To learn how to use the package, start with the [tools guides](tools/index.md).
-This page explains how its parts fit together.
+This page explains how its parts fit together, so to learn how to use the
+package, start with the [tools guides](tools/index.md) instead.
 
 The central design combines a **static facade, provider adapters, and a shared
-disk cache**. Callers never build a client object. They call
+disk cache**. Callers never build a client object, and instead call
 `LLMClient.generate_text(model_name, prompt)`, which picks a backend from the
 prefix of the model name.
 
@@ -93,8 +93,8 @@ without `PROMPTEVAL_ALLOW_REMOTE=1` raises `RuntimeError`. The `local:`,
 still makes a remote, token-backed call, and GitHub Models was retired upstream
 on 2026-07-30, so `gh:` calls now fail
 ([ADR-016](adr/ADR-016-github-token-as-default-e2e-llm.md)). The gate is not
-authorization, budget control, or network isolation. See
-[Remote-provider gate](tools/llm-client.md#remote-provider-gate).
+authorization, budget control, or network isolation, as
+[Remote-provider gate](tools/llm-client.md#remote-provider-gate) explains.
 
 ---
 
@@ -125,10 +125,10 @@ successful response.
 
 `ModelProbe` (`tools/llm/model_probe.py`) checks that a model is usable before
 an evaluation run, so an unavailable model is found early. It sends a minimal
-request instead of a real job and caches the result. The cache lifetimes are 1 hour for a success, 24 hours for a
-permanent error, and 5 minutes for a transient error.
-[Model probing](tools/model-probing.md) covers them, the CLI, and the Python
-API. `discover_all_models()` scans every configured provider, and
+request instead of a real job and caches the result for 1 hour after a success,
+24 hours after a permanent error, and 5 minutes after a transient error.
+[Model probing](tools/model-probing.md) covers those lifetimes, the CLI, and the
+Python API. `discover_all_models()` scans every configured provider, and
 `build_inventory(active_probes=False)` in `model_inventory.py` builds a passive
 and optionally active capability inventory.
 
@@ -175,8 +175,8 @@ code, should_retry = classify_error("Rate limit exceeded")
 # (ErrorCode.RATE_LIMITED, True)
 ```
 
-Provider failures from `LLMClient` surface as `LLMClientError`. See
-[Errors](tools/llm-client.md#errors).
+Provider failures from `LLMClient` surface as `LLMClientError`, which
+[Errors](tools/llm-client.md#errors) describes.
 
 ---
 

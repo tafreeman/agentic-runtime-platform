@@ -84,7 +84,8 @@ running any step:
 agentic validate ./my-first-workflow.yaml --verbose
 ```
 
-Validation checks these things across its two stages:
+Validation runs in two stages, a structural lint and then a LangGraph
+compilation, and between them they check:
 
 - YAML syntax
 - required workflow and step fields
@@ -93,7 +94,7 @@ Validation checks these things across its two stages:
 - LangGraph compilation
 
 Validation does not detect every dependency cycle, so a native run can still
-fail with `Cycle detected`. The compilation check requires the `langchain` extra
+fail with `Cycle detected in DAG`. The compilation check requires the `langchain` extra
 even if you later run with `--adapter native`, because validation always
 compiles the graph through LangGraph. A valid file prints this line:
 
@@ -172,7 +173,7 @@ agents run deterministic Python handlers on both engines.
 ## 6. Add a parallel branch
 
 Steps whose dependencies are all satisfied can run at the same time, which is
-how a workflow fans out work. Add this step after `count`:
+how a workflow fans out work. To try it, add this step after `count`:
 
 ```yaml
   - name: second_count

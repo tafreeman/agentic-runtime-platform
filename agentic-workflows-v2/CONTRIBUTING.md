@@ -1,14 +1,14 @@
 # Contributing to Agentic Workflows v2
 
-This page adds runtime- and UI-specific rules to the repository
-[contributor guide](../CONTRIBUTING.md). The root guide owns branch, commit,
-pull-request, documentation, and full validation policy.
+These rules cover changes to the runtime and its UI, and they add to the repository
+[contributor guide](../CONTRIBUTING.md). Read that one first, because it owns
+branch, commit, pull-request, documentation, and full validation policy.
 
 Last verified: 2026-07-28.
 
 ## Package boundaries
 
-Keep runtime concerns inside their existing areas:
+Keep runtime concerns inside the area that already owns them:
 
 | Area | Path |
 |---|---|
@@ -20,9 +20,9 @@ Keep runtime concerns inside their existing areas:
 | Workflow definitions | `agentic_v2/workflows/` |
 | Dashboard | `ui/src/` |
 
-Do not import source directly from `agentic-v2-eval` or a sibling repository.
-Review the root architecture and relevant ADR before adding a package
-dependency.
+Do not import source directly from `agentic-v2-eval` or a sibling repository, and
+review the root architecture and the relevant architecture decision record (ADR)
+before adding a package dependency.
 
 ## Set up
 
@@ -32,7 +32,7 @@ The supported full setup runs from the repository root:
 just setup
 ```
 
-The root `justfile` uses PowerShell. Other environments should follow the
+The root `justfile` uses PowerShell, so other environments should follow the
 [manual setup](../docs/getting-started/installation.md#manual-setup).
 
 To install only this package, change to `agentic-workflows-v2` and install the
@@ -45,7 +45,7 @@ python -m pip install -e ".[dev,server,langchain]"
 
 ## Run focused checks
 
-From the repository root:
+During iteration, run the suite for the package you changed. From the repository root:
 
 ```text
 python -m pytest agentic-workflows-v2/tests -q
@@ -53,7 +53,7 @@ npm --prefix agentic-workflows-v2/ui test
 npm --prefix agentic-workflows-v2/ui run build
 ```
 
-The runtime configures an 84% Python coverage floor. The UI configures 60% for
+The runtime configures an 84% Python coverage floor, while the UI configures 60% for
 lines, statements, and functions and a 56% branch ratchet. Use the values in
 `pyproject.toml` and `ui/vitest.config.ts` as the source of truth.
 
@@ -66,9 +66,12 @@ pre-commit run --all-files
 ```
 
 Live-provider, slow, and some end-to-end tests are separate from the normal
-unit path. Report exactly which commands ran.
+unit path, so report exactly which commands ran.
 
 ## Test behavior changes
+
+Add a regression test for each behavior you change, in the location its runner
+collects from:
 
 - Put Python regression tests in `tests/test_*.py`.
 - Put UI unit tests in `ui/src/**/__tests__/` or `*.test.ts(x)`.
@@ -81,9 +84,8 @@ unit path. Report exactly which commands ran.
 ## Change a wire contract
 
 Pydantic models generate committed JSON Schemas, which then generate
-TypeScript types. Do not edit the generated artifacts by hand.
-
-From `agentic-workflows-v2`:
+TypeScript types. Do not edit the generated artifacts by hand. Change the Python
+model first, then regenerate both from `agentic-workflows-v2`:
 
 ```text
 python -m scripts.generate_ts_types
@@ -91,10 +93,12 @@ npm --prefix ui run generate:types
 npm --prefix ui run build
 ```
 
-Commit the Python model, JSON Schema, generated TypeScript, and tests together.
-The `wire-format-drift` CI job repeats generation.
+Commit the Python model, JSON Schema, generated TypeScript, and tests together,
+because the `wire-format-drift` CI job repeats generation and fails on a mismatch.
 
 ## Update the matching documentation
+
+Update the page that owns the behavior you changed:
 
 | Change | Document |
 |---|---|
@@ -106,7 +110,7 @@ The `wire-format-drift` CI job repeats generation.
 | Architecture boundary | `../docs/ARCHITECTURE.md` and an ADR when needed |
 | Current unsupported behavior | `../docs/KNOWN_LIMITATIONS.md` |
 
-Keep examples small and executable. Do not copy the environment-variable
+Keep examples small and executable, and do not copy the environment-variable
 catalog into another page.
 
 ## Security

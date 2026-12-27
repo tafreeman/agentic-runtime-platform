@@ -37,7 +37,8 @@ Tick what applies to this change and delete the rest:
 - [ ] UI: `just ui-check` (unit tests, coverage floors, build)
 - [ ] Eval, live provider routing, or judge prompts: `scripts/eval_gate.py` passes; run the live gate with "Run workflow" on the branch (a `run-live-eval`-labelled PR gets no provider secrets and only skips)
 - [ ] Dependencies (`pyproject.toml`, `uv.lock`, `ci-constraints.txt`): `uv.lock` and `ci-constraints.txt` regenerated and committed (`just update-constraints` or `just relock`)
-- [ ] Workflow YAML: `python scripts/validate-workflows.py`
+- [ ] CI workflow edit, lower coverage floor, or new test skip: this description has a line that starts with `Check change reason:` and says why
+- [ ] Workflow definition YAML: `python scripts/validate-workflows.py`
 - [ ] `tools/`: `python -m pytest tools/tests -q`
 - [ ] Step delegation, approval gate, `claude`, or `eval` extras: the extra installed, so its tests ran instead of skipping
 

@@ -1,8 +1,9 @@
 # Deployment guide
 
 Use this guide to build and run the platform in containers and to configure it
-for a production deployment. It also lists the network ports, a pre-deployment
-checklist, the security scanning tools, and the release workflows.
+for a production deployment. It also has the network ports, a checklist to work
+through before you deploy, the security scanning tools, and the release
+workflows.
 
 ## Docker builds
 
@@ -58,10 +59,12 @@ the ones you must decide for a production deployment are:
 | `AGENTIC_MEMORY_PATH` | File path for the persistent memory store. When unset, memory is in-process only and lost on restart | Set if memory must survive restarts |
 | `AGENTIC_TRACING`, `AGENTIC_TRACE_SENSITIVE`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` | OpenTelemetry export. `AGENTIC_TRACE_SENSITIVE=1` adds prompts, outputs, and tool arguments to spans, so do not enable it where data-retention or PII rules apply | Tracing is off by default |
 
-Azure OpenAI also supports indexed failover pairs of keys and endpoints
-(`AZURE_OPENAI_API_KEY_0`, `AZURE_OPENAI_ENDPOINT_0`, and so on). The variables
-for Windows AI (Phi Silica) are covered in [Windows AI](tools/windows-ai.md). See
-[Security hardening](operations/security-hardening.md) for how each control
+The server reads one Azure OpenAI pair, `AZURE_OPENAI_API_KEY` and
+`AZURE_OPENAI_ENDPOINT`. Only the tools under `tools/llm/` read numbered pairs such
+as `AZURE_OPENAI_API_KEY_0`, so those do not give the server failover. The
+variables for Windows AI (Phi Silica) are covered in
+[Windows AI](tools/windows-ai.md), and
+[Security hardening](operations/security-hardening.md) explains how each control
 behaves.
 
 ## Ports
@@ -77,7 +80,8 @@ behaves.
 
 ## Production configuration checklist
 
-Before deploying to a production or shared environment, verify the following.
+Work through this checklist before you deploy to a production or shared
+environment, because the defaults are set for local development.
 
 ### Authentication and network
 
@@ -96,7 +100,6 @@ Before deploying to a production or shared environment, verify the following.
 
 - [ ] All API keys are stored in a secrets manager or environment injection, never in source code or Docker images
 - [ ] Unused provider keys are not configured (reduces attack surface)
-- [ ] Azure failover keys (`_1`, `_2`, ...) are configured if using Azure OpenAI under load
 
 ### Observability
 
@@ -111,6 +114,9 @@ Before deploying to a production or shared environment, verify the following.
 - [ ] The `runs/` directory is either mounted on persistent storage or backed up; it contains all run result JSON files
 
 ## Security scanning
+
+These three tools check the source, the dependencies, and your commits for
+security problems:
 
 - **SAST (bandit).** `bandit` scans Python source for common anti-patterns. No
   CI job runs it, so run it manually during security audits. The `-ll` flag
@@ -130,28 +136,36 @@ Before deploying to a production or shared environment, verify the following.
   pip-audit --progress-spinner off --desc
   ```
 
-- **Secret detection (detect-secrets).** It scans for API keys, tokens, and
-  passwords before every commit. A `.secrets.baseline` file in the repository
-  root records approved false positives.
+- **Secret detection (detect-secrets).** `detect-secrets` runs as a pre-commit
+  hook that scans for API keys, tokens, and passwords before every commit, and a
+  `.secrets.baseline` file in the repository root records approved false
+  positives.
 
 ## CI and release workflows
 
 `.github/workflows/ci.yml` is the main pipeline and runs on pushes to `main` and
-on pull requests targeting `main`. [Contributing](CONTRIBUTING.md#what-ci-checks)
-describes what it checks. The other workflows in `.github/workflows/`:
+on pull requests targeting `main`, and
+[Contributing](CONTRIBUTING.md#what-ci-checks) describes what it checks. These
+are the other workflows in `.github/workflows/`:
 
 | File | Purpose |
 |---|---|
 | `codeql.yml` | CodeQL static analysis on push, PR and weekly; markdown/image/LICENSE/proofs-only PRs skip the analysis steps but the check still reports |
-| `dependabot-auto-merge.yml` | Auto-merges passing Dependabot PRs |
+| `check-weakening.yml` | Flags PRs that lower a coverage floor, add a test skip or edit CI; warns until 2027-01-11, then fails without a `Check change reason:` line |
+| `dependabot-auto-merge.yml` | Auto-merges passing Dependabot PRs (patch and minor updates, except pip) |
+| `dependabot-relock.yml` | Re-resolves `uv.lock` and `ci-constraints.txt` for Dependabot pip PRs |
 | `dependency-audit.yml` | pip-audit (Python packages) and npm audit (UI) CVE scans |
+| `dependency-drift-check.yml` | Tests the `ek` and `eval` extras without the version constraints |
 | `dependency-review.yml` | Dependency license and vulnerability review on PRs |
 | `deploy.yml` | Release pipeline, triggered on version tags (`v*`); also runs as a build check on PRs that touch packaging inputs |
 | `devcontainer-validate.yml` | Validates the devcontainer on changes to its inputs |
 | `docs.yml` | Builds and deploys the docs site to GitHub Pages (the only Pages publisher; also regenerates and verifies the load report from `load/results/*.json`) |
 | `eval-package-ci.yml` | Isolated CI for the `agentic-v2-eval` package |
 | `infra-deploy.yml` | Reference infrastructure deployment (manual dispatch only; never run automatically) |
-| `nightly.yml` | Nightly E2E reliability run (scheduled) |
+| `lean-proofs.yml` | Builds the Lean scheduler model and replays the executor against it |
+| `nightly.yml` | Nightly E2E reliability run and API fuzzing with Schemathesis (fuzz findings warn until 2027-01-11, then fail the job) |
 | `sbom.yml` | SBOM generation on release and weekly |
+| `upstream-compatibility.yml` | Weekly tests against the latest stable `executionkit` and `agentic-evalkit`; advisory only |
 | `weekly-telemetry-snapshot.yml` | Weekly CI-run statistics appended to a rolling ledger issue; never a PR check |
 | `windows-workflows-ci.yml` | Windows workflow verification |
+| `workflow-lint.yml` | actionlint and zizmor on PRs that change a workflow; warns until 2027-01-11, then fails |

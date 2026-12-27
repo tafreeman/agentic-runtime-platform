@@ -90,7 +90,7 @@ Cool-grey neutrals with a single signal-orange accent, blue focus/selection, and
 
 ### Secondary
 - **Signal Orange** (#d9560f; strong #b5410a, soft #fbeee7): the brand mark, replay playhead, cascade marker and active DAG edge. `accent` is for marks and fills only (3.2 to 4.0:1 on light surfaces, not text-safe); accent text and state-bearing rails use `accent-strong`.
-- **Select Blue** (#0b5bd3, soft #e8efff): links, selection ring, active tab, selected-row rail. The focus ring uses the same hue (`focus`), at least 3:1 on every surface; focus is blue, never orange.
+- **Select Blue** (#0b5bd3, soft #e8efff): the graph selection ring and the selected rows in `components/el`. The shipped tabs, navigation and run table still mark the active item with an `accent-strong` rail. The focus ring uses the same hue (`focus`), at least 3:1 on every surface; focus is blue, never orange.
 - **Plum** (#6e46c9, soft #eee9f9): the one categorical secondary hue (persona, cloud, kickback/rework). Never a status.
 
 ### Neutral
@@ -109,7 +109,7 @@ a near-black cool canvas (#07090c) with surfaces #0d1014 / #13171c, ink #edeef0,
 Graph code uses the `--el-graph-*` set (node, node-border, step status, edges, badges) via `rgb(var(--el-graph-x))` or the matching `bg-/text-/border-/stroke-el-graph-x` classes, never `rgb()` or hex literals. Canvas #f7f7f8 (dark #0a0d11) with a decorative dot grid #e2e2e6 (dark #1c2128).
 
 ### Named Rules
-**The One Mark Rule.** Orange marks the thing the operator should look at now (active edge, selection). It never decorates.
+**The One Mark Rule.** Orange marks the thing the operator should look at now (active edge, active tab or row rail). It never decorates.
 **The One Signal Rule.** One thing per view carries orange; accent text and state rails use `accent-strong`.
 **The Triplet Rule.** Define colors as RGB triplets under `--el-*`; new code uses `el-*` or shadcn semantic tokens.
 **The Floor Rule.** No essential text below 11px, no text tier below 4.5:1, no control boundary below 3:1, no focus indicator below a solid 2px ring.
@@ -146,7 +146,7 @@ Radii are 2/4/8 only: 2px (sm, badges and tags), 4px (md, buttons, inputs, menus
 
 ## Components
 
-Built on owned shadcn sources in `ui/src/components/ui/` mapped to `--el-*` tokens (`--primary` = action ink, `--ring` = focus, `--accent` = accent-soft, `--input` = control-border). Active DAG edges animate with a dash flow.
+Built on owned shadcn sources in `ui/src/components/ui/` mapped to `--el-*` tokens (`--primary` = action ink, `--ring` = focus, `--accent` = surface-hover, `--input` = control-border). Active DAG edges animate with a dash flow.
 
 ### Buttons
 - **Shape:** 4px radius, 1px border, `text-sm` semibold, 150ms color transition.

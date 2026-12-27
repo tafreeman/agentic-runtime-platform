@@ -68,13 +68,13 @@ different kind of caller:
 | `native` | Kahn's-algorithm DAG executor with no LangGraph dependency; the engine for runtime-built `DAG` and `Pipeline` objects |
 | `langchain` | LangGraph execution of named YAML workflows; the default for `agentic run` and `POST /api/run` |
 
-`agentic run` defaults to `langchain`. The two engines do not behave
-identically in every case, for example in failure propagation and in the tools
-registered for a step, so check engine support instead of inferring it.
-`GET /api/adapters` lists the registered engines, and `agentic compare` runs
-both adapters against the same input so you can compare their behavior. The
-`/api/workflows/{name}/capabilities` route reports a workflow's input and output
-declarations used for dataset matching. It says nothing about engine support.
+The two engines do not behave identically in every case, for example in failure
+propagation and in the tools registered for a step, so check engine support
+instead of inferring it. `GET /api/adapters` lists the registered engines, and
+`agentic compare` runs both adapters against the same input so you can compare
+their behavior. The `/api/workflows/{name}/capabilities` route only reports the
+input and output declarations that dataset matching uses, so it says nothing
+about engine support.
 
 `AdapterRegistry` is the component that discovers execution engines. At server
 startup it validates the adapter selected by `AGENTIC_DEFAULT_ADAPTER`, so a
@@ -85,7 +85,8 @@ See [ADR-001](adr/ADR-001-002-003-architecture-decisions.md) and
 
 ## Workflow and agent configuration
 
-Workflow YAML files define:
+Named workflows are YAML files, so you can change what one does without editing
+the engine that runs it. Each file defines:
 
 - their input schema;
 - steps and dependencies;
@@ -95,9 +96,9 @@ Workflow YAML files define:
 
 The loader turns this YAML into typed definitions and rejects invalid
 dependencies and cycles. The runtime keeps model selection separate from
-workflow structure, so a step requests a tier or a model. The router then resolves that request
-using environment pins, saved UI settings, provider availability, health, and
-fallback chains.
+workflow structure, so a step requests a tier or a model, and the router then
+resolves that request using environment pins, saved UI settings, provider
+availability, health, and fallback chains.
 
 Personas, which describe how an agent should behave, are Markdown prompt assets
 under `agentic_v2/prompts/` rather than Python agent classes. See
@@ -122,7 +123,7 @@ Ordinary HTTP requests follow REST conventions, and workflow execution can also
 stream over these transports:
 
 - WebSocket for interactive execution and reconnect;
-- server-sent events for chat and saved run events; and
+- server-sent events for chat and live run events; and
 - normal HTTP for run creation and later retrieval.
 
 The server applies authentication, rate limiting, sanitization, and CORS
@@ -136,9 +137,8 @@ The server applies authentication, rate limiting, sanitization, and CORS
 `SmartModelRouter` maps a requested capability tier to a model that is currently
 available. It tracks provider health, observes retry guidance, applies
 cooldowns, and tries the configured fallbacks when a model cannot be used. Redis
-can share circuit-breaker state across workers.
-When Redis is not configured or cannot be used, routing state stays local to
-each process.
+can share circuit-breaker state across workers, but when it is not configured or
+cannot be used, routing state stays local to each process.
 
 Provider credentials stay in environment variables or in the configured secret
 provider. Saved UI settings may select endpoints and models, but they do not
@@ -162,7 +162,8 @@ process:
 | UI provider and tier settings | `.agentic_ui_settings.json` at the repository root (override with `AGENTIC_UI_SETTINGS_PATH`) | No remote settings backend |
 
 Do not assume that configuring Redis makes every type of state shared between
-workers. See [Configuration](configuration.md#redis-and-replay-storage) for the
+workers, because authentication lockouts and saved UI settings have no shared
+backend. See [Configuration](configuration.md#redis-and-replay-storage) for the
 settings that select each backend.
 
 ## Core protocols
@@ -200,5 +201,5 @@ listed here.
 | Design decisions | [ADR index](adr/ADR-INDEX.md) |
 
 ADRs (architecture decision records) are a historical record of why each design
-was chosen. Do not rewrite an accepted ADR to describe a later design. Add a new
-ADR that supersedes it instead, and update the index.
+was chosen, so do not rewrite an accepted ADR to describe a later design. Add a
+new ADR that supersedes it instead, and update the index.

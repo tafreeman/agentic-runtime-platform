@@ -18,18 +18,36 @@ the timeout and concurrency configuration, a step's own deadline, the workflow
 deadline taken one event at a time (the deadline fires, each cancelled task is
 collected or abandoned, results are recorded) and the code-execution child.
 Each definition takes an `Engine`: `.asIs` is the Python at 9beeb37a, `.fixed`
-the change proposed on branch `timeout_fix`. Three of the five guarantees are
+the change merged in #474, which `main` now runs. Three of the five guarantees are
 false for `.asIs`; the counterexamples are theorems named `asis_...` and each
-has a failing test in `tests/engine/test_timeout_guarantees.py` on that branch.
+has a regression test in
+`agentic-workflows-v2/tests/engine/test_timeout_guarantees.py`.
 What these files leave out is in `MODEL_GAPS.md`; the statements and their
 status are in `TIMEOUT_PROOFS_REPORT.md` at the repository root. No replay ties
 the new events to the engine.
+
+## Integrity library
+
+`Integrity.lean` proves four lemmas about a model of the integrity step in
+`agentic_v2/engine/integrity_step.py` and of tool-name lookup:
+
+| Lemma | Module | Statement |
+|---|---|---|
+| L1 | `Integrity.VerdictGate` | With the hard gate on, an integrity result other than `pass` stops the composite from passing |
+| L2 | `Integrity.CleanRate` | The clean pass rate is never above the raw pass rate |
+| L3 | `Integrity.Severity` | Adding a flag never lowers severity |
+| L4 | `Integrity.Allowlist` | An unknown tool name fails closed, and only requested, registered tools are bound |
+
+These are proofs about the model. `integrity-replay` compares it with the Python on
+the cases in `tests/engine/test_integrity_lean_replay.py`, when
+`ARP_LEAN_REPLAY=1`.
 
 ## Run
 
 Install the toolchain with [elan](https://github.com/leanprover/elan), which
 reads `lean-toolchain`. From this directory, `lake build` checks every theorem
-and builds `.lake/build/bin/replay` (`replay.exe` on Windows). The build fails
+and builds `replay` and `integrity-replay` under `.lake/build/bin/` (with `.exe`
+on Windows). The build fails
 if any declaration uses `sorry` (`warningAsError` in `lakefile.toml`) or if a
 theorem's axioms differ from its `#guard_msgs` pin at the end of
 `Scheduler.lean`. `lake env leanchecker Scheduler Scheduler.Validate

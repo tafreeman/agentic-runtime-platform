@@ -39,7 +39,7 @@ providers, so a ready server can still fail every model call.
   state.
 - Treat model and evaluator output as untrusted data at system boundaries.
 
-See [troubleshooting](troubleshooting.md) when one of these checks fails. It
+When one of these checks fails, see [troubleshooting](troubleshooting.md), which
 covers startup, API, model, workflow and UI problems.
 
 ## Related references

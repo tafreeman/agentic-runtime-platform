@@ -49,8 +49,17 @@ From the repository root:
 python -m pip install -e .
 ```
 
-The root package requires Python 3.11 or newer and installs the `anthropic` and
-`openai` SDKs. A few features need packages it does not declare:
+The root package requires Python 3.11 or newer, and the base install leaves out
+the optional clients. Name an extra when you need one, as in
+`python -m pip install -e ".[llm]"`:
+
+| Extra | Installs | Needed for |
+| --- | --- | --- |
+| `llm` | `anthropic`, `openai` | Claude, OpenAI, and Azure OpenAI calls |
+| `langchain` | `langchain-core` | The repository analyzer |
+| `media` | `numpy` | Local image and audio work |
+
+A few features need packages that no extra declares:
 
 - Local ONNX models need the `onnxruntime-genai` package that matches your
   hardware.

@@ -1,8 +1,9 @@
 # Fullstack generation problem set
 
-Five small feature specs for the `fullstack_generation` workflow. Each one
-tests a different thing a generated app has to get right. The default dataset
-has one fullstack case; this set gives the live gate more to go on.
+These are five small feature specifications for the `fullstack_generation` workflow,
+and each one tests a different thing a generated application has to get right. The
+default dataset has one fullstack case, so this set gives the live evaluation gate more
+evidence to go on.
 
 | Case | Stack | What it tests |
 | --- | --- | --- |
@@ -12,21 +13,22 @@ has one fullstack case; this set gives the live gate more to go on.
 | `fullstack_contact_form_v1` | react, express, postgres | A Node backend, validation errors shown in the UI, ordering |
 | `fullstack_tagged_bookmarks_v1` | react, fastapi, postgres | A one-to-many relation, a filter query and a two-table migration |
 
-The specs stay small on purpose. A bigger spec made `generate_api` spend its
-whole token budget on reasoning and return no code (see the note on the
+The specifications stay small on purpose, because a bigger one made `generate_api`
+spend its whole token budget on reasoning and return no code (see the note on the
 default fullstack case).
 
 ## Running it
 
-Mocked, with no key. This scores the shared no-LLM golden in `../default`,
-because the DAG's shape does not depend on the spec:
+Run it mocked first, with no key. This scores the shared no-LLM golden in `../default`,
+because the shape of the step graph does not depend on the specification:
 
 ```powershell
 $env:AGENTIC_NO_LLM = "1"
 python scripts/eval_gate.py --cases datasets/fullstack/golden_cases.json --threshold 0.80
 ```
 
-Live, against a real model. Each case runs three times and the median counts:
+Then run it live, against a real model. Each case runs three times and the median
+counts:
 
 ```powershell
 Remove-Item Env:AGENTIC_NO_LLM -ErrorAction SilentlyContinue
@@ -42,9 +44,8 @@ and dashboard use for named workflows, so use it to score what a user gets.
 checks outputs and builds, but it doesn't report truncated answers or maxed
 tool loops; those warnings come from the native engine's logs.
 
-Both run in CI. `eval-golden-gate` runs the mocked set on every PR. The
-nightly `eval-live-gate` runs the live set on `langchain` after the default
-one.
+Both run in CI. `eval-golden-gate` runs the mocked set on every pull request, and the
+nightly `eval-live-gate` runs the live set on `langchain` after the default one.
 
 ## What fails a live case
 
@@ -57,7 +58,7 @@ step in the median run:
 - generates a `.py` file that does not compile or a `.json` file that does
   not parse.
 
-Other suffixes (`.tsx`, `.sql`, `.vue`) are not checked; that needs a
+Other suffixes (`.tsx`, `.sql`, `.vue`) are not checked, because that needs a
 toolchain the gate does not have. Denied tool calls, tool loops that hit
 their limit and answers cut off at `max_tokens` are listed under each case
 and in the job summary, pass or fail.

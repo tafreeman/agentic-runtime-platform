@@ -1,7 +1,7 @@
 # Backend Response Fixtures
 
 These JSON files are **synthetic regression oracles** for the
-ADR-023 Option A migration (see `docs/adr/ADR-023-migration-notes.md`,
+ADR-023 Option A migration (see `docs/adr/drafts/ADR-023-migration-notes.md`,
 phase P0).
 
 ## What they are

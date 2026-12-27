@@ -35,20 +35,20 @@ behind that shape.
 
 ## `app_improvement_review`
 
-Builds a shared, evidence-cited inventory of an existing application, then runs
-six independent reviews in parallel: architecture, product/UX,
-reliability/security, delivery/maintainability, performance/cost, and a
-clean-sheet rethink. A challenge step removes unsupported claims and preserves
-disagreements before the workflow calculates a weighted current-state score,
-ranks changes, and produces a phased roadmap with success metrics and kill
-criteria. The inventory and review steps use only read-only tools (`file_read`,
-`file_list`, `search_files` and `code_analyze`), and you must set
+This workflow builds a shared, evidence-cited inventory of an existing
+application, then runs six independent reviews in parallel: architecture,
+product/UX, reliability/security, delivery/maintainability, performance/cost,
+and a clean-sheet rethink. A challenge step removes unsupported claims and
+preserves disagreements before the workflow calculates a weighted current-state
+score, ranks changes, and produces a phased roadmap with success metrics and
+kill criteria. The inventory and review steps use only read-only tools
+(`file_read`, `file_list`, `search_files` and `code_analyze`), and you must set
 `AGENTIC_FILE_BASE_DIR` to the directory you want reviewed, because the file
 tools refuse every read without it and also refuse paths outside it.
 
-Run it with the default `langchain` adapter. The native adapter has no `file_list`
-tool, so its review steps find files under `app_path` only by searching their
-contents.
+Run it with the default `langchain` adapter. The native adapter has no
+`file_list` tool, so there the review steps find files under `app_path` only by
+searching their contents.
 
 - **Pattern:** Evidence baseline → six-way fan-out → challenge → score → roadmap
 - **Steps:** `inventory_app` → (`architecture_lens` ‖ `product_ux_lens` ‖
@@ -105,12 +105,12 @@ unless `review_depth` is `quick`, in which case the run ends at the review.
 
 ## `bug_resolution`
 
-Takes a defect from report to proposed fix. Triage parses the code file's
-structure without calling a model, root-cause analysis matches the bug report
-against it, and the fix step generates a code patch. The regression-check step
-then reviews the fix for likely regressions, and the verification step writes
-the human-readable report, but when `resolution_depth` is `quick` the workflow
-skips both of those steps and stops at the fix.
+This workflow takes a defect from report to proposed fix. Triage parses the
+code file's structure without calling a model, root-cause analysis matches the
+bug report against it, and the fix step generates a code patch. The
+regression-check step then reviews the fix for likely regressions, and the
+verification step writes the human-readable report, but when `resolution_depth`
+is `quick` the workflow skips both of those steps and stops at the fix.
 
 - **Pattern:** Sequential with verification
 - **Steps:** `triage` → `root_cause_analysis` → `generate_fix` → `regression_check` → `generate_verification`
@@ -147,9 +147,9 @@ The final assembly step packages the merged code, and the workflow's
 
 ## `iterative_review`
 
-Demonstrates `loop_until:` and `loop_max:`, which together bound a
-review-rework cycle so it cannot loop forever. The review step runs again until
-it approves the work or reaches `max_review_rounds` (default 2), and an
+This workflow demonstrates `loop_until:` and `loop_max:`, which together bound
+a review-rework cycle so it cannot loop forever. The review step runs again
+until it approves the work or reaches `max_review_rounds` (default 2), and an
 `escalation_notice` step runs when the loop ends without approval.
 
 - **Pattern:** Bounded loop with rework gate
@@ -163,9 +163,9 @@ it approves the work or reaches `max_review_rounds` (default 2), and an
 
 ## `conditional_branching`
 
-Demonstrates the `when:` condition. After parsing requirements, the workflow
-runs only `quick_review` when `review_depth` is `quick`, and otherwise runs the
-deep analysis and security scan. A deployment-readiness step is added when
+This workflow demonstrates the `when:` condition. After parsing requirements,
+it runs only `quick_review` when `review_depth` is `quick`, and otherwise runs
+the deep analysis and security scan. A deployment-readiness step is added when
 `target_env` is `production` and the depth is not `quick`, and the final step
 combines the outputs from whichever branches ran.
 
@@ -203,14 +203,14 @@ which defaults to `0.66`, so a split vote skips the summary.
 Five persona judges (verification, concurrency, pragmatist, governance,
 adversary) review proposed implementation plans. A `brief` step reads the plan
 documents and emits a candidate slate plus a shared domain brief. Each judge
-then researches the slate against the repo and the web and proposes alternatives
-the plans missed. An `extend_slate` step merges equivalent alternatives into
-shared `ALT-` ids, and each judge names a first candidate from that extended
-slate. A tier-0 vote picks the panel's
-first candidate; when it meets `min_agreement`, every judge rules APPROVE,
-REVISE or REJECT on that one candidate, a second tier-0 vote tallies the
-rulings, and a synthesis step writes the ranked report with dissent. A split
-ruling is reported with `approval_met` false, never as a decision.
+then researches the slate against the repo and the web and proposes
+alternatives the plans missed. An `extend_slate` step merges equivalent
+alternatives into shared `ALT-` ids, and each judge names a first candidate
+from that extended slate. A tier-0 vote picks the panel's first candidate, and
+when it meets `min_agreement`, every judge rules APPROVE, REVISE or REJECT on
+that one candidate, a second tier-0 vote tallies the rulings, and a synthesis
+step writes the ranked report with dissent. A split ruling is reported with
+`approval_met` false, never as a decision.
 
 - **Pattern:** Persona judges, research, two votes
 - **Steps:** `brief` → `research_*` ×5 → `extend_slate` → `verdict_*` ×5 →

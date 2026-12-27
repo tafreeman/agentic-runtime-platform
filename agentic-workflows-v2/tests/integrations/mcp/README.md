@@ -1,16 +1,14 @@
 # MCP integration tests
 
-This directory tests the repository's MCP client library with mocks, local
-temporary files, and a small server that runs on the same machine. It needs no
-network and no third-party MCP server.
-
-From the repository root:
+This directory tests the repository's MCP (Model Context Protocol) client library with
+mocks, local temporary files, and a small server that runs on the same machine, so it
+needs no network and no third-party MCP server. From the repository root:
 
 ```powershell
 python -m pytest agentic-workflows-v2\tests\integrations\mcp -q
 ```
 
-Run one area:
+While you work on one part of the client, run only the file that covers it:
 
 ```powershell
 python -m pytest `
@@ -18,7 +16,7 @@ python -m pytest `
   -q
 ```
 
-Coverage:
+The files split the client by behavior:
 
 | File | Behavior |
 | --- | --- |
@@ -42,5 +40,5 @@ When adding a test:
 - assert the structured error envelope, not only its display text;
 - cover valid empty results separately from access or protocol failures.
 
-The current suite does not cover third-party MCP servers. Those tests need an
+The current suite does not cover third-party MCP servers, and tests for those need an
 opt-in marker, bounded timeouts, and credential isolation.

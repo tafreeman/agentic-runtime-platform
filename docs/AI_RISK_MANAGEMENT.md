@@ -46,15 +46,17 @@ that live outside this codebase.
 **Repository controls**
 
 - Workflow rubrics and the `agentic-v2-eval` package can score recorded output.
-- `code_artifact` contracts can reject empty, unsafe, or placeholder code
-  artifacts.
+- Every shipped workflow declares an artifact contract for each step handoff. The
+  contracts reject empty or missing values, and `code_artifact` also rejects
+  unsafe paths and placeholder code.
 - Bounded review loops and consensus workflows provide examples of additional
   checks.
 - Provider failures can move to a configured fallback model.
 
 **Limits**
 
-- Artifact contracts are opt-in and currently cover code artifacts only.
+- Artifact contracts are optional in workflows you write. They check that a value
+  is present and well formed, not that it is right.
 - A successful model call does not prove that its answer is correct.
 - Switching to a fallback model can change output behavior.
 - The repository does not continuously test provider model changes against a
@@ -139,7 +141,7 @@ procedure.
 - The loader validates graph structure, dependencies, cycles, expressions,
   evaluation configuration, and artifact-contract bindings.
 - Required workflow outputs that cannot be resolved are recorded.
-- Code-artifact contracts validate supported generated-code boundaries.
+- Artifact contracts validate step inputs and outputs, including generated code.
 
 **Limits**
 

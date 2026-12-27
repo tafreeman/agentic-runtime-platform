@@ -1,6 +1,7 @@
 # Runtime package map
 
-Use this map to find the owner of a change before editing.
+Use this map to find the package that owns a change before you edit it, so new code
+lands next to the code it belongs with.
 
 ## Top level
 
@@ -9,7 +10,8 @@ Use this map to find the owner of a change before editing.
 | `agentic_v2/` | Installable Python runtime |
 | `ui/` | React/Vite dashboard and browser tests |
 | `tests/` | Python unit, integration, contract, and runtime tests |
-| `examples/` | Small runnable Python examples |
+| `examples/` | Small Python examples |
+| `evals/` | The `swe_ab` SWE-bench study |
 | `docs/` | Package-specific guides and ADRs |
 | `schemas/` | Workflow and trusted-model JSON Schemas |
 | `scripts/` | Contract and schema generators |
@@ -37,7 +39,6 @@ artifacts.
 | `governance/` | Approval and escalation |
 | `integrations/` | MCP, LangChain, telemetry, and related bridges |
 | `langchain/` | LangGraph workflow compiler and model integration |
-| `memoryctl/` | Memory control helpers |
 | `middleware/` | Request and response middleware |
 | `models/` | Routing, clients, statistics, and model tiers |
 | `prompts/` | Runtime persona prompts |
@@ -60,4 +61,5 @@ artifacts.
   model first.
 
 Read the repository [architecture guide](../../docs/ARCHITECTURE.md) and the
-relevant ADR before introducing a cross-package dependency.
+relevant architecture decision record (ADR) before introducing a cross-package
+dependency.

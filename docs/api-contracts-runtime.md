@@ -1,10 +1,12 @@
 # Runtime API contracts
 
-The runtime backend routes used by the dashboard and other clients. In the
-standard development setup the base URL is `http://localhost:8010`.
+This page lists the runtime backend routes that the dashboard and other clients
+use, with notes on the ones whose behavior isn't obvious from the schema. In the
+standard development setup the base URL is `http://localhost:8010`, and a running
+server describes itself at these addresses:
 
-- OpenAPI document: `GET /openapi.json`. It is the source of truth for request
-  and response schemas.
+- OpenAPI document: `GET /openapi.json`, the source of truth for request and
+  response schemas
 - Swagger UI: `GET /docs`
 - ReDoc: `GET /redoc`
 
@@ -17,10 +19,10 @@ the key in one of the following request headers:
 The `/api/health` prefix (including `/api/health/ready`), `/docs`,
 `/openapi.json`, and `/redoc` skip API-key authentication. Every path outside
 `/api/` also skips it, which includes the static UI, `/metrics`, and `/ws/*`,
-although the WebSocket handlers authenticate for themselves. For OIDC
-(OpenID Connect), see [Configuration](configuration.md#http-authentication).
-[Server internals](deep-dive-server.md) explains how authentication, throttling,
-and sanitization work.
+although the WebSocket handlers authenticate for themselves.
+[Configuration](configuration.md#http-authentication) covers OIDC (OpenID
+Connect), and [Server internals](deep-dive-server.md) explains how
+authentication, throttling, and sanitization work.
 
 ## Route map
 
@@ -60,9 +62,8 @@ and sanitization work.
 
 The server persists provider and tier configuration in
 `.agentic_ui_settings.json` at the repository root, and you can override that
-location with
-`AGENTIC_UI_SETTINGS_PATH`. Secrets stay in environment variables, and the
-settings API never returns secret values.
+location with `AGENTIC_UI_SETTINGS_PATH`. Secrets stay in environment variables,
+and the settings API never returns secret values.
 
 ### Model finder
 
@@ -139,8 +140,9 @@ extra and returns `503` without it.
 
 ### `POST /api/chat`
 
-Streams model inference incrementally over SSE (server-sent
-events). Your request body must specify exactly one of `model` or `tier`:
+Streams model inference incrementally over SSE (server-sent events), so a client
+can show tokens as they arrive. Your request body must specify exactly one of
+`model` or `tier`:
 
 ```json
 {"model": "lmstudio:qwen2.5-0.5b-instruct", "messages": [{"role": "user", "content": "Reply with ok"}], "temperature": 0.2}
@@ -158,8 +160,8 @@ data: {"type":"done","model":"lmstudio:qwen2.5-0.5b-instruct"}
 ```
 
 Provider failures arrive as terminal `error` events inside a stream that has an
-HTTP `200` status. Validation failures return `422`, and missing LangChain
-extras return `503`.
+HTTP `200` status, so check the events as well as the status code. Validation
+failures return `422`, and missing LangChain extras return `503`.
 [UI API integration](ui/api-integration.md#chat-and-multimodal-wire-format)
 describes the message parts and media events.
 
@@ -168,11 +170,10 @@ describes the message parts and media events.
 Both endpoints accept either `document` (a JSON object) or `yaml_text` (raw
 YAML) as the workflow definition. The `validate` endpoint also compiles
 the dependency graph, which detects cycles and missing dependencies, without
-saving anything. The `PUT` endpoint
-clears the workflow configuration cache after saving. Errors are `404` if the
-workflow file is missing, `422` when parsing or validation fails (the detail
-holds the schema errors), and `503` when the definitions directory is not
-writable.
+saving anything. The `PUT` endpoint clears the workflow configuration cache after
+saving, and it creates the file if the name is new. Errors are `422` when the
+name is invalid or parsing or validation fails (the detail holds the schema
+errors), and `503` when the definitions directory is not writable.
 
 ### `POST /api/run`
 
@@ -206,14 +207,16 @@ Starts a workflow in a background task and returns immediately.
 | `model_override` | string | No | `null` | Full prefixed model id applied to every step (max 200 characters; `langchain` adapter only, else `422`) |
 | `model_pack` | `{id, version}` | No | `null` | Immutable model-pack reference (`langchain` adapter only; validated at submit time) |
 | `evaluation` | object | No | `null` | Evaluation settings |
-| `execution_profile` | object | No | `null` | Runtime controls |
+| `execution_profile` | object | No | `null` | Runtime controls; validated but not applied yet (see below) |
 
 The `evaluation` object accepts `enabled` (default `false`), `enforce_hard_gates` (default
 `true`), `dataset_source` (`none`, `repository`, or `local`), `dataset_id`,
 `local_dataset_path`, `sample_index` (0 or more), `rubric_id`, and the
 deprecated `rubric`.
 
-The `execution_profile` object accepts the following runtime control fields:
+The `execution_profile` object accepts the fields below. The server checks their
+types but does not pass them to either engine, so setting `runtime` to `docker`
+does not isolate a run, and `max_duration_minutes` does not stop one:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
@@ -228,9 +231,10 @@ A successful submission returns the response
 | Status | Cause |
 |---|---|
 | `400` | A workflow input value was blocked by the sanitization policy |
+| `404` | No workflow has that name |
 | `409` | `run_id` is already in use |
-| `422` | Unknown adapter; invalid `run_id`; a required input missing or empty; `model_override` or `model_pack` with a non-`langchain` adapter; or an invalid model pack |
-| `500` | Unexpected server error. An unknown workflow name currently also surfaces as `500`, with the available names in `detail` |
+| `422` | Unknown adapter; invalid workflow name or `run_id`; a required input missing or empty; an input that names a file outside `AGENTIC_FILE_BASE_DIR`; `model_override` or `model_pack` with a non-`langchain` adapter; or an invalid model pack |
+| `500` | Unexpected server error, including a workflow file that cannot be parsed |
 | `501` | LangChain extras not installed (`adapter="langchain"`) |
 | `503` | Sanitization layer not initialized |
 
@@ -250,7 +254,7 @@ the criterion scores, hard-gate results, and floor violations.
 
 ```json
 {
-  "filename": "code_review-a3f12b89-2026-05-01.json",
+  "filename": "20260501T093000123456Z_code_review_code_review-a3f12b89_success.json",
   "run_id": "code_review-a3f12b89",
   "workflow_name": "code_review",
   "status": "success",
@@ -273,9 +277,11 @@ The example response above is abridged.
 
 ### `GET /api/runs/{run_id}/stream` (SSE)
 
-Provides a `text/event-stream` of execution events for a running
-or recently finished run that belongs to the caller's tenant. A request for an
-unknown run, or for another tenant's run, returns `404`.
+Provides a `text/event-stream` of the events that a run emits after you connect.
+It does not replay earlier events, so a stream opened after the run has finished
+only sends keepalives. Use the WebSocket when you need the events you missed, or
+`GET /api/runs/{filename}` for a finished run. A request for an unknown run, or
+for another tenant's run, returns `404`.
 
 ```text
 data: {"type": "workflow_start", "run_id": "...", "workflow_name": "code_review", "timestamp": "..."}
@@ -291,20 +297,21 @@ evaluation pending.
 
 ### `WS /ws/execution/{run_id}`
 
-Delivers workflow execution events in real time. Use it instead of SSE when your
+Delivers workflow execution events in real time, so use it instead of SSE when your
 client wants events as they happen and also needs reconnection support. The
 server handles each connection in the following order:
 
 1. The server checks the browser `Origin` header when one is present.
 2. It validates the API key from `Authorization: Bearer <key>` or
-   `X-API-Key: <key>`. Query-string tokens are rejected.
+   `X-API-Key: <key>`, and it rejects query-string tokens.
 3. It resolves the caller's tenant and confirms the run exists for it. The
    socket does not start a run, so connect after `POST /api/run`.
 4. It accepts the connection (with tracing on, the first message carries the
    W3C trace context) and replays up to 500 buffered events.
-5. It then streams live events. Anything the client sends is ignored.
-6. On disconnect the connection is removed. The replay buffer stays until
-   `clear_buffer()` is called.
+5. It then streams live events, and it ignores anything the client sends.
+6. On disconnect the connection is removed. The replay buffer is cleared
+   `REPLAY_STORE_RETENTION_SECONDS` (default 3600) after the run's `workflow_end`
+   or `error` event.
 
 The server closes a rejected connection with code `1008` when the origin is not
 allowed, the key is in the query string, or the key is invalid or missing. It
@@ -342,9 +349,9 @@ per-field errors, each of which has `loc`, `msg`, and `type` properties.
 | 503 | External dependency unavailable (provider probe failed, directory not writable), or the sanitization layer is not initialized |
 
 Rate limits default to `60/minute` per IP address, and you can configure them
-with `AGENTIC_RATE_LIMIT_DEFAULT`. The limits are tracked in-process only. See
-[Server internals](deep-dive-server.md) and
-[ADR-018](adr/ADR-018-api-rate-limiting-and-auth-throttle.md).
+with `AGENTIC_RATE_LIMIT_DEFAULT`. They are tracked in-process only, so replicas
+do not share a count. [Server internals](deep-dive-server.md) and
+[ADR-018](adr/ADR-018-api-rate-limiting-and-auth-throttle.md) have the details.
 
 ## Wire-format drift
 

@@ -2,20 +2,19 @@
 
 ## Supported code
 
-Security fixes are applied to the repository's default branch. Older commits
-and unmaintained snapshots do not have a guaranteed support window.
+Security fixes are applied to the repository's default branch, while older
+commits and unmaintained snapshots do not have a guaranteed support window.
 
 ## Report a vulnerability
 
-Do not open a public issue for a suspected vulnerability.
+Do not open a public issue for a suspected vulnerability, because it shows the
+problem to everyone before a fix exists. Use a private
+[GitHub Security Advisory](https://github.com/tafreeman/agentic-runtime-platform/security/advisories/new)
+instead, and if that path is unavailable, contact a maintainer privately and
+ask for a secure reporting channel. Do not send exploit details, credentials,
+or private data through a public issue.
 
-Use a private
-[GitHub Security Advisory](https://github.com/tafreeman/agentic-runtime-platform/security/advisories/new).
-If that path is unavailable, contact a maintainer privately and ask for a
-secure reporting channel. Do not send exploit details, credentials, or private
-data through a public issue.
-
-Include:
+So that a maintainer can reproduce the problem, include:
 
 - the affected component and version or commit;
 - the required configuration and deployment assumptions;
@@ -26,10 +25,12 @@ Include:
 
 Maintainers will confirm receipt, assess scope and severity, coordinate a fix,
 and agree on disclosure timing with the reporter. Response time depends on
-maintainer availability and issue complexity; this project does not publish a
-support SLA.
+maintainer availability and issue complexity, and this project does not publish
+a support SLA (a guaranteed response time).
 
 ## Contributor requirements
+
+When you change this repository:
 
 - Never commit credentials, provider tokens (including Windows Limited Access
   Feature unlock tokens), private keys, or private datasets.
@@ -50,5 +51,5 @@ See:
 - [Supply-chain security](docs/SUPPLY_CHAIN.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
 
-These guides describe source controls and deployment responsibilities. They
+These guides describe source controls and deployment responsibilities, and they
 are not a compliance certification or penetration-test result.

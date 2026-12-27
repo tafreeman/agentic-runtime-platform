@@ -4,9 +4,9 @@ This directory compares API acceptance performance with one and several
 FastAPI replicas and tests the Redis circuit-breaker counter store with
 concurrent writers.
 
-It uses Docker Compose, nginx, Redis, and the `grafana/k6` image. The backend
-runs with `AGENTIC_NO_LLM=1`, the native adapter, and API rate limiting
-disabled.
+It uses Docker Compose, nginx, Redis, and the `grafana/k6` image for load generation.
+The backend runs with `AGENTIC_NO_LLM=1`, the native adapter, and API rate limiting
+disabled, so no request calls a model provider.
 
 ## Evidence boundaries
 
@@ -17,7 +17,7 @@ The harness produces two separate results:
   production Redis compare-and-swap save path.
 
 In the currently committed capture, accepted background runs did not reach the
-model client and did not create circuit-breaker keys. The direct probe, not the
+model client and did not create circuit-breaker keys, so the direct probe, not the
 HTTP workload, is the counter-consistency evidence.
 
 ## Requirements
@@ -26,8 +26,8 @@ HTTP workload, is the counter-consistency evidence.
 - Bash;
 - enough local resources for the selected replica count.
 
-On Windows, run the script from Git Bash or WSL. No provider key or cloud
-account is required.
+On Windows, run the script from Git Bash or WSL. The harness runs entirely on your own
+machine, so no provider key or cloud account is required.
 
 ## Run
 
@@ -50,20 +50,20 @@ The script:
 7. captures readiness responses;
 8. removes the stack and volumes.
 
-Set `KEEP_UP=1` to leave the stack running for diagnosis:
+Set `KEEP_UP=1` to skip that last step and leave the stack running for diagnosis:
 
 ```bash
 KEEP_UP=1 bash load/run_load.sh 3
 ```
 
-Later cleanup:
+When the diagnosis is finished, remove the containers and volumes yourself:
 
 ```bash
 docker compose -f load/docker-compose.load.yml down -v
 ```
 
-The load balancer is published on host port `8088` while the stack is up.
-Backend replica ports are not published.
+The load balancer is published on host port `8088` while the stack is up, but backend
+replica ports are not published.
 
 ## Results
 
@@ -82,7 +82,8 @@ inspect the summaries and command output before treating a run as valid.
 
 ## Regenerate the report
 
-`docs/load-report.md` is generated. Do not edit it manually.
+`docs/load-report.md` is generated from those result files, so do not edit it
+manually. Regenerate it with this command:
 
 ```powershell
 python scripts/build_load_report.py
@@ -93,10 +94,10 @@ Then run the normal documentation checks and strict site build.
 ## Configuration
 
 The k6 scripts accept environment values such as `BASE_URL`, `WORKFLOW`,
-`ADAPTER`, `REPLICAS`, `TARGET_RUNS`, and `ARRIVAL_RATE`. The direct probe uses
+`ADAPTER`, `REPLICAS`, `TARGET_RUNS`, and `ARRIVAL_RATE`, while the direct probe uses
 `CAS_TORTURE_WORKERS`, `CAS_TORTURE_FAILURES`, and `CAS_TORTURE_MODEL`.
 
-Change one experimental variable at a time when comparing runs. Record Docker
+Change one experimental variable at a time when comparing runs, and record Docker
 versions, host resources, replica count, and the exact commit with the result.
 
 ## Files

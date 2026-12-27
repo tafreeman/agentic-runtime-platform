@@ -1,7 +1,8 @@
 # Runtime package development
 
-Use the repository-level [development guide](../../docs/development-guide.md)
-for workspace setup and broad checks. This page lists package-local commands.
+This page lists the package-local commands for developing the runtime. Use the
+repository-level [development guide](../../docs/development-guide.md) for workspace
+setup and broad checks.
 
 ## Install
 
@@ -11,7 +12,7 @@ From `agentic-workflows-v2`:
 python -m pip install -e ".[dev,server,langchain]"
 ```
 
-The root `agentic-runtime-tools` package must already be installed. The normal
+The root `agentic-runtime-tools` package must already be installed, and the normal
 repository setup handles both:
 
 ```text
@@ -29,7 +30,7 @@ python -m uvicorn agentic_v2.server.app:app `
   --reload
 ```
 
-Health routes:
+Once the server is running, confirm its status through the health routes:
 
 - `http://127.0.0.1:8010/api/health`
 - `http://127.0.0.1:8010/api/health/ready`
@@ -55,7 +56,8 @@ agentic validate code_review
 agentic run code_review --dry-run
 ```
 
-Deterministic smoke test from the repository root:
+To execute a workflow without provider credentials, run the deterministic smoke test
+from the repository root:
 
 ```powershell
 $env:AGENTIC_NO_LLM = "1"
@@ -71,7 +73,7 @@ From the repository root:
 python -m pytest agentic-workflows-v2/tests -q
 ```
 
-Coverage:
+Add coverage to list the lines your tests miss:
 
 ```text
 python -m pytest agentic-workflows-v2/tests `
@@ -79,7 +81,7 @@ python -m pytest agentic-workflows-v2/tests `
   --cov-report=term-missing
 ```
 
-UI:
+The UI has separate tests, coverage, and a production build:
 
 ```text
 npm --prefix agentic-workflows-v2/ui test
@@ -89,7 +91,8 @@ npm --prefix agentic-workflows-v2/ui run build
 
 ## Validate package documentation and contracts
 
-From the repository root:
+After editing documentation, verify that the local paths it names still exist. From
+the repository root:
 
 ```text
 python agentic-workflows-v2/scripts/check_docs_refs.py
@@ -114,5 +117,5 @@ npm --prefix ui run build
 These are generated outputs and normally should not be committed.
 
 For environment variables, use the central
-[configuration reference](../../docs/configuration.md). For failures, use
-[troubleshooting](../../docs/operations/troubleshooting.md).
+[configuration reference](../../docs/configuration.md), and if something fails, start
+with [troubleshooting](../../docs/operations/troubleshooting.md).

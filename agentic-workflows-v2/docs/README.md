@@ -1,7 +1,7 @@
 # Runtime package documentation
 
-Start with the package [README](../README.md) for installation and a first
-command.
+These pages explain the internals of the runtime package. Start with the package
+[README](../README.md) for installation and a first command.
 
 ## Guides in this directory
 
@@ -13,7 +13,7 @@ command.
 | [Model layer](MODEL_LAYER.md) | Model identifiers, routing, and clients |
 | [Node configuration overlay](NODE_CONFIG_OVERLAY.md) | Per-step model overrides |
 | [Repository map](REPO_MAP.md) | Directory ownership |
-| [Development](../DEVELOPMENT.md) | Setup, tests, and generated files |
+| [Development](DEVELOPMENT.md) | Setup, tests, and generated files |
 
 Tutorials:
 
@@ -22,18 +22,19 @@ Tutorials:
 - [Creating an agent](tutorials/creating_agent.md)
 
 The repository-level [documentation site](../../docs/index.md) is the
-canonical operator and contributor guide. It covers configuration, deployment,
+canonical operator and contributor guide, and it covers configuration, deployment,
 security, evaluation, troubleshooting, and known limitations.
 
 ## Historical documents
 
-The `adr/` directory records decisions as they were made. Do not rewrite an
-accepted ADR to describe newer behavior. Add a superseding ADR or current
-guide instead.
+The `adr/` directory holds architecture decision records (ADRs), which record
+decisions as they were made. Do not rewrite an accepted ADR to describe newer
+behavior. Add a superseding ADR or current guide instead.
 
 ## Validate changes
 
-From the repository root:
+These checks catch broken local paths, stale statistics, and ADR statuses that
+disagree with the index. From the repository root:
 
 ```powershell
 python agentic-workflows-v2/scripts/check_docs_refs.py

@@ -4,11 +4,34 @@ Check this page before you upgrade, because it lists the breaking changes since 
 
 ---
 
-## 1. Workflow steps must meet a contract, and file access is held to the base folder (2026-12-21)
+## 1. The root package is `agentic-runtime-tools`, and its clients are extras (2026-12-26)
 
 ### What changed
 
-- Every shipped workflow declares a contract for each step output and for each input that comes from another step. A step whose answer breaks one is asked again and then fails, on both engines. With `AGENTIC_NO_LLM=1` only `code_artifact` contracts apply. See [ADR-052](adr/ADR-052-typed-step-artifact-contracts.md).
+- The distribution that the repository root installs was called `agentic-tools`. It is now `agentic-runtime-tools`, because another project owns the old name on PyPI. The import package is still `tools`, so no import changes. Neither this package nor the two that depend on it are published on PyPI.
+- Since 2026-12-21, `anthropic` and `openai` (the `llm` extra), `langchain-core` (`langchain`) and `numpy` (`media`) are no longer installed with the base package.
+
+### What breaks
+
+- A requirements file, constraints file or `pip install` command that names `agentic-tools` now gets the unrelated PyPI project.
+- With only the base install, `LLMClient` calls to `openai:`, `azure-openai:`, `azure-foundry:` and `claude:` models raise `LLMClientError`, because the SDK is missing.
+
+### Replacement
+
+Install by path from the repository root, and name the extras you use. The `dev` extra of `agentic-workflows-v2` already asks for all three:
+
+```powershell
+python -m pip uninstall agentic-tools
+python -m pip install -e ".[llm,langchain,media]"
+```
+
+---
+
+## 2. Workflow steps must meet a contract, and file access is held to the base folder (2026-12-21)
+
+### What changed
+
+- Every shipped workflow declares a contract for each step output and for each input that comes from another step ([ADR-052](adr/ADR-052-typed-step-artifact-contracts.md)). A step whose answer breaks one is asked again and then fails, on both engines, although with `AGENTIC_NO_LLM=1` only `code_artifact` contracts apply.
 - `POST /api/run` refuses a file outside `AGENTIC_FILE_BASE_DIR`, or any file when it is unset, for the workflows that read a source file: `code_review`, `bug_resolution` and `consensus_review`.
 - The native `search` and `grep` tools are held to `AGENTIC_FILE_BASE_DIR` and refuse to run when it is unset, like the other file tools.
 - Ollama models are asked not to reason before they answer.
@@ -28,7 +51,7 @@ Set `AGENTIC_FILE_BASE_DIR` to the smallest folder that holds the files you revi
 
 ---
 
-## 2. Environment references can no longer read server secrets (2026-12-14)
+## 3. Environment references can no longer read server secrets (2026-12-14)
 
 ### What changed
 
@@ -52,7 +75,7 @@ Put a model id in a variable named for a model (for example `REVIEW_MODEL`) and 
 
 ---
 
-## 3. Step inputs that read an unknown step are rejected at load time (2026-12-08)
+## 4. Step inputs that read an unknown step are rejected at load time (2026-12-08)
 
 ### What changed
 
@@ -66,11 +89,11 @@ A workflow whose reference names a misspelled or removed step now fails to load 
 
 ### Replacement
 
-Correct the step name in the reference. To keep an optional value, wrap the reference in `coalesce(...)`, which is not checked.
+Correct the step name in the reference, or to keep an optional value, wrap the reference in `coalesce(...)`, which is not checked.
 
 ---
 
-## 4. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
+## 5. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
 
 ### What changed
 
@@ -87,7 +110,7 @@ Remove the keyword argument and the import, since the tier's local tail is alway
 
 ---
 
-## 5. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
+## 6. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
 
 ### What changed
 
@@ -103,11 +126,11 @@ Treat those fields as nullable in your consumer code and branch on `status` / `r
 
 ---
 
-## 6. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
+## 7. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
 
 ### What changed
 
-[ADR-057](adr/ADR-057-remove-rag-package.md) removed the `agentic_v2.rag` package (17 modules), the `agentic rag` CLI command group, the `[rag]` extra and `docs/rag/`. There is no deprecation shim. The standalone [groundkit](https://github.com/tafreeman/groundkit) repository is the successor.
+[ADR-057](adr/ADR-057-remove-rag-package.md) removed the `agentic_v2.rag` package (17 modules), the `agentic rag` CLI command group, the `[rag]` extra and `docs/rag/`. There is no deprecation shim, and the standalone [groundkit](https://github.com/tafreeman/groundkit) repository is the successor.
 
 ### What breaks
 
@@ -120,11 +143,11 @@ Use groundkit for retrieval and call it from a tool or a workflow step. Remove `
 
 ---
 
-## 7. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
+## 8. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
 
 ### What changed
 
-The sanitization middleware's fail-open switch no longer accepts the broad boolean synonyms. The switch controls whether requests pass through when sanitization fails. Prior to 2026-05-09, `AGENTIC_SANITIZER_FAIL_OPEN` accepted `"true"` and `"yes"` as truthy in addition to `"1"`. The current implementation (`server/middleware/__init__.py:_fail_open_enabled()`) strips surrounding whitespace and then compares strictly: **only `"1"` enables fail-open**. Any other value — including `"true"` and `"yes"` — is treated as fail-closed.
+The sanitization middleware's fail-open switch, which controls whether requests pass through when sanitization fails, no longer accepts the broad boolean synonyms. Prior to 2026-05-09, `AGENTIC_SANITIZER_FAIL_OPEN` accepted `"true"` and `"yes"` as truthy in addition to `"1"`. The current implementation (`server/middleware/__init__.py:_fail_open_enabled()`) strips surrounding whitespace and then compares strictly: **only `"1"` enables fail-open**. Any other value — including `"true"` and `"yes"` — is treated as fail-closed.
 
 ### What breaks
 
@@ -132,14 +155,14 @@ Deployments that set `AGENTIC_SANITIZER_FAIL_OPEN=true` or `AGENTIC_SANITIZER_FA
 
 ### Replacement
 
-Update deployment scripts to `AGENTIC_SANITIZER_FAIL_OPEN=1` only when
-deliberately debugging fail-open behavior. Do not use it on an exposed
-deployment. See
-[Configuration](configuration.md#file-shell-http-and-mcp-boundaries).
+Update deployment scripts to `AGENTIC_SANITIZER_FAIL_OPEN=1` only when you are
+deliberately debugging fail-open behavior, and do not use it on an exposed
+deployment. [Configuration](configuration.md#file-shell-http-and-mcp-boundaries)
+describes the switch.
 
 ---
 
-## 8. `presentation/` system extracted to standalone repo (2026-04-22)
+## 9. `presentation/` system extracted to standalone repo (2026-04-22)
 
 ### What changed
 
@@ -172,24 +195,24 @@ migration.
 
 - **Building a deck:** use the presentation system's new home, a private standalone repository.
 - **Theme data:** do not reference it from here. If a workflow needs theme data, copy it into the workflow's input payload instead of re-introducing a cross-repo dependency.
-- **Layout family names in a persona or prompt:** remove the reference. No agent in this repo authors presentation content.
+- **Layout family names in a persona or prompt:** remove the reference, because no agent in this repo authors presentation content.
 
 Reversing the extraction would take significant rework, so do not try to re-import the folder.
 
 ---
 
-## 9. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
+## 10. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
 
 ### What changed
 
-The `run` method on `AgentProtocol` (in `agentic-workflows-v2/agentic_v2/core/protocols.py`) no longer accepts or returns `Any`. Signature is now:
+The `run` method on `AgentProtocol` (in `agentic-workflows-v2/agentic_v2/core/protocols.py`) no longer accepts or returns `Any`. The signature is now:
 
 ```python
 async def run(self, input_data: object, ctx: Optional[ExecutionContext] = None) -> object:
     ...
 ```
 
-- **Motivation:** Type checkers were treating agent input and output as opaque. Tightening the annotation to `object` keeps call sites permissive while forcing downstream consumers to narrow the type intentionally.
+Type checkers were treating agent input and output as opaque. Tightening the annotation to `object` keeps call sites permissive while forcing downstream consumers to narrow the type intentionally.
 
 ### What breaks
 
@@ -217,7 +240,7 @@ If you need to narrow the type of `input_data` inside your implementation, use `
 
 ---
 
-## 10. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
+## 11. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
 
 ### What changed
 
@@ -227,9 +250,7 @@ dictionaries, and they are now a Pydantic v2 discriminated union in
 contains workflow, step, token, error, evaluation, and approval events. In your
 consumer code, read the union definition instead of copying this list.
 
-Both WebSocket broadcasts (`/ws/execution/{run_id}`) and SSE streams validate emitted events against this union before sending.
-
-- **Ratifying ADR:** [ADR-014](adr/ADR-014-pydantic-wire-format.md).
+Both WebSocket broadcasts (`/ws/execution/{run_id}`) and SSE streams validate emitted events against this union before sending. [ADR-014](adr/ADR-014-pydantic-wire-format.md) ratified the change.
 
 ### What breaks
 
@@ -260,4 +281,4 @@ External consumers of the WebSocket or SSE stream that previously accepted loose
 
 - Every breaking change gets an entry here in the same pull request that introduces the break.
 - Entries are ordered newest first, so do not reorder or combine them.
-- A replacement path must be real. If it is not written yet, delay the migration.
+- A replacement path must be real, so if it is not written yet, delay the migration.
