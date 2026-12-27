@@ -582,15 +582,45 @@ describe("ModelFinderPage", () => {
     // Finder is the default view.
     expect(await screen.findByTestId("probe-mode")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId("chat-playground-tab"));
+    const modelsTab = screen.getByRole("tab", { name: "Models" });
+    const playgroundTab = screen.getByTestId("chat-playground-tab");
+    const activePanel = screen.getByRole("tabpanel");
+    expect(activePanel).toHaveAttribute("aria-labelledby", modelsTab.id);
+    expect(modelsTab).toHaveAttribute("aria-controls", activePanel.id);
+
+    fireEvent.mouseDown(playgroundTab, { button: 0 });
 
     // The playground swaps in (its picker is fed by the same probe query)
     // and the finder sections unmount.
     expect(screen.getByTestId("chat-model-picker")).toBeInTheDocument();
     expect(screen.queryByTestId("probe-mode")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Models" }));
+    fireEvent.mouseDown(modelsTab, { button: 0 });
     expect(await screen.findByTestId("probe-mode")).toBeInTheDocument();
+
+    // Arrow-key navigation moves focus and active tab across the tablist.
+    act(() => {
+      modelsTab.focus();
+    });
+    fireEvent.keyDown(modelsTab, { key: "ArrowRight" });
+    const providersTab = screen.getByRole("tab", { name: "Providers" });
+    await waitFor(() => {
+      expect(providersTab).toHaveFocus();
+      expect(providersTab).toHaveAttribute("aria-selected", "true");
+    });
+
+    fireEvent.keyDown(providersTab, { key: "End" });
+    const hardwareTab = screen.getByRole("tab", { name: "Hardware" });
+    await waitFor(() => {
+      expect(hardwareTab).toHaveFocus();
+      expect(hardwareTab).toHaveAttribute("aria-selected", "true");
+    });
+
+    fireEvent.keyDown(hardwareTab, { key: "Home" });
+    await waitFor(() => {
+      expect(modelsTab).toHaveFocus();
+      expect(modelsTab).toHaveAttribute("aria-selected", "true");
+    });
 
     // The rescan control stays present regardless of the active tab.
     expect(

@@ -92,13 +92,26 @@ describe("DataTable structure", () => {
     expect(container.querySelector('th[scope="rowgroup"]')).toBeNull();
   });
 
-  it("marks only the selected row aria-selected", () => {
+  it("marks only the selected row with data-selected and aria-current on its link (no aria-selected on tr)", () => {
     renderTable({ selectedKey: "41f9aa02" });
     const rows = dataRows();
     expect(rows).toHaveLength(3);
-    expect(rows[1]).toHaveAttribute("aria-selected", "true");
-    expect(rows[0]).not.toHaveAttribute("aria-selected");
-    expect(rows[2]).not.toHaveAttribute("aria-selected");
+    expect(rows[1]).toHaveAttribute("data-selected", "true");
+    expect(rows[0]).not.toHaveAttribute("data-selected");
+    expect(rows[2]).not.toHaveAttribute("data-selected");
+    for (const row of rows) {
+      expect(row).not.toHaveAttribute("aria-selected");
+    }
+    expect(within(rows[1] as HTMLElement).getByRole("link")).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    expect(within(rows[0] as HTMLElement).getByRole("link")).not.toHaveAttribute(
+      "aria-current",
+    );
+    expect(within(rows[2] as HTMLElement).getByRole("link")).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
   it("right-aligns numeric columns in tabular figures and keeps the header aligned", () => {
@@ -163,8 +176,8 @@ describe("DataTable structure", () => {
   it("moves the select rail from the first cell to the row in the phone block layout", () => {
     renderTable({ stack: true, selectedKey: "41f9aa02" });
     const row = dataRows()[1] as HTMLElement;
-    expect(row.className).toContain("max-[760px]:aria-selected:shadow-");
-    expect(row.className).toContain("min-[760px]:[&[aria-selected=true]>td:first-child]:shadow-");
+    expect(row.className).toContain("max-[760px]:data-[selected=true]:shadow-");
+    expect(row.className).toContain("min-[760px]:[&[data-selected=true]>td:first-child]:shadow-");
   });
 
   it("styles the ledger variant as mono ink cells without hover", () => {

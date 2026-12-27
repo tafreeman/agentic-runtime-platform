@@ -12,6 +12,7 @@ import ModelPacksPanel from "../components/models/ModelPacksPanel";
 import ProviderPanel from "../components/settings/ProviderPanel";
 import TierBoard from "../components/settings/TierBoard";
 import { Button } from "../components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { getModelRecommendations, probeModels } from "../api/client";
 import { describeApiError } from "../lib/apiErrors";
 import type {
@@ -136,36 +137,11 @@ const MODEL_TABS: readonly ModelRouterTab[] = [
   "hardware",
 ];
 
-function TabButton({
-  label,
-  active,
-  onClick,
-  testId,
-}: Readonly<{
-  label: string;
-  active: boolean;
-  onClick: () => void;
-  testId?: string;
-}>) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      data-testid={testId}
-      aria-selected={active}
-      onClick={onClick}
-      // The active rail is state-bearing, so it uses accent-strong (>=3:1).
-      // Inset ring: the tab strip scrolls horizontally and would clip it.
-      className={`-mb-px whitespace-nowrap border-b-2 px-1 pb-3 pt-4 text-[13px] font-semibold transition-colors focus-ring-inset ${
-        active
-          ? "border-el-accent-strong text-el-ink"
-          : "border-transparent text-el-muted hover:text-el-ink"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
+const MODEL_TAB_TRIGGER_CLASS =
+  "-mb-px h-auto flex-none px-1 pb-3 pt-4 text-[13px] font-semibold text-el-muted hover:text-el-ink data-[state=active]:border-el-accent-strong data-[state=active]:text-el-ink";
+
+const MODEL_TAB_CONTENT_CLASS =
+  "min-h-0 flex-1 overflow-y-auto p-5 sm:p-8 lg:p-10 focus-ring-inset data-[state=inactive]:hidden";
 
 export default function ModelFinderPage() {
   // URL-driven tab state (contract: /models?tab=playground&model=<id>) so the
@@ -299,37 +275,57 @@ export default function ModelFinderPage() {
         </Button>
       </BTopBar>
 
-      <div className="flex items-center gap-6 overflow-x-auto border-b border-el-divider px-5 sm:px-8 lg:px-10" role="tablist" aria-label="Model router sections">
-        <TabButton
-          label="Models"
-          active={tab === "finder"}
-          onClick={() => openTab("finder")}
-        />
-        <TabButton label="Providers" active={tab === "providers"} onClick={() => openTab("providers")} />
-        <TabButton label="Tiers" active={tab === "tiers"} onClick={() => openTab("tiers")} />
-        <TabButton label="Packs" active={tab === "packs"} onClick={() => openTab("packs")} />
-        <TabButton
-          label="Playground"
-          active={tab === "playground"}
-          onClick={() => openTab("playground")}
-          testId="chat-playground-tab"
-        />
-        <TabButton label="Hardware" active={tab === "hardware"} onClick={() => openTab("hardware")} />
-      </div>
+      <Tabs
+        value={tab}
+        onValueChange={(value) => openTab(value as ModelRouterTab)}
+        className="min-h-0 flex-1 gap-0"
+      >
+        <TabsList
+          aria-label="Model router sections"
+          className="flex h-auto w-full items-center justify-start gap-6 overflow-x-auto border-b border-el-divider px-5 sm:px-8 lg:px-10"
+        >
+          <TabsTrigger value="finder" className={MODEL_TAB_TRIGGER_CLASS}>
+            Models
+          </TabsTrigger>
+          <TabsTrigger value="providers" className={MODEL_TAB_TRIGGER_CLASS}>
+            Providers
+          </TabsTrigger>
+          <TabsTrigger value="tiers" className={MODEL_TAB_TRIGGER_CLASS}>
+            Tiers
+          </TabsTrigger>
+          <TabsTrigger value="packs" className={MODEL_TAB_TRIGGER_CLASS}>
+            Packs
+          </TabsTrigger>
+          <TabsTrigger
+            value="playground"
+            data-testid="chat-playground-tab"
+            className={MODEL_TAB_TRIGGER_CLASS}
+          >
+            Playground
+          </TabsTrigger>
+          <TabsTrigger value="hardware" className={MODEL_TAB_TRIGGER_CLASS}>
+            Hardware
+          </TabsTrigger>
+        </TabsList>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-8 lg:p-10">
-        {tab === "providers" && <ProviderPanel />}
-        {tab === "tiers" && <TierBoard />}
-        {tab === "packs" && <ModelPacksPanel />}
-        {tab === "playground" && (
+        <TabsContent value="providers" className={MODEL_TAB_CONTENT_CLASS}>
+          <ProviderPanel />
+        </TabsContent>
+        <TabsContent value="tiers" className={MODEL_TAB_CONTENT_CLASS}>
+          <TierBoard />
+        </TabsContent>
+        <TabsContent value="packs" className={MODEL_TAB_CONTENT_CLASS}>
+          <ModelPacksPanel />
+        </TabsContent>
+        <TabsContent value="playground" className={MODEL_TAB_CONTENT_CLASS}>
           <ChatPlaygroundPanel
             probe={probe}
             probeLoading={probing}
             probeError={probeError ?? null}
             initialModel={initialPlaygroundModel}
           />
-        )}
-        {tab === "hardware" && (
+        </TabsContent>
+        <TabsContent value="hardware" className={MODEL_TAB_CONTENT_CLASS}>
           <div className="mx-auto max-w-5xl space-y-8">
             <div className="max-w-3xl">
               <h1 className="font-display text-[36px] font-medium leading-tight text-el-ink">Hardware</h1>
@@ -360,8 +356,8 @@ export default function ModelFinderPage() {
             />
             <HardwareOverrideForm onClose={() => openTab("finder")} />
           </div>
-        )}
-        {tab === "finder" && (
+        </TabsContent>
+        <TabsContent value="finder" className={MODEL_TAB_CONTENT_CLASS}>
         <div className="flex flex-col gap-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -569,8 +565,8 @@ export default function ModelFinderPage() {
             </p>
           ))}
         </div>
-        )}
-      </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

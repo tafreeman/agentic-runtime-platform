@@ -95,8 +95,15 @@ describe("DatasetDetailPane", () => {
       name: "Toggle dataset metadata",
     });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const closedControlsId = toggle.getAttribute("aria-controls");
+    if (closedControlsId) {
+      expect(document.getElementById(closedControlsId)).not.toBeNull();
+    }
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const openControlsId = toggle.getAttribute("aria-controls");
+    expect(openControlsId).toBeTruthy();
+    expect(document.getElementById(openControlsId!)).toBeVisible();
   });
 
   it("explains a failed sample load with the server detail and a remedy", () => {
