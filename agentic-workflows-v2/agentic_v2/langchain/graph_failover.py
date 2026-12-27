@@ -29,6 +29,7 @@ from .graph_io import (
 )
 from .models import is_retryable_model_error
 from .response_sanitization import sanitize_agent_response_text
+from .tools import UnknownToolError
 
 # Logger name kept identical to the pre-split module so existing log
 # filters and ``caplog`` targets keep matching.
@@ -240,6 +241,10 @@ def _invoke_with_failover(
                 retryable,
                 e,
             )
+            if isinstance(e, UnknownToolError):
+                # Another model would not have the tool either, and looking an
+                # MCP tool up again would ask the operator again.
+                break
 
     return {
         "agent_result": None,

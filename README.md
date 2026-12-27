@@ -67,7 +67,7 @@ people or for a long time.
 | Tool controls | Each step lists the tools it may use. Risky tools (shell, file write or delete, HTTP POST, Python execution and app builds) need approval, and with no approver set up those calls are refused. |
 | Server and dashboard | A FastAPI web server with live run events over SSE (server-sent events) and WebSocket, plus a React dashboard for workflows, runs, a workflow editor, model settings, datasets, and evaluations. |
 | Evaluation | YAML scoring rubrics, objective metrics, batch and streaming runners, optional LLM-as-judge scoring (one model grades another model's output), and reports. |
-| Integrations | OpenTelemetry tracing, Prometheus metrics, optional Redis for shared state, and an MCP (Model Context Protocol) client library for Python code. Workflows cannot call MCP tools yet. |
+| Integrations | OpenTelemetry tracing, Prometheus metrics, optional Redis for shared state, and an MCP (Model Context Protocol) client, so workflow steps can call tools on other servers after approval. |
 
 Shipped workflows live in
 [`agentic_v2/workflows/definitions`](agentic-workflows-v2/agentic_v2/workflows/definitions/).
@@ -369,11 +369,12 @@ instead, so leave `OLLAMA_API_KEY` unset if you want requests to stay local.
   `tracing` extra, with local collector configs in [`otel/`](otel/).
 - **Redis:** optional shared circuit-breaker state and stored run events across
   server copies, installed with the `redis` extra.
-- **MCP servers:** your own Python code can use the
+- **MCP servers:** with the `mcp` extra, a
+  [workflow step can call tools](docs/WORKFLOW_AUTHORING.md#mcp-tools) on servers
+  that you list in `.mcp.json`, over stdio, streamable HTTP or WebSocket. Nothing
+  starts until you register an approval provider. Your own Python code can also use the
   [MCP client](agentic-workflows-v2/agentic_v2/integrations/mcp/README.md) to
-  list and call tools, read resources and fetch prompts over stdio, streamable
-  HTTP or WebSocket once you install the `mcp` extra. The CLI, server and
-  workflows do not use the client yet.
+  read resources and fetch prompts.
 - **ExecutionKit and agentic-evalkit:** optional packages from PyPI, added
   with the `ek` and `eval` extras.
 - **Docker:** `docker-compose.yml` runs the backend, the frontend, an

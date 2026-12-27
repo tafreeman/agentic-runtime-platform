@@ -87,8 +87,8 @@ destination can still exceed the intended task. Run the service with a
 restricted operating-system identity, a dedicated writable directory, limited
 network egress, and no ambient cloud credentials.
 
-The MCP client is not wired into normal workflow execution by default. If it is
-enabled, treat every server as third-party code and every advertised tool as a
+A workflow step can call an MCP tool only when it names the tool, and both the
+first use of the server and every call need approval. Treat every server as third-party code and every advertised tool as a
 new trust boundary. Review authentication, server identity, tool schemas,
 timeouts, output handling, and the permissions of the server process.
 

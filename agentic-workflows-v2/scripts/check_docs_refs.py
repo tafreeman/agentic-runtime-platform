@@ -25,6 +25,7 @@ NON_REPO_PATHS: dict[str, str] = {
     ".claude/settings.json": "local Claude Code settings, not committed",
     ".claude/scope_guard.py": "local Claude Code hook, not committed",
     ".impeccable/hook.cache.json": "local tool state, not committed",
+    ".mcp.json": "the reader creates it to list their MCP servers",
     "PascalCase.tsx": "example of the component file naming pattern",
     "agentic_v2/workflows/execution_service.py": "proposed in a tech-debt plan",
     "cache_index.json": "written under ~/.cache by the prompts-eval cache",

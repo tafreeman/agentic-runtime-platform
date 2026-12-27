@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin
 
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import BaseTool, StructuredTool, tool
 
 if TYPE_CHECKING:
     import httpx
@@ -29,6 +29,7 @@ from ..security.url_guard import pin_request_target, validate_url_pinned
 from ..settings import get_settings
 from ..tools.builtin.shell_ops import shell_policy_error, split_command
 from ..tools.subprocess_utils import minimal_subprocess_env
+from ..tools.tool_payloads import is_mcp_tool_name, truncate_tool_result
 from ..utils.path_safety import ensure_within_base
 from ..utils.sync_bridge import run_sync
 from .tool_output_sanitization import check_tool_output, withheld_error
@@ -865,7 +866,51 @@ def get_tools_for_tier(tier: int) -> list:
 
 
 class UnknownToolError(ValueError):
-    """Raised when a workflow or caller requests tool name(s) not in ``ALL_TOOLS``."""
+    """Raised when a workflow or caller requests a tool it cannot have.
+
+    The name is not in ``ALL_TOOLS``, or it is an MCP tool that is not
+    available.
+    """
+
+
+def _load_mcp_tools(names: list[str]) -> list[BaseTool]:
+    """Return LangChain tools for the MCP tools a step names (ADR-066).
+
+    Raises:
+        UnknownToolError: If the ``mcp`` extra is not installed, or a tool or
+            its server is not available.
+    """
+    try:
+        from ..integrations.mcp.workflow_tools import (
+            McpToolUnavailableError,
+            load_mcp_tools,
+        )
+    except ImportError as e:
+        raise UnknownToolError(
+            f"Tool '{names[0]}' needs the 'mcp' extra, which is not installed: {e}"
+        ) from e
+
+    def as_langchain_tool(mcp_tool: Any) -> BaseTool:
+        # The approval gate is inside ``execute``, as for every runtime tool.
+        def call(**kwargs: Any) -> str:
+            result = run_sync(lambda: mcp_tool.execute(**kwargs))
+            text = str(result.data) if result.success else f"ERROR: {result.error}"
+            return check_tool_output(
+                mcp_tool.name, truncate_tool_result(text), from_web=True
+            )
+
+        return StructuredTool.from_function(
+            func=call,
+            name=mcp_tool.name,
+            description=mcp_tool.description,
+            args_schema=mcp_tool.input_schema,
+        )
+
+    try:
+        mcp_tools = run_sync(lambda: load_mcp_tools(names))
+    except McpToolUnavailableError as e:
+        raise UnknownToolError(str(e)) from e
+    return [as_langchain_tool(mcp_tool) for mcp_tool in mcp_tools]
 
 
 def get_tools_by_name(names: list[str]) -> list:
@@ -873,8 +918,11 @@ def get_tools_by_name(names: list[str]) -> list:
 
     Preserves deduplicated request order. Raises :class:`UnknownToolError`
     (a :class:`ValueError` subclass) if any requested name does not exist in
-    ``ALL_TOOLS`` rather than silently dropping it.
+    ``ALL_TOOLS`` rather than silently dropping it. Names that start with
+    ``mcp_`` are looked up on the configured MCP servers and come last.
     """
+    mcp_names = [name for name in names if is_mcp_tool_name(name)]
+    names = [name for name in names if not is_mcp_tool_name(name)]
     by_name = {t.name: t for t in ALL_TOOLS}
     unknown = sorted({name for name in names if name not in by_name})
     if unknown:
@@ -888,4 +936,6 @@ def get_tools_by_name(names: list[str]) -> list:
         if name not in seen:
             seen.add(name)
             resolved.append(by_name[name])
+    if mcp_names:
+        resolved.extend(_load_mcp_tools(mcp_names))
     return resolved

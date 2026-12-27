@@ -25,6 +25,21 @@ TOOLS = [
     {"name": "echo", "description": "Echo", "inputSchema": {"type": "object"}},
     {"description": "no name, so the client must skip it"},
 ]
+NESTED_TOOL = {
+    "name": "nested.tool",
+    "description": "Takes an object",
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "range": {
+                "type": "object",
+                "properties": {"first": {"type": "integer"}},
+                "required": ["first"],
+            }
+        },
+        "required": ["range"],
+    },
+}
 RESOURCES = [
     {"uri": "demo://note", "name": "note", "mimeType": "text/plain"},
     {"uri": "demo://logo", "mimeType": "image/png"},
@@ -137,7 +152,8 @@ def main(args: list[str]) -> None:
 
     ``--current`` serves 2026-07-28 only. ``--exit-on-probe`` and
     ``--ignore-probe`` are older servers that stop, or say nothing, when the
-    first message is not ``initialize``.
+    first message is not ``initialize``. ``--log FILE`` records each method,
+    offers one more tool and stops after a call that says so.
 
     ``--hang-once FILE`` ignores the client on the first run, and
     ``--stubborn`` does not stop when it is asked to.
@@ -152,8 +168,14 @@ def main(args: list[str]) -> None:
             time.sleep(60)
     sys.stderr.write("log line\n" * 20_000)  # 180 KB
     server = CurrentServer() if "--current" in args else LocalServer()
+    log = Path(args[args.index("--log") + 1]) if "--log" in args else None
+    if log:
+        TOOLS.append(NESTED_TOOL)
     for line in sys.stdin:
         request = json.loads(line)
+        if log:
+            with log.open("a") as file:
+                file.write(request["method"] + "\n")
         if request["method"] == "server/discover":
             if "--exit-on-probe" in args:
                 return
@@ -161,6 +183,8 @@ def main(args: list[str]) -> None:
                 continue
         for message in server.reply(request):
             print(json.dumps(message), flush=True)
+        if log and "stop after this" in line:
+            return
     if "--stubborn" in args:
         time.sleep(60)
 
