@@ -13,6 +13,7 @@ from typing import Any
 from agentic_v2_eval.interfaces import LLMClientProtocol
 from agentic_v2_eval.rubrics import load_rubric
 
+from ._judge_model import resolve_judge_model
 from .base import EvaluatorRegistry
 from .llm import STANDARD_CHOICES, Choice, match_choice
 
@@ -25,21 +26,22 @@ class LLMEvaluatorDefinition:
 
     Loaded from ``rubrics/quality.yaml`` at module import time.
     Each definition specifies the system prompt, user prompt template,
-    scoring choices, and the default judge model.
+    scoring choices, and optionally the judge model.
 
     Attributes:
         name: Short identifier (e.g. ``"coherence"``).
         system_prompt: System-level instruction for the judge.
         prompt_template: User prompt with ``{{variable}}`` placeholders.
         choices: Ordered list of :class:`Choice` labels and scores.
-        model_id: Default LLM model for judging.
+        model_id: Judge model for this definition. ``None`` leaves the choice
+            to ``model_override`` or the client's ``default_model``.
     """
 
     name: str
     system_prompt: str
     prompt_template: str
     choices: list[Choice]
-    model_id: str = "gh:gpt-4o"
+    model_id: str | None = None
 
 
 @EvaluatorRegistry.register("quality")
@@ -67,6 +69,8 @@ class QualityEvaluator:
         """Evaluate an output against a definition.
 
         Raises:
+            ValueError: If ``model_override``, the definition and the client's
+                ``default_model`` all leave the judge unnamed.
             Exception: Whatever the judge client raised; the failure is not
                 turned into a score.
         """
@@ -86,7 +90,9 @@ class QualityEvaluator:
             full_prompt += f"System: {definition.system_prompt}\n\n"
         full_prompt += prompt
 
-        model = model_override or definition.model_id
+        model = resolve_judge_model(
+            model_override or definition.model_id, self.llm_client
+        )
 
         # A failed judge call propagates: returning 0.0 would make an
         # outage indistinguishable from the lowest real score.
@@ -127,7 +133,7 @@ def _load_definitions() -> dict[str, LLMEvaluatorDefinition]:
                 system_prompt=data.get("system_prompt", ""),
                 prompt_template=data.get("prompt_template", ""),
                 choices=choices,
-                model_id=data.get("model_id", "gh:gpt-4o"),
+                model_id=data.get("model_id"),
             )
 
     except Exception:

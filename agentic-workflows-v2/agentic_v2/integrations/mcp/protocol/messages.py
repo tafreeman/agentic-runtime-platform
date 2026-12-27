@@ -7,11 +7,14 @@ the MCP protocol.
 import uuid
 from typing import Any, Union
 
+from agentic_v2.integrations.mcp.protocol.versions import LATEST_HANDSHAKE_VERSION
 from agentic_v2.integrations.mcp.types import (
     JsonRpcNotification,
     JsonRpcRequest,
     JsonRpcResponse,
 )
+
+DEFAULT_CLIENT_INFO = {"name": "agentic-workflows-v2", "version": "0.1.0"}
 
 
 class MessageBuilder:
@@ -100,7 +103,7 @@ class MessageBuilder:
 
     @staticmethod
     def create_initialize_request(
-        protocol_version: str = "2024-11-05",
+        protocol_version: str = LATEST_HANDSHAKE_VERSION,
         client_info: dict[str, str] | None = None,
         capabilities: dict[str, Any] | None = None,
     ) -> JsonRpcRequest:
@@ -116,8 +119,7 @@ class MessageBuilder:
         """
         params = {
             "protocolVersion": protocol_version,
-            "clientInfo": client_info
-            or {"name": "agentic-workflows-v2", "version": "0.1.0"},
+            "clientInfo": client_info or DEFAULT_CLIENT_INFO,
             "capabilities": capabilities or {},
         }
 
@@ -154,6 +156,11 @@ class ErrorCode:
     METHOD_NOT_FOUND = -32601
     INVALID_PARAMS = -32602
     INTERNAL_ERROR = -32603
+
+    # Defined by MCP 2026-07-28
+    HEADER_MISMATCH = -32020
+    MISSING_CLIENT_CAPABILITY = -32021
+    UNSUPPORTED_PROTOCOL_VERSION = -32022
 
     # MCP-specific error codes (from SDK)
     SESSION_NOT_FOUND = -32001

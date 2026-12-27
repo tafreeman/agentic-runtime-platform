@@ -371,9 +371,9 @@ instead, so leave `OLLAMA_API_KEY` unset if you want requests to stay local.
   server copies, installed with the `redis` extra.
 - **MCP servers:** your own Python code can use the
   [MCP client](agentic-workflows-v2/agentic_v2/integrations/mcp/README.md) to
-  list and call tools, read resources and fetch prompts over stdio, or over
-  WebSocket if you install the `mcp` extra. There is no HTTP or SSE transport,
-  and the CLI, server and workflows do not use the client yet.
+  list and call tools, read resources and fetch prompts over stdio, streamable
+  HTTP or WebSocket once you install the `mcp` extra. The CLI, server and
+  workflows do not use the client yet.
 - **ExecutionKit and agentic-evalkit:** optional packages from PyPI, added
   with the `ek` and `eval` extras.
 - **Docker:** `docker-compose.yml` runs the backend, the frontend, an
