@@ -19,6 +19,7 @@ from agentic_v2_eval.interfaces import LLMClientProtocol
 from agentic_v2_eval.rubrics import load_rubric
 
 from ._judge_json import parse_judge_json
+from ._judge_model import resolve_judge_model
 from .base import EvaluatorRegistry
 
 
@@ -108,11 +109,17 @@ class StandardEvaluator:
         self,
         prompt_name: str,
         prompt_content: str,
-        model: str = "gh:gpt-4o",
+        model: str | None = None,
         runs: int = 1,
         temperature: float = 0.1,
     ) -> StandardScore:
-        """Score a prompt using standard (simple) 5-dimension rubric."""
+        """Score a prompt using standard (simple) 5-dimension rubric.
+
+        Raises:
+            ValueError: If neither ``model`` nor the client's ``default_model``
+                names a judge.
+        """
+        model = resolve_judge_model(model, self.llm_client)
 
         # Max chars check
         max_chars = 18_000
