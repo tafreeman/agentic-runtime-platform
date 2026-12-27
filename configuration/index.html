@@ -3496,7 +3496,7 @@ template:</p>
 <p>PowerShell:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">Copy-Item</span> <span class="p">.</span><span class="n">env</span><span class="p">.</span><span class="n">example</span> <span class="p">.</span><span class="n">env</span>
 </span></code></pre></div>
-<p>Do not commit <code>.env</code>.</p>
+<p>Do not commit <code>.env</code>, because it holds your credentials.</p>
 <h2 id="loading-and-precedence">Loading and precedence<a class="headerlink" href="#loading-and-precedence" title="Permanent link">&para;</a></h2>
 <p>Most runtime configuration values are fields on <code>agentic_v2.settings.Settings</code>,
 which is backed by <code>pydantic-settings</code>.</p>
@@ -3557,9 +3557,9 @@ call the refresh path of the secret provider.</p>
 <code>false</code>, <code>no</code>, <code>off</code>, or an empty value for false. A few flags that are read
 directly accept only the exact value <code>1</code>, and the tables below mark them.</p>
 <h2 id="model-providers">Model providers<a class="headerlink" href="#model-providers" title="Permanent link">&para;</a></h2>
-<p>Set variables only for the providers you use. Model availability still depends on
-the selected adapter, the installed dependency extras, endpoint access, and the
-configured model IDs.</p>
+<p>Set variables only for the providers you use, and remember that model
+availability still depends on the selected adapter, the installed dependency
+extras, endpoint access, and the configured model IDs.</p>
 <table>
 <thead>
 <tr>
@@ -3570,15 +3570,15 @@ configured model IDs.</p>
 <tbody>
 <tr>
 <td>OpenAI</td>
-<td><code>OPENAI_API_KEY</code>; optional <code>OPENAI_BASE_URL</code> for a compatible endpoint</td>
+<td><code>OPENAI_API_KEY</code>; optional <code>OPENAI_BASE_URL</code> for a compatible endpoint (LangChain path only; the native engine always calls <code>https://api.openai.com/v1</code>) and <code>OPENAI_ORG_ID</code> (LangChain path only)</td>
 </tr>
 <tr>
 <td>Anthropic</td>
-<td><code>ANTHROPIC_API_KEY</code>; optional <code>ANTHROPIC_BASE_URL</code></td>
+<td><code>ANTHROPIC_API_KEY</code>; optional <code>ANTHROPIC_BASE_URL</code> (LangChain path only, read by the <code>langchain-anthropic</code> package)</td>
 </tr>
 <tr>
 <td>Gemini</td>
-<td><code>GEMINI_API_KEY</code> or <code>GOOGLE_API_KEY</code></td>
+<td><code>GEMINI_API_KEY</code>; the LangChain path also accepts <code>GOOGLE_API_KEY</code> and prefers it when both are set</td>
 </tr>
 <tr>
 <td>GitHub Models (retired upstream 2026-07-30)</td>
@@ -3602,11 +3602,11 @@ configured model IDs.</p>
 </tr>
 <tr>
 <td>Azure OpenAI</td>
-<td><code>AZURE_OPENAI_API_KEY</code> and <code>AZURE_OPENAI_ENDPOINT</code>, or indexed pairs such as <code>_0</code>, <code>_1</code>, and matching deployment values; optional <code>AZURE_OPENAI_API_VERSION</code> (default <code>2024-10-21</code>)</td>
+<td><code>AZURE_OPENAI_API_KEY</code> and <code>AZURE_OPENAI_ENDPOINT</code>; optional <code>AZURE_OPENAI_API_VERSION</code> (default <code>2024-10-21</code>). Ids are <code>azure:&lt;deployment&gt;</code>. Only the tools under <code>tools/llm/</code> read indexed values such as <code>AZURE_OPENAI_API_KEY_0</code></td>
 </tr>
 <tr>
 <td>Azure AI Foundry</td>
-<td><code>AZURE_FOUNDRY_API_KEY</code> and <code>AZURE_FOUNDRY_ENDPOINT</code> (indexed <code>AZURE_FOUNDRY_ENDPOINT_&lt;n&gt;</code> entries are read by the inventory tools)</td>
+<td><code>AZURE_FOUNDRY_API_KEY</code> and <code>AZURE_FOUNDRY_ENDPOINT</code>; optional <code>AZURE_FOUNDRY_API_VERSION</code> (default <code>2024-05-01-preview</code>). Ids are <code>azure-foundry:&lt;model&gt;</code> (indexed <code>AZURE_FOUNDRY_ENDPOINT_&lt;n&gt;</code> entries are read by the inventory tools)</td>
 </tr>
 <tr>
 <td>Ollama runtime</td>
@@ -3617,8 +3617,16 @@ configured model IDs.</p>
 <td><code>LMSTUDIO_HOST</code>; optional <code>LM_API_TOKEN</code></td>
 </tr>
 <tr>
-<td>ONNX discovery tools</td>
-<td><code>ONNX_MODEL_DIR</code>, <code>AIGALLERY_CACHE</code>, or <code>LOCAL_MODEL_PATH</code>, depending on the tool path</td>
+<td>Other OpenAI-compatible server (<code>local-api:&lt;model&gt;</code> ids, LangChain path only)</td>
+<td>The first one set of <code>OPENAI_BASE_URL</code>, <code>OPENAI_API_BASE</code>, <code>LOCAL_AI_API_BASE_URL</code>, and <code>LOCAL_OPENAI_BASE_URL</code>; default <code>http://localhost:1234/v1</code></td>
+</tr>
+<tr>
+<td>Local server discovery</td>
+<td><code>FOUNDRY_LOCAL_BASE_URL</code> (default <code>http://127.0.0.1:60160</code>), <code>LEMONADE_BASE_URL</code> (default <code>http://localhost:13305</code>), <code>DOCKER_MODEL_RUNNER_BASE_URL</code> (default <code>http://localhost:12434</code>)</td>
+</tr>
+<tr>
+<td>ONNX models</td>
+<td><code>ONNX_MODEL_DIR</code> or <code>AIGALLERY_CACHE</code></td>
 </tr>
 </tbody>
 </table>
@@ -3639,7 +3647,8 @@ on the LangChain path carry a provider prefix followed by a colon:</p>
 scoring. When it is unset, the judge uses the <code>judge_model</code> of the run's model
 pack, then <code>AGENTIC_MODEL_TIER_2</code>, and then <code>AGENTIC_MODEL_TIER_1</code>.
 <code>AGENTIC_UI_SETTINGS_PATH</code> relocates the JSON store the dashboard writes
-provider endpoints and tier reranks to.</p>
+provider endpoints and tier reranks to. <code>HARDWARE_OVERRIDE_PATH</code> relocates the
+YAML file that holds the model finder's hardware overrides.</p>
 <p>Setting <code>AGENTIC_REGISTRY_STRICT=1</code> makes quarantined model-registry entries
 fatal errors instead of warnings, and <code>AGENTIC_STRICT_MODEL_VERIFY=1</code> enables
 strict verification of local model hashes. <code>AGENTIC_TRUSTED_MODEL_HASHES</code> may
@@ -3650,13 +3659,12 @@ route to, based on the curated <code>cost_lane</code> of each model (see
 reordering it, so a pinned <code>model_override</code> is filtered too. The default, <code>paid</code>
 (unset), filters nothing and matches prior behavior.</p>
 <p>If every candidate is filtered out, <code>ModelRouter</code> and the LangChain model builder
-fail the request with <code>CostLaneCeilingExceededError</code>, which names the ceiling.
-They do not silently return nothing or fall back to an unfiltered chain.
+fail the request with <code>CostLaneCeilingExceededError</code>, which names the ceiling,
+and they do not silently return nothing or fall back to an unfiltered chain.
 <code>SmartModelRouter</code> instead excludes over-ceiling models within a tier, degrades
 to another tier, and records that on <code>last_selection</code>, and it raises only when
-every tier is exhausted. See
-<a href="../adr/ADR-059-model-cost-lane-ceiling/">ADR-059</a> and the
-<a href="../getting-started/adapter-recipes/">integration recipes</a>.</p>
+every tier is exhausted. See <a href="../adr/ADR-059-model-cost-lane-ceiling/">ADR-059</a>
+and the <a href="../getting-started/adapter-recipes/">integration recipes</a>.</p>
 <h2 id="execution-and-model-call-settings">Execution and model-call settings<a class="headerlink" href="#execution-and-model-call-settings" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3698,6 +3706,16 @@ every tier is exhausted. See
 <td>Directory containing additional agent definitions</td>
 </tr>
 <tr>
+<td><code>AGENTIC_TOOL_RECORD_DIR</code></td>
+<td>unset</td>
+<td>Directory for per-run <code>tool_calls.jsonl</code> recordings (<a href="../adr/ADR-063-opt-in-tool-call-recording/">ADR-063</a>); unset disables recording. The files hold unredacted tool arguments and results, so protect the directory</td>
+</tr>
+<tr>
+<td><code>AGENTIC_TOOL_RECORD_MAX_RESULT_BYTES</code></td>
+<td><code>1048576</code></td>
+<td>Largest recorded tool result in bytes before it is cut; blank, zero, or invalid values use the default</td>
+</tr>
+<tr>
 <td><code>SHELL</code></td>
 <td><code>/bin/bash</code></td>
 <td>Shell executable used by shell-enabled paths</td>
@@ -3705,8 +3723,8 @@ every tier is exhausted. See
 </tbody>
 </table>
 <p><code>AGENTIC_TOKEN_BUDGET</code> applies to the whole process, not to a single run or
-tenant. The shared client accumulates usage until the process ends. Placeholder
-calls do not consume the budget.</p>
+tenant, and the shared client accumulates usage until the process ends.
+Placeholder calls do not consume the budget.</p>
 <p>Named YAML workflows default to the LangGraph engine, while <code>DAG</code> and <code>Pipeline</code>
 objects that are generated at runtime use the native engine.</p>
 <h2 id="tool-approval-and-agent-loop-safety">Tool approval and agent-loop safety<a class="headerlink" href="#tool-approval-and-agent-loop-safety" title="Permanent link">&para;</a></h2>
@@ -3743,9 +3761,9 @@ objects that are generated at runtime use the native engine.</p>
 </table>
 <p>High-impact built-in tools can require approval even when the global flag is off,
 and a required approval with no registered provider is denied.</p>
-<p><code>AGENTIC_SANITIZE_AGENT_LOOP</code> fails safe: an unrecognized value leaves
-sanitization enabled. Sanitization is skipped under <code>AGENTIC_NO_LLM</code>. What it
-covers differs between the two engines:</p>
+<p><code>AGENTIC_SANITIZE_AGENT_LOOP</code> fails safe, so an unrecognized value leaves
+sanitization enabled, but sanitization is skipped under <code>AGENTIC_NO_LLM</code>. What
+it covers differs between the two engines:</p>
 <ul>
 <li><strong>Native engine:</strong> the shared LLM client sanitizes every prompt and every
   response, including each turn inside the tool loop.</li>
@@ -3927,14 +3945,24 @@ authentication does (see <a href="#http-authentication">HTTP authentication</a>)
 <td>Reject private, loopback, link-local, reserved, and shared-address-space (<code>100.64.0.0/10</code>) HTTP targets</td>
 </tr>
 <tr>
+<td><code>AGENTIC_BLOCK_TEST_FILE_WRITES</code></td>
+<td><code>0</code></td>
+<td>Refuse file-tool writes to test files, <code>conftest.py</code>, and the paths in <code>AGENTIC_PROTECTED_PATHS</code></td>
+</tr>
+<tr>
+<td><code>AGENTIC_PROTECTED_PATHS</code></td>
+<td>empty</td>
+<td>Comma-separated extra paths to protect when <code>AGENTIC_BLOCK_TEST_FILE_WRITES</code> is on</td>
+</tr>
+<tr>
 <td><code>AGENTIC_MEMORY_PATH</code></td>
 <td>unset</td>
 <td>File path used by the built-in memory tool</td>
 </tr>
 <tr>
 <td><code>MAX_MCP_OUTPUT_TOKENS</code></td>
-<td>unset</td>
-<td>Cap MCP tool output before it reaches model context</td>
+<td>unset (25,000)</td>
+<td>Token limit used by the MCP client's <code>ContextBudgetGuard</code> helper, which your code must call</td>
 </tr>
 <tr>
 <td><code>AGENTIC_SANITIZER_FAIL_OPEN</code></td>
@@ -4227,7 +4255,7 @@ management outside the application process. See
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 21, 2026 20:29:27 UTC">December 21, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

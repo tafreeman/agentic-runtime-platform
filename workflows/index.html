@@ -3183,19 +3183,19 @@ syntax reference.</p>
 section for each workflow below lists the steps, agents, inputs and outputs
 behind that shape.</p>
 <h2 id="app_improvement_review"><code>app_improvement_review</code><a class="headerlink" href="#app_improvement_review" title="Permanent link">&para;</a></h2>
-<p>Builds a shared, evidence-cited inventory of an existing application, then runs
-six independent reviews in parallel: architecture, product/UX,
-reliability/security, delivery/maintainability, performance/cost, and a
-clean-sheet rethink. A challenge step removes unsupported claims and preserves
-disagreements before the workflow calculates a weighted current-state score,
-ranks changes, and produces a phased roadmap with success metrics and kill
-criteria. The inventory and review steps use only read-only tools (<code>file_read</code>,
-<code>file_list</code>, <code>search_files</code> and <code>code_analyze</code>), and you must set
+<p>This workflow builds a shared, evidence-cited inventory of an existing
+application, then runs six independent reviews in parallel: architecture,
+product/UX, reliability/security, delivery/maintainability, performance/cost,
+and a clean-sheet rethink. A challenge step removes unsupported claims and
+preserves disagreements before the workflow calculates a weighted current-state
+score, ranks changes, and produces a phased roadmap with success metrics and
+kill criteria. The inventory and review steps use only read-only tools
+(<code>file_read</code>, <code>file_list</code>, <code>search_files</code> and <code>code_analyze</code>), and you must set
 <code>AGENTIC_FILE_BASE_DIR</code> to the directory you want reviewed, because the file
 tools refuse every read without it and also refuse paths outside it.</p>
-<p>Run it with the default <code>langchain</code> adapter. The native adapter has no <code>file_list</code>
-tool, so its review steps find files under <code>app_path</code> only by searching their
-contents.</p>
+<p>Run it with the default <code>langchain</code> adapter. The native adapter has no
+<code>file_list</code> tool, so there the review steps find files under <code>app_path</code> only by
+searching their contents.</p>
 <ul>
 <li><strong>Pattern:</strong> Evidence baseline → six-way fan-out → challenge → score → roadmap</li>
 <li><strong>Steps:</strong> <code>inventory_app</code> → (<code>architecture_lens</code> ‖ <code>product_ux_lens</code> ‖
@@ -3243,12 +3243,12 @@ unless <code>review_depth</code> is <code>quick</code>, in which case the run en
 </ul>
 <p><a class="md-button" href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/agentic_v2/workflows/definitions/code_review.yaml">View YAML →</a></p>
 <h2 id="bug_resolution"><code>bug_resolution</code><a class="headerlink" href="#bug_resolution" title="Permanent link">&para;</a></h2>
-<p>Takes a defect from report to proposed fix. Triage parses the code file's
-structure without calling a model, root-cause analysis matches the bug report
-against it, and the fix step generates a code patch. The regression-check step
-then reviews the fix for likely regressions, and the verification step writes
-the human-readable report, but when <code>resolution_depth</code> is <code>quick</code> the workflow
-skips both of those steps and stops at the fix.</p>
+<p>This workflow takes a defect from report to proposed fix. Triage parses the
+code file's structure without calling a model, root-cause analysis matches the
+bug report against it, and the fix step generates a code patch. The
+regression-check step then reviews the fix for likely regressions, and the
+verification step writes the human-readable report, but when <code>resolution_depth</code>
+is <code>quick</code> the workflow skips both of those steps and stops at the fix.</p>
 <ul>
 <li><strong>Pattern:</strong> Sequential with verification</li>
 <li><strong>Steps:</strong> <code>triage</code> → <code>root_cause_analysis</code> → <code>generate_fix</code> → <code>regression_check</code> → <code>generate_verification</code></li>
@@ -3281,9 +3281,9 @@ The final assembly step packages the merged code, and the workflow's
 </ul>
 <p><a class="md-button" href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/agentic_v2/workflows/definitions/fullstack_generation.yaml">View YAML →</a></p>
 <h2 id="iterative_review"><code>iterative_review</code><a class="headerlink" href="#iterative_review" title="Permanent link">&para;</a></h2>
-<p>Demonstrates <code>loop_until:</code> and <code>loop_max:</code>, which together bound a
-review-rework cycle so it cannot loop forever. The review step runs again until
-it approves the work or reaches <code>max_review_rounds</code> (default 2), and an
+<p>This workflow demonstrates <code>loop_until:</code> and <code>loop_max:</code>, which together bound
+a review-rework cycle so it cannot loop forever. The review step runs again
+until it approves the work or reaches <code>max_review_rounds</code> (default 2), and an
 <code>escalation_notice</code> step runs when the loop ends without approval.</p>
 <ul>
 <li><strong>Pattern:</strong> Bounded loop with rework gate</li>
@@ -3295,9 +3295,9 @@ it approves the work or reaches <code>max_review_rounds</code> (default 2), and 
 </ul>
 <p><a class="md-button" href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/agentic_v2/workflows/definitions/iterative_review.yaml">View YAML →</a></p>
 <h2 id="conditional_branching"><code>conditional_branching</code><a class="headerlink" href="#conditional_branching" title="Permanent link">&para;</a></h2>
-<p>Demonstrates the <code>when:</code> condition. After parsing requirements, the workflow
-runs only <code>quick_review</code> when <code>review_depth</code> is <code>quick</code>, and otherwise runs the
-deep analysis and security scan. A deployment-readiness step is added when
+<p>This workflow demonstrates the <code>when:</code> condition. After parsing requirements,
+it runs only <code>quick_review</code> when <code>review_depth</code> is <code>quick</code>, and otherwise runs
+the deep analysis and security scan. A deployment-readiness step is added when
 <code>target_env</code> is <code>production</code> and the depth is not <code>quick</code>, and the final step
 combines the outputs from whichever branches ran.</p>
 <ul>
@@ -3331,14 +3331,14 @@ which defaults to <code>0.66</code>, so a split vote skips the summary.</p>
 <p>Five persona judges (verification, concurrency, pragmatist, governance,
 adversary) review proposed implementation plans. A <code>brief</code> step reads the plan
 documents and emits a candidate slate plus a shared domain brief. Each judge
-then researches the slate against the repo and the web and proposes alternatives
-the plans missed. An <code>extend_slate</code> step merges equivalent alternatives into
-shared <code>ALT-</code> ids, and each judge names a first candidate from that extended
-slate. A tier-0 vote picks the panel's
-first candidate; when it meets <code>min_agreement</code>, every judge rules APPROVE,
-REVISE or REJECT on that one candidate, a second tier-0 vote tallies the
-rulings, and a synthesis step writes the ranked report with dissent. A split
-ruling is reported with <code>approval_met</code> false, never as a decision.</p>
+then researches the slate against the repo and the web and proposes
+alternatives the plans missed. An <code>extend_slate</code> step merges equivalent
+alternatives into shared <code>ALT-</code> ids, and each judge names a first candidate
+from that extended slate. A tier-0 vote picks the panel's first candidate, and
+when it meets <code>min_agreement</code>, every judge rules APPROVE, REVISE or REJECT on
+that one candidate, a second tier-0 vote tallies the rulings, and a synthesis
+step writes the ranked report with dissent. A split ruling is reported with
+<code>approval_met</code> false, never as a decision.</p>
 <ul>
 <li><strong>Pattern:</strong> Persona judges, research, two votes</li>
 <li><strong>Steps:</strong> <code>brief</code> → <code>research_*</code> ×5 → <code>extend_slate</code> → <code>verdict_*</code> ×5 →
@@ -3422,7 +3422,7 @@ string, so server and evaluation tests can run it with no inputs at all.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 21, 2026 20:29:27 UTC">December 21, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

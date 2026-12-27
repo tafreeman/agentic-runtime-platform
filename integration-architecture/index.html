@@ -3310,8 +3310,10 @@
 
 
 <h1 id="integration-architecture-agentic-runtime-platform">Integration architecture — Agentic Runtime Platform<a class="headerlink" href="#integration-architecture-agentic-runtime-platform" title="Permanent link">&para;</a></h1>
-<p>How the packages talk to each other: the boundaries, the contract at each one,
-ports, and the path from a workflow run to the UI and to offline evaluation.</p>
+<p>This page shows how the packages talk to each other, so you can tell which
+contract a change affects before you make it. It covers the boundary between each
+pair of packages, the ports, and the path from a workflow run to the UI and to
+offline evaluation.</p>
 <hr />
 <h2 id="package-dependency-map">Package dependency map<a class="headerlink" href="#package-dependency-map" title="Permanent link">&para;</a></h2>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>agentic-runtime-tools  ───────────────────────┐
@@ -3325,11 +3327,10 @@ ports, and the path from a workflow run to the UI and to offline evaluation.</p>
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>agentic-workflows-v2/ui
 </span></code></pre></div>
 <p>In this diagram, dependencies point downward or sideways. <code>agentic-workflows-v2</code>
-does not import <code>agentic-v2-eval</code>, and a test in each
-package keeps it that way.
-<code>devex/workspace_test_runner.py</code> also names the evaluation package. The
-evaluation package does not import the runtime. The UI has no Python imports,
-and it talks to the server over HTTP and WebSocket only.</p>
+and <code>agentic-v2-eval</code> do not import each other, and a test in each package keeps
+it that way, although <code>devex/workspace_test_runner.py</code> does name the evaluation
+package. The UI has no Python imports, and it talks to the server over HTTP and
+WebSocket only.</p>
 <hr />
 <h2 id="runtime-and-ui">Runtime and UI<a class="headerlink" href="#runtime-and-ui" title="Permanent link">&para;</a></h2>
 <h3 id="transport">Transport<a class="headerlink" href="#transport" title="Permanent link">&para;</a></h3>
@@ -3393,7 +3394,7 @@ incoming events to React state.</p>
 <hr />
 <h2 id="runtime-imports-from-tools">Runtime imports from Tools<a class="headerlink" href="#runtime-imports-from-tools" title="Permanent link">&para;</a></h2>
 <p>The runtime package, <code>agentic-workflows-v2</code>, imports <code>agentic-runtime-tools</code> in
-three places.</p>
+two modules.</p>
 <table>
 <thead>
 <tr>
@@ -3421,7 +3422,7 @@ three places.</p>
 import the evaluation package even where the tools package is not on <code>sys.path</code>.</p>
 <ul>
 <li><code>agentic_v2_eval/adapters/llm_client.py</code>: <code>LLMClientAdapter</code> imports
-  <code>tools.llm.llm_client.LLMClient</code> when constructed. If the import fails, it
+  <code>tools.llm.llm_client.LLMClient</code> when it is constructed. If the import fails, it
   logs a warning and the evaluator needs an injected client.</li>
 <li><code>agentic_v2_eval/datasets.py</code>: <code>_ensure_imports()</code> imports
   <code>tools.agents.benchmarks.datasets</code>, <code>loader</code>, and <code>registry</code> on first access.
@@ -3434,11 +3435,11 @@ import the evaluation package even where the tools package is not on <code>sys.p
 level: the runtime writes run results as JSON files, by default under <code>runs/</code> in
 the project root. <code>agentic-v2-eval evaluate</code> does not read those files
 directly, because it takes a JSON list of per-criterion score objects (see
-<a href="../architecture-eval/">Evaluation architecture</a>). A run file must therefore be
-converted first.</p>
-<p>The separation is deliberate. The evaluation framework can score outputs from
-any source, for either offline analysis or CI batch scoring.</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>[Runtime]   writes  runs/{run_id}.json
+<a href="../architecture-eval/">Evaluation architecture</a>), so you must convert a run file
+first.</p>
+<p>The separation is deliberate, because it lets the evaluation framework score
+outputs from any source, for either offline analysis or CI batch scoring.</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>[Runtime]   writes  runs/&lt;timestamp&gt;_&lt;workflow&gt;_&lt;run_id&gt;_&lt;status&gt;.json
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>[Converter] reads that file, writes results.json (a list of score dicts)
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>[Eval CLI]  agentic-v2-eval evaluate results.json  -&gt;  reports/{run_id}.{json|md|html}
 </span></code></pre></div>
@@ -3458,7 +3459,7 @@ uses the v1 <code>.dict()</code> or <code>.parse_obj()</code> methods.</p>
 <ol>
 <li>The UI sends <code>POST /api/run</code>.</li>
 <li>The sanitization middleware runs the secret, PII, injection, and Unicode
-   detectors. A blocked request gets <code>422</code> before any route handler runs.</li>
+   detectors, and a blocked request gets <code>422</code> before any route handler runs.</li>
 <li><code>server/routes/workflows.py</code> validates inputs against the workflow schema,
    starts a background task in <code>server/execution.py</code>, and returns the <code>run_id</code>.</li>
 <li>The task picks an engine through <code>adapters/registry.py</code> (<code>native</code>, which uses
@@ -3467,7 +3468,7 @@ uses the v1 <code>.dict()</code> or <code>.parse_obj()</code> methods.</p>
    <code>models/smart_router.py</code>, runs tools, and verifies the output.</li>
 <li>Each step event is broadcast over WebSocket and SSE, and the UI updates the
    DAG node colors.</li>
-<li>The result is saved to <code>runs/{run_id}.json</code>. If the request asked for
+<li>The result is saved as a JSON file under <code>runs/</code>. If the request asked for
    evaluation, <code>scoring/evaluation_scoring.py</code> and the judge in
    <code>scoring/judge.py</code> score it.</li>
 <li>Offline, <code>agentic-v2-eval</code> can score exported results.</li>
@@ -3477,9 +3478,10 @@ uses the v1 <code>.dict()</code> or <code>.parse_obj()</code> methods.</p>
 <a href="../deep-dive-server/">Server internals</a>.</p>
 <hr />
 <h2 id="opentelemetry-tracing">OpenTelemetry tracing<a class="headerlink" href="#opentelemetry-tracing" title="Permanent link">&para;</a></h2>
-<p>OpenTelemetry tracing is disabled unless you set <code>AGENTIC_TRACING=1</code>.
+<p>OpenTelemetry tracing is disabled unless you set <code>AGENTIC_TRACING=1</code>, and
 <a href="../architecture-runtime/#observability">Runtime architecture</a> describes the span
-names and exporter variables. The spans differ between the two engines.</p>
+names and exporter variables. The spans differ between the two engines, so check
+which one a run used before you look for a span by name:</p>
 <ul>
 <li>The native path creates <code>engine.execute</code> and <code>agent.&lt;name&gt;</code> spans.</li>
 <li>The LangGraph path emits <code>workflow_start</code>, <code>workflow_end</code>, <code>step_start</code>, and
@@ -3487,7 +3489,7 @@ names and exporter variables. The spans differ between the two engines.</p>
   adapter (<code>integrations/tracing.py</code>) turns them into workflow and step spans,
   with step spans parented to the workflow span.</li>
 <li>There are no dedicated <code>llm.call</code> or <code>tool.execute</code> spans.</li>
-<li>Spans export over OTLP to <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>. The file
+<li>Spans export over OTLP to <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>, and the file
   <code>otel/otel-collector-config.yaml</code> configures a local OpenTelemetry Collector.</li>
 <li>Prompt text, LLM outputs, and tool arguments stay out of spans unless
   <code>AGENTIC_TRACE_SENSITIVE=1</code>.</li>
@@ -3561,7 +3563,7 @@ names and exporter variables. The spans differ between the two engines.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 19:33:31 UTC">December 26, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

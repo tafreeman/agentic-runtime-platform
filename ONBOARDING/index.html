@@ -3232,8 +3232,8 @@
 
 
 <h1 id="contributor-onboarding">Contributor onboarding<a class="headerlink" href="#contributor-onboarding" title="Permanent link">&para;</a></h1>
-<p>Follow these steps to get from a clean checkout to a verified workflow run and
-your first change, with a link at each step to the page that holds the details.</p>
+<p>These steps take you from a clean checkout to a verified workflow run and your
+first change, with a link at each step to the page that holds the details.</p>
 <h2 id="what-is-in-this-repository">What is in this repository<a class="headerlink" href="#what-is-in-this-repository" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3295,8 +3295,8 @@ PowerShell: <code>.\.venv\Scripts\agentic.exe version</code>.</p>
 <code>test_deterministic</code> with <code>AGENTIC_NO_LLM=1</code> and expects <code>Status: SUCCESS</code>. That
 result confirms workflow discovery, JSON input loading, dependency ordering, and
 result construction, but it does not test a provider. <code>--input</code> always takes the
-path to a JSON file. For every command, see the
-<a href="../cli-reference/">CLI reference</a>.</p>
+path to a JSON file, and the <a href="../cli-reference/">CLI reference</a> covers every
+command.</p>
 <h2 id="3-start-the-backend-and-dashboard">3. Start the backend and dashboard<a class="headerlink" href="#3-start-the-backend-and-dashboard" title="Permanent link">&para;</a></h2>
 <p>On Windows, run <code>just dev</code>, or start the two processes manually on any system.
 You can find the ports, health endpoints, and lifecycle commands in the
@@ -3304,9 +3304,9 @@ You can find the ports, health endpoints, and lifecycle commands in the
 <h2 id="4-understand-one-workflow">4. Understand one workflow<a class="headerlink" href="#4-understand-one-workflow" title="Permanent link">&para;</a></h2>
 <p>Start with
 <code>agentic-workflows-v2/agentic_v2/workflows/definitions/test_deterministic.yaml</code>.
-It has two tier-0 agent steps. Tier-0 agents run deterministic Python handlers
-on both engines, so this workflow never calls a model, with or without
-<code>AGENTIC_NO_LLM=1</code>.</p>
+It has two tier-0 agent steps, and because tier-0 agents run deterministic
+Python handlers on both engines, this workflow never calls a model, with or
+without <code>AGENTIC_NO_LLM=1</code>.</p>
 <p>Next, read <code>code_review.yaml</code> and follow how a run moves through it:</p>
 <ol>
 <li>the workflow declares an input schema;</li>
@@ -3438,10 +3438,10 @@ commit, and pull request rules.</p>
 </tr>
 </tbody>
 </table>
-<p>See <a href="../operations/troubleshooting/">Troubleshooting</a> for more. For security
-reports, follow the
-<a href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/SECURITY.md">security policy</a>.
-For usage questions, use
+<p>If none of these match, <a href="../operations/troubleshooting/">Troubleshooting</a> covers
+more cases. Report a security problem through the
+<a href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/SECURITY.md">security policy</a>,
+and take usage questions to
 <a href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/SUPPORT.md">support</a>.</p>
 
 
@@ -3465,7 +3465,7 @@ For usage questions, use
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 19:33:31 UTC">December 26, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

@@ -3765,7 +3765,7 @@
 <p><strong>Product:</strong> Agentic Runtime Platform (ARP)<br />
 <strong>Status:</strong> Canonical UI direction for the full rewrite<br />
 <strong>Component foundation:</strong> React, TypeScript, Vite, shadcn/ui<br />
-<strong>Reference prototype:</strong> <code>/prototypes</code>, concept <code>02 Evidence ledger</code></p>
+<strong>Token source:</strong> <code>agentic-workflows-v2/ui/src/styles/tokens.css</code></p>
 <h2 id="1-purpose">1. Purpose<a class="headerlink" href="#1-purpose" title="Permanent link">&para;</a></h2>
 <p>Evidence Ledger is ARP's production design system. It translates the prototype's airy editorial character into a complete operational interface for workflows, runs, live execution, datasets, evaluations, providers, models, and routing configuration.</p>
 <p>This document is the visual and interaction authority for the rewrite. Page specifications may determine what information appears, but they must not override this system's composition, density, color, typography, accessibility, or component rules.</p>
@@ -3803,11 +3803,11 @@
 <h3 id="27-accessibility-is-composition">2.7 Accessibility is composition<a class="headerlink" href="#27-accessibility-is-composition" title="Permanent link">&para;</a></h3>
 <p>Keyboard order, focus, semantic structure, contrast, motion reduction, screen-reader announcements, and spatial alternatives are part of the base design—not a cleanup phase.</p>
 <h2 id="3-visual-thesis">3. Visual thesis<a class="headerlink" href="#3-visual-thesis" title="Permanent link">&para;</a></h2>
-<p>ARP is an engineering evidence desk made from warm paper, crisp ink, hairline rules, restrained safety orange, editorial headings, calm quantitative typography, and generous negative space.</p>
+<p>ARP is an engineering evidence desk made from light cool-grey paper, crisp ink, hairline rules, restrained safety orange, editorial headings, calm quantitative typography, and generous negative space.</p>
 <p>The prototype's defining visual rhythm must survive production:</p>
 <ul>
 <li>broad breathing room around page headings and major evidence bands;</li>
-<li>warm off-white canvas instead of white or charcoal application chrome;</li>
+<li>pale cool-grey canvas with white work surfaces, instead of charcoal application chrome;</li>
 <li>long horizontal rules and aligned columns instead of nested cards;</li>
 <li>comfortable table rows with strong typographic hierarchy;</li>
 <li>one small orange signal rather than several competing accent colors;</li>
@@ -3818,6 +3818,7 @@
 </ul>
 <h2 id="4-color-system">4. Color system<a class="headerlink" href="#4-color-system" title="Permanent link">&para;</a></h2>
 <h3 id="41-canonical-light-palette">4.1 Canonical light palette<a class="headerlink" href="#41-canonical-light-palette" title="Permanent link">&para;</a></h3>
+<p>These values mirror <code>tokens.css</code>. If the two disagree, <code>tokens.css</code> is right.</p>
 <table>
 <thead>
 <tr>
@@ -3829,169 +3830,184 @@
 <tbody>
 <tr>
 <td><code>--el-canvas</code></td>
-<td style="text-align: right;"><code>#F2EFE8</code></td>
-<td>Application background; warm paper</td>
+<td style="text-align: right;"><code>#f4f4f5</code></td>
+<td>Application background</td>
 </tr>
 <tr>
 <td><code>--el-surface</code></td>
-<td style="text-align: right;"><code>#F8F5EF</code></td>
+<td style="text-align: right;"><code>#ffffff</code></td>
 <td>Primary work surfaces and inspectors</td>
 </tr>
 <tr>
 <td><code>--el-surface-raised</code></td>
-<td style="text-align: right;"><code>#FFFDFA</code></td>
+<td style="text-align: right;"><code>#ffffff</code></td>
 <td>Menus, dialogs, sheets, popovers</td>
 </tr>
 <tr>
 <td><code>--el-surface-subtle</code></td>
-<td style="text-align: right;"><code>#EDE9E0</code></td>
+<td style="text-align: right;"><code>#eeeef0</code></td>
 <td>Selected rows, quiet grouped regions</td>
 </tr>
 <tr>
 <td><code>--el-surface-hover</code></td>
-<td style="text-align: right;"><code>#E8E3D9</code></td>
+<td style="text-align: right;"><code>#e6e6e9</code></td>
 <td>Row/control hover</td>
 </tr>
 <tr>
+<td><code>--el-surface-sunken</code></td>
+<td style="text-align: right;"><code>#f7f7f8</code></td>
+<td>Streamed output and raw logs</td>
+</tr>
+<tr>
 <td><code>--el-ink</code></td>
-<td style="text-align: right;"><code>#1B1B18</code></td>
+<td style="text-align: right;"><code>#161616</code></td>
 <td>Primary text and high-emphasis icons</td>
 </tr>
 <tr>
 <td><code>--el-ink-secondary</code></td>
-<td style="text-align: right;"><code>#49453F</code></td>
+<td style="text-align: right;"><code>#3d3d42</code></td>
 <td>Secondary labels and values</td>
 </tr>
 <tr>
 <td><code>--el-ink-muted</code></td>
-<td style="text-align: right;"><code>#5A554C</code></td>
+<td style="text-align: right;"><code>#56565e</code></td>
 <td>Helper text and inactive navigation</td>
 </tr>
 <tr>
 <td><code>--el-ink-faint</code></td>
-<td style="text-align: right;"><code>#6A645A</code></td>
+<td style="text-align: right;"><code>#64646d</code></td>
 <td>Quiet metadata; AA on every surface, but not body copy</td>
 </tr>
 <tr>
 <td><code>--el-divider</code></td>
-<td style="text-align: right;"><code>#BDB7AA</code></td>
+<td style="text-align: right;"><code>#d4d4d8</code></td>
 <td>Strong section rules and table boundaries</td>
 </tr>
 <tr>
 <td><code>--el-divider-soft</code></td>
-<td style="text-align: right;"><code>#D3CEC4</code></td>
+<td style="text-align: right;"><code>#e4e4e7</code></td>
 <td>Row rules and subtle separation</td>
 </tr>
 <tr>
 <td><code>--el-divider-faint</code></td>
-<td style="text-align: right;"><code>#E2DDD4</code></td>
-<td>Internal separators</td>
+<td style="text-align: right;"><code>#e4e4e7</code></td>
+<td>Retired third tier; an alias of <code>--el-divider-soft</code></td>
 </tr>
 <tr>
 <td><code>--el-control-border</code></td>
-<td style="text-align: right;"><code>#857F73</code></td>
+<td style="text-align: right;"><code>#7d7d86</code></td>
 <td>Boundary of inputs, selects, textareas, graph nodes (≥3:1)</td>
 </tr>
 <tr>
 <td><code>--el-action</code></td>
-<td style="text-align: right;"><code>#1C1D19</code></td>
+<td style="text-align: right;"><code>#161616</code></td>
 <td>Primary button background</td>
 </tr>
 <tr>
 <td><code>--el-action-ink</code></td>
-<td style="text-align: right;"><code>#F8F5EF</code></td>
+<td style="text-align: right;"><code>#ffffff</code></td>
 <td>Text/icon on primary action</td>
 </tr>
 <tr>
 <td><code>--el-accent</code></td>
-<td style="text-align: right;"><code>#EF5A36</code></td>
-<td>Selected tab rail, key chart mark, emphasis</td>
+<td style="text-align: right;"><code>#d9560f</code></td>
+<td>Brand mark, replay playhead, cascade marker; marks and fills only</td>
 </tr>
 <tr>
 <td><code>--el-accent-strong</code></td>
-<td style="text-align: right;"><code>#B6381E</code></td>
-<td>Accent text, state-bearing rails, selected graph marks</td>
+<td style="text-align: right;"><code>#b5410a</code></td>
+<td>Accent text, state-bearing rails, active graph edge</td>
 </tr>
 <tr>
 <td><code>--el-accent-soft</code></td>
-<td style="text-align: right;"><code>#F6DDD4</code></td>
+<td style="text-align: right;"><code>#fbeee7</code></td>
 <td>Selected/attention tint</td>
 </tr>
 <tr>
 <td><code>--el-focus</code></td>
-<td style="text-align: right;"><code>#9E321C</code></td>
+<td style="text-align: right;"><code>#0b5bd3</code></td>
 <td>Keyboard focus ring</td>
 </tr>
 <tr>
+<td><code>--el-select</code></td>
+<td style="text-align: right;"><code>#0b5bd3</code></td>
+<td>Graph selection outline and selection in the <code>components/el</code> set</td>
+</tr>
+<tr>
+<td><code>--el-select-soft</code></td>
+<td style="text-align: right;"><code>#e8efff</code></td>
+<td>Tint behind a blue selection</td>
+</tr>
+<tr>
 <td><code>--el-success</code></td>
-<td style="text-align: right;"><code>#236C4B</code></td>
+<td style="text-align: right;"><code>#2f7617</code></td>
 <td>Passing/healthy text and icons</td>
 </tr>
 <tr>
 <td><code>--el-success-soft</code></td>
-<td style="text-align: right;"><code>#DCE8DF</code></td>
+<td style="text-align: right;"><code>#e6f4ec</code></td>
 <td>Passing/healthy background</td>
 </tr>
 <tr>
 <td><code>--el-warning</code></td>
-<td style="text-align: right;"><code>#7A5317</code></td>
+<td style="text-align: right;"><code>#8a5a00</code></td>
 <td>Warning/review text and icons</td>
 </tr>
 <tr>
 <td><code>--el-warning-soft</code></td>
-<td style="text-align: right;"><code>#F0DFBD</code></td>
+<td style="text-align: right;"><code>#fbf0d9</code></td>
 <td>Warning/review background</td>
 </tr>
 <tr>
 <td><code>--el-danger</code></td>
-<td style="text-align: right;"><code>#A33228</code></td>
+<td style="text-align: right;"><code>#c4222c</code></td>
 <td>Failure/destructive text and icons</td>
 </tr>
 <tr>
 <td><code>--el-danger-soft</code></td>
-<td style="text-align: right;"><code>#F1D9D5</code></td>
+<td style="text-align: right;"><code>#fdecec</code></td>
 <td>Failure/destructive background</td>
 </tr>
 <tr>
 <td><code>--el-info</code></td>
-<td style="text-align: right;"><code>#2F6788</code></td>
+<td style="text-align: right;"><code>#0f62a8</code></td>
 <td>Informational and running states</td>
 </tr>
 <tr>
 <td><code>--el-info-soft</code></td>
-<td style="text-align: right;"><code>#D9E5ED</code></td>
+<td style="text-align: right;"><code>#e7f0fb</code></td>
 <td>Informational background</td>
 </tr>
 <tr>
 <td><code>--el-plum</code></td>
-<td style="text-align: right;"><code>#695385</code></td>
+<td style="text-align: right;"><code>#6e46c9</code></td>
 <td>The one categorical secondary hue (persona, cloud, kickback); never a status</td>
 </tr>
 <tr>
 <td><code>--el-plum-soft</code></td>
-<td style="text-align: right;"><code>#E6DFF1</code></td>
+<td style="text-align: right;"><code>#eee9f9</code></td>
 <td>Plum background</td>
 </tr>
 </tbody>
 </table>
 <h3 id="42-color-rules">4.2 Color rules<a class="headerlink" href="#42-color-rules" title="Permanent link">&para;</a></h3>
 <ul>
-<li>The canvas is warm paper, not pure white.</li>
+<li>The canvas is a light cool grey; work surfaces are white.</li>
 <li>Pure black is reserved for rare high-contrast needs; primary ink uses <code>--el-ink</code>.</li>
 <li>Orange is never a page background or large decorative wash.</li>
-<li>Use <code>--el-accent</code> for non-text emphasis, large text, or marks. Use <code>--el-accent-strong</code> for normal-size accent text. <code>--el-accent</code> is below 3:1 on light canvas, so a rail or mark made only of it must be paired with another cue; state-bearing rails use <code>--el-accent-strong</code>.</li>
+<li>Use <code>--el-accent</code> for non-text emphasis, large text, or marks. Use <code>--el-accent-strong</code> for normal-size accent text. <code>--el-accent</code> is only 3.2 to 4.0:1 on the light surfaces, so a rail or mark made only of it must be paired with another cue; state-bearing rails use <code>--el-accent-strong</code>.</li>
 <li>Every ink tier (ink, secondary, muted, faint) is at least 4.5:1 on every surface tier in both themes; the verified ratio table lives at the top of <code>ui/src/styles/tokens.css</code> and must be updated with any token change.</li>
-<li>Dividers are decorative hairlines (~1.7:1). They must never be the only boundary of an interactive control; inputs, selects, textareas and graph nodes use <code>--el-control-border</code> (≥3:1, WCAG 1.4.11).</li>
+<li>Dividers are decorative hairlines (1.0 to 1.5:1). They must never be the only boundary of an interactive control; inputs, selects, textareas and graph nodes use <code>--el-control-border</code> (≥3:1, WCAG 1.4.11).</li>
 <li>Graph colors come from the <code>--el-graph-*</code> set (node, status, edge, edge-label chips, tiers) in <code>tokens.css</code>; graph code never uses <code>rgb()</code>/hex literals.</li>
 <li>Status colors supplement a text label or icon; color never carries status alone.</li>
-<li>Charts begin with ink, soft neutral, and orange. Add semantic colors only when the series encodes a semantic status.</li>
+<li>Chart series use <code>--el-chart-1</code> to <code>--el-chart-5</code>: ink, plum, neutral grey, info, and warning. Orange is not a series color. No component reads these tokens yet.</li>
 <li>Avoid gradients in routine product UI.</li>
 <li>Avoid translucent glass effects, neon glow, and dark panels.</li>
 </ul>
 <h3 id="43-dark-mode">4.3 Dark mode<a class="headerlink" href="#43-dark-mode" title="Permanent link">&para;</a></h3>
 <p>Dark mode is optional and secondary. The rewrite is complete when the light system is complete and accessible. If dark mode is retained:</p>
 <ul>
-<li>it must use a warm charcoal, not blue-black;</li>
+<li>it uses a near-black cool canvas (<code>#07090c</code>) with slightly lighter surfaces;</li>
 <li>it must preserve the same low-chrome hierarchy;</li>
 <li>it must not become the default theme;</li>
 <li>it must have independently verified contrast (see the dark table in <code>tokens.css</code>);</li>
@@ -3999,31 +4015,30 @@
 <li>it must not delay required light-mode work.</li>
 </ul>
 <h2 id="5-shadcnui-token-mapping">5. shadcn/ui token mapping<a class="headerlink" href="#5-shadcnui-token-mapping" title="Permanent link">&para;</a></h2>
-<p>Map shadcn semantic variables to Evidence Ledger tokens. Exact syntax may change with the installed shadcn version, but the semantic result is required.</p>
+<p><code>tokens.css</code> maps the shadcn semantic variables to Evidence Ledger tokens. shadcn's <code>--accent</code> is the menu and hover highlight, not the brand orange.</p>
 <div class="language-css highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">:</span><span class="nd">root</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nv">--background</span><span class="p">:</span><span class="w"> </span><span class="mi">43</span><span class="w"> </span><span class="mi">28</span><span class="kt">%</span><span class="w"> </span><span class="mi">93</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nv">--foreground</span><span class="p">:</span><span class="w"> </span><span class="mi">60</span><span class="w"> </span><span class="mi">5</span><span class="kt">%</span><span class="w"> </span><span class="mi">10</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="nv">--card</span><span class="p">:</span><span class="w"> </span><span class="mi">40</span><span class="w"> </span><span class="mi">33</span><span class="kt">%</span><span class="w"> </span><span class="mi">98</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span><span class="nv">--card-foreground</span><span class="p">:</span><span class="w"> </span><span class="mi">60</span><span class="w"> </span><span class="mi">5</span><span class="kt">%</span><span class="w"> </span><span class="mi">10</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">  </span><span class="nv">--popover</span><span class="p">:</span><span class="w"> </span><span class="mi">40</span><span class="w"> </span><span class="mi">100</span><span class="kt">%</span><span class="w"> </span><span class="mi">99</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span><span class="nv">--popover-foreground</span><span class="p">:</span><span class="w"> </span><span class="mi">60</span><span class="w"> </span><span class="mi">5</span><span class="kt">%</span><span class="w"> </span><span class="mi">10</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span><span class="nv">--primary</span><span class="p">:</span><span class="w"> </span><span class="mi">75</span><span class="w"> </span><span class="mi">7</span><span class="kt">%</span><span class="w"> </span><span class="mi">11</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span><span class="nv">--primary-foreground</span><span class="p">:</span><span class="w"> </span><span class="mi">40</span><span class="w"> </span><span class="mi">33</span><span class="kt">%</span><span class="w"> </span><span class="mi">95</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">  </span><span class="nv">--secondary</span><span class="p">:</span><span class="w"> </span><span class="mi">41</span><span class="w"> </span><span class="mi">25</span><span class="kt">%</span><span class="w"> </span><span class="mi">90</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">  </span><span class="nv">--secondary-foreground</span><span class="p">:</span><span class="w"> </span><span class="mi">38</span><span class="w"> </span><span class="mi">7</span><span class="kt">%</span><span class="w"> </span><span class="mi">30</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">  </span><span class="nv">--muted</span><span class="p">:</span><span class="w"> </span><span class="mi">40</span><span class="w"> </span><span class="mi">18</span><span class="kt">%</span><span class="w"> </span><span class="mi">89</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">  </span><span class="nv">--muted-foreground</span><span class="p">:</span><span class="w"> </span><span class="mi">38</span><span class="w"> </span><span class="mi">6</span><span class="kt">%</span><span class="w"> </span><span class="mi">42</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">  </span><span class="nv">--accent</span><span class="p">:</span><span class="w"> </span><span class="mi">12</span><span class="w"> </span><span class="mi">85</span><span class="kt">%</span><span class="w"> </span><span class="mi">57</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">  </span><span class="nv">--accent-foreground</span><span class="p">:</span><span class="w"> </span><span class="mi">60</span><span class="w"> </span><span class="mi">5</span><span class="kt">%</span><span class="w"> </span><span class="mi">10</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">  </span><span class="nv">--destructive</span><span class="p">:</span><span class="w"> </span><span class="mi">5</span><span class="w"> </span><span class="mi">61</span><span class="kt">%</span><span class="w"> </span><span class="mi">40</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">  </span><span class="nv">--destructive-foreground</span><span class="p">:</span><span class="w"> </span><span class="mi">40</span><span class="w"> </span><span class="mi">33</span><span class="kt">%</span><span class="w"> </span><span class="mi">98</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">  </span><span class="nv">--border</span><span class="p">:</span><span class="w"> </span><span class="mi">39</span><span class="w"> </span><span class="mi">12</span><span class="kt">%</span><span class="w"> </span><span class="mi">76</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">  </span><span class="nv">--input</span><span class="p">:</span><span class="w"> </span><span class="mi">39</span><span class="w"> </span><span class="mi">12</span><span class="kt">%</span><span class="w"> </span><span class="mi">76</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">  </span><span class="nv">--ring</span><span class="p">:</span><span class="w"> </span><span class="mi">11</span><span class="w"> </span><span class="mi">70</span><span class="kt">%</span><span class="w"> </span><span class="mi">36</span><span class="kt">%</span><span class="p">;</span>
-</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">  </span><span class="nv">--radius</span><span class="p">:</span><span class="w"> </span><span class="mf">0.25</span><span class="kt">rem</span><span class="p">;</span>
-</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="p">}</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nv">--background</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-canvas</span><span class="p">));</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nv">--foreground</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-ink</span><span class="p">));</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="nv">--card</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-surface</span><span class="p">));</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span><span class="nv">--card-foreground</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-ink</span><span class="p">));</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">  </span><span class="nv">--popover</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-surface-raised</span><span class="p">));</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span><span class="nv">--popover-foreground</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-ink</span><span class="p">));</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span><span class="nv">--primary</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-action</span><span class="p">));</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span><span class="nv">--primary-foreground</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-action-ink</span><span class="p">));</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">  </span><span class="nv">--secondary</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-surface-subtle</span><span class="p">));</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">  </span><span class="nv">--secondary-foreground</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-ink-secondary</span><span class="p">));</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">  </span><span class="nv">--muted</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-surface-subtle</span><span class="p">));</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">  </span><span class="nv">--muted-foreground</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-ink-muted</span><span class="p">));</span>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">  </span><span class="nv">--accent</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-surface-hover</span><span class="p">));</span>
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">  </span><span class="nv">--accent-foreground</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-ink</span><span class="p">));</span>
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">  </span><span class="nv">--destructive</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-danger</span><span class="p">));</span>
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">  </span><span class="nv">--border</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-divider</span><span class="p">));</span>
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">  </span><span class="nv">--input</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-control-border</span><span class="p">));</span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">  </span><span class="nv">--ring</span><span class="p">:</span><span class="w"> </span><span class="nb">rgb</span><span class="p">(</span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-focus</span><span class="p">));</span>
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">  </span><span class="nv">--radius</span><span class="p">:</span><span class="w"> </span><span class="nf">var</span><span class="p">(</span><span class="nv">--el-radius-md</span><span class="p">);</span>
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>Do not rely on this sample as the contrast test. Validate the compiled values in the browser.</p>
+<p>The contrast table at the top of <code>tokens.css</code> lists the measured ratios. Validate the compiled values in the browser after a change.</p>
 <p>shadcn components are owned source. Restyle their anatomy and spacing. Do not ship default examples, default oversized radii, pill-heavy variants, or nested <code>Card</code> compositions.</p>
 <h2 id="6-typography">6. Typography<a class="headerlink" href="#6-typography" title="Permanent link">&para;</a></h2>
 <h3 id="61-families">6.1 Families<a class="headerlink" href="#61-families" title="Permanent link">&para;</a></h3>
@@ -4039,13 +4054,13 @@
 <tbody>
 <tr>
 <td>UI/body</td>
-<td><code>Inter</code>, <code>Source Sans 3</code>, or a comparable legible sans</td>
-<td><code>system-ui</code>, <code>sans-serif</code></td>
+<td><code>Geist Variable</code></td>
+<td><code>Inter</code>, <code>system-ui</code>, <code>sans-serif</code></td>
 </tr>
 <tr>
 <td>Editorial display</td>
-<td><code>Source Serif 4</code>, <code>Literata</code>, or a comparable restrained serif</td>
-<td><code>Georgia</code>, <code>serif</code></td>
+<td><code>Georgia</code></td>
+<td><code>Times New Roman</code>, <code>serif</code></td>
 </tr>
 </tbody>
 </table>
@@ -4220,7 +4235,7 @@
 <ul>
 <li>Default dividers are 1 px hairlines.</li>
 <li>Prefer one divider between regions over borders around both regions.</li>
-<li>Raised menus/dialogs may use <code>0 16px 40px rgba(27, 27, 24, 0.12)</code>.</li>
+<li>Raised menus/dialogs may use <code>0 16px 40px rgb(22 22 22 / 0.12)</code> (<code>--el-shadow-raised</code>).</li>
 <li>Cards and table rows should not use drop shadows.</li>
 <li>Selected rows use a subtle surface tint and 2 px orange left rail or bottom tab rail.</li>
 <li>Focus uses a visible 2 px ring with 2 px offset in <code>--el-focus</code>. A global <code>:focus-visible</code> default covers plain controls; custom controls use the <code>focus-ring</code> utility, and rows, tabs and anything inside <code>overflow-hidden</code> use <code>focus-ring-inset</code>. <code>outline-none</code>/<code>outline-hidden</code> are allowed only on programmatic focus targets or inside a wrapper that draws a full-strength ring. 50%-tint rings do not meet 3:1 and are not a substitute.</li>
@@ -4317,7 +4332,7 @@
 <h3 id="101-button">10.1 Button<a class="headerlink" href="#101-button" title="Permanent link">&para;</a></h3>
 <p>Variants:</p>
 <ul>
-<li><code>primary</code>: near-black fill, warm-paper text;</li>
+<li><code>primary</code>: near-black fill, white text;</li>
 <li><code>secondary</code>: transparent or surface fill with divider border;</li>
 <li><code>ghost</code>: no border until hover/focus;</li>
 <li><code>destructive</code>: danger text or danger fill only after confirmation context;</li>
@@ -4329,7 +4344,7 @@
 <ul>
 <li>Minimum control height: <code>40 px</code>.</li>
 <li>Background: surface or raised surface, never dark.</li>
-<li>Border: divider; focus ring: <code>--el-focus</code>.</li>
+<li>Border: <code>--el-control-border</code>; focus ring: <code>--el-focus</code>.</li>
 <li>Labels sit above controls with 8 px gap.</li>
 <li>Helper and error text reserve enough space to avoid layout jumps where validation is expected.</li>
 <li>Placeholder text is not a label.</li>
@@ -4352,7 +4367,7 @@
 <li>Primary identity is stronger than secondary metadata.</li>
 <li>Numeric columns align right with tabular numerals.</li>
 <li>Status uses text plus icon/marker.</li>
-<li>Row hover is a subtle warm neutral.</li>
+<li>Row hover is a subtle neutral.</li>
 <li>Row selection adds a tint and orange rail.</li>
 <li>Row actions remain quiet and may appear on hover/focus, but must be keyboard reachable.</li>
 <li>Responsive tables preserve identity, state, and the primary metric first.</li>
@@ -4447,10 +4462,10 @@
 <h3 id="115-dag-canvas">11.5 DAG canvas<a class="headerlink" href="#115-dag-canvas" title="Permanent link">&para;</a></h3>
 <p>The graph canvas is a specialized full workspace but still uses Evidence Ledger:</p>
 <ul>
-<li>warm neutral canvas with a very subtle dot grid;</li>
+<li>cool neutral canvas with a very subtle dot grid;</li>
 <li>light nodes with hairline borders;</li>
 <li>ink labels and muted metadata;</li>
-<li>orange selection outline;</li>
+<li>blue selection outline (<code>--el-graph-node-selected</code>);</li>
 <li>semantic status edge/node marks;</li>
 <li>quiet icon tool rail;</li>
 <li>right inspector for configuration/detail;</li>
@@ -4491,7 +4506,7 @@
 <li>Show sample size and time range.</li>
 <li>Do not imply continuity for sparse data.</li>
 <li>Show uncertainty when making comparison or trend claims.</li>
-<li>Use orange for the selected/current series, ink for the baseline, and neutral tones for context.</li>
+<li>Take series colors from the <code>--el-chart-*</code> tokens in order, starting with ink. Orange is not a series color.</li>
 <li>Avoid rainbow palettes, 3D effects, radial gauges, and decorative area gradients.</li>
 <li>Provide a table or textual summary for essential chart information.</li>
 </ul>
@@ -4681,7 +4696,7 @@
 <h2 id="20-visual-acceptance-checklist">20. Visual acceptance checklist<a class="headerlink" href="#20-visual-acceptance-checklist" title="Permanent link">&para;</a></h2>
 <p>Every migrated route must pass all applicable checks:</p>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Light warm-paper canvas is the default.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The light cool-grey canvas is the default.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The page is recognizably Evidence Ledger without relying on the orange accent.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The first viewport has one dominant working surface.</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Whitespace, typography, and alignment create hierarchy before boxes or shadows.</li>
@@ -4721,7 +4736,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 8, 2026 08:32:27 UTC">October 8, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

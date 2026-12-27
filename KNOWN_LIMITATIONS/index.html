@@ -2642,10 +2642,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#22-a-run-with-placeholder-output-reports-degraded-only-in-the-cli" class="md-nav__link">
+  <a href="#22-a-saved-run-with-placeholder-output-keeps-the-status-success" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2.2 A run with placeholder output reports DEGRADED only in the CLI
+        2.2 A saved run with placeholder output keeps the status success
       
     </span>
   </a>
@@ -3313,10 +3313,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#22-a-run-with-placeholder-output-reports-degraded-only-in-the-cli" class="md-nav__link">
+  <a href="#22-a-saved-run-with-placeholder-output-keeps-the-status-success" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2.2 A run with placeholder output reports DEGRADED only in the CLI
+        2.2 A saved run with placeholder output keeps the status success
       
     </span>
   </a>
@@ -3558,13 +3558,13 @@
 <h1 id="known-limitations">Known Limitations<a class="headerlink" href="#known-limitations" title="Permanent link">&para;</a></h1>
 <blockquote>
 <p><strong>Audience:</strong> Operators, auditors, and contributors reading failing CI or trying to understand why something "works but not quite."
-<strong>Last verified:</strong> 2026-12-05 (sections 2.1 to 2.4); 2026-10-18 for the rest</p>
+<strong>Last verified:</strong> 2026-12-26 (sections 1.2 and 2.1 to 2.4); 2026-10-18 for the rest</p>
 </blockquote>
 <p>This page records the limitations confirmed in the current checkout, so you can
-tell an accepted design boundary from work that is not complete yet. If your
-branch has moved past the date above, check the linked source and tests. Each
-item lists its <strong>Surface</strong>, <strong>Risk</strong>, <strong>Workaround</strong>, <strong>Status</strong>, and where a fix
-is expected.</p>
+tell an accepted design boundary from work that is not complete yet. Each item
+lists its <strong>Surface</strong>, <strong>Risk</strong>, <strong>Workaround</strong>, <strong>Status</strong>, and where a fix is
+expected. If your branch has moved past the date above, check the linked source
+and tests, because the entry may be out of date.</p>
 <hr />
 <h2 id="1-typed-gates-that-are-not-fully-enforced">1. Typed gates that are not fully enforced<a class="headerlink" href="#1-typed-gates-that-are-not-fully-enforced" title="Permanent link">&para;</a></h2>
 <h3 id="11-python-typescript-wire-format-is-manually-mirrored-partial">1.1 Python ↔ TypeScript wire format is manually mirrored (partial)<a class="headerlink" href="#11-python-typescript-wire-format-is-manually-mirrored-partial" title="Permanent link">&para;</a></h3>
@@ -3572,9 +3572,9 @@ is expected.</p>
 shapes are generated and checked automatically. The drift gate covers
 <code>ExecutionEvent</code>, <code>StepResultRecord</code>, <code>DAGResponse</code>,
 <code>WorkflowInputSchemaResponse</code>, <code>WorkflowEditorStep</code>, <code>RunsSummaryResponse</code>,
-<code>ChatRequest</code>, and <code>ChatStreamEvent</code>. Their JSON schema snapshots are under
-<code>tests/schemas/</code>, and the generated TypeScript files are under <code>ui/src/api/</code>.
-Other endpoint payloads remain manually maintained.</p>
+<code>ChatRequest</code>, and <code>ChatStreamEvent</code>, with JSON schema snapshots under
+<code>tests/schemas/</code> and the generated TypeScript files under <code>ui/src/api/</code>. Other
+endpoint payloads remain manually maintained.</p>
 <ul>
 <li><strong>Surface:</strong> Any new event field in the uncovered endpoints requires an edit in both files.</li>
 <li><strong>Risk:</strong> Silent shape mismatches between backend emit and frontend decode for endpoints not yet covered by the drift gate.</li>
@@ -3602,35 +3602,41 @@ Other endpoint payloads remain manually maintained.</p>
 <ul>
 <li><strong>Surface:</strong> <code>agentic_v2/langchain/</code> imports are guarded with <code>try/except ImportError</code>.</li>
 <li><strong>Risk:</strong> Confusing first-run failure if a contributor installed minimal extras.</li>
-<li><strong>Workaround:</strong> Install with the <code>langchain</code> extra (included in <code>just setup</code>), or pass <code>--adapter native</code> explicitly.</li>
+<li><strong>Workaround:</strong> Install with the <code>langchain</code> extra (included in <code>just setup</code>), or pass <code>--adapter native</code> explicitly (<code>--adapters native</code> for <code>agentic compare</code>).</li>
 <li><strong>Status:</strong> The extra stays optional by design; only the error timing improved. The server and CLI now fail early. <code>AdapterRegistry.validate_selected()</code> runs at FastAPI lifespan startup and raises <code>ConfigurationError</code> with an install hint before any request is processed. The CLI path calls it too (in <code>agentic_v2/adapters/workflows.py</code>, used by <code>agentic run</code> and <code>agentic compare</code>), so <code>agentic run --adapter langchain</code> fails before any step runs. See <a href="../adr/ADR-020-langchain-adapter-eager-validation/">ADR-020</a>.</li>
-<li><strong>Upstream fix:</strong> Two rough edges remain, and fixing them is a code change. The CLI prints the install hint through Rich markup, which strips <code>[langchain]</code>, so you see <code>pip install -e '.'</code> (the same happens in <code>agentic validate</code>). And <code>agentic compare</code> shows only a <code>failed</code> row for the missing adapter, with no hint. The full command, from the repository root, is <code>python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt</code>.</li>
+<li><strong>Upstream fix:</strong> One rough edge remains, and fixing it is a code change: <code>agentic compare</code> shows only a <code>failed</code> row for the missing adapter, with no install hint. If you see that row, the command to run from the repository root is <code>python -m pip install -e "./agentic-workflows-v2[langchain]" -c ci-constraints.txt</code>.</li>
 </ul>
-<h3 id="22-a-run-with-placeholder-output-reports-degraded-only-in-the-cli">2.2 A run with placeholder output reports <code>DEGRADED</code> only in the CLI<a class="headerlink" href="#22-a-run-with-placeholder-output-reports-degraded-only-in-the-cli" title="Permanent link">&para;</a></h3>
-<p>In a check on 2026-12-05, a native run of <code>code_review</code> with no model provider configured returned placeholder output, printed <code>Status: SUCCESS</code>, and exited 0. The CLI now reports such a run as <code>Status: DEGRADED</code>, lists the steps that had no model, and exits 1. With <code>AGENTIC_NO_LLM=1</code> the placeholders are expected and the run keeps its normal status.</p>
+<h3 id="22-a-saved-run-with-placeholder-output-keeps-the-status-success">2.2 A saved run with placeholder output keeps the status <code>success</code><a class="headerlink" href="#22-a-saved-run-with-placeholder-output-keeps-the-status-success" title="Permanent link">&para;</a></h3>
+<p>When no model answers a step on the native engine, or the sanitizer blocks its prompt, the engine puts placeholder text in the step's outputs and still records the step as a success. A step with an output contract then fails, because placeholder text cannot meet the contract. Every model step in the shipped workflows declares contracts, so a shipped workflow with no provider ends <code>FAILED</code>. A step without a contract keeps the placeholder, and the run is reported as degraded:</p>
 <ul>
-<li><strong>Surface:</strong> API and server runs, which do not report <code>DEGRADED</code> yet.</li>
-<li><strong>Risk:</strong> Callers of the API that trust the status field can treat a placeholder review as a real one.</li>
-<li><strong>Workaround:</strong> Inspect <code>outputs</code> before using an API result. Set a provider credential and confirm which model ran.</li>
-<li><strong>Status:</strong> Resolved for the CLI (<code>agentic run</code>, <code>agentic compare</code>) by PR #493. Open for the API and server.</li>
+<li><code>agentic run</code> prints <code>Status: DEGRADED</code>, lists the steps, and exits 1. <code>agentic compare</code> counts the run as failed.</li>
+<li>The server's live <code>workflow_end</code> event carries <code>status: "degraded"</code> and <code>degraded_steps</code>.</li>
+<li>The saved run and <code>GET /api/runs/{filename}</code> keep <code>status: "success"</code>, and list the steps under <code>extra.degraded_steps</code>.</li>
+</ul>
+<p>With <code>AGENTIC_NO_LLM=1</code> the placeholders are expected, so nothing is reported.</p>
+<ul>
+<li><strong>Surface:</strong> <code>agentic_v2/engine/llm_placeholder.py</code>, <code>agentic_v2/server/execution.py</code>, <code>agentic_v2/workflows/run_logger.py</code>. The dashboard has no degraded state and shows such a live run as an error.</li>
+<li><strong>Risk:</strong> Callers that read only the saved status can treat placeholder output as a real result.</li>
+<li><strong>Workaround:</strong> Declare an <a href="../WORKFLOW_AUTHORING/#typed-artifact-contracts">output contract</a> on every model step, and check <code>extra.degraded_steps</code> before you use a saved run.</li>
+<li><strong>Status:</strong> Resolved for the CLI (PR #493) and the live event (PR #521). Open for the saved status and the dashboard.</li>
 </ul>
 <h3 id="24-some-providers-work-on-only-one-engine">2.4 Some providers work on only one engine<a class="headerlink" href="#24-some-providers-work-on-only-one-engine" title="Permanent link">&para;</a></h3>
-<p>The two engines build model clients in different places, and their provider lists differ.</p>
+<p>The two engines build model clients in different places, so their provider lists differ.</p>
 <ul>
-<li><strong>Native engine only:</strong> Azure OpenAI (<code>azure:</code>) and Azure AI Foundry (<code>azure-foundry:</code>). The LangGraph model factory (<code>agentic_v2/langchain/models.py</code>) has no builder for them. An <code>azure:</code> id is rejected there; an <code>azure-foundry:</code> id is not a known prefix there, so it falls through to the bare-name rule and is treated as an Ollama model name.</li>
-<li><strong>LangGraph engine only:</strong> Mistral (<code>mistral:</code>) and DigitalOcean (<code>digitalocean:</code>). The native backend lists them in <code>LANGCHAIN_ONLY_PREFIXES</code> (<code>agentic_v2/models/backends.py</code>) and fails loudly.</li>
-<li><strong>Risk:</strong> A provider that works in one engine can fail, or reach the wrong provider, in the other.</li>
-<li><strong>Workaround:</strong> Pick the engine that supports your provider: pass <code>--adapter native</code> for Azure.</li>
-<li><strong>Status:</strong> Open. Adding Azure builders to the LangGraph factory, or rejecting <code>azure-foundry:</code> there, is a code change.</li>
+<li><strong>LangGraph engine only:</strong> Mistral (<code>mistral:</code>) and DigitalOcean (<code>digitalocean:</code>). The native backend lists them in <code>LANGCHAIN_ONLY_PREFIXES</code> (<code>agentic_v2/models/backends.py</code>) and raises an error that says so.</li>
+<li><strong>Settings that differ:</strong> The native engine reads <code>GEMINI_API_KEY</code> but not <code>GOOGLE_API_KEY</code>, and it ignores <code>OPENAI_BASE_URL</code>, so a custom OpenAI-compatible endpoint works on LangGraph only.</li>
+<li><strong>Risk:</strong> A provider that works in one engine can fail in the other, or be called at its default address.</li>
+<li><strong>Workaround:</strong> Use the default LangGraph engine for these providers and settings.</li>
+<li><strong>Status:</strong> Open. Azure OpenAI and Azure AI Foundry, once native only, now work on both engines.</li>
 <li><strong>Upstream fix:</strong> Not yet scheduled.</li>
 </ul>
 <hr />
 <h2 id="3-ci-and-environment-dependencies">3. CI and environment dependencies<a class="headerlink" href="#3-ci-and-environment-dependencies" title="Permanent link">&para;</a></h2>
 <h3 id="31-the-blocking-ci-path-does-not-prove-live-provider-behavior">3.1 The blocking CI path does not prove live provider behavior<a class="headerlink" href="#31-the-blocking-ci-path-does-not-prove-live-provider-behavior" title="Permanent link">&para;</a></h3>
 <p>The regular CI path uses deterministic tests and <code>AGENTIC_NO_LLM=1</code> for its
-no-credential smoke coverage. The evaluation workflow has an opt-in or
-scheduled live gate, but it skips cleanly when no provider secrets are
-configured.</p>
+no-credential smoke coverage. The evaluation workflow also has a live gate. Its
+scheduled and manual runs fail without provider secrets, but a labelled pull
+request gets no secrets, so its live job only skips.</p>
 <ul>
 <li><strong>Surface:</strong> <code>.github/workflows/ci.yml</code> and
   <code>.github/workflows/eval-package-ci.yml</code>.</li>
@@ -3645,6 +3651,7 @@ configured.</p>
   only where credentials and cost controls are available.</li>
 </ul>
 <h3 id="32-windows-is-a-supported-target-but-has-specific-gotchas">3.2 Windows is a supported target but has specific gotchas<a class="headerlink" href="#32-windows-is-a-supported-target-but-has-specific-gotchas" title="Permanent link">&para;</a></h3>
+<p>Windows needs some care in four places:</p>
 <ul>
 <li>Use PowerShell for the shipped <code>.ps1</code> lifecycle scripts.</li>
 <li>Use <code>npm --prefix agentic-workflows-v2/ui ...</code> from the repository root so
@@ -3653,7 +3660,7 @@ configured.</p>
 <li>Avoid passing PowerShell expressions containing <code>$</code> through another shell,
   which can expand them before PowerShell receives the command.</li>
 </ul>
-<p><strong>Surface:</strong> Developer workflow scripts. <strong>Status:</strong> Documented here and in <a href="../operations/troubleshooting/#windows-notes">Troubleshooting</a>. No single fix; all require awareness.</p>
+<p><strong>Surface:</strong> Developer workflow scripts. <strong>Status:</strong> Documented here and in <a href="../operations/troubleshooting/#windows-notes">Troubleshooting</a>. There is no single fix, so you need to know about each one.</p>
 <hr />
 <h2 id="4-operational-gaps">4. Operational gaps<a class="headerlink" href="#4-operational-gaps" title="Permanent link">&para;</a></h2>
 <h3 id="41-rate-limiting-is-in-process-only">4.1 Rate limiting is in-process only<a class="headerlink" href="#41-rate-limiting-is-in-process-only" title="Permanent link">&para;</a></h3>
@@ -3705,7 +3712,7 @@ configured.</p>
 <li><strong>Upstream fix:</strong> None at the header layer. Tenant enforcement needs an authenticated identity (<a href="../adr/ADR-021-jwt-oidc-authentication/">ADR-021</a>) or a gateway.</li>
 </ul>
 <h3 id="412-execute_python-is-a-best-effort-denylist-not-a-sandbox">4.12 <code>execute_python</code> is a best-effort denylist, not a sandbox<a class="headerlink" href="#412-execute_python-is-a-best-effort-denylist-not-a-sandbox" title="Permanent link">&para;</a></h3>
-<p><code>CodeExecutionTool</code> (<code>execute_python</code>) runs model-supplied Python in a child process. Before running, it rejects code matching a denylist of risky imports, attributes and patterns. The <code>denylist=True</code> default enables that pre-flight check (the old <code>sandbox=</code> keyword is a deprecated alias for it). The check does not isolate the process.</p>
+<p><code>CodeExecutionTool</code> (<code>execute_python</code>) runs model-supplied Python in a child process. Before running, it rejects code matching a denylist of risky imports, attributes and patterns. The <code>denylist=True</code> default enables that pre-flight check (the old <code>sandbox=</code> keyword is a deprecated alias for it), but the check does not isolate the process.</p>
 <ul>
 <li><strong>Surface:</strong> <code>agentic_v2/tools/builtin/code_execution.py</code> (<code>_check_code_safety</code>, <code>_child_preexec</code>); tests in <code>tests/test_code_execution.py</code>.</li>
 <li><strong>Risk:</strong> The denylist is in-child and bypassable; the child inherits the server's file system, network access, and environment. Memory and process rlimits are applied only on POSIX (<code>os.name != "nt"</code>), so on Windows only the timeout bounds the child. There is no Docker or container backend.</li>
@@ -3729,7 +3736,7 @@ migration boundary, and historical defects remain recorded in
 </ul>
 <h3 id="52-historical-documents-describe-the-version-that-created-them">5.2 Historical documents describe the version that created them<a class="headerlink" href="#52-historical-documents-describe-the-version-that-created-them" title="Permanent link">&para;</a></h3>
 <p>ADRs, design plans, audit reports, prompts, and changelog entries are retained
-as records. They may describe files, commands, or behavior that no longer
+as records, so they may describe files, commands, or behavior that no longer
 exist.</p>
 <ul>
 <li><strong>Status:</strong> Intentional. Current engineer guidance lives outside the
@@ -3766,7 +3773,7 @@ exist.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 22:14:08 UTC">December 26, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

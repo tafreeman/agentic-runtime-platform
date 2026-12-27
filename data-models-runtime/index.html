@@ -3210,9 +3210,10 @@
 
 
 <h1 id="runtime-data-contracts">Runtime data contracts<a class="headerlink" href="#runtime-data-contracts" title="Permanent link">&para;</a></h1>
-<p>The runtime uses Pydantic v2 models for Python boundaries and JSON wire
-formats. This page identifies the source of truth for each contract family.
-Use the generated OpenAPI document for the complete HTTP schema.</p>
+<p>The runtime uses Pydantic v2 models for its Python boundaries and its JSON wire
+formats, and this page tells you which file is the source of truth for each
+contract family, so you know what to edit. For the complete HTTP schema, use the
+generated OpenAPI document instead.</p>
 <h2 id="contract-ownership">Contract ownership<a class="headerlink" href="#contract-ownership" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3256,21 +3257,20 @@ Use the generated OpenAPI document for the complete HTTP schema.</p>
 </tbody>
 </table>
 <p>Paths in this table are relative to <code>agentic-workflows-v2/</code>.</p>
-<p>Models in <code>contracts/</code> follow an additive-change policy. Do not remove,
-rename, or tighten an existing wire field without a documented migration.
-Add optional fields with safe defaults when possible.</p>
+<p>Models in <code>contracts/</code> follow an additive-change policy, so do not remove,
+rename, or tighten an existing wire field without a documented migration. Add
+optional fields with safe defaults when possible.</p>
 <h2 id="execution-results">Execution results<a class="headerlink" href="#execution-results" title="Permanent link">&para;</a></h2>
 <p><code>StepStatus</code> has six values:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pending, running, success, failed, skipped, retrying
 </span></code></pre></div>
 <p><code>StepResult</code> records one step's identity, status, model information, inputs,
-outputs, error, timing, retry count, and metadata. Its computed properties
-include completion flags and <code>duration_ms</code>.</p>
-<p><code>WorkflowResult</code> collects ordered <code>StepResult</code> values and the final workflow
-output. It also calculates total duration, step success rate, failed steps,
-and retry count.</p>
+outputs, error, timing, retry count, and metadata, and its computed properties
+include completion flags and <code>duration_ms</code>. <code>WorkflowResult</code> collects those
+<code>StepResult</code> values in order together with the final workflow output, and it also
+calculates total duration, step success rate, failed steps, and retry count.</p>
 <p>These models allow extra fields so persisted run data can evolve. Code that
-reads a run should still use named fields and tolerate unknown additions.</p>
+reads a run should therefore use named fields and tolerate unknown additions.</p>
 <h2 id="review-and-gate-values">Review and gate values<a class="headerlink" href="#review-and-gate-values" title="Permanent link">&para;</a></h2>
 <p><code>ReviewStatus</code> normalizes common model responses to:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>APPROVED
@@ -3278,20 +3278,19 @@ reads a run should still use named fields and tolerate unknown additions.</p>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>NEEDS_FIXES
 </span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>REJECTED
 </span></code></pre></div>
-<p>Unknown review values become <code>NEEDS_FIXES</code>.</p>
-<p><code>TestGateStatus</code> normalizes test outcomes to:</p>
+<p>An unknown review value becomes <code>NEEDS_FIXES</code>. <code>TestGateStatus</code> does the same for
+test outcomes, which it normalizes to:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>PASS, FAIL, ERROR, SKIPPED
 </span></code></pre></div>
-<p>Unknown test values become <code>FAIL</code>.</p>
-<p>The conservative defaults prevent an unrecognized model response from
-opening a workflow gate.</p>
+<p>An unknown test value becomes <code>FAIL</code>. These conservative defaults prevent an
+unrecognized model response from opening a workflow gate.</p>
 <p><code>ReviewReport</code> contains the normalized status, an optional 0–10 quality
 score, structured findings, summary counts, and positive observations.
-<code>Finding</code> requires an ID, severity, and description; location and fix fields
-are optional.</p>
+<code>Finding</code> requires an ID, severity, and description, while its location and fix
+fields are optional.</p>
 <h2 id="agent-task-models">Agent task models<a class="headerlink" href="#agent-task-models" title="Permanent link">&para;</a></h2>
-<p><code>TaskInput</code> provides optional <code>task_id</code>, <code>context</code>, and <code>constraints</code>.
-Task-specific models add required fields:</p>
+<p>Every agent task input extends <code>TaskInput</code>, which provides optional <code>task_id</code>,
+<code>context</code>, and <code>constraints</code>. The task-specific models then add required fields:</p>
 <table>
 <thead>
 <tr>
@@ -3316,12 +3315,12 @@ Task-specific models add required fields:</p>
 </table>
 <p>All task outputs inherit <code>TaskOutput</code>, whose required <code>success</code> field is the
 authoritative completion flag. An output may also carry <code>error</code>,
-<code>confidence</code>, token usage, and model identity.</p>
-<p>Do not infer success from a non-empty generated string. Construct and
-validate the declared output model.</p>
+<code>confidence</code>, token usage, and model identity. Do not infer success from a
+non-empty generated string, and construct and validate the declared output model
+instead.</p>
 <h2 id="execution-events">Execution events<a class="headerlink" href="#execution-events" title="Permanent link">&para;</a></h2>
-<p><code>ExecutionEvent</code> is a discriminated union on the <code>type</code> field. The current
-wire event types are:</p>
+<p><code>ExecutionEvent</code> is the discriminated union for the events a run broadcasts, and
+its <code>type</code> field says which event a message is. The current wire event types are:</p>
 <ul>
 <li><code>workflow_start</code> and <code>workflow_end</code>;</li>
 <li><code>step_start</code>, <code>step_end</code>, <code>step_complete</code>, and <code>step_error</code>;</li>
@@ -3330,9 +3329,9 @@ wire event types are:</p>
 <li><code>error</code>;</li>
 <li><code>token_delta</code>.</li>
 </ul>
-<p><code>token_delta</code> is reserved in the contract but has no runtime producer yet.
-Current model streams are assembled before a completed step event is emitted.</p>
-<p>Approval events omit tool arguments because those arguments may contain
+<p><code>token_delta</code> is reserved in the contract but has no runtime producer yet, so
+current model streams are assembled before a completed step event is emitted.
+Approval events omit tool arguments, because those arguments may contain
 sensitive data.</p>
 <p>Validate untrusted event mappings before broadcast:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">agentic_v2.contracts.events</span><span class="w"> </span><span class="kn">import</span> <span class="n">validate_event</span>
@@ -3344,14 +3343,14 @@ sensitive data.</p>
 <code>agentic-workflows-v2/ui/src/api/events.generated.ts</code>. Client-only connection
 events remain in <code>ui/src/api/types.ts</code> and are not part of the Python union.</p>
 <h2 id="chat-events">Chat events<a class="headerlink" href="#chat-events" title="Permanent link">&para;</a></h2>
-<p>Chat uses a separate discriminated union in <code>contracts/chat.py</code>. It covers
-token, route, media, done, and error events from <code>POST /api/chat</code>.</p>
-<p>Do not reuse execution events for the chat stream. The request, correlation,
-and completion fields are different.</p>
+<p>Chat uses a separate discriminated union in <code>contracts/chat.py</code>, which covers
+the token, route, media, done, and error events from <code>POST /api/chat</code>. Do not
+reuse execution events for the chat stream, because the request, correlation, and
+completion fields are different.</p>
 <h2 id="sanitization-results">Sanitization results<a class="headerlink" href="#sanitization-results" title="Permanent link">&para;</a></h2>
 <p><code>Finding</code> and <code>SanitizationResult</code> in <code>contracts/sanitization.py</code> are frozen
-Pydantic models.</p>
-<p>A sanitization result contains:</p>
+Pydantic models, so a result cannot be changed after the detectors produce it. A
+sanitization result contains:</p>
 <ul>
 <li><code>classification</code>: <code>clean</code>, <code>redacted</code>, <code>blocked</code>, or
   <code>requires_approval</code>;</li>
@@ -3361,10 +3360,11 @@ Pydantic models.</p>
 <li>a SHA-256 hash of the original input;</li>
 <li>a timestamp and detector versions.</li>
 </ul>
-<p>The finding stores the detector's pattern name, not the matched secret.
+<p>The finding stores the detector's pattern name, not the matched secret, and
 <code>is_safe</code> is true only for <code>clean</code> and <code>redacted</code>.</p>
 <h2 id="server-models">Server models<a class="headerlink" href="#server-models" title="Permanent link">&para;</a></h2>
-<p><code>WorkflowRunRequest</code> is the body for <code>POST /api/run</code>. It includes:</p>
+<p><code>WorkflowRunRequest</code> is the body you send to <code>POST /api/run</code> to start a run, and
+it includes:</p>
 <ul>
 <li>workflow name or path;</li>
 <li><code>input_data</code>;</li>
@@ -3373,8 +3373,8 @@ Pydantic models.</p>
 <li>an optional model override or model-pack reference;</li>
 <li>optional evaluation and execution settings.</li>
 </ul>
-<p><code>WorkflowRunResponse</code> confirms acceptance with <code>run_id</code> and initial status. It
-does not contain the completed result.</p>
+<p><code>WorkflowRunResponse</code> confirms acceptance with the <code>run_id</code> and initial status,
+and it does not contain the completed result.</p>
 <p>Other groups in <code>server/models.py</code> cover:</p>
 <ul>
 <li>workflow summaries, DAGs, input schemas, and editor requests;</li>
@@ -3383,19 +3383,20 @@ does not contain the completed result.</p>
 <li>model discovery and routing;</li>
 <li>execution profiles.</li>
 </ul>
-<p>See <a href="../api-contracts-runtime/">Runtime API contracts</a> for route-to-model
-mappings. When the server is running, <code>/docs</code> and <code>/openapi.json</code> are the
+<p><a href="../api-contracts-runtime/">Runtime API contracts</a> has the route-to-model
+mappings, and when the server is running, <code>/docs</code> and <code>/openapi.json</code> are the
 exact current HTTP schemas.</p>
 <h2 id="regenerate-typescript-contracts">Regenerate TypeScript contracts<a class="headerlink" href="#regenerate-typescript-contracts" title="Permanent link">&para;</a></h2>
-<p>After changing an execution event, chat contract, or generated server model:</p>
+<p>After you change an execution event, chat contract, or generated server model,
+regenerate the schemas and TypeScript types, and then run the drift test:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nb">Push-Location</span> <span class="n">agentic-workflows-v2</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">scripts</span><span class="p">.</span><span class="n">generate_ts_types</span>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">npm</span> <span class="p">-</span><span class="n">-prefix</span> <span class="n">ui</span> <span class="n">run</span> <span class="n">generate</span><span class="p">:</span><span class="n">types</span>
 </span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">pytest</span> <span class="n">tests</span><span class="p">/</span><span class="n">test_schema_drift</span><span class="p">.</span><span class="n">py</span> <span class="n">-q</span>
 </span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="nb">Pop-Location</span>
 </span></code></pre></div>
-<p>The Python command writes committed JSON Schemas under
-<code>agentic-workflows-v2/tests/schemas/</code>. The npm command compiles those schemas
+<p>The Python command writes the committed JSON Schemas under
+<code>agentic-workflows-v2/tests/schemas/</code>, and the npm command compiles those schemas
 into the generated TypeScript files. Do not edit a <code>*.generated.ts</code> file by
 hand.</p>
 <p>If a contract change breaks existing run logs or clients, add an entry to
@@ -3422,7 +3423,7 @@ hand.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="August 31, 2026 12:55:56 UTC">August 31, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

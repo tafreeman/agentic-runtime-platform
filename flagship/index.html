@@ -2968,8 +2968,9 @@
 
 <h1 id="load-and-shared-state-evidence">Load and shared-state evidence<a class="headerlink" href="#load-and-shared-state-evidence" title="Permanent link">&para;</a></h1>
 <p>The repository includes a reproducible local load harness and a generated
-<a href="../load-report/">load report</a>.</p>
-<p>The committed report records two different experiments:</p>
+<a href="../load-report/">load report</a>, so you can check the platform's load and
+shared-state results yourself. The committed report records two different
+experiments:</p>
 <ul>
 <li>the same API acceptance workload against one and three FastAPI replicas;</li>
 <li>a direct concurrent exact-sum test of the production Redis compare-and-swap
@@ -2979,12 +2980,11 @@
 the captured run, that request path did not reach the model client, so it did
 not itself create the Redis circuit-breaker writes. The separate worker
 experiment is the evidence for Redis counter consistency.</p>
-<p>The report is generated from committed JSON under <code>load/results/</code>; do not edit
-its measurements by hand.</p>
+<p>The report is generated from committed JSON under <code>load/results/</code>, so do not
+edit its measurements by hand.</p>
 <p>To reproduce the experiment, use the instructions in
 <a href="https://github.com/tafreeman/agentic-runtime-platform/blob/main/load/README.md">the load harness README</a>.
-It requires Docker and a Bash
-environment such as Git Bash or WSL on Windows.</p>
+You need Docker and a Bash environment, such as Git Bash or WSL on Windows.</p>
 
 
 
@@ -3007,7 +3007,7 @@ environment such as Git Bash or WSL on Windows.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="July 29, 2026 06:46:36 UTC">July 29, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

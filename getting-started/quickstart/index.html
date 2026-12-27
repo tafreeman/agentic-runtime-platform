@@ -3228,23 +3228,22 @@
 dependency ordering, and result serialization, and it does not need a provider
 credential.</p>
 <h2 id="1-install">1. Install<a class="headerlink" href="#1-install" title="Permanent link">&para;</a></h2>
-<p>You need Python 3.11+, Node.js 22.22.2+, and npm (CI uses Node 22). Node 20.19+
-or 22.12+ is enough for <code>npm run dev</code> and <code>npm run build</code>, but the UI test
-dependencies (Vitest 5, jsdom 30) need Node 22.22.2+, 24.15+, or 26+.</p>
-<p>Windows (PowerShell with <a href="https://github.com/casey/just"><code>just</code></a>):</p>
-<div class="language-powershell highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">git</span> <span class="n">clone</span> <span class="n">https</span><span class="p">://</span><span class="n">github</span><span class="p">.</span><span class="n">com</span><span class="p">/</span><span class="n">tafreeman</span><span class="p">/</span><span class="n">agentic-runtime-platform</span><span class="p">.</span><span class="n">git</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">cd </span><span class="n">agentic-runtime-platform</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">just</span> <span class="n">setup</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">.\.</span><span class="n">venv</span><span class="p">\</span><span class="n">Scripts</span><span class="p">\</span><span class="n">Activate</span><span class="p">.</span><span class="n">ps1</span>
+<p>You need Python 3.11+, Node.js 22.22.2+, and npm (CI uses Node 22). An older
+Node (20.19+ or 22.12+) is enough for <code>npm run dev</code> and <code>npm run build</code>, but
+the UI test dependencies (Vitest 5, jsdom 30) need Node 22.22.2+, 24.15+, or
+26+.</p>
+<p>With <a href="https://github.com/casey/just"><code>just</code></a> on Linux, macOS, or Windows:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/tafreeman/agentic-runtime-platform.git
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">cd</span><span class="w"> </span>agentic-runtime-platform
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>just<span class="w"> </span>setup
 </span></code></pre></div>
 <p>The <code>just setup</code> command creates <code>.venv</code> and installs into it, but it does not
-activate the environment in your shell, so either activate it as above or call
-<code>.\.venv\Scripts\agentic.exe</code> explicitly.</p>
-<p>On Linux or macOS, follow the <a href="../installation/#manual-setup">manual setup</a>
-instead, because the <code>justfile</code> uses PowerShell. The manual steps install the
-root tools package first, then the runtime with the <code>langchain</code> extra (the
-default adapter for named workflows), the evaluation package, and the UI
-dependencies.</p>
+activate the environment in your shell. Run <code>source .venv/bin/activate</code> on Linux
+or macOS, or <code>.\.venv\Scripts\Activate.ps1</code> in PowerShell.</p>
+<p>Without <code>just</code>, follow the <a href="../installation/#manual-setup">manual setup</a> instead.
+Both ways install the root tools package first, then the runtime with the
+<code>langchain</code> extra (the default adapter for named workflows), the evaluation
+package, and the UI dependencies.</p>
 <p>Once installation finishes, verify that the CLI works:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>agentic<span class="w"> </span>version
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>agentic<span class="w"> </span>list<span class="w"> </span>workflows
@@ -3274,20 +3273,21 @@ BOM-prefixed file with <code>Unexpected UTF-8 BOM</code>. PowerShell 7 does not 
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">$env:AGENTIC_NO_LLM</span> <span class="p">=</span> <span class="s2">"1"</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">agentic</span> <span class="n">run</span> <span class="n">test_deterministic</span> <span class="p">-</span><span class="n">-input</span> <span class="p">.\</span><span class="n">agentic-input</span><span class="p">.</span><span class="n">json</span>
 </span></code></pre></div>
-<p>When the run succeeds, you should see this status:</p>
+<p>When the run succeeds, it ends with this status:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>Status: SUCCESS
 </span></code></pre></div>
-<p>The run also prints the workflow outputs, <code>processed_text</code> and <code>step_count</code>.</p>
-<p>The <code>test_deterministic</code> workflow has two tier-0 agent steps, where <code>step1</code>
-reads and processes <code>input_text</code>, and <code>step2</code> waits for <code>step1</code> and counts the
-processed characters. Tier-0 agents run deterministic Python handlers on both
-execution engines, so this workflow never calls a model. <code>AGENTIC_NO_LLM=1</code> is a
+<p>The run also prints the workflow outputs, <code>processed_text</code> and <code>step_count</code>,
+which come from its two tier-0 agent steps. <code>step1</code> reads and processes
+<code>input_text</code>, and <code>step2</code> waits for <code>step1</code> and counts the processed
+characters. Tier-0 agents run deterministic Python handlers on both execution
+engines, so this workflow never calls a model. <code>AGENTIC_NO_LLM=1</code> is a
 safeguard that replaces every model call with fixed placeholder text
 (<code>PlaceholderChatModel</code> on the LangGraph path, a mock backend on the native
 path). This protects you from an accidental provider call if you move on to an
 LLM-backed workflow, but it does not test response quality. The command may log
 input-mapping or tool-provider warnings while still completing successfully.</p>
-<p>Add <code>--verbose</code> to print the execution plan and step result table:</p>
+<p>To see what happened at each step, add <code>--verbose</code>, which prints the execution
+plan and step result table:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>agentic<span class="w"> </span>run<span class="w"> </span>test_deterministic<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>--input<span class="w"> </span>/tmp/agentic-input.json<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>--verbose
@@ -3323,13 +3323,13 @@ relative path works the same way in every shell:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="p">(</span><span class="nb">Get-Content</span> <span class="p">.\</span><span class="n">result</span><span class="p">.</span><span class="n">json</span> <span class="n">-Raw</span> <span class="p">|</span> <span class="nb">ConvertFrom-Json</span><span class="p">)</span> <span class="p">|</span> <span class="nb">Select-Object</span> <span class="n">status</span><span class="p">,</span> <span class="n">outputs</span>
 </span></code></pre></div>
 <h2 id="5-check-both-adapters">5. Check both adapters<a class="headerlink" href="#5-check-both-adapters" title="Permanent link">&para;</a></h2>
-<p>Named workflows run on LangGraph by default. Run the same definition through the
-native engine:</p>
+<p>Named workflows run on LangGraph by default, so your first run did not touch
+the native engine. Run the same definition through it with:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>agentic<span class="w"> </span>run<span class="w"> </span>test_deterministic<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span>--input<span class="w"> </span>/tmp/agentic-input.json<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span>--adapter<span class="w"> </span>native
 </span></code></pre></div>
-<p>Or compare both:</p>
+<p>Or run both in one command and compare them:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>agentic<span class="w"> </span>compare<span class="w"> </span>test_deterministic<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span>--input<span class="w"> </span>/tmp/agentic-input.json<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span>--adapters<span class="w"> </span>native,langchain
@@ -3343,10 +3343,10 @@ registers none, so the call is denied before the tool body runs. To check this,
 run the following from the repository root with the environment active:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>agentic-workflows-v2/tests/test_approval_gates.py<span class="w"> </span>-k<span class="w"> </span>fails_closed<span class="w"> </span>-q
 </span></code></pre></div>
-<p>See <a href="../../KNOWN_LIMITATIONS/">Known limitations section 4.3</a> for what the gate
-covers today.</p>
+<p>The tools the gate covers today are listed in
+<a href="../../KNOWN_LIMITATIONS/">Known limitations section 4.3</a>.</p>
 <h2 id="7-validate-another-workflow">7. Validate another workflow<a class="headerlink" href="#7-validate-another-workflow" title="Permanent link">&para;</a></h2>
-<p>Validation checks a workflow's schema, dependencies, cycles, and LangGraph
+<p>Validation checks a workflow's schema, step references, and LangGraph
 compilation without calling a provider:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>agentic<span class="w"> </span>validate<span class="w"> </span>code_review<span class="w"> </span>--verbose
 </span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>agentic<span class="w"> </span>run<span class="w"> </span>code_review<span class="w"> </span>--dry-run
@@ -3355,11 +3355,12 @@ compilation without calling a provider:</p>
 business output, because the placeholder is fixed text. Workflows that require
 JSON, source code, tool calls, or typed artifacts can therefore fail or produce
 unresolved outputs by design.</p>
-<p>With no model configured and <code>AGENTIC_NO_LLM</code> unset, the CLI reports
-<code>Status: DEGRADED</code> and exits 1, so a run that never called a model is not
-read as a success. API and server runs do not report <code>DEGRADED</code> yet, so read
-the <code>outputs</code> in their results. See
-<a href="../../KNOWN_LIMITATIONS/">Known limitations</a> section 2.</p>
+<p>With no model configured and <code>AGENTIC_NO_LLM</code> unset, <code>agentic run code_review</code>
+ends with <code>Status: FAILED</code> and exits 1, because every model step in the shipped
+workflows declares an output contract that placeholder text cannot meet. On the
+native engine, a step of your own without a contract keeps its placeholder, and
+the run reports <code>Status: DEGRADED</code> and exits 1. See
+<a href="../../KNOWN_LIMITATIONS/">Known limitations</a> section 2.2.</p>
 <p>When you are ready for a real model-backed run:</p>
 <ol>
 <li>copy <code>.env.example</code> to <code>.env</code>;</li>
@@ -3367,8 +3368,9 @@ the <code>outputs</code> in their results. See
 <li>unset <code>AGENTIC_NO_LLM</code>; and</li>
 <li>supply the inputs required by the selected workflow.</li>
 </ol>
-<p>See <a href="../../configuration/">Configuration</a> and
-<a href="../../NO_LLM_MODE/">No-LLM mode</a>.</p>
+<p><a href="../../configuration/">Configuration</a> lists the credential for each provider,
+and <a href="../../NO_LLM_MODE/">No-LLM mode</a> covers what placeholder text does and does
+not test.</p>
 <h2 id="8-open-the-dashboard">8. Open the dashboard<a class="headerlink" href="#8-open-the-dashboard" title="Permanent link">&para;</a></h2>
 <p>On Windows, <code>just dev</code> starts the backend and the UI, and <code>just dev-stop</code> stops
 both of them. Without <code>just</code>, use two terminals with the environment active.</p>
@@ -3416,7 +3418,7 @@ through the dashboard.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

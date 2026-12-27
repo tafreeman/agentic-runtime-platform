@@ -3245,7 +3245,8 @@
 
 <h1 id="project-overview">Project overview<a class="headerlink" href="#project-overview" title="Permanent link">&para;</a></h1>
 <p>Agentic Runtime Platform is a monorepo for defining, running, observing, and
-evaluating multi-step AI workflows.</p>
+evaluating multi-step AI workflows. This page shows what each part does and
+where its code lives, so you know where to look before you change something.</p>
 <h2 id="what-the-repository-contains">What the repository contains<a class="headerlink" href="#what-the-repository-contains" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3283,24 +3284,29 @@ evaluating multi-step AI workflows.</p>
 </tr>
 </tbody>
 </table>
-<p>The repository root installs as the <code>agentic-runtime-tools</code> Python package.
-<code>agentic-workflows-v2</code> and <code>agentic-v2-eval</code> are separate workspace members.</p>
+<p>The repository root installs as the <code>agentic-runtime-tools</code> Python package,
+while <code>agentic-workflows-v2</code> and <code>agentic-v2-eval</code> are separate workspace
+members.</p>
 <h2 id="main-capabilities">Main capabilities<a class="headerlink" href="#main-capabilities" title="Permanent link">&para;</a></h2>
 <h3 id="workflow-runtime">Workflow runtime<a class="headerlink" href="#workflow-runtime" title="Permanent link">&para;</a></h3>
+<p>The runtime takes a YAML definition through loading, execution, and a saved
+result:</p>
 <ul>
-<li>Load typed workflow definitions from YAML.</li>
-<li>Validate inputs, dependencies, conditions, and graph structure.</li>
-<li>Run compatible workflows through either the native engine or LangGraph.</li>
+<li>Load typed workflow definitions from YAML, and validate their inputs,
+  dependencies, conditions, and graph structure.</li>
+<li>Run compatible workflows through either the native engine or LangGraph, and
+  resume supported runs from checkpoints.</li>
 <li>Route model-backed steps by tier, provider availability, and fallback policy.</li>
 <li>Invoke approved tools and deterministic tier-0 steps.</li>
 <li>Emit typed events and save typed run results.</li>
-<li>Resume supported runs from checkpoints.</li>
 </ul>
 <h3 id="server-and-dashboard">Server and dashboard<a class="headerlink" href="#server-and-dashboard" title="Permanent link">&para;</a></h3>
+<p>The server exposes the runtime over HTTP, and the dashboard is a browser client
+for it:</p>
 <ul>
 <li>REST API for workflows, models, settings, runs, datasets, and evaluations.</li>
-<li>WebSocket execution with replay support.</li>
-<li>Server-sent events for chat and saved run streams.</li>
+<li>WebSocket execution with replay support, and server-sent events for chat and
+  live run streams.</li>
 <li>Browser views for workflow editing, live execution, model configuration, run
   history, datasets, and evaluations.</li>
 <li>API-key and optional OIDC authentication.</li>
@@ -3310,7 +3316,8 @@ evaluating multi-step AI workflows.</p>
 default. If you expose the service, you still need to set up authentication,
 network, storage, secret, and tool-policy configuration deliberately.</p>
 <h3 id="evaluation">Evaluation<a class="headerlink" href="#evaluation" title="Permanent link">&para;</a></h3>
-<p>There are two evaluation paths:</p>
+<p>There are two evaluation paths, one for saved runs and one for results you
+already have on disk:</p>
 <ul>
 <li>the runtime server scores saved runs for the API and dashboard;</li>
 <li><code>agentic-v2-eval</code> scores structured results offline with rubrics, metrics,
@@ -3336,9 +3343,10 @@ network, storage, secret, and tool-policy configuration deliberately.</p>
 </tr>
 </tbody>
 </table>
-<p>The CLI defaults to <code>langchain</code> for named workflow runs. The native engine is
-not deprecated or replaced. Use <code>agentic compare</code> (and <code>GET /api/adapters</code> to
-see what is registered) when engine compatibility matters.</p>
+<p>The CLI defaults to <code>langchain</code> for named workflow runs, but the native engine
+is not deprecated or replaced. When engine compatibility matters, use
+<code>agentic compare</code> to check it and <code>GET /api/adapters</code> to see what is
+registered.</p>
 <h2 id="technology">Technology<a class="headerlink" href="#technology" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3421,24 +3429,25 @@ versions.</p>
 </span><span id="__span-0-30"><a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>|-- infra/                         deployment configuration
 </span><span id="__span-0-31"><a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>`-- otel/                          telemetry collector configuration
 </span></code></pre></div>
-<p>The tree leaves out some smaller runtime subpackages. To start reading the code,
-begin with one of these entry points. The <code>agentic</code> CLI is
+<p>The tree leaves out some smaller runtime subpackages. To start reading the
+code, begin with one of these entry points: the <code>agentic</code> CLI is
 <code>agentic_v2.cli:main</code>, and the FastAPI app is <code>agentic_v2.server.app:app</code>
 (factory <code>create_app</code>). The native executor is
 <code>agentic_v2.engine.dag_executor:DAGExecutor</code>, and the adapter registry is
 <code>agentic_v2.adapters.registry:AdapterRegistry</code>. The model router is
-<code>agentic_v2.models.smart_router:SmartModelRouter</code>, and the offline evaluation CLI
-is <code>agentic-v2-eval</code>.</p>
+<code>agentic_v2.models.smart_router:SmartModelRouter</code>, and the offline evaluation
+CLI is <code>agentic-v2-eval</code>.</p>
 <h2 id="current-boundaries-and-limits">Current boundaries and limits<a class="headerlink" href="#current-boundaries-and-limits" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Provider-backed behavior requires current credentials and provider access.</li>
+<li>Provider-backed behavior requires current credentials and provider access,
+  and live provider evaluation is separate from the default unit-test path.</li>
 <li><code>AGENTIC_NO_LLM=1</code> is a deterministic development mode, not a provider
   integration test.</li>
 <li>Native and LangGraph execution do not support every feature equally.</li>
 <li>Some state is process-local even when Redis is configured.</li>
-<li>Live provider evaluation is separate from the default unit-test path.</li>
 </ul>
-<p>The maintained list is <a href="../KNOWN_LIMITATIONS/">Known limitations</a>.</p>
+<p>This is the short version, and the maintained list is
+<a href="../KNOWN_LIMITATIONS/">Known limitations</a>.</p>
 <h2 id="where-to-go-next">Where to go next<a class="headerlink" href="#where-to-go-next" title="Permanent link">&para;</a></h2>
 <p>The <a href="../">home page</a> has a reading list sorted by task, and if you are new
 to the project, you should read <a href="../ONBOARDING/">Contributor onboarding</a>. The
@@ -3466,7 +3475,7 @@ decisions.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 19:33:31 UTC">December 26, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

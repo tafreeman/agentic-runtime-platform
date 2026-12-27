@@ -3345,8 +3345,9 @@
 
 <h1 id="deployment-guide">Deployment guide<a class="headerlink" href="#deployment-guide" title="Permanent link">&para;</a></h1>
 <p>Use this guide to build and run the platform in containers and to configure it
-for a production deployment. It also lists the network ports, a pre-deployment
-checklist, the security scanning tools, and the release workflows.</p>
+for a production deployment. It also has the network ports, a checklist to work
+through before you deploy, the security scanning tools, and the release
+workflows.</p>
 <h2 id="docker-builds">Docker builds<a class="headerlink" href="#docker-builds" title="Permanent link">&para;</a></h2>
 <h3 id="backend-image">Backend image<a class="headerlink" href="#backend-image" title="Permanent link">&para;</a></h3>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>docker<span class="w"> </span>build<span class="w"> </span>--target<span class="w"> </span>production<span class="w"> </span>-t<span class="w"> </span>arp-backend:latest<span class="w"> </span>-f<span class="w"> </span>Dockerfile<span class="w"> </span>.
@@ -3423,10 +3424,12 @@ the ones you must decide for a production deployment are:</p>
 </tr>
 </tbody>
 </table>
-<p>Azure OpenAI also supports indexed failover pairs of keys and endpoints
-(<code>AZURE_OPENAI_API_KEY_0</code>, <code>AZURE_OPENAI_ENDPOINT_0</code>, and so on). The variables
-for Windows AI (Phi Silica) are covered in <a href="../tools/windows-ai/">Windows AI</a>. See
-<a href="../operations/security-hardening/">Security hardening</a> for how each control
+<p>The server reads one Azure OpenAI pair, <code>AZURE_OPENAI_API_KEY</code> and
+<code>AZURE_OPENAI_ENDPOINT</code>. Only the tools under <code>tools/llm/</code> read numbered pairs such
+as <code>AZURE_OPENAI_API_KEY_0</code>, so those do not give the server failover. The
+variables for Windows AI (Phi Silica) are covered in
+<a href="../tools/windows-ai/">Windows AI</a>, and
+<a href="../operations/security-hardening/">Security hardening</a> explains how each control
 behaves.</p>
 <h2 id="ports">Ports<a class="headerlink" href="#ports" title="Permanent link">&para;</a></h2>
 <table>
@@ -3478,7 +3481,8 @@ behaves.</p>
 </tbody>
 </table>
 <h2 id="production-configuration-checklist">Production configuration checklist<a class="headerlink" href="#production-configuration-checklist" title="Permanent link">&para;</a></h2>
-<p>Before deploying to a production or shared environment, verify the following.</p>
+<p>Work through this checklist before you deploy to a production or shared
+environment, because the defaults are set for local development.</p>
 <h3 id="authentication-and-network">Authentication and network<a class="headerlink" href="#authentication-and-network" title="Permanent link">&para;</a></h3>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <code>AGENTIC_API_KEY</code> is set to a strong random value (minimum 32 characters)</li>
@@ -3496,7 +3500,6 @@ behaves.</p>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> All API keys are stored in a secrets manager or environment injection, never in source code or Docker images</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Unused provider keys are not configured (reduces attack surface)</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Azure failover keys (<code>_1</code>, <code>_2</code>, ...) are configured if using Azure OpenAI under load</li>
 </ul>
 <h3 id="observability">Observability<a class="headerlink" href="#observability" title="Permanent link">&para;</a></h3>
 <ul class="task-list">
@@ -3511,6 +3514,8 @@ behaves.</p>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> The <code>runs/</code> directory is either mounted on persistent storage or backed up; it contains all run result JSON files</li>
 </ul>
 <h2 id="security-scanning">Security scanning<a class="headerlink" href="#security-scanning" title="Permanent link">&para;</a></h2>
+<p>These three tools check the source, the dependencies, and your commits for
+security problems:</p>
 <ul>
 <li><strong>SAST (bandit).</strong> <code>bandit</code> scans Python source for common anti-patterns. No
   CI job runs it, so run it manually during security audits. The <code>-ll</code> flag
@@ -3528,14 +3533,16 @@ behaves.</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pip-audit<span class="w"> </span>--progress-spinner<span class="w"> </span>off<span class="w"> </span>--desc
 </span></code></pre></div>
 <ul>
-<li><strong>Secret detection (detect-secrets).</strong> It scans for API keys, tokens, and
-  passwords before every commit. A <code>.secrets.baseline</code> file in the repository
-  root records approved false positives.</li>
+<li><strong>Secret detection (detect-secrets).</strong> <code>detect-secrets</code> runs as a pre-commit
+  hook that scans for API keys, tokens, and passwords before every commit, and a
+  <code>.secrets.baseline</code> file in the repository root records approved false
+  positives.</li>
 </ul>
 <h2 id="ci-and-release-workflows">CI and release workflows<a class="headerlink" href="#ci-and-release-workflows" title="Permanent link">&para;</a></h2>
 <p><code>.github/workflows/ci.yml</code> is the main pipeline and runs on pushes to <code>main</code> and
-on pull requests targeting <code>main</code>. <a href="../CONTRIBUTING/#what-ci-checks">Contributing</a>
-describes what it checks. The other workflows in <code>.github/workflows/</code>:</p>
+on pull requests targeting <code>main</code>, and
+<a href="../CONTRIBUTING/#what-ci-checks">Contributing</a> describes what it checks. These
+are the other workflows in <code>.github/workflows/</code>:</p>
 <table>
 <thead>
 <tr>
@@ -3549,12 +3556,24 @@ describes what it checks. The other workflows in <code>.github/workflows/</code>
 <td>CodeQL static analysis on push, PR and weekly; markdown/image/LICENSE/proofs-only PRs skip the analysis steps but the check still reports</td>
 </tr>
 <tr>
+<td><code>check-weakening.yml</code></td>
+<td>Flags PRs that lower a coverage floor, add a test skip or edit CI; warns until 2027-01-11, then fails without a <code>Check change reason:</code> line</td>
+</tr>
+<tr>
 <td><code>dependabot-auto-merge.yml</code></td>
-<td>Auto-merges passing Dependabot PRs</td>
+<td>Auto-merges passing Dependabot PRs (patch and minor updates, except pip)</td>
+</tr>
+<tr>
+<td><code>dependabot-relock.yml</code></td>
+<td>Re-resolves <code>uv.lock</code> and <code>ci-constraints.txt</code> for Dependabot pip PRs</td>
 </tr>
 <tr>
 <td><code>dependency-audit.yml</code></td>
 <td>pip-audit (Python packages) and npm audit (UI) CVE scans</td>
+</tr>
+<tr>
+<td><code>dependency-drift-check.yml</code></td>
+<td>Tests the <code>ek</code> and <code>eval</code> extras without the version constraints</td>
 </tr>
 <tr>
 <td><code>dependency-review.yml</code></td>
@@ -3581,12 +3600,20 @@ describes what it checks. The other workflows in <code>.github/workflows/</code>
 <td>Reference infrastructure deployment (manual dispatch only; never run automatically)</td>
 </tr>
 <tr>
+<td><code>lean-proofs.yml</code></td>
+<td>Builds the Lean scheduler model and replays the executor against it</td>
+</tr>
+<tr>
 <td><code>nightly.yml</code></td>
-<td>Nightly E2E reliability run (scheduled)</td>
+<td>Nightly E2E reliability run and API fuzzing with Schemathesis (fuzz findings warn until 2027-01-11, then fail the job)</td>
 </tr>
 <tr>
 <td><code>sbom.yml</code></td>
 <td>SBOM generation on release and weekly</td>
+</tr>
+<tr>
+<td><code>upstream-compatibility.yml</code></td>
+<td>Weekly tests against the latest stable <code>executionkit</code> and <code>agentic-evalkit</code>; advisory only</td>
 </tr>
 <tr>
 <td><code>weekly-telemetry-snapshot.yml</code></td>
@@ -3595,6 +3622,10 @@ describes what it checks. The other workflows in <code>.github/workflows/</code>
 <tr>
 <td><code>windows-workflows-ci.yml</code></td>
 <td>Windows workflow verification</td>
+</tr>
+<tr>
+<td><code>workflow-lint.yml</code></td>
+<td>actionlint and zizmor on PRs that change a workflow; warns until 2027-01-11, then fails</td>
 </tr>
 </tbody>
 </table>
@@ -3620,7 +3651,7 @@ describes what it checks. The other workflows in <code>.github/workflows/</code>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 19:33:31 UTC">December 26, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

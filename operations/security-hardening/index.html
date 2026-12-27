@@ -3501,9 +3501,20 @@ error lets requests through unchecked. Use it only for isolated diagnosis.</p>
 by default:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>AGENTIC_SANITIZE_AGENT_LOOP=1
 </span></code></pre></div>
-<p>This setting checks content returned by tools or retrieval before it goes back to the model, which is where an instruction hidden in a fetched page or file would reach it. The native engine blocks any content that fails the check. The default LangChain engine withholds a failing result only from <code>web_search</code> and <code>http_get</code>; file and shell output passes unchanged with a logged warning, because ordinary source code often matches the injection patterns. It also masks secrets in each step's final response. An instruction planted in a repository you review can therefore still reach the model on the default engine. An unrecognized value counts as
-on, so a typo in the setting cannot turn it off, and the check is skipped in
-no-LLM mode, where no model receives the content. Sanitization reduces risk, but it cannot prove that an instruction is safe or
+<p>This setting checks content returned by tools or retrieval before it goes back to
+the model, which is where an instruction hidden in a fetched page or file would
+reach it. What happens to content that fails depends on the engine:</p>
+<ul>
+<li>The native engine blocks any content that fails the check.</li>
+<li>The default LangChain engine withholds a failing result only from <code>web_search</code>
+  and <code>http_get</code>, and it also masks secrets in each step's final response. File
+  and shell output passes unchanged with a logged warning, because ordinary
+  source code often matches the injection patterns, so an instruction planted in
+  a repository you review can still reach the model on the default engine.</li>
+</ul>
+<p>An unrecognized value counts as on, so a typo in the setting cannot turn it off,
+and the check is skipped in no-LLM mode, where no model receives the content.
+Sanitization reduces risk, but it cannot prove that an instruction is safe or
 true.</p>
 <h2 id="file-git-and-shell-tools">File, Git, and shell tools<a class="headerlink" href="#file-git-and-shell-tools" title="Permanent link">&para;</a></h2>
 <p>File and Git tools refuse operations until a sandbox root is configured, and
@@ -3534,7 +3545,7 @@ is not a security boundary and its only real control is the approval gate.</p>
 <p>The HTTP tools validate DNS results and redirect targets, so a public hostname
 that resolves or redirects to a blocked address is still refused. Metadata
 addresses remain blocked even when private-address blocking is disabled.</p>
-<p>Application checks cannot replace egress controls. Restrict outbound network
+<p>Application checks cannot replace egress controls, so restrict outbound network
 destinations at the firewall, container network, service mesh or cloud policy.
 Set <code>AGENTIC_BLOCK_PRIVATE_IPS=0</code> only when a reviewed workflow must contact
 internal services and compensating controls are in place.</p>
@@ -3600,7 +3611,7 @@ that preflight responses return before any other layer can reject the request:</
 <li>OIDC or API-key authentication</li>
 </ol>
 <p>Some public paths bypass authentication and application rate limiting as
-described above. Network controls still apply.</p>
+described above, but network controls still apply to them.</p>
 <h2 id="verification">Verification<a class="headerlink" href="#verification" title="Permanent link">&para;</a></h2>
 <p>Before release, check the deployed instance, not only the source
 configuration:</p>
@@ -3640,7 +3651,7 @@ configuration:</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 18, 2026 23:50:11 UTC">December 18, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

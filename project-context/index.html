@@ -3100,24 +3100,23 @@
 
 
 <h1 id="project-context">Project context<a class="headerlink" href="#project-context" title="Permanent link">&para;</a></h1>
-<p>A compact orientation page for tools and contributors that need the working
-rules before reading source. It avoids counts that become stale. For what the
-repository contains, the package map, and entry points, see the
+<p>This is a compact orientation page for tools and contributors that need the
+working rules before reading source, and it avoids counts that become stale.
+For what the repository contains, the package map, and entry points, see the
 <a href="../project-overview/">project overview</a>.</p>
 <h2 id="architecture-rules">Architecture rules<a class="headerlink" href="#architecture-rules" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Keep package boundaries intact.</li>
-<li>The runtime and evaluation package consume <code>agentic-runtime-tools</code> as an installed
-  package.</li>
-<li>Do not add source-path imports between packages.</li>
-<li>The native and LangGraph engines are both active.</li>
-<li>Native runs runtime-built <code>DAG</code> and <code>Pipeline</code> objects; LangGraph runs named
-  YAML workflows by default. Their behavior is not identical in every case.</li>
-<li>Pydantic is the Python wire-format source of truth.</li>
-<li>Committed JSON Schemas generate the dashboard's TypeScript types.</li>
+<li>Keep package boundaries intact. The runtime and evaluation package consume
+  <code>agentic-runtime-tools</code> as an installed package, so do not add source-path
+  imports between packages.</li>
+<li>The native and LangGraph engines are both active. Native runs runtime-built
+  <code>DAG</code> and <code>Pipeline</code> objects, while LangGraph runs named YAML workflows by
+  default, and their behavior is not identical in every case.</li>
+<li>Pydantic is the Python wire-format source of truth, and the committed JSON
+  Schemas generate the dashboard's TypeScript types.</li>
 <li>Secrets stay in environment variables or the secret-provider layer.</li>
 <li>File, shell, HTTP, and high-risk tool access must have explicit boundaries.</li>
-<li>Accepted ADRs are historical records; supersede them with a new ADR rather
+<li>Accepted ADRs are historical records, so supersede them with a new ADR rather
   than rewriting the old decision.</li>
 </ul>
 <h2 id="cli-commands">CLI commands<a class="headerlink" href="#cli-commands" title="Permanent link">&para;</a></h2>
@@ -3131,15 +3130,16 @@ repository contains, the package map, and entry points, see the
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>agentic version
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>agentic devex
 </span></code></pre></div>
-<p>There is no <code>agentic eval</code> command. Offline evaluation uses <code>agentic-v2-eval</code>;
-server evaluation uses <code>/api/eval/*</code> and run evaluation routes. The default <code>run</code>
-adapter is <code>langchain</code>. <code>agentic serve</code> defaults to port <code>8000</code>; the combined
-development environment uses backend port <code>8010</code> and UI port <code>5173</code>.</p>
+<p>There is no <code>agentic eval</code> command. Offline evaluation uses <code>agentic-v2-eval</code>,
+while server evaluation uses <code>/api/eval/*</code> and run evaluation routes. The
+default <code>run</code> adapter is <code>langchain</code>. <code>agentic serve</code> defaults to port <code>8000</code>,
+while the combined development environment uses backend port <code>8010</code> and UI port
+<code>5173</code>.</p>
 <h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
 <p>Settings load from constructor overrides, environment variables, <code>.env</code>, and
 model defaults in that order. Some credentials are read again at call time
-through the secret-provider layer. Do not copy quotas or provider availability
-into documentation.</p>
+through the secret-provider layer. Provider quotas and availability change
+outside this repository, so do not copy them into documentation.</p>
 <h2 id="where-to-find-things">Where to find things<a class="headerlink" href="#where-to-find-things" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3207,7 +3207,7 @@ verify facts that can drift.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 19:33:31 UTC">December 26, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

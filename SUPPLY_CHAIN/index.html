@@ -3145,24 +3145,25 @@
 
 <h1 id="local-model-integrity">Local model integrity<a class="headerlink" href="#local-model-integrity" title="Permanent link">&para;</a></h1>
 <p>The repository includes a SHA-256 verifier for local model files and
-directories. It compares a model path with a reviewed trust file.</p>
-<p>This is an integrity check, not signed provenance. It proves only that the
-local bytes match the configured digest.</p>
+directories, which compares a model path with a reviewed trust file so that you
+can spot a changed or unreviewed model. This is an integrity check, not signed
+provenance, so it proves only that the local bytes match the configured digest.</p>
 <h2 id="current-enforcement-boundary">Current enforcement boundary<a class="headerlink" href="#current-enforcement-boundary" title="Permanent link">&para;</a></h2>
 <p><code>agentic_v2.models.weight_integrity.verify_model_weights()</code> implements the
 check. It runs before both local-model load paths: <code>tools/llm/provider_adapters.py</code>
 and the native <code>OnnxBackend</code> (once per cached model path; the LangChain <code>onnx:</code>
 builder uses that backend). The legacy LangChain <code>local:</code> builder delegates to
 the shared-tools provider, which also verifies. Strict mode therefore makes
-these loaders fail closed; in non-strict mode problems only log warnings.</p>
+these loaders fail closed, while in non-strict mode problems only log warnings.</p>
 <h2 id="trust-file">Trust file<a class="headerlink" href="#trust-file" title="Permanent link">&para;</a></h2>
-<p>The default file is:</p>
+<p>The trust file pairs each model you have reviewed with its expected digest. The
+default file is:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>agentic-workflows-v2/agentic_v2/config/defaults/trusted_model_hashes.yaml
 </span></code></pre></div>
 <p>Its JSON Schema is:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>agentic-workflows-v2/schemas/trusted_model_hashes.schema.json
 </span></code></pre></div>
-<p>Entry shape:</p>
+<p>Each entry has this shape:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">schema_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">trusted-model-hashes.v1</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nt">models</span><span class="p">:</span>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">reviewed-model</span>
@@ -3172,22 +3173,24 @@ these loaders fail closed; in non-strict mode problems only log warnings.</p>
 </span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">    </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">internal-model-release</span>
 </span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">    </span><span class="nt">notes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Optional review context</span>
 </span></code></pre></div>
-<p>Paths may contain <code>~</code> or environment variables. Matching uses resolved paths.
-IDs must be unique and unknown entry fields are rejected.</p>
-<p>For a directory, the digest is deterministic: each file's relative path and
-SHA-256 digest are added in sorted order. Adding, removing, renaming, or
-changing a file changes the directory digest.</p>
+<p>Paths may contain <code>~</code> or environment variables, and matching uses the resolved
+path. IDs must be unique, and unknown entry fields are rejected.</p>
+<p>For a directory, the digest is deterministic, because each file's relative path
+and SHA-256 digest are added in sorted order. Adding, removing, renaming, or
+changing a file therefore changes the directory digest.</p>
 <h2 id="compute-a-digest">Compute a digest<a class="headerlink" href="#compute-a-digest" title="Permanent link">&para;</a></h2>
-<p>From the repository root:</p>
+<p>To get the value for a new entry, run this from the repository root with your own
+model path:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">python</span> <span class="n">-c</span> <span class="s2">"from pathlib import Path; from agentic_v2.models.weight_integrity import compute_model_sha256; print(compute_model_sha256(Path(r'C:\models\reviewed-model')))"</span>
 </span></code></pre></div>
 <p>Review where the model came from before adding its digest. Computing a hash
 from an untrusted download and immediately trusting that same hash does not
 establish a trustworthy source.</p>
 <h2 id="verify-explicitly">Verify explicitly<a class="headerlink" href="#verify-explicitly" title="Permanent link">&para;</a></h2>
+<p>You can also run the check yourself, without loading the model:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">python</span> <span class="n">-c</span> <span class="s2">"from pathlib import Path; from agentic_v2.models.weight_integrity import verify_model_weights; print(verify_model_weights(Path(r'C:\models\reviewed-model')))"</span>
 </span></code></pre></div>
-<p>Without strict mode:</p>
+<p>Without strict mode, the verifier reports a problem but does not stop you:</p>
 <ul>
 <li>a match returns <code>verified</code>;</li>
 <li>an unknown path returns <code>unknown</code> and logs a warning;</li>
@@ -3201,7 +3204,7 @@ establish a trustworthy source.</p>
 <p>Select another trust file with:</p>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nv">$env:AGENTIC_TRUSTED_MODEL_HASHES</span> <span class="p">=</span> <span class="s2">"C:\secure-config\model-hashes.yaml"</span>
 </span></code></pre></div>
-<p>Protect that file separately from the model artifacts. If an attacker can
+<p>Protect that file separately from the model artifacts, because if an attacker can
 change both the model and its expected digest, the check has no value.</p>
 <h2 id="test">Test<a class="headerlink" href="#test" title="Permanent link">&para;</a></h2>
 <div class="language-powershell highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">python</span> <span class="n">-m</span> <span class="n">pytest</span> <span class="n">agentic-workflows-v2</span><span class="p">\</span><span class="n">tests</span><span class="p">\</span><span class="n">test_weight_integrity</span><span class="p">.</span><span class="n">py</span> <span class="n">-q</span>
@@ -3216,10 +3219,10 @@ change both the model and its expected digest, the check has no value.</p>
 <li>proof that the model is safe or suitable;</li>
 <li>complete enforcement across all model loaders.</li>
 </ul>
-<p>Signed SLSA or in-toto provenance could add producer and build identity in a
-future design. Sigstore could verify signatures and transparency-log inclusion.
-Those mechanisms are not implemented here and should not be claimed as current
-protection.</p>
+<p>In a future design, signed SLSA or in-toto provenance could add producer and
+build identity, and Sigstore could verify signatures and transparency-log
+inclusion. Those mechanisms are not implemented here and should not be claimed as
+current protection.</p>
 
 
 
@@ -3242,7 +3245,7 @@ protection.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 17, 2026 14:19:32 UTC">October 17, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

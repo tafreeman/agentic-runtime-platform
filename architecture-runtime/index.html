@@ -3610,11 +3610,11 @@
 
 
 <h1 id="runtime-architecture">Runtime architecture<a class="headerlink" href="#runtime-architecture" title="Permanent link">&para;</a></h1>
-<p>How <code>agentic-workflows-v2</code> is built: the server, the two execution engines, the
-agent and model layers, and the safety controls around them. For the
-repository-wide view, start with <a href="../ARCHITECTURE/">Architecture</a>. This page
-covers the runtime package only,
-because the React UI and the evaluation package have their own pages.</p>
+<p>Read this page before you change <code>agentic-workflows-v2</code>, because it shows how the
+server, the two execution engines, the agent and model layers, and the safety
+controls around them fit together. It covers the runtime package only, since the
+React UI and the evaluation package have their own pages. For the
+repository-wide view, start with <a href="../ARCHITECTURE/">Architecture</a>.</p>
 <p><code>agentic-workflows-v2</code> is the multi-agent workflow runtime of the platform. It
 exposes a FastAPI HTTP and WebSocket server that accepts workflow requests,
 dispatches them to one of two execution engines, and streams execution events
@@ -3659,9 +3659,9 @@ back to clients. It has four layers:</p>
 <h2 id="execution-engines">Execution engines<a class="headerlink" href="#execution-engines" title="Permanent link">&para;</a></h2>
 <p>The runtime keeps two execution engines, and both of them implement the
 <code>ExecutionEngine</code> protocol from <code>core/protocols.py</code>. Named CLI and API runs
-default to <code>langchain</code>. See
-<a href="../adr/ADR-001-002-003-architecture-decisions/">ADR-001</a> for the decision. A
-proposal to keep only the native engine
+default to <code>langchain</code>.
+<a href="../adr/ADR-001-002-003-architecture-decisions/">ADR-001</a> records the decision,
+and a later proposal to keep only the native engine
 (<a href="../adr/ADR-031-native-dag-single-engine/">ADR-031</a>) was not adopted.</p>
 <h3 id="native-dag-executor">Native DAG executor<a class="headerlink" href="#native-dag-executor" title="Permanent link">&para;</a></h3>
 <p>Source: <code>engine/dag.py</code>, <code>engine/dag_executor.py</code></p>
@@ -3680,10 +3680,10 @@ each step at run time, following Kahn's algorithm:</p>
 <li><code>DAG.validate()</code> detects cycles with a three-color depth-first search and
   reports the full path in <code>CycleDetectedError</code>.</li>
 <li><code>DAGExecutor.execute(timeout=...)</code> runs the whole scheduling loop under
-  <code>asyncio.timeout</code>. On expiry it cancels in-flight tasks, marks every running
-  step <code>FAILED</code>, and cascade-skips dependents. It also sets the span
-  attributes <code>workflow.timeout_exceeded</code> and <code>workflow.timeout_seconds</code>. This
-  is in addition to per-step timeouts in <code>StepExecutor</code>
+  <code>asyncio.timeout</code>, in addition to the per-step timeouts in <code>StepExecutor</code>. On
+  expiry it cancels in-flight tasks, marks every running step <code>FAILED</code>,
+  cascade-skips dependents, and sets the span attributes
+  <code>workflow.timeout_exceeded</code> and <code>workflow.timeout_seconds</code>
   (<a href="../adr/ADR-019-dag-executor-top-level-timeout/">ADR-019</a>).</li>
 </ul>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">dag</span> <span class="o">=</span> <span class="n">DAG</span><span class="p">(</span><span class="s2">"my_workflow"</span><span class="p">)</span>
@@ -3706,8 +3706,8 @@ all of them have finished, which matches the behavior of the native executor
 <li>It honors the same <code>when:</code> conditions, <code>loop_until</code> loops, and per-step
   observers as the native path. ADR-062 lists the remaining differences, such
   as failure propagation.</li>
-<li>It needs the <code>langchain</code> extra (<code>pip install -e ".[langchain]"</code>). Imports are
-  guarded, so the package still imports without it.</li>
+<li>It needs the <code>langchain</code> extra (<code>pip install -e ".[langchain]"</code>), but imports
+  are guarded, so the package still imports without it.</li>
 </ul>
 <h3 id="adapter-registry">Adapter registry<a class="headerlink" href="#adapter-registry" title="Permanent link">&para;</a></h3>
 <p>Source: <code>adapters/registry.py</code></p>
@@ -3721,9 +3721,9 @@ when it is imported:</p>
 </span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">engine</span> <span class="o">=</span> <span class="n">get_registry</span><span class="p">()</span><span class="o">.</span><span class="n">get_adapter</span><span class="p">(</span><span class="s2">"native"</span><span class="p">)</span>
 </span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">engine</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">dag</span><span class="p">,</span> <span class="n">ctx</span><span class="p">,</span> <span class="n">on_update</span><span class="o">=</span><span class="n">broadcast_fn</span><span class="p">)</span>
 </span></code></pre></div>
-<p>The registry caches one instance per adapter name.
-<a href="../getting-started/adapter-recipes/">Integration recipes</a> provides runnable
-examples for both engines.</p>
+<p>The registry caches one instance per adapter name, so repeated lookups return
+the same engine. <a href="../getting-started/adapter-recipes/">Integration recipes</a>
+provides runnable examples for both engines.</p>
 <p>At server startup, <code>validate_selected()</code> checks the adapter named by
 <code>AGENTIC_DEFAULT_ADAPTER</code>, which defaults to <code>langchain</code>. If its extras
 are missing, the server raises <code>ConfigurationError</code> with an installation hint
@@ -3821,8 +3821,8 @@ separate client, which is described in
 <a href="../integration-architecture/#runtime-imports-from-tools">Integration architecture</a>.</p>
 <h3 id="circuit-breaker-and-fallback">Circuit breaker and fallback<a class="headerlink" href="#circuit-breaker-and-fallback" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>Circuit breaker.</strong> Each backend counts consecutive failures. A backend over
-  the threshold is unavailable for a cool-down window. State can be shared
+<li><strong>Circuit breaker.</strong> Each backend counts consecutive failures, and a backend
+  over the threshold is unavailable for a cool-down window. State can be shared
   across workers through Redis (<code>models/redis_state.py</code>) and falls back to
   in-process state.</li>
 <li><strong>Fallback chains.</strong> If the primary provider is unavailable or errors, the
@@ -3852,8 +3852,9 @@ integration seam, which is implemented with the <code>executionkit</code> packag
 <p>Source: <code>agentic_v2/tools/builtin/</code></p>
 <p>The tool layer denies high-risk operations by default. A workflow step must
 allowlist shell, code execution, file writes and deletes, and outbound HTTP in
-its <code>tools</code> block. Low-risk reads are allowed, with path containment enforced.
-Reviewing a workflow's YAML allowlist is enough to review what its agents can do.</p>
+its <code>tools</code> block, while low-risk reads are allowed with path containment
+enforced. Reviewing a workflow's YAML allowlist is enough to review what its
+agents can do.</p>
 <table>
 <thead>
 <tr>
@@ -3872,7 +3873,7 @@ Reviewing a workflow's YAML allowlist is enough to review what its agents can do
 </tr>
 <tr>
 <td><code>code_execution.py</code></td>
-<td>Sandboxed code execution; denied by default; constrained <code>__import__</code> and resource limits</td>
+<td>Python execution in a child process, denied by default. Its import denylist and POSIX resource limits are best effort, <a href="../KNOWN_LIMITATIONS/#412-execute_python-is-a-best-effort-denylist-not-a-sandbox">not a sandbox</a></td>
 </tr>
 <tr>
 <td><code>context_ops.py</code></td>
@@ -3971,31 +3972,32 @@ evaluation gates and thresholds are documented in
 <a href="../evaluation/gating/">Runtime evaluation gates</a>.</p>
 <hr />
 <h2 id="core-protocols">Core protocols<a class="headerlink" href="#core-protocols" title="Permanent link">&para;</a></h2>
-<p><code>agentic_v2/core/protocols.py</code> defines eight <code>@runtime_checkable</code> structural
+<p><code>agentic_v2/core/protocols.py</code> defines <code>@runtime_checkable</code> structural
 protocols (PEP 544), and <a href="../ARCHITECTURE/#core-protocols">Architecture</a> lists
 them in a table. Two implementation details belong here:</p>
 <ul>
 <li><code>ExecutionEngine</code> is implemented by <code>DAGExecutor</code>, <code>PipelineExecutor</code>,
   <code>WorkflowExecutor</code>, and <code>LangChainEngine</code>.</li>
 <li><code>MemoryStoreProtocol</code> (<code>core/memory.py</code>) is an async key-value store with
-  search. Its only implementation is <code>InMemoryStore</code>. <code>MemoryStore</code> in
-  <code>core/protocols.py</code> is a deprecated alias for it.</li>
+  search, and its only implementation is <code>InMemoryStore</code>. <code>MemoryStore</code> in
+  <code>core/protocols.py</code> is a deprecated alias for the protocol.</li>
 </ul>
 <hr />
 <h2 id="streaming-and-concurrency">Streaming and concurrency<a class="headerlink" href="#streaming-and-concurrency" title="Permanent link">&para;</a></h2>
-<p>The runtime is async-first.</p>
+<p>The runtime is async-first, from step scheduling to event delivery:</p>
 <ul>
-<li><strong>Event queue.</strong> Each active run owns an <code>asyncio.Queue[dict]</code>. The execution
-  coroutine puts events on it; the SSE and WebSocket handlers read from it.</li>
+<li><strong>Event fan-out.</strong> The execution coroutine hands each event to the connection
+  manager, which sends it straight to every connected WebSocket and puts it on
+  one <code>asyncio.Queue</code> per SSE listener, so listeners never share a queue.</li>
 <li><strong>WebSocket replay.</strong> The handler keeps a per-run in-process deque
   (<code>maxlen=500</code>) as a hot cache and replays missed events to reconnecting
   clients. The replay store below is authoritative across restarts and workers.</li>
 <li><strong>Native DAG.</strong> Ready steps run as tasks drained with
-  <code>asyncio.wait(return_when=FIRST_COMPLETED)</code>. The pipeline executor uses
+  <code>asyncio.wait(return_when=FIRST_COMPLETED)</code>, while the pipeline executor uses
   <code>asyncio.gather</code> or semaphore-bounded tasks for parallel groups.</li>
-<li><strong>No broker.</strong> The core streaming path is in-process; there is no Kafka or
-  RabbitMQ. Redis is optional (below). Without it, durable history comes from
-  the persisted JSON run logs.</li>
+<li><strong>No broker.</strong> The core streaming path is in-process, so there is no Kafka or
+  RabbitMQ to run. Redis is optional (below), and without it durable history
+  comes from the persisted JSON run logs.</li>
 </ul>
 <hr />
 <h2 id="security-controls">Security controls<a class="headerlink" href="#security-controls" title="Permanent link">&para;</a></h2>
@@ -4004,13 +4006,13 @@ details how the server handles authentication, throttling, and sanitization, and
 <a href="../operations/security-hardening/">Security hardening</a> gives deployment guidance.</p>
 <h3 id="transport-and-authentication">Transport and authentication<a class="headerlink" href="#transport-and-authentication" title="Permanent link">&para;</a></h3>
 <ul>
-<li>HTTPS is the deployment's job (reverse proxy or load balancer). The app does
-  not terminate TLS.</li>
-<li>API keys are compared with <code>secrets.compare_digest()</code>. OIDC/JWT is available
-  (<a href="../adr/ADR-021-jwt-oidc-authentication/">ADR-021</a>).</li>
+<li>The app does not terminate TLS, so HTTPS is the deployment's job (reverse proxy
+  or load balancer).</li>
+<li>API keys are compared with <code>secrets.compare_digest()</code>, and OIDC/JWT is available
+  as well (<a href="../adr/ADR-021-jwt-oidc-authentication/">ADR-021</a>).</li>
 <li>A per-IP auth throttle returns <code>429</code> for 300 seconds after 5 <code>401</code> failures
-  in 60 seconds. A global per-IP rate limit (default <code>60/minute</code>) uses
-  <code>slowapi</code>. Both are in-process only; multi-replica deployments do not share
+  in 60 seconds, and a global per-IP rate limit (default <code>60/minute</code>) uses
+  <code>slowapi</code>. Both are in-process only, so multi-replica deployments do not share
   state (<a href="../adr/ADR-018-api-rate-limiting-and-auth-throttle/">ADR-018</a>).</li>
 <li>CORS defaults are permissive for local development and must be restricted
   with <code>AGENTIC_CORS_ORIGINS</code> in production.</li>
@@ -4048,10 +4050,10 @@ details how the server handles authentication, throttling, and sanitization, and
 </tr>
 </tbody>
 </table>
-<p>A <code>BLOCKED</code> request receives <code>422</code>, and a malformed body receives <code>400</code>.
-<code>POST /api/run</code> also re-checks the workflow inputs and returns <code>400</code> for blocked
-values. <code>REDACTED</code> requests proceed with <code>[REDACTED]</code> markers. The
-middleware fails closed: it rejects a request it cannot check.
+<p>A <code>BLOCKED</code> request receives <code>422</code>, a malformed body receives <code>400</code>, and
+<code>REDACTED</code> requests proceed with <code>[REDACTED]</code> markers. <code>POST /api/run</code> also
+re-checks the workflow inputs and returns <code>400</code> for blocked values. The
+middleware fails closed, which means it rejects a request it cannot check, unless
 <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code> overrides that.</p>
 <h3 id="runtime-safety-controls">Runtime safety controls<a class="headerlink" href="#runtime-safety-controls" title="Permanent link">&para;</a></h3>
 <table>
@@ -4126,15 +4128,16 @@ validated:</p>
 <hr />
 <h2 id="observability">Observability<a class="headerlink" href="#observability" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Tracing</strong> (<code>integrations/otel.py</code>). Opt in with <code>AGENTIC_TRACING=1</code>. The
-  exporter reads <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>, <code>OTEL_EXPORTER_OTLP_PROTOCOL</code>,
-  and <code>OTEL_SERVICE_NAME</code> (default: gRPC to <code>http://localhost:4317</code>).
-  <code>get_tracer()</code> returns <code>None</code> when tracing is off, and call sites guard with
-  <code>if _tracer:</code>. Spans include <code>engine.execute</code> (the top-level workflow span)
-  and <code>agent.&lt;name&gt;</code> (one per <code>BaseAgent.run()</code>). <code>shutdown_tracing()</code> flushes
-  spans on server shutdown. Any OTLP collector works.</li>
+<li><strong>Tracing</strong> (<code>integrations/otel.py</code>). Opt in with <code>AGENTIC_TRACING=1</code>, and
+  point it at any OTLP collector. The exporter reads
+  <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>, <code>OTEL_EXPORTER_OTLP_PROTOCOL</code>, and
+  <code>OTEL_SERVICE_NAME</code> (default: gRPC to <code>http://localhost:4317</code>). <code>get_tracer()</code>
+  returns <code>None</code> when tracing is off, and call sites guard with <code>if _tracer:</code>.
+  Spans include <code>engine.execute</code> (the top-level workflow span) and
+  <code>agent.&lt;name&gt;</code> (one per <code>BaseAgent.run()</code>), and <code>shutdown_tracing()</code> flushes
+  them on server shutdown.</li>
 <li><strong>Metrics</strong> (<code>integrations/metrics.py</code>). <code>AGENTIC_METRICS=1</code> enables a
-  Prometheus-compatible <code>/metrics</code> endpoint. The module is a no-op when
+  Prometheus-compatible <code>/metrics</code> endpoint, although the module is a no-op when
   <code>opentelemetry-exporter-prometheus</code> is not installed. <code>MetricsMiddleware</code>
   records request duration and count per route, method, and status.
   <code>TraceparentMiddleware</code> adds W3C <code>traceparent</code>, <code>tracestate</code>, and
@@ -4147,8 +4150,9 @@ validated:</p>
   server starts and logs which backend it chose.</li>
 </ul>
 <h3 id="replay-store">Replay store<a class="headerlink" href="#replay-store" title="Permanent link">&para;</a></h3>
-<p><code>server/replay_store.py</code> implements the <code>ReplayStore</code> protocol. The backend is
-chosen at startup by <code>ConnectionManager.initialize_store()</code>:</p>
+<p><code>server/replay_store.py</code> implements the <code>ReplayStore</code> protocol, which keeps run
+events so a client that connects late can catch up.
+<code>ConnectionManager.initialize_store()</code> chooses the backend at startup:</p>
 <table>
 <thead>
 <tr>
@@ -4181,21 +4185,21 @@ chosen at startup by <code>ConnectionManager.initialize_store()</code>:</p>
 <p>Setting <code>AGENTIC_NO_LLM=1</code> installs deterministic placeholders at the point where
 each engine obtains its model. <code>get_client()</code> returns a <code>MockBackend</code> that echoes
 structured JSON, and <code>get_chat_model()</code> returns a <code>PlaceholderChatModel</code> with
-fixed responses. Both engines then run end to end without provider credentials.
-It is meant for CI smoke tests and keyless local development. See
-<a href="../NO_LLM_MODE/">No-LLM mode</a>.</p>
+fixed responses, so both engines run end to end without provider credentials.
+<a href="../NO_LLM_MODE/">No-LLM mode</a> is meant for CI smoke tests and keyless local
+development.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>No-LLM mode is not a simulator. Evaluation runs need real provider keys.</p>
+<p>No-LLM mode is not a simulator, so evaluation runs need real provider keys.</p>
 </div>
 <hr />
 <h2 id="design-notes">Design notes<a class="headerlink" href="#design-notes" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Additive-only contracts.</strong> Models in <code>contracts/</code> never remove or rename
-  fields in ways that break persisted run logs or running clients. New fields
+  fields in ways that break persisted run logs or running clients, and new fields
   are optional with defaults. See <a href="../data-models-runtime/">Data models</a>.</li>
-<li><strong>Persistence.</strong> Run results are JSON files. The run-list API scans and
-  filters JSON metadata in process, which is not designed for large-scale
+<li><strong>Persistence.</strong> Run results are JSON files, and the run-list API scans and
+  filters their metadata in process, which is not designed for large-scale
   analytical queries. Other state backends are listed in
   <a href="../ARCHITECTURE/#persistence-and-shared-state">Architecture</a>.</li>
 <li><strong>Contract codegen.</strong> Pydantic contracts generate the committed JSON Schemas
@@ -4221,10 +4225,10 @@ It is meant for CI smoke tests and keyless local development. See
 <li><strong>Large route module.</strong> <code>server/routes/workflows.py</code> is the largest route
   module; evaluation and run-history routes are already split out.</li>
 <li><strong>Memory store.</strong> <code>MemoryStoreProtocol</code> has only the in-memory
-  <code>InMemoryStore</code>. Durable memory exists only as the file-backed memory tool
+  <code>InMemoryStore</code>, so durable memory exists only as the file-backed memory tool
   (<code>AGENTIC_MEMORY_PATH</code>).</li>
 <li><strong>No plugin discovery.</strong> Adapter and tool registration happens at import
-  time. There is no <code>entry_points</code> or directory scan.</li>
+  time, and there is no <code>entry_points</code> or directory scan.</li>
 </ul>
 
 
@@ -4248,7 +4252,7 @@ It is meant for CI smoke tests and keyless local development. See
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 26, 2026 19:33:31 UTC">December 26, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

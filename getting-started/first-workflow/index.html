@@ -3395,7 +3395,8 @@ always use the public name.</p>
 running any step:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>agentic<span class="w"> </span>validate<span class="w"> </span>./my-first-workflow.yaml<span class="w"> </span>--verbose
 </span></code></pre></div>
-<p>Validation checks these things across its two stages:</p>
+<p>Validation runs in two stages, a structural lint and then a LangGraph
+compilation, and between them they check:</p>
 <ul>
 <li>YAML syntax</li>
 <li>required workflow and step fields</li>
@@ -3404,7 +3405,7 @@ running any step:</p>
 <li>LangGraph compilation</li>
 </ul>
 <p>Validation does not detect every dependency cycle, so a native run can still
-fail with <code>Cycle detected</code>. The compilation check requires the <code>langchain</code> extra
+fail with <code>Cycle detected in DAG</code>. The compilation check requires the <code>langchain</code> extra
 even if you later run with <code>--adapter native</code>, because validation always
 compiles the graph through LangGraph. A valid file prints this line:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>OK Workflow 'my_first_workflow' is valid!
@@ -3453,7 +3454,7 @@ engine explicitly to compare them:</p>
 agents run deterministic Python handlers on both engines.</p>
 <h2 id="6-add-a-parallel-branch">6. Add a parallel branch<a class="headerlink" href="#6-add-a-parallel-branch" title="Permanent link">&para;</a></h2>
 <p>Steps whose dependencies are all satisfied can run at the same time, which is
-how a workflow fans out work. Add this step after <code>count</code>:</p>
+how a workflow fans out work. To try it, add this step after <code>count</code>:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">second_count</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">    </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tier0_counter</span>
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Independently count the original input</span>
@@ -3533,7 +3534,7 @@ provider before you test model-dependent output.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

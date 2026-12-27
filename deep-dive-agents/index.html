@@ -3256,7 +3256,7 @@
 <h1 id="agents">Agents<a class="headerlink" href="#agents" title="Permanent link">&para;</a></h1>
 <p>The <code>agentic_v2.agents</code> package contains typed agent classes for code
 generation, review, testing, architecture, and task delegation. Use these
-classes when a workflow step needs a model-and-tool loop. Use a normal
+classes when a workflow step needs a model-and-tool loop, and use a normal
 <code>StepDefinition</code> for deterministic work that does not need one.</p>
 <h2 id="available-classes">Available classes<a class="headerlink" href="#available-classes" title="Permanent link">&para;</a></h2>
 <table>
@@ -3384,11 +3384,12 @@ silently treating incomplete text as success.</p>
 </tr>
 </tbody>
 </table>
-<p><code>max_iterations</code> prevents an endless model/tool loop.
-<code>max_tool_calls_per_turn</code> limits calls from one model response. Neither limit
-replaces a timeout on the model client or tool implementation.</p>
-<p>Constructor arguments allow injection of a model router, tool registry, and
-LLM client:</p>
+<p><code>max_iterations</code> prevents an endless model/tool loop, and
+<code>max_tool_calls_per_turn</code> limits the calls from one model response. Neither limit
+replaces a timeout on the model client or tool implementation, because both count
+calls rather than time.</p>
+<p>You can pass a model router, tool registry, and LLM client to the constructor,
+and the agent uses the global ones for any you leave out:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">agent</span> <span class="o">=</span> <span class="n">CoderAgent</span><span class="p">(</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">,</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="n">router</span><span class="o">=</span><span class="n">router</span><span class="p">,</span>
@@ -3396,7 +3397,7 @@ LLM client:</p>
 </span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="n">llm_client</span><span class="o">=</span><span class="n">client</span><span class="p">,</span>
 </span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="p">)</span>
 </span></code></pre></div>
-<p>Use dependency injection in tests so a test cannot reach a real provider by
+<p>Pass your own client this way in tests, so a test cannot reach a real provider by
 accident.</p>
 <h2 id="lifecycle">Lifecycle<a class="headerlink" href="#lifecycle" title="Permanent link">&para;</a></h2>
 <p>The normal state sequence is:</p>
@@ -3406,12 +3407,12 @@ accident.</p>
 </span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>                                      `-&gt; cancelled
 </span></code></pre></div>
 <p><code>run()</code> initializes a newly created agent, adds the task to memory, and starts
-the bounded execution loop. A model response with tool calls is dispatched,
-recorded as tool-role messages, and followed by another iteration. A final
-response is parsed into the declared output model.</p>
-<p>Cancellation is re-raised after the state changes to <code>cancelled</code>. Other
-exceptions set the state to <code>failed</code> and remain visible to the caller.</p>
-<p>Call <code>cleanup()</code> when an agent instance is no longer needed. It clears memory,
+the bounded execution loop. When a model response contains tool calls, the agent
+dispatches them, records the results as tool-role messages, and runs another
+iteration. A final response is parsed into the declared output model.</p>
+<p>Cancellation is re-raised after the state changes to <code>cancelled</code>, while other
+exceptions set the state to <code>failed</code> and remain visible to the caller. Call
+<code>cleanup()</code> when you no longer need an agent instance, because it clears memory,
 bound tools, and the current execution context.</p>
 <h2 id="tools">Tools<a class="headerlink" href="#tools" title="Permanent link">&para;</a></h2>
 <p>During initialization, the base class binds registered tools whose tier is at
@@ -3428,15 +3429,15 @@ or below the agent's <code>default_tier</code>. You can also call <code>bind_too
 <li>add the result to conversation memory.</li>
 </ol>
 <p>Unknown tools, invalid parameters, and execution errors are returned to the
-model as failed tool results. They are not reported as successful calls.</p>
-<p>Tool tier is an availability filter, not an authorization boundary. Configure
-approval policy and keep tool-side validation in place for operations that
+model as failed tool results, never reported as successful calls.</p>
+<p>Tool tier is an availability filter, not an authorization boundary, so configure
+an approval policy and keep tool-side validation in place for operations that
 read sensitive data or change state.</p>
 <h2 id="memory">Memory<a class="headerlink" href="#memory" title="Permanent link">&para;</a></h2>
 <p><code>ConversationMemory</code> stores system, user, assistant, and tool messages. Its
-message and token limits are estimates used to control context growth.
-Summarization can reduce older content when the limits are exceeded.</p>
-<p>Do not use conversation memory as an audit store. Persist workflow events or
+message and token limits are estimates used to control context growth, and
+summarization can reduce older content when the limits are exceeded.</p>
+<p>Do not use conversation memory as an audit store, and persist workflow events or
 domain records separately when the data must survive the agent process.</p>
 <h2 id="events">Events<a class="headerlink" href="#events" title="Permanent link">&para;</a></h2>
 <p>Register a synchronous handler with <code>on_event()</code> to observe:</p>
@@ -3448,18 +3449,19 @@ domain records separately when the data must survive the agent process.</p>
 <li>streaming chunks;</li>
 <li>errors.</li>
 </ul>
-<p>Handlers are suitable for metrics and UI updates. Handler exceptions are
-logged and do not stop the agent, so critical persistence should happen in
-the workflow or event-storage layer instead.</p>
+<p>Handlers are suitable for metrics and UI updates. Because handler exceptions are
+logged and do not stop the agent, critical persistence should happen in the
+workflow or event-storage layer instead.</p>
 <h2 id="capabilities-and-orchestration">Capabilities and orchestration<a class="headerlink" href="#capabilities-and-orchestration" title="Permanent link">&para;</a></h2>
-<p>Capability mixins declare what an agent is designed to do.
-<code>get_agent_capabilities()</code> combines the declarations and
-<code>CapabilitySet.score_match()</code> compares them with a subtask's requirements.</p>
-<p><code>OrchestratorAgent</code> uses those scores to assign work. Its plan includes
+<p>Capability mixins declare what an agent is designed to do, so the orchestrator
+can match agents to subtasks. <code>get_agent_capabilities()</code> combines the
+declarations, and <code>CapabilitySet.score_match()</code> compares them with a subtask's
+requirements.</p>
+<p><code>OrchestratorAgent</code> uses those scores to assign work, and its plan includes
 dependencies, which allow ready subtasks to run in parallel up to
 <code>OrchestratorInput.max_parallel</code>. Fallback attempts and exhausted assignments
 are recorded rather than converted into successful results.</p>
-<p>This assignment is heuristic. Validate the plan, required capabilities, and
+<p>This assignment is heuristic, so validate the plan, required capabilities, and
 final output for important work.</p>
 <p>The CLI's <code>agentic orchestrate</code> command does not currently expose this dynamic
 path through the default LangGraph workflow route.</p>
@@ -3497,7 +3499,7 @@ YAML frontmatter from the bundled definitions directory or
    cancellation, and the iteration limit.</li>
 <li>Add a workflow example only if the agent's context contract is clear.</li>
 </ol>
-<p>Source directory:
+<p>The source for every class on this page is in
 <code>agentic-workflows-v2/agentic_v2/agents/</code>.</p>
 
 
@@ -3521,7 +3523,7 @@ YAML frontmatter from the bundled definitions directory or
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 18, 2026 16:53:41 UTC">October 18, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

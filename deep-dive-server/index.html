@@ -3288,10 +3288,10 @@
 
 
 <h1 id="server-internals">Server internals<a class="headerlink" href="#server-internals" title="Permanent link">&para;</a></h1>
-<p>How <code>agentic-workflows-v2/agentic_v2/server/</code> works: the middleware stack,
-startup, authentication, sanitization, and the WebSocket and SSE (server-sent
-events) hub. Read it before you extend the
-server, review its security, or deploy it. The complete route list is in
+<p>Read this page before you extend the server, review its security, or deploy it.
+It covers the middleware stack, startup, authentication, sanitization, and the
+WebSocket and SSE (server-sent events) hub in
+<code>agentic-workflows-v2/agentic_v2/server/</code>. The complete route list is in
 <a href="../api-contracts-runtime/">Runtime API contracts</a>.</p>
 <p>The server package is the HTTP, WebSocket, and SSE boundary of the runtime. It
 wraps the execution engines, the agent registry, and the evaluation pipeline in a
@@ -3336,17 +3336,17 @@ exists, a static fallback serves <code>index.html</code> for the single-page app
 <li>Refuse to start without <code>slowapi</code> unless <code>AGENTIC_DISABLE_RATE_LIMITING=1</code>
    (or the test override <code>AGENTIC_RATE_LIMIT_DISABLED=1</code>) is set.</li>
 <li>Probe LLM providers and update tier-to-model mappings for both engines. This
-   is non-fatal; a missing provider leaves the server degraded.</li>
+   is non-fatal, so a missing provider leaves the server running but degraded.</li>
 <li>Initialize <code>SanitizationMiddleware(dry_run=False)</code> on
    <code>app.state.sanitization</code>. A failure aborts startup with <code>RuntimeError</code>
-   (fail closed). Only <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code> lets the server start
+   (fail closed), and only <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code> lets the server start
    without sanitization.</li>
 <li>Log OTEL tracing and metrics status.</li>
 <li>Install the <code>SmartModelRouter</code> (Redis-backed circuit state when <code>REDIS_URL</code>
    connects, otherwise in-process).</li>
 <li>Initialize the WebSocket replay store (Redis, SQLite, or in-memory).</li>
-<li>Build the audit logger. A failure disables audit logging but keeps the
-   server up.</li>
+<li>Build the audit logger. If that fails, audit logging is disabled but the
+   server stays up.</li>
 </ol>
 <p><strong>Shutdown:</strong> close the audit logger, drain the router's pending Redis save
 tasks, then call <code>shutdown_tracing()</code> and <code>shutdown_metrics()</code> to flush OTEL.</p>
@@ -3380,10 +3380,10 @@ restart depends on that provider and on your platform, so test the real rotation
 procedure before you rely on it.</p>
 <h3 id="cors">CORS<a class="headerlink" href="#cors" title="Permanent link">&para;</a></h3>
 <p><code>get_allowed_origins()</code> reads <code>AGENTIC_CORS_ORIGINS</code> (comma-separated), which
-sets the browser origins allowed to call the server. The defaults are
+sets the browser origins allowed to call the server and defaults to
 <code>http://localhost</code> and <code>http://127.0.0.1</code> on ports 5173, 8000, and 8010. The
-allowed methods are <code>GET, POST, PUT, DELETE, OPTIONS</code>, and
-the allowed headers are <code>Authorization, X-API-Key, Content-Type, Accept</code>.</p>
+allowed methods are <code>GET, POST, PUT, DELETE, OPTIONS</code>, and the allowed headers
+are <code>Authorization, X-API-Key, Content-Type, Accept</code>.</p>
 <h3 id="websocket-origin-validation">WebSocket origin validation<a class="headerlink" href="#websocket-origin-validation" title="Permanent link">&para;</a></h3>
 <p><code>is_websocket_origin_allowed()</code> allows a connection when any one of the following
 conditions is true:</p>
@@ -3394,14 +3394,14 @@ conditions is true:</p>
    dev ports); or</li>
 <li>the origin is in <code>AGENTIC_CORS_ORIGINS</code>.</li>
 </ol>
-<p>Otherwise, the server closes the connection with code 1008. It also rejects
+<p>Otherwise, the server closes the connection with code 1008, and it also rejects
 query-string tokens (<code>?token=...</code>) for WebSockets, so clients must send the key
 in headers.</p>
 <hr />
 <h2 id="4-sanitization-middleware">4. Sanitization middleware<a class="headerlink" href="#4-sanitization-middleware" title="Permanent link">&para;</a></h2>
 <p>Source: <code>server/middleware/__init__.py</code></p>
 <p><code>SanitizationASGIMiddleware</code> uses the sanitization service stored in
-<code>app.state.sanitization</code>. It inspects only <code>application/json</code> request bodies, so
+<code>app.state.sanitization</code>, and it inspects only <code>application/json</code> request bodies, so
 other content types pass through unchanged. The classification of each body
 determines what happens to the request:</p>
 <table>
@@ -3449,19 +3449,25 @@ determines what happens to the request:</p>
 <p>Source: <code>server/websocket.py</code></p>
 <p>The module-level <code>ConnectionManager</code> instance (<code>manager</code>) is a publish/subscribe
 hub that keeps three structures for each run: <code>connections</code>, <code>event_buffers</code> (a
-<code>deque</code> with <code>maxlen=500</code>), and <code>_sse_listeners</code> (bounded <code>asyncio.Queue</code>s).</p>
+<code>deque</code> with <code>maxlen=500</code>), and <code>_sse_listeners</code> (<code>asyncio.Queue</code>s).</p>
 <p><strong><code>broadcast(run_id, event)</code>:</strong></p>
 <ol>
-<li>Validate the event against the <code>ExecutionEvent</code> union. A malformed event
+<li>Validate the event against the <code>ExecutionEvent</code> union, so a malformed event
    raises <code>ValueError</code> and is never sent.</li>
-<li>Append it to the circular replay buffer.</li>
+<li>Append it to the circular replay buffer and to the configured replay store. A
+   store failure is logged and does not stop the broadcast.</li>
 <li>Send to every WebSocket client for the run, on a snapshot of the connection
-   list. Dead sockets are collected and removed after the loop.</li>
-<li>Push to every SSE queue. A full queue logs a warning and drops the event.</li>
+   list, and remove any dead sockets after the loop.</li>
+<li>Push to every SSE queue. If a listener registered a bounded queue and it is
+   full, the event is dropped with a warning.</li>
+<li>After a <code>workflow_end</code> or <code>error</code> event, schedule the in-process buffer and the
+   stored events to be cleared once <code>REPLAY_STORE_RETENTION_SECONDS</code> (default 3600)
+   has passed.</li>
 </ol>
-<p><strong>Late join.</strong> When a client connects mid-run, <code>replay()</code> sends
-the buffered events first, so it can rebuild current state without polling.</p>
-<p><strong>SSE.</strong> <code>GET /api/runs/{run_id}/stream</code> registers a bounded queue with
+<p><strong>Late join.</strong> When a WebSocket client connects mid-run, <code>replay()</code> sends the
+stored events first, or the in-process buffer when the store has none, so the
+client can rebuild current state without polling. SSE listeners get no replay.</p>
+<p><strong>SSE.</strong> <code>GET /api/runs/{run_id}/stream</code> registers an unbounded queue with
 <code>register_sse_listener</code> and yields <code>data: &lt;json&gt;\n\n</code> frames. After 30 seconds of
 silence it yields a <code>keepalive</code> and stays open. The stream ends, and the queue is
 unregistered, after an <code>error</code> event, an <code>evaluation_complete</code> event, or a
@@ -3480,7 +3486,8 @@ unregistered, after an <code>error</code> event, an <code>evaluation_complete</c
 <h2 id="6-background-execution">6. Background execution<a class="headerlink" href="#6-background-execution" title="Permanent link">&para;</a></h2>
 <p>Source: <code>server/execution.py</code></p>
 <p><code>POST /api/run</code> schedules <code>_run_and_evaluate()</code> as a FastAPI background task
-with <code>BackgroundTasks.add_task</code>. The task:</p>
+with <code>BackgroundTasks.add_task</code>, so the request returns before the run finishes.
+The task:</p>
 <ol>
 <li>gets the engine from <code>AdapterRegistry.get_adapter(adapter_name)</code>;</li>
 <li>calls <code>engine.execute(workflow, ctx, on_update=broadcast_fn)</code>, where the
@@ -3489,14 +3496,13 @@ with <code>BackgroundTasks.add_task</code>. The task:</p>
 <li>saves the result through <code>RunLogger</code>.</li>
 </ol>
 <p>The task runs on the server's event loop rather than in a separate thread or
-process. Isolation for long runs comes from <code>execution_profile.runtime</code>
-(subprocess or Docker), not from asyncio.</p>
-<p>Every <code>run_id</code> value must match <code>^[a-zA-Z0-9_-]{1,128}$</code>. The pattern excludes
-<code>/</code>, <code>.</code>, <code>%</code>, <code>\</code>, and null bytes, so a <code>run_id</code> cannot be used for path
-traversal.</p>
-<p>For the run flow end to end, see
-<a href="../architecture-runtime/#server-layer">Runtime architecture</a>. For security
-controls beyond the server, see
+process. The request model accepts an <code>execution_profile</code> with a <code>runtime</code> of
+<code>subprocess</code> or <code>docker</code>, but the server does not apply it yet, so do not rely on
+it to isolate a run.</p>
+<p>Every <code>run_id</code> value must match <code>^[a-zA-Z0-9_-]{1,128}$</code>, which excludes <code>/</code>,
+<code>.</code>, <code>%</code>, <code>\</code>, and null bytes, so a <code>run_id</code> cannot be used for path traversal.</p>
+<p><a href="../architecture-runtime/#server-layer">Runtime architecture</a> shows the run flow
+end to end. For security controls beyond the server, see
 <a href="../architecture-runtime/#security-controls">Security controls</a> and
 <a href="../operations/security-hardening/">Security hardening</a>.</p>
 <hr />
@@ -3587,23 +3593,23 @@ controls beyond the server, see
 <hr />
 <h2 id="8-known-risks">8. Known risks<a class="headerlink" href="#8-known-risks" title="Permanent link">&para;</a></h2>
 <ol>
-<li><code>execution.py</code> holds a global <code>_lc_runner</code> singleton. It is not
-   thread-safe and assumes a single event loop.</li>
-<li>The event buffer is in memory and bounded. A restart loses history unless a
-   durable replay-store backend is configured, and a full deque silently drops
-   its oldest events.</li>
-<li>LangChain is an optional extra. Many routes return <code>501</code> without it.</li>
-<li>Dataset field matching (<code>scoring/dataset_matching.py</code>) is heuristic. Check
+<li><code>execution.py</code> holds a global <code>_lc_runner</code> singleton that is not thread-safe
+   and assumes a single event loop.</li>
+<li>The event buffer is in memory and bounded, so a restart loses history unless
+   the replay store uses Redis or SQLite, and a full deque silently drops its
+   oldest events.</li>
+<li>LangChain is an optional extra, and many routes return <code>501</code> without it.</li>
+<li>Dataset field matching (<code>scoring/dataset_matching.py</code>) is heuristic, so check
    the mapping preview in the UI before a run.</li>
 <li>A single failed hard gate forces grade F
    (<code>scoring/evaluation_scoring.py</code>).</li>
 <li>The judge's pairwise consistency check doubles LLM calls and does not fully
    remove positional bias.</li>
-<li><code>routes/runs.py</code> relies on <code>is_within_base()</code> for path safety. Resolve
+<li><code>routes/runs.py</code> relies on <code>is_within_base()</code> for path safety, so resolve
    symlinks before the check.</li>
 <li>Sanitization may redact legitimate code or pseudocode in prompts.</li>
 <li><code>PUT /api/workflows/{name}</code> (<code>routes/workflows.py</code>) writes YAML to disk and
-   requires auth. Without auth there is a YAML injection risk.</li>
+   requires auth, because without auth there is a YAML injection risk.</li>
 <li>Contract models in <code>models.py</code> are additive-only: never drop fields.</li>
 </ol>
 <h2 id="9-run-it-locally">9. Run it locally<a class="headerlink" href="#9-run-it-locally" title="Permanent link">&para;</a></h2>
@@ -3636,7 +3642,7 @@ the full setup.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

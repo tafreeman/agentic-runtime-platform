@@ -3144,11 +3144,13 @@
 
 
 <h1 id="glossary">Glossary<a class="headerlink" href="#glossary" title="Permanent link">&para;</a></h1>
-<p>This page defines terms used in the repository. Source paths are relative to
-<code>agentic-workflows-v2/</code> unless stated otherwise.</p>
+<p>This page defines the terms used in the repository and points to the code
+behind each one. Source paths are relative to <code>agentic-workflows-v2/</code> unless
+stated otherwise.</p>
 <h2 id="workflow-runtime">Workflow runtime<a class="headerlink" href="#workflow-runtime" title="Permanent link">&para;</a></h2>
 <p><strong>Adapter</strong></p>
-<p>An implementation of the runtime execution interface. The CLI supports:</p>
+<p>An implementation of the runtime execution interface, which you select with
+<code>--adapter</code>. The CLI supports:</p>
 <ul>
 <li><code>langchain</code>, which compiles a workflow to LangGraph and is the default for
   named YAML workflows</li>
@@ -3156,8 +3158,8 @@
 </ul>
 <p>See <code>agentic_v2/adapters/</code>.</p>
 <p><strong>Agent</strong></p>
-<p>The function or model-backed worker that executes one workflow step. A step
-names its agent with the <code>agent:</code> field.</p>
+<p>The function or model-backed worker that executes one workflow step, which the
+step names in its <code>agent:</code> field.</p>
 <p>See <code>agentic_v2/engine/agent_resolver.py</code>.</p>
 <p><strong>Agent tier</strong></p>
 <p>A number from 0 through 5 used to select model capacity, output limits, and
@@ -3173,22 +3175,23 @@ Checkpoint support is an optional engine capability, not a guarantee for every
 adapter.</p>
 <p>See <code>agentic_v2/core/protocols.py</code>.</p>
 <p><strong>Condition</strong></p>
-<p>A <code>when:</code> expression on a workflow step. The step runs only when the expression
+<p>A <code>when:</code> expression on a workflow step, which runs only when the expression
 resolves to true. A skipped step has no usable output, so downstream mappings
 should use <code>coalesce()</code> when they also accept another source.</p>
 <p><strong>DAG</strong></p>
-<p>A directed acyclic graph. Workflow steps are graph nodes and <code>depends_on</code>
-values are edges. The runtime rejects missing dependencies and cycles.</p>
+<p>A directed acyclic graph, meaning a set of linked steps with no loops back.
+Workflow steps are the graph nodes and <code>depends_on</code> values are the edges, and
+the runtime rejects missing dependencies and cycles.</p>
 <p>See <code>agentic_v2/engine/dag.py</code>.</p>
 <p><strong>Execution context</strong></p>
-<p>The state for one workflow run. It holds workflow inputs, step results,
+<p>The state for one workflow run, which holds the workflow inputs, step results,
 services, and lifecycle events.</p>
 <p>See <code>agentic_v2/engine/context.py</code>.</p>
 <p><strong>Expression</strong></p>
-<p>A value inside <code>${...}</code>. Expressions can read inputs, step outputs, and context
-values. They support a restricted set of comparisons, boolean operations,
-arithmetic, collection literals, and <code>coalesce()</code>. Imports and arbitrary
-function calls are rejected.</p>
+<p>A value inside <code>${...}</code> that can read inputs, step outputs, and context values.
+Expressions support a restricted set of comparisons, boolean operations,
+arithmetic, collection literals, and <code>coalesce()</code>, and they reject imports and
+arbitrary function calls.</p>
 <p>See <code>agentic_v2/engine/expressions.py</code>.</p>
 <p><strong>Fan-out / fan-in</strong></p>
 <p>A dependency shape where several independent steps run after the same parent,
@@ -3201,8 +3204,8 @@ then a later step waits for all of them.</p>
 declare dependencies, inputs, outputs, conditions, artifact contracts, tools,
 and a bounded loop.</p>
 <p><strong>Workflow</strong></p>
-<p>A YAML file that declares inputs, steps, dependencies, and outputs. Built-in
-definitions live in <code>agentic_v2/workflows/definitions/</code>.</p>
+<p>A YAML file that declares inputs, steps, dependencies, and outputs, with the
+built-in definitions in <code>agentic_v2/workflows/definitions/</code>.</p>
 <p>See <a href="../WORKFLOW_AUTHORING/">Workflow authoring</a>.</p>
 <h2 id="contracts-and-artifacts">Contracts and artifacts<a class="headerlink" href="#contracts-and-artifacts" title="Permanent link">&para;</a></h2>
 <p><strong>Artifact contract</strong></p>
@@ -3214,15 +3217,15 @@ placeholder-only output, and Python or JSON files that do not parse. The
 empty list or map, and <code>label</code> accepts one word from a declared list.</p>
 <p>See <code>agentic_v2/artifact_contracts.py</code>.</p>
 <p><strong>Contract</strong></p>
-<p>A typed boundary model shared by runtime components. Most public contracts use
-Pydantic models under <code>agentic_v2/contracts/</code>.</p>
+<p>A typed boundary model shared by runtime components, and most public contracts
+use Pydantic models under <code>agentic_v2/contracts/</code>.</p>
 <p><strong>Protocol</strong></p>
-<p>A Python structural interface. A class satisfies a protocol by providing the
-required methods and properties; it does not need to inherit from the protocol.</p>
+<p>A Python structural interface, which a class satisfies by providing the
+required methods and properties. It does not need to inherit from the protocol.</p>
 <p>See <code>agentic_v2/core/protocols.py</code>.</p>
 <p><strong>Run record</strong></p>
-<p>The JSON representation of a completed workflow run. Run records support the
-dashboard, comparison, and offline evaluation routes.</p>
+<p>The JSON representation of a completed workflow run, used by the dashboard,
+comparison, and offline evaluation routes.</p>
 <p>See <code>agentic_v2/workflows/run_logger.py</code>.</p>
 <h2 id="models-and-tools">Models and tools<a class="headerlink" href="#models-and-tools" title="Permanent link">&para;</a></h2>
 <p><strong>Fallback chain</strong></p>
@@ -3230,23 +3233,23 @@ dashboard, comparison, and offline evaluation routes.</p>
 fails in a retryable way, the router can try the next configured model.</p>
 <p><strong>Model provider</strong></p>
 <p>A service or local runtime that accepts model requests. The repository has
-backends for cloud providers and local runtimes. Availability depends on
-installed extras, credentials, and reachable endpoints.</p>
+backends for both kinds, and whether one is available depends on installed
+extras, credentials, and reachable endpoints.</p>
 <p>See <a href="../configuration/">Configuration</a>.</p>
 <p><strong>Model tier</strong></p>
 <p>See <strong>Agent tier</strong>.</p>
 <p><strong>Tool</strong></p>
 <p>A named operation an agent can call, such as reading a file or making an HTTP
-request. The runtime filters tools by tier and by a step's <code>tools:</code> allowlist.
-An empty allowlist disables tools for that step.</p>
+request. The runtime filters tools by tier and by a step's <code>tools:</code> allowlist,
+and an empty allowlist disables tools for that step.</p>
 <p>See <code>agentic_v2/tools/</code> and <code>agentic_v2/engine/tool_execution.py</code>.</p>
 <p><strong>Tool approval</strong></p>
-<p>A policy decision applied before a tool with side effects runs. Approval
-behavior depends on the configured policy and provider.</p>
+<p>A policy decision applied before a tool with side effects runs, where the
+outcome depends on the configured policy and provider.</p>
 <h2 id="retrieval">Retrieval<a class="headerlink" href="#retrieval" title="Permanent link">&para;</a></h2>
 <p>ARP ships no retrieval (RAG) package or command. The <code>agentic_v2.rag</code> package
 and its terms (chunking, embeddings, BM25, hybrid retrieval, vector stores) were
-removed by <a href="../adr/ADR-057-remove-rag-package/">ADR-057</a>; the standalone
+removed by <a href="../adr/ADR-057-remove-rag-package/">ADR-057</a>, and the standalone
 <a href="https://github.com/tafreeman/groundkit">groundkit</a> repository is the
 successor.</p>
 <h2 id="evaluation">Evaluation<a class="headerlink" href="#evaluation" title="Permanent link">&para;</a></h2>
@@ -3262,24 +3265,25 @@ evaluators: <code>LLMEvaluator</code> (model-backed judge), <code>PatternEvaluat
 <p>A model-backed evaluator that scores output against explicit criteria. Its
 score is evidence from that judge configuration, not a human verdict.</p>
 <p><strong>Rubric</strong></p>
-<p>A set of weighted criteria used to score output. The resolved criterion weights
-must sum to 1.0, give or take 0.01, or scoring raises an error.</p>
+<p>A set of weighted criteria used to score output. In runtime scoring the resolved
+weights must sum to 1.0, give or take 0.01, or scoring raises an error, while
+the <code>agentic-v2-eval</code> <code>Scorer</code> divides by the total weight instead.</p>
 <p><strong>Runner</strong></p>
 <p>Code that applies an evaluator to one or more dataset cases and collects the
 results.</p>
 <p>See <a href="../architecture-eval/">Evaluation framework</a>.</p>
 <h2 id="operations">Operations<a class="headerlink" href="#operations" title="Permanent link">&para;</a></h2>
 <p><strong>No-LLM mode</strong></p>
-<p>Development mode enabled with <code>AGENTIC_NO_LLM=1</code>. Supported model-client paths
-return deterministic placeholder text, which is useful for interface tests. It
-does not make every subsystem deterministic.</p>
+<p>A development mode, enabled with <code>AGENTIC_NO_LLM=1</code>, in which supported
+model-client paths return deterministic placeholder text. It is useful for
+interface tests, but it does not make every subsystem deterministic.</p>
 <p>See <a href="../NO_LLM_MODE/">No-LLM development mode</a>.</p>
 <p><strong>OpenTelemetry (OTEL)</strong></p>
-<p>The tracing standard used by optional runtime instrumentation. Tracing is
-disabled unless configured.</p>
+<p>The tracing standard used by the optional runtime instrumentation, which is
+disabled unless you configure it.</p>
 <p><strong>Readiness check</strong></p>
-<p>An endpoint that reports whether the server is ready to accept work. In this
-repository it is <code>GET /api/health/ready</code>.</p>
+<p>An endpoint that reports whether the server is ready to accept work, which in
+this repository is <code>GET /api/health/ready</code>.</p>
 <p><strong>Smoke test</strong></p>
 <p>A small check that confirms a basic path works. <code>test_deterministic</code> is the
 recommended provider-free workflow smoke test.</p>
@@ -3305,7 +3309,7 @@ recommended provider-free workflow smoke test.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 21, 2026 20:29:27 UTC">December 21, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     

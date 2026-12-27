@@ -3432,11 +3432,13 @@
 
 
 <h1 id="runtime-api-contracts">Runtime API contracts<a class="headerlink" href="#runtime-api-contracts" title="Permanent link">&para;</a></h1>
-<p>The runtime backend routes used by the dashboard and other clients. In the
-standard development setup the base URL is <code>http://localhost:8010</code>.</p>
+<p>This page lists the runtime backend routes that the dashboard and other clients
+use, with notes on the ones whose behavior isn't obvious from the schema. In the
+standard development setup the base URL is <code>http://localhost:8010</code>, and a running
+server describes itself at these addresses:</p>
 <ul>
-<li>OpenAPI document: <code>GET /openapi.json</code>. It is the source of truth for request
-  and response schemas.</li>
+<li>OpenAPI document: <code>GET /openapi.json</code>, the source of truth for request and
+  response schemas</li>
 <li>Swagger UI: <code>GET /docs</code></li>
 <li>ReDoc: <code>GET /redoc</code></li>
 </ul>
@@ -3449,10 +3451,10 @@ the key in one of the following request headers:</p>
 <p>The <code>/api/health</code> prefix (including <code>/api/health/ready</code>), <code>/docs</code>,
 <code>/openapi.json</code>, and <code>/redoc</code> skip API-key authentication. Every path outside
 <code>/api/</code> also skips it, which includes the static UI, <code>/metrics</code>, and <code>/ws/*</code>,
-although the WebSocket handlers authenticate for themselves. For OIDC
-(OpenID Connect), see <a href="../configuration/#http-authentication">Configuration</a>.
-<a href="../deep-dive-server/">Server internals</a> explains how authentication, throttling,
-and sanitization work.</p>
+although the WebSocket handlers authenticate for themselves.
+<a href="../configuration/#http-authentication">Configuration</a> covers OIDC (OpenID
+Connect), and <a href="../deep-dive-server/">Server internals</a> explains how
+authentication, throttling, and sanitization work.</p>
 <h2 id="route-map">Route map<a class="headerlink" href="#route-map" title="Permanent link">&para;</a></h2>
 <h3 id="health-and-catalogs">Health and catalogs<a class="headerlink" href="#health-and-catalogs" title="Permanent link">&para;</a></h3>
 <table>
@@ -3600,9 +3602,8 @@ and sanitization work.</p>
 </table>
 <p>The server persists provider and tier configuration in
 <code>.agentic_ui_settings.json</code> at the repository root, and you can override that
-location with
-<code>AGENTIC_UI_SETTINGS_PATH</code>. Secrets stay in environment variables, and the
-settings API never returns secret values.</p>
+location with <code>AGENTIC_UI_SETTINGS_PATH</code>. Secrets stay in environment variables,
+and the settings API never returns secret values.</p>
 <h3 id="model-finder">Model finder<a class="headerlink" href="#model-finder" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -3780,8 +3781,9 @@ tier-to-model mapping, so you can pick up a rotated API key or a new provider
 without restarting the server. It requires the optional LangChain dependency
 extra and returns <code>503</code> without it.</p>
 <h3 id="post-apichat"><code>POST /api/chat</code><a class="headerlink" href="#post-apichat" title="Permanent link">&para;</a></h3>
-<p>Streams model inference incrementally over SSE (server-sent
-events). Your request body must specify exactly one of <code>model</code> or <code>tier</code>:</p>
+<p>Streams model inference incrementally over SSE (server-sent events), so a client
+can show tokens as they arrive. Your request body must specify exactly one of
+<code>model</code> or <code>tier</code>:</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lmstudio:qwen2.5-0.5b-instruct"</span><span class="p">,</span><span class="w"> </span><span class="nt">"messages"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"role"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user"</span><span class="p">,</span><span class="w"> </span><span class="nt">"content"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Reply with ok"</span><span class="p">}],</span><span class="w"> </span><span class="nt">"temperature"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2</span><span class="p">}</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="p">{</span><span class="nt">"tier"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"messages"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"role"</span><span class="p">:</span><span class="w"> </span><span class="s2">"user"</span><span class="p">,</span><span class="w"> </span><span class="nt">"content"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Reply with ok"</span><span class="p">}],</span><span class="w"> </span><span class="nt">"temperature"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2</span><span class="p">}</span>
 </span></code></pre></div>
@@ -3793,19 +3795,18 @@ first emits an event that identifies the selected model:</p>
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>data: {"type":"done","model":"lmstudio:qwen2.5-0.5b-instruct"}
 </span></code></pre></div>
 <p>Provider failures arrive as terminal <code>error</code> events inside a stream that has an
-HTTP <code>200</code> status. Validation failures return <code>422</code>, and missing LangChain
-extras return <code>503</code>.
+HTTP <code>200</code> status, so check the events as well as the status code. Validation
+failures return <code>422</code>, and missing LangChain extras return <code>503</code>.
 <a href="../ui/api-integration/#chat-and-multimodal-wire-format">UI API integration</a>
 describes the message parts and media events.</p>
 <h3 id="put-apiworkflowsname-and-post-apiworkflowsvalidate"><code>PUT /api/workflows/{name}</code> and <code>POST /api/workflows/validate</code><a class="headerlink" href="#put-apiworkflowsname-and-post-apiworkflowsvalidate" title="Permanent link">&para;</a></h3>
 <p>Both endpoints accept either <code>document</code> (a JSON object) or <code>yaml_text</code> (raw
 YAML) as the workflow definition. The <code>validate</code> endpoint also compiles
 the dependency graph, which detects cycles and missing dependencies, without
-saving anything. The <code>PUT</code> endpoint
-clears the workflow configuration cache after saving. Errors are <code>404</code> if the
-workflow file is missing, <code>422</code> when parsing or validation fails (the detail
-holds the schema errors), and <code>503</code> when the definitions directory is not
-writable.</p>
+saving anything. The <code>PUT</code> endpoint clears the workflow configuration cache after
+saving, and it creates the file if the name is new. Errors are <code>422</code> when the
+name is invalid or parsing or validation fails (the detail holds the schema
+errors), and <code>503</code> when the definitions directory is not writable.</p>
 <h3 id="post-apirun"><code>POST /api/run</code><a class="headerlink" href="#post-apirun" title="Permanent link">&para;</a></h3>
 <p>Starts a workflow in a background task and returns immediately.</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
@@ -3890,7 +3891,7 @@ writable.</p>
 <td>object</td>
 <td>No</td>
 <td><code>null</code></td>
-<td>Runtime controls</td>
+<td>Runtime controls; validated but not applied yet (see below)</td>
 </tr>
 </tbody>
 </table>
@@ -3898,7 +3899,9 @@ writable.</p>
 <code>true</code>), <code>dataset_source</code> (<code>none</code>, <code>repository</code>, or <code>local</code>), <code>dataset_id</code>,
 <code>local_dataset_path</code>, <code>sample_index</code> (0 or more), <code>rubric_id</code>, and the
 deprecated <code>rubric</code>.</p>
-<p>The <code>execution_profile</code> object accepts the following runtime control fields:</p>
+<p>The <code>execution_profile</code> object accepts the fields below. The server checks their
+types but does not pass them to either engine, so setting <code>runtime</code> to <code>docker</code>
+does not isolate a run, and <code>max_duration_minutes</code> does not stop one:</p>
 <table>
 <thead>
 <tr>
@@ -3950,16 +3953,20 @@ deprecated <code>rubric</code>.</p>
 <td>A workflow input value was blocked by the sanitization policy</td>
 </tr>
 <tr>
+<td><code>404</code></td>
+<td>No workflow has that name</td>
+</tr>
+<tr>
 <td><code>409</code></td>
 <td><code>run_id</code> is already in use</td>
 </tr>
 <tr>
 <td><code>422</code></td>
-<td>Unknown adapter; invalid <code>run_id</code>; a required input missing or empty; <code>model_override</code> or <code>model_pack</code> with a non-<code>langchain</code> adapter; or an invalid model pack</td>
+<td>Unknown adapter; invalid workflow name or <code>run_id</code>; a required input missing or empty; an input that names a file outside <code>AGENTIC_FILE_BASE_DIR</code>; <code>model_override</code> or <code>model_pack</code> with a non-<code>langchain</code> adapter; or an invalid model pack</td>
 </tr>
 <tr>
 <td><code>500</code></td>
-<td>Unexpected server error. An unknown workflow name currently also surfaces as <code>500</code>, with the available names in <code>detail</code></td>
+<td>Unexpected server error, including a workflow file that cannot be parsed</td>
 </tr>
 <tr>
 <td><code>501</code></td>
@@ -3982,7 +3989,7 @@ path-traversal attempt.</p>
 the criterion scores, hard-gate results, and floor violations.
 <a href="../evaluation/gating/">Runtime evaluation gates</a> explains what each field means.</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review-a3f12b89-2026-05-01.json"</span><span class="p">,</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"20260501T093000123456Z_code_review_code_review-a3f12b89_success.json"</span><span class="p">,</span>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="nt">"run_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review-a3f12b89"</span><span class="p">,</span>
 </span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="nt">"workflow_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"code_review"</span><span class="p">,</span>
 </span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"success"</span><span class="p">,</span>
@@ -4002,9 +4009,11 @@ the criterion scores, hard-gate results, and floor violations.
 </span></code></pre></div>
 <p>The example response above is abridged.</p>
 <h3 id="get-apirunsrun_idstream-sse"><code>GET /api/runs/{run_id}/stream</code> (SSE)<a class="headerlink" href="#get-apirunsrun_idstream-sse" title="Permanent link">&para;</a></h3>
-<p>Provides a <code>text/event-stream</code> of execution events for a running
-or recently finished run that belongs to the caller's tenant. A request for an
-unknown run, or for another tenant's run, returns <code>404</code>.</p>
+<p>Provides a <code>text/event-stream</code> of the events that a run emits after you connect.
+It does not replay earlier events, so a stream opened after the run has finished
+only sends keepalives. Use the WebSocket when you need the events you missed, or
+<code>GET /api/runs/{filename}</code> for a finished run. A request for an unknown run, or
+for another tenant's run, returns <code>404</code>.</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>data: {"type": "workflow_start", "run_id": "...", "workflow_name": "code_review", "timestamp": "..."}
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>data: {"type": "step_start", "run_id": "...", "step": "load_code", "timestamp": "..."}
 </span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>data: {"type": "step_end", "run_id": "...", "step": "load_code", "status": "success", "duration_ms": 120.3}
@@ -4015,20 +4024,21 @@ every 30 seconds and keeps the stream open. The stream ends after an <code>error
 event, an <code>evaluation_complete</code> event, or a <code>workflow_end</code> event with no
 evaluation pending.</p>
 <h3 id="ws-wsexecutionrun_id"><code>WS /ws/execution/{run_id}</code><a class="headerlink" href="#ws-wsexecutionrun_id" title="Permanent link">&para;</a></h3>
-<p>Delivers workflow execution events in real time. Use it instead of SSE when your
+<p>Delivers workflow execution events in real time, so use it instead of SSE when your
 client wants events as they happen and also needs reconnection support. The
 server handles each connection in the following order:</p>
 <ol>
 <li>The server checks the browser <code>Origin</code> header when one is present.</li>
 <li>It validates the API key from <code>Authorization: Bearer &lt;key&gt;</code> or
-   <code>X-API-Key: &lt;key&gt;</code>. Query-string tokens are rejected.</li>
+   <code>X-API-Key: &lt;key&gt;</code>, and it rejects query-string tokens.</li>
 <li>It resolves the caller's tenant and confirms the run exists for it. The
    socket does not start a run, so connect after <code>POST /api/run</code>.</li>
 <li>It accepts the connection (with tracing on, the first message carries the
    W3C trace context) and replays up to 500 buffered events.</li>
-<li>It then streams live events. Anything the client sends is ignored.</li>
-<li>On disconnect the connection is removed. The replay buffer stays until
-   <code>clear_buffer()</code> is called.</li>
+<li>It then streams live events, and it ignores anything the client sends.</li>
+<li>On disconnect the connection is removed. The replay buffer is cleared
+   <code>REPLAY_STORE_RETENTION_SECONDS</code> (default 3600) after the run's <code>workflow_end</code>
+   or <code>error</code> event.</li>
 </ol>
 <p>The server closes a rejected connection with code <code>1008</code> when the origin is not
 allowed, the key is in the query string, or the key is invalid or missing. It
@@ -4092,9 +4102,9 @@ per-field errors, each of which has <code>loc</code>, <code>msg</code>, and <cod
 </tbody>
 </table>
 <p>Rate limits default to <code>60/minute</code> per IP address, and you can configure them
-with <code>AGENTIC_RATE_LIMIT_DEFAULT</code>. The limits are tracked in-process only. See
-<a href="../deep-dive-server/">Server internals</a> and
-<a href="../adr/ADR-018-api-rate-limiting-and-auth-throttle/">ADR-018</a>.</p>
+with <code>AGENTIC_RATE_LIMIT_DEFAULT</code>. They are tracked in-process only, so replicas
+do not share a count. <a href="../deep-dive-server/">Server internals</a> and
+<a href="../adr/ADR-018-api-rate-limiting-and-auth-throttle/">ADR-018</a> have the details.</p>
 <h2 id="wire-format-drift">Wire-format drift<a class="headerlink" href="#wire-format-drift" title="Permanent link">&para;</a></h2>
 <p>The Pydantic contracts in <code>agentic_v2/contracts/</code> and several <code>server/models</code>
 types are the source for the committed JSON schemas under <code>tests/schemas/</code> and
@@ -4129,7 +4139,7 @@ with no default value. Code that builds these models from dictionaries must pass
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 21:52:18 UTC">December 13, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
   </span>
 
     
