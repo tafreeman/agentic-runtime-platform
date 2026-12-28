@@ -39,7 +39,8 @@ None of the three is on PyPI.
 - **Server:** sign-in through an OIDC provider, separate data for each tenant, an
   audit log, rate limits and a Prometheus metrics endpoint.
 - **MCP:** the client speaks the 2026-07-28 revision and streamable HTTP, and
-  still works with older servers.
+  still works with older servers. A workflow step can call MCP tools, and every
+  call waits for the approval gate.
 - **Records:** opt-in recording of every tool call.
 - **Proof:** a Lean model of the native scheduler, replayed against the engine.
 
