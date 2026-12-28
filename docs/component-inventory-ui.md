@@ -88,12 +88,12 @@ primitive instead of another helper.
 
 ## Shared accessibility and keyboard helpers (`components/el/`)
 
-`components/el/` holds shared utilities retained from the Evidence Ledger
-migration: `LiveStatus.tsx` (accessible live-region announcements, tested by
-`__tests__/LiveStatusA11y.test.tsx`) and `keyboardGuards.ts` (shared keyboard
-shortcut guards, tested by `__tests__/useShortcutMode.test.tsx`). The unrouted
-Evidence Ledger prototype components previously in this directory have been
-removed. Human approval gates remain programmatic-only (see
+`components/el/` holds two shared helpers. `LiveStatus.tsx` announces status
+changes to screen readers, and `keyboardGuards.ts` stops shortcuts from firing
+while someone types in a field.
+
+The UI has no human approval control, because approval gates run only through
+code (see
 [Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet)).
 
 ## Primitives, icons, and styling
