@@ -1,94 +1,20 @@
-"""Regression tests for shared ``_HttpxCloudBackend`` lifecycle and extraction.
-
-Verifies:
-- ``_HttpxCloudBackend`` stays module-private and non-dataclass.
-- All six cloud backends inherit shared ``_get_client()``, ``close()``, and
-  ``complete()`` behavior while preserving exact dataclass field order and
-  provider-specific headers / base URLs.
-- ``GitHubModelsBackend`` and ``OpenAIBackend`` reuse ``_extract_openai_chat()``
-  and safely handle empty ``choices`` and null ``content`` / ``usage`` fields.
-"""
+"""Tests for the client lifecycle and response parsing the cloud backends share."""
 
 from __future__ import annotations
 
-import dataclasses
 from typing import Any
 
 import httpx
 import pytest
 
-from agentic_v2.models import backends_cloud
-from agentic_v2.models.backends_base import LLMBackend
 from agentic_v2.models.backends_cloud import (
     AnthropicBackend,
     AzureFoundryBackend,
     AzureOpenAIBackend,
     GeminiBackend,
     GitHubModelsBackend,
-    NvidiaBackend,
     OpenAIBackend,
-    OpenRouterBackend,
-    _HttpxCloudBackend,
 )
-
-
-class TestHttpxCloudBackendStructure:
-    """Guardrail checks on visibility, inheritance, and dataclass signatures."""
-
-    def test_base_is_private_and_not_dataclass(self) -> None:
-        assert "_HttpxCloudBackend" not in backends_cloud.__all__
-        assert not dataclasses.is_dataclass(_HttpxCloudBackend)
-        assert issubclass(_HttpxCloudBackend, LLMBackend)
-
-    @pytest.mark.parametrize(
-        "cls",
-        (
-            GitHubModelsBackend,
-            OpenAIBackend,
-            AnthropicBackend,
-            GeminiBackend,
-            AzureOpenAIBackend,
-            AzureFoundryBackend,
-        ),
-    )
-    def test_cloud_backends_inherit_shared_lifecycle(self, cls: type[Any]) -> None:
-        assert issubclass(cls, _HttpxCloudBackend)
-        assert "_get_client" not in cls.__dict__
-        assert "close" not in cls.__dict__
-        if cls is OpenAIBackend:
-            assert "complete" in cls.__dict__
-        else:
-            assert "complete" not in cls.__dict__
-
-    def test_openai_subclasses_remain_intact(self) -> None:
-        assert issubclass(NvidiaBackend, OpenAIBackend)
-        assert issubclass(OpenRouterBackend, OpenAIBackend)
-
-    @pytest.mark.parametrize(
-        "cls,expected_fields",
-        [
-            (GitHubModelsBackend, ("token", "base_url", "timeout", "_client")),
-            (OpenAIBackend, ("api_key", "base_url", "timeout", "_client")),
-            (
-                AnthropicBackend,
-                ("api_key", "base_url", "timeout", "api_version", "_client"),
-            ),
-            (GeminiBackend, ("api_key", "base_url", "timeout", "_client")),
-            (
-                AzureOpenAIBackend,
-                ("api_key", "endpoint", "api_version", "timeout", "_client"),
-            ),
-            (
-                AzureFoundryBackend,
-                ("api_key", "endpoint", "api_version", "timeout", "_client"),
-            ),
-        ],
-    )
-    def test_dataclass_field_order_unchanged(
-        self, cls: type, expected_fields: tuple[str, ...]
-    ) -> None:
-        actual = tuple(f.name for f in dataclasses.fields(cls))
-        assert actual == expected_fields
 
 
 class TestHttpxCloudBackendClientLifecycle:

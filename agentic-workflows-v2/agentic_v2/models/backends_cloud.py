@@ -173,18 +173,11 @@ class _HttpxCloudBackend(LLMBackend):
 
     async def _get_client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
-            headers = self._client_headers()
-            if headers is not None:
-                self._client = httpx.AsyncClient(
-                    base_url=self._client_base_url(),
-                    timeout=self.timeout,
-                    headers=headers,
-                )
-            else:
-                self._client = httpx.AsyncClient(
-                    base_url=self._client_base_url(),
-                    timeout=self.timeout,
-                )
+            self._client = httpx.AsyncClient(
+                base_url=self._client_base_url(),
+                timeout=self.timeout,
+                headers=self._client_headers(),
+            )
         return self._client
 
     async def complete(
