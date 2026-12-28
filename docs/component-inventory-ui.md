@@ -86,17 +86,18 @@ scorelines, empty, loading, and error states, code and JSON evidence, and
 compact route headers. New generic interaction behavior should use an owned
 primitive instead of another helper.
 
-## Unrouted components (`components/el/`)
+## Shared Evidence Ledger pieces (`components/el/`)
 
-`components/el/` holds a second set of Evidence Ledger building blocks:
-`ApprovalGate`, `Button`, `DataTable`, `EventLog`, `Evidence`, `FilterBar`,
-`LiveSteps`, `Meter`, `ModelChain`, `PageIntro`, `ReRunSheet`, `StatusPill`,
-`TierLanes`, `ViewSwitch`, and `Waterfall`. They have unit tests
-(`__tests__/ElPrimitives.test.tsx`, `ElDataTable.test.tsx`), but no routed page
-or production component imports them. Only the helper `components/el/status`
-is used elsewhere, by `runSentence.ts`, so treat the rest as available rather
-than shipped. `ApprovalGate` is presentational and has no backend pause or resume
-contract (see
+| File | Responsibility |
+|---|---|
+| `LiveStatus.tsx` | Announces status changes to screen readers |
+| `keyboardGuards.ts` | Stops shortcuts from firing while someone types in a field |
+| `ReRunSheet.tsx` | Confirms a re-run from one step |
+| `ApprovalGate.tsx` | Shows a pending approval with approve and deny buttons |
+| `Button.tsx`, `status.ts` | Button and status words that the two components above use |
+
+No page uses `ReRunSheet` or `ApprovalGate` yet. Approval gates run only through
+code today (see
 [Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet)).
 
 ## Primitives, icons, and styling
