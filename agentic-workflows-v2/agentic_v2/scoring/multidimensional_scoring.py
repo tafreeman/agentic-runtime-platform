@@ -33,11 +33,12 @@ compatibility with the workflow YAML and the ``final_synthesis`` step.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
 from types import MappingProxyType
-from typing import Any, Mapping
+from typing import Any
 
 from agentic_v2.evaluation.normalization import clamp01
 from agentic_v2.workflows.lib import ci_calculator
@@ -88,7 +89,7 @@ class ResearchTier(str, Enum):
         """Numeric rank: higher is better (Elite=3, High=2, Medium=1, Low=0)."""
         return {"Elite": 3, "High": 2, "Medium": 1, "Low": 0}[self.value]
 
-    def meets_minimum(self, minimum: "ResearchTier") -> bool:
+    def meets_minimum(self, minimum: ResearchTier) -> bool:
         """Return True iff this tier is at or above *minimum*."""
         return self.rank >= minimum.rank
 

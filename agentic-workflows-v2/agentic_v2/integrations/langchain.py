@@ -171,7 +171,7 @@ if LANGCHAIN_AVAILABLE:
         model_config = ConfigDict(arbitrary_types_allowed=True)
 
         @classmethod
-        def from_v2_tool(cls, tool: V2BaseTool) -> "AgenticLangChainTool":
+        def from_v2_tool(cls, tool: V2BaseTool) -> AgenticLangChainTool:
             """Create a LangChain tool from a V2 tool instance."""
             instance = cls(name=tool.name, description=tool.description)
             instance._v2_tool = tool

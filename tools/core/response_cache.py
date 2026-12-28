@@ -66,7 +66,7 @@ class CacheEntry:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict[str, Any]) -> "CacheEntry":
+    def from_dict(cls, d: dict[str, Any]) -> CacheEntry:
         return cls(**d)
 
 

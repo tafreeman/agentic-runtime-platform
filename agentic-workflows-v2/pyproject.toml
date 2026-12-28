@@ -246,10 +246,6 @@ ignore = [
     #       as S603; shell_ops wrappers already validate paths.
     #       Cleanup (target Q2 2027): add which() resolution to all shell_ops callsites.
     "S607",
-    # UP007: Use `X | Y` for Union — codebase still uses Optional[X] and
-    #        Union[X, Y] in many places for clarity and shared-module compat.
-    #        PEP 604 migration target Q2 2027.
-    "UP007",
 
     # -------------------------------------------------------------------------
     # High-volume violations (>20 hits) — baselined 2026-04-21, target Q2 2027
@@ -267,16 +263,6 @@ ignore = [
     #   Cleanup (target Q2 2027): enable TC001 after wrapping imports; verify no circular
     #   import regressions.
     "TC001",
-    # UP037 (41 violations): quoted annotations (string literals used as type
-    #   hints) — fixable by either adding `from __future__ import annotations`
-    #   or de-quoting; strategy should be uniform across the package.
-    #   Cleanup (target Q2 2027): decide on PEP 563 vs. PEP 649 strategy, then apply.
-    "UP037",
-    # UP035 (32 violations): deprecated typing imports (`typing.List`,
-    #   `typing.Dict`, etc.) — migrate to built-in generics (`list`, `dict`).
-    #   Overlaps with UP006/UP007 migration; best done in one combined pass.
-    #   Cleanup (target Q2 2027): run `ruff check --fix --select UP035,UP006`.
-    "UP035",
     # C420 (29 violations): unnecessary dict comprehension for an iterable
     #   (use `dict(...)` or `{k: v for ...}` → `dict.fromkeys(...)`).
     #   Auto-fixable but produces semantically identical code; safe to defer.

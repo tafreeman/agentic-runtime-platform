@@ -6,9 +6,10 @@ import asyncio
 import logging
 import math
 import re
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Coroutine, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 if TYPE_CHECKING:
     from ..contracts.verification import VerificationPolicy
@@ -188,40 +189,40 @@ class StepDefinition:
         max_retries: int = 3,
         strategy: RetryStrategy = RetryStrategy.EXPONENTIAL,
         base_delay: float = 1.0,
-    ) -> "StepDefinition":
+    ) -> StepDefinition:
         """Fluent builder: Configure retry."""
         self.retry = RetryConfig(
             max_retries=max_retries, strategy=strategy, base_delay_seconds=base_delay
         )
         return self
 
-    def with_timeout(self, seconds: float) -> "StepDefinition":
+    def with_timeout(self, seconds: float) -> StepDefinition:
         """Fluent builder: Set timeout."""
         _validate_timeout_seconds(seconds)
         self.timeout_seconds = seconds
         return self
 
-    def with_dependency(self, *step_names: str) -> "StepDefinition":
+    def with_dependency(self, *step_names: str) -> StepDefinition:
         """Fluent builder: Add dependencies."""
         self.depends_on.extend(step_names)
         return self
 
-    def with_input(self, **mapping: str) -> "StepDefinition":
+    def with_input(self, **mapping: str) -> StepDefinition:
         """Fluent builder: Map context variables to step inputs."""
         self.input_mapping.update(mapping)
         return self
 
-    def with_output(self, **mapping: str) -> "StepDefinition":
+    def with_output(self, **mapping: str) -> StepDefinition:
         """Fluent builder: Map step outputs to context variables."""
         self.output_mapping.update(mapping)
         return self
 
-    def with_pre_hook(self, hook: HookFunction) -> "StepDefinition":
+    def with_pre_hook(self, hook: HookFunction) -> StepDefinition:
         """Fluent builder: Add pre-execution hook."""
         self.pre_hooks.append(hook)
         return self
 
-    def with_post_hook(self, hook: HookFunction) -> "StepDefinition":
+    def with_post_hook(self, hook: HookFunction) -> StepDefinition:
         """Fluent builder: Add post-execution hook."""
         self.post_hooks.append(hook)
         return self

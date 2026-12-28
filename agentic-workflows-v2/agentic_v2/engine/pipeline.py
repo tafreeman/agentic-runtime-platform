@@ -19,9 +19,10 @@ Key differences from DAG execution:
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 from ..contracts import StepResult, StepStatus, WorkflowResult
 from .context import ExecutionContext
@@ -74,8 +75,8 @@ class ConditionalBranch:
 
     name: str
     condition: Callable[[ExecutionContext], bool]
-    then_steps: list[StepDefinition | "ParallelGroup" | "ConditionalBranch"]
-    else_steps: list[StepDefinition | "ParallelGroup" | "ConditionalBranch"] = field(
+    then_steps: list[StepDefinition | ParallelGroup | ConditionalBranch]
+    else_steps: list[StepDefinition | ParallelGroup | ConditionalBranch] = field(
         default_factory=list
     )
 
@@ -120,18 +121,18 @@ class Pipeline:
     tags: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
 
-    def add(self, element: PipelineElement) -> "Pipeline":
+    def add(self, element: PipelineElement) -> Pipeline:
         """Add an element to the pipeline."""
         self.elements.append(element)
         return self
 
-    def add_step(self, step: StepDefinition) -> "Pipeline":
+    def add_step(self, step: StepDefinition) -> Pipeline:
         """Add a single step."""
         return self.add(step)
 
     def add_parallel(
         self, *steps: StepDefinition, name: str | None = None, fail_fast: bool = True
-    ) -> "Pipeline":
+    ) -> Pipeline:
         """Add a parallel group of steps."""
         group = ParallelGroup(
             name=name or f"parallel_{len(self.elements)}",
@@ -146,7 +147,7 @@ class Pipeline:
         then_steps: list[PipelineElement],
         else_steps: list[PipelineElement] | None = None,
         name: str | None = None,
-    ) -> "Pipeline":
+    ) -> Pipeline:
         """Add a conditional branch."""
         branch = ConditionalBranch(
             name=name or f"branch_{len(self.elements)}",
@@ -454,14 +455,14 @@ class PipelineBuilder:
     def __init__(self, name: str, description: str = ""):
         self._pipeline = Pipeline(name=name, description=description)
 
-    def step(self, step_def: StepDefinition) -> "PipelineBuilder":
+    def step(self, step_def: StepDefinition) -> PipelineBuilder:
         """Add a step."""
         self._pipeline.add_step(step_def)
         return self
 
     def parallel(
         self, *steps: StepDefinition, name: str | None = None, fail_fast: bool = True
-    ) -> "PipelineBuilder":
+    ) -> PipelineBuilder:
         """Add parallel steps."""
         self._pipeline.add_parallel(*steps, name=name, fail_fast=fail_fast)
         return self
@@ -472,22 +473,22 @@ class PipelineBuilder:
         then_steps: list[PipelineElement],
         else_steps: list[PipelineElement] | None = None,
         name: str | None = None,
-    ) -> "PipelineBuilder":
+    ) -> PipelineBuilder:
         """Add a conditional branch."""
         self._pipeline.add_branch(condition, then_steps, else_steps, name)
         return self
 
-    def with_checkpoints(self, interval: int) -> "PipelineBuilder":
+    def with_checkpoints(self, interval: int) -> PipelineBuilder:
         """Enable checkpointing."""
         self._pipeline.checkpoint_interval = interval
         return self
 
-    def fail_fast(self, enabled: bool = True) -> "PipelineBuilder":
+    def fail_fast(self, enabled: bool = True) -> PipelineBuilder:
         """Set fail-fast behavior."""
         self._pipeline.fail_fast = enabled
         return self
 
-    def tag(self, *tags: str) -> "PipelineBuilder":
+    def tag(self, *tags: str) -> PipelineBuilder:
         """Add tags."""
         self._pipeline.tags.extend(tags)
         return self

@@ -7,10 +7,10 @@ Uses LangGraph annotation reducers for append-only fields.
 from __future__ import annotations
 
 import operator
-from typing import Annotated, Any, Sequence
+from collections.abc import Sequence
+from typing import Annotated, Any, TypedDict
 
 from langchain_core.messages import BaseMessage
-from typing_extensions import TypedDict
 
 
 def _merge_dicts(a: dict, b: dict) -> dict:
