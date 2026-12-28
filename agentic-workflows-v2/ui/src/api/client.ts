@@ -32,8 +32,11 @@ import type {
   ProviderProbeResponse,
   ProviderSettingsResponse,
   RunCancelResponse,
+  RunCheckpointsResponse,
   RunDetail,
   RunEvaluationDetailResponse,
+  RunForkRequest,
+  RunForkResponse,
   RunResumePlan,
   RunResumeRequest,
   RunResumeResponse,
@@ -392,6 +395,25 @@ export function resumeRun(
   request: RunResumeRequest = {}
 ): Promise<RunResumeResponse> {
   return fetchJSON(`${BASE}/runs/${encodeURIComponent(runId)}/resume`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+}
+
+/** List every step of a run with live checkpoint and run-log forkability. */
+export function getRunCheckpoints(
+  runId: string
+): Promise<RunCheckpointsResponse> {
+  return fetchJSON(`${BASE}/runs/${encodeURIComponent(runId)}/checkpoints`);
+}
+
+/** Fork a historical run from an arbitrary step without mutating the parent. */
+export function forkRun(
+  runId: string,
+  request: RunForkRequest
+): Promise<RunForkResponse> {
+  return fetchJSON(`${BASE}/runs/${encodeURIComponent(runId)}/fork`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),

@@ -148,4 +148,47 @@ describe("RunDetailSteps", () => {
     );
     expect(screen.queryByRole("button", { name: /Re-run from/i })).toBeNull();
   });
+
+  it("renders per-step Fork buttons and disables non-forkable steps with tooltip reasons", () => {
+    const onForkFromStep = vi.fn();
+    const forkability = new Map([
+      ["ingest", { forkable: true, reason: null, source: "run_log" }],
+      [
+        "review",
+        {
+          forkable: false,
+          reason: "Upstream step 'ingest' returned non-serializable data.",
+          source: "run_log",
+        },
+      ],
+    ]);
+
+    render(
+      <RunDetailSteps
+        steps={steps}
+        selectedStep="ingest"
+        onSelectStep={() => undefined}
+        onForkFromStep={onForkFromStep}
+        stepForkability={forkability}
+      />
+    );
+
+    const ingestForkButtons = screen.getAllByRole("button", {
+      name: /Fork from ingest/i,
+    });
+    expect(ingestForkButtons.length).toBeGreaterThanOrEqual(2);
+    const firstIngestForkBtn = ingestForkButtons[0]!;
+    expect(firstIngestForkBtn).toBeEnabled();
+    fireEvent.click(firstIngestForkBtn);
+    expect(onForkFromStep).toHaveBeenCalledWith("ingest");
+
+    const reviewForkBtn = screen.getByRole("button", {
+      name: "Fork from review",
+    });
+    expect(reviewForkBtn).toBeDisabled();
+    expect(reviewForkBtn).toHaveAttribute(
+      "title",
+      "Upstream step 'ingest' returned non-serializable data."
+    );
+  });
 });

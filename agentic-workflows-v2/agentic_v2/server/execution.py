@@ -44,7 +44,9 @@ import logging
 import os
 import time
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, is_dataclass, replace
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -52,6 +54,7 @@ import yaml
 
 from ..contracts import StepResult, StepStatus, WorkflowResult
 from ..core.tenant import DEFAULT_TENANT_ID
+from ..engine.context import ExecutionContext, _fingerprint_files
 from ..engine.llm_placeholder import mark_degraded
 from ..governance.approval import approval_context
 from ..install_hints import LANGCHAIN_MISSING_MESSAGE
@@ -1426,6 +1429,734 @@ async def _resume_and_log(
     except Exception as e:
         logger.error(
             "Error in background resume for run_id=%s (parent_run_id=%s): %s",
+            run_id,
+            parent_run_id,
+            e,
+            exc_info=True,
+        )
+        await websocket.manager.broadcast(
+            run_id,
+            {
+                "type": "error",
+                "run_id": run_id,
+                "error": str(e),
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+        )
+
+
+# ---------------------------------------------------------------------------
+# Run-log state rehydration & arbitrary-step forking
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class RehydratedForkState:
+    """Reconstructed execution state ready to fork a workflow from *from_step*."""
+
+    context: ExecutionContext
+    langgraph_state: dict[str, Any]
+    reused_steps: list[str]
+    downstream_steps: list[str]
+    rehydrated_from: str
+    changed_files: list[str]
+    changed_files_notice: str
+    merged_inputs: dict[str, Any]
+
+
+def detect_run_changed_files(
+    run_log_path: Path | None,
+    run_data: Mapping[str, Any],
+) -> tuple[list[str], str]:
+    """Return ``(changed_files, notice)`` for tracked files recorded on a run.
+
+    Delegates to :meth:`ExecutionContext.detect_changed_files` and
+    :meth:`ExecutionContext.build_changed_files_notice` (ADR-026). Supports
+    fingerprints stored either at the top level of the run JSON file
+    (``file_fingerprints``) or nested under ``extra.file_fingerprints``.
+    """
+    changed: list[str] = []
+    if (
+        run_log_path is not None
+        and run_log_path.exists()
+        and isinstance(run_data.get("file_fingerprints"), Mapping)
+        and run_data.get("file_fingerprints")
+    ):
+        try:
+            changed = ExecutionContext.detect_changed_files(run_log_path)
+        except (OSError, ValueError):
+            logger.debug(
+                "Could not inspect top-level file_fingerprints for %s",
+                run_log_path,
+                exc_info=True,
+            )
+    else:
+        extra = run_data.get("extra")
+        recorded = (
+            extra.get("file_fingerprints") if isinstance(extra, Mapping) else None
+        )
+        if isinstance(recorded, Mapping) and recorded:
+            current = _fingerprint_files([str(p) for p in recorded])
+            changed = sorted(
+                str(path)
+                for path, old_digest in recorded.items()
+                if current.get(str(path)) != old_digest
+            )
+
+    notice = ExecutionContext.build_changed_files_notice(changed)
+    return changed, notice
+
+
+def compute_fork_step_partition(
+    run_steps: list[dict[str, Any]],
+    workflow_cfg: Any,
+    from_step: str,
+) -> tuple[list[str], list[str]]:
+    """Partition workflow steps into ``(reused_steps, downstream_steps)`` for a fork.
+
+    *downstream_steps* contains *from_step*, all steps that transitively depend
+    on *from_step*, and any step that did not succeed in the parent run.
+    *reused_steps* contains all remaining steps that succeeded in the parent run.
+    """
+    succeeded_names: set[str] = {
+        str(s.get("step_name"))
+        for s in run_steps
+        if isinstance(s, Mapping)
+        and s.get("status") == StepStatus.SUCCESS.value
+        and s.get("step_name")
+    }
+
+    cfg_steps = (
+        list(workflow_cfg.steps)
+        if workflow_cfg is not None and getattr(workflow_cfg, "steps", None)
+        else []
+    )
+    if cfg_steps:
+        ordered_names = [
+            str(getattr(step, "name", ""))
+            for step in cfg_steps
+            if getattr(step, "name", None)
+        ]
+        dependents: dict[str, list[str]] = {name: [] for name in ordered_names}
+        for step in cfg_steps:
+            name = str(getattr(step, "name", ""))
+            for dep in getattr(step, "depends_on", None) or []:
+                dependents.setdefault(str(dep), []).append(name)
+
+        downstream_set: set[str] = {from_step}
+        queue = [from_step]
+        while queue:
+            current = queue.pop(0)
+            for child in dependents.get(current, []):
+                if child not in downstream_set:
+                    downstream_set.add(child)
+                    queue.append(child)
+
+        reused: list[str] = []
+        downstream: list[str] = []
+        for name in ordered_names:
+            if name not in downstream_set and name in succeeded_names:
+                reused.append(name)
+            else:
+                downstream.append(name)
+        return reused, downstream
+
+    # Fallback when workflow YAML is unavailable: sequential order from run log.
+    reused = []
+    downstream = []
+    seen_target = False
+    for step in run_steps:
+        if not isinstance(step, Mapping):
+            continue
+        name = str(step.get("step_name") or "")
+        if not name:
+            continue
+        if name == from_step:
+            seen_target = True
+        if not seen_target and name in succeeded_names:
+            reused.append(name)
+        else:
+            downstream.append(name)
+    return reused, downstream
+
+
+def build_pruned_workflow_config(
+    workflow_cfg: Any,
+    reused_steps: set[str],
+) -> Any:
+    """Return a copy of *workflow_cfg* with *reused_steps* pruned out.
+
+    Remaining steps have any dependency in *reused_steps* removed from their
+    ``depends_on`` list so LangGraph wires ``START`` directly to the fork point
+    (and any other ready uncompleted branches) without re-running completed
+    upstream steps.
+    """
+    if workflow_cfg is None or not reused_steps:
+        return workflow_cfg
+
+    cfg_steps = list(getattr(workflow_cfg, "steps", []) or [])
+    pruned_steps: list[Any] = []
+    for step in cfg_steps:
+        name = str(getattr(step, "name", ""))
+        if name in reused_steps:
+            continue
+        raw_deps = list(getattr(step, "depends_on", None) or [])
+        filtered_deps = [d for d in raw_deps if d not in reused_steps]
+        if is_dataclass(step) and not isinstance(step, type):
+            pruned_steps.append(replace(step, depends_on=filtered_deps))
+        else:
+            attrs = dict(vars(step))
+            attrs["depends_on"] = filtered_deps
+            pruned_steps.append(SimpleNamespace(**attrs))
+
+    if is_dataclass(workflow_cfg) and not isinstance(workflow_cfg, type):
+        return replace(workflow_cfg, steps=pruned_steps)
+    attrs = dict(vars(workflow_cfg))
+    attrs["steps"] = pruned_steps
+    return SimpleNamespace(**attrs)
+
+
+def rehydrate_fork_state(
+    run_data: Mapping[str, Any],
+    *,
+    workflow_cfg: Any,
+    from_step: str,
+    fork_run_id: str,
+    run_log_path: Path | None = None,
+    live_checkpoint_values: Mapping[str, Any] | None = None,
+    rehydrated_from: str = "run_log",
+    input_overrides: Mapping[str, Any] | None = None,
+) -> RehydratedForkState:
+    """Reconstruct ``ExecutionContext`` and LangGraph initial state for a fork.
+
+    Reuses completed upstream steps from *live_checkpoint_values* (when
+    supplied) or the persisted *run_data* JSON record, branches via
+    :meth:`ExecutionContext.fork_session` so baseline state is never mutated,
+    and attaches ADR-026 lineage and changed-file notices.
+    """
+    parent_run_id = str(run_data.get("run_id") or "")
+    workflow_name = str(run_data.get("workflow_name") or "")
+    raw_steps = run_data.get("steps")
+    run_steps: list[dict[str, Any]] = (
+        [dict(s) for s in raw_steps if isinstance(s, Mapping)]
+        if isinstance(raw_steps, list)
+        else []
+    )
+    step_by_name: dict[str, dict[str, Any]] = {
+        str(s.get("step_name")): s for s in run_steps if s.get("step_name")
+    }
+    cfg_step_by_name: dict[str, Any] = {
+        str(getattr(s, "name", "")): s
+        for s in (getattr(workflow_cfg, "steps", None) or [])
+        if getattr(s, "name", None)
+    }
+
+    reused_steps, downstream_steps = compute_fork_step_partition(
+        run_steps, workflow_cfg, from_step
+    )
+    reused_set = set(reused_steps)
+
+    captured_inputs = (
+        dict(run_data["inputs"]) if isinstance(run_data.get("inputs"), Mapping) else {}
+    )
+    overrides = dict(input_overrides or {})
+    merged_inputs = {**captured_inputs, **overrides}
+
+    # 1. Build baseline ExecutionContext representing the parent run state.
+    baseline_ctx = ExecutionContext(
+        workflow_id=workflow_name or parent_run_id,
+        run_id=parent_run_id or fork_run_id,
+    )
+    baseline_ctx.set_sync("inputs", dict(captured_inputs))
+    for key, value in captured_inputs.items():
+        try:
+            baseline_ctx.set_sync(str(key), value)
+        except (TypeError, ValueError):
+            pass
+
+    # 2. Populate reused upstream step outputs into baseline context and
+    #    LangGraph state.
+    lg_context: dict[str, Any] = {}
+    lg_steps: dict[str, dict[str, Any]] = {}
+    lg_outputs: dict[str, Any] = {}
+
+    if isinstance(live_checkpoint_values, Mapping):
+        raw_ctx = live_checkpoint_values.get("context")
+        if isinstance(raw_ctx, Mapping):
+            lg_context.update(dict(raw_ctx))
+        raw_out = live_checkpoint_values.get("outputs")
+        if isinstance(raw_out, Mapping):
+            lg_outputs.update(dict(raw_out))
+
+    live_steps_map = (
+        live_checkpoint_values.get("steps")
+        if isinstance(live_checkpoint_values, Mapping)
+        and isinstance(live_checkpoint_values.get("steps"), Mapping)
+        else {}
+    )
+
+    map_outputs_fn: Any = None
+    if _LANGCHAIN_AVAILABLE:
+        try:
+            from ..langchain.graph_io import map_step_outputs_to_context
+
+            map_outputs_fn = map_step_outputs_to_context
+        except ImportError:
+            map_outputs_fn = None
+
+    for step_name in reused_steps:
+        baseline_ctx.completed_steps.append(step_name)
+        live_entry = (
+            live_steps_map.get(step_name)
+            if isinstance(live_steps_map, Mapping)
+            else None
+        )
+        log_entry = step_by_name.get(step_name, {})
+
+        if isinstance(live_entry, Mapping):
+            step_outputs = as_dict(
+                live_entry.get("outputs") or live_entry.get("output")
+            )
+            step_inputs = as_dict(live_entry.get("inputs") or live_entry.get("input"))
+            step_meta = dict(live_entry.get("metadata") or {})
+        else:
+            step_outputs = as_dict(log_entry.get("output"))
+            step_inputs = as_dict(log_entry.get("input"))
+            step_meta = dict(log_entry.get("metadata") or {})
+
+        step_meta["reused_from_run"] = parent_run_id
+        step_meta["rehydrated_from"] = rehydrated_from
+
+        for out_key, out_val in step_outputs.items():
+            try:
+                baseline_ctx.set_sync(str(out_key), out_val)
+            except (TypeError, ValueError):
+                pass
+            lg_context[str(out_key)] = out_val
+
+        step_cfg = cfg_step_by_name.get(step_name)
+        if step_cfg is not None and map_outputs_fn is not None:
+            try:
+                lg_context = map_outputs_fn(step_cfg, step_outputs, lg_context)
+            except Exception:
+                logger.debug(
+                    "Could not map outputs for reused step %s",
+                    step_name,
+                    exc_info=True,
+                )
+
+        lg_steps[step_name] = {
+            "status": StepStatus.SUCCESS.value,
+            "outputs": step_outputs,
+            "inputs": step_inputs,
+            "model_used": log_entry.get("model_used"),
+            "tier": log_entry.get("tier"),
+            "duration_ms": log_entry.get("duration_ms"),
+            "metadata": step_meta,
+        }
+
+    # Preserve any reused steps in baseline_ctx's steps view.
+    baseline_ctx.set_sync(
+        "steps",
+        {
+            name: {
+                "status": entry["status"],
+                "outputs": entry["outputs"],
+            }
+            for name, entry in lg_steps.items()
+        },
+    )
+
+    # 3. Branch via ExecutionContext.fork_session (ADR-026).
+    fork_ctx = baseline_ctx.fork_session(f"fork:{from_step}")
+    fork_ctx.run_id = fork_run_id
+    fork_ctx.completed_steps = list(reused_steps)
+    fork_ctx.metadata.update(
+        {
+            "forked_from_run": parent_run_id,
+            "forked_from_step": from_step,
+            "rehydrated_from": rehydrated_from,
+        }
+    )
+
+    # Apply overrides locally on the forked child context (never mutates parent).
+    fork_ctx.set_sync("inputs", dict(merged_inputs))
+    for key, value in overrides.items():
+        try:
+            fork_ctx.set_sync(str(key), value)
+        except (TypeError, ValueError):
+            pass
+
+    # 4. Assemble LangGraph WorkflowState seeded with rehydrated upstream data.
+    lg_context["inputs"] = dict(merged_inputs)
+    lg_context["workflow_run_id"] = fork_run_id
+    lg_context["forked_from_run"] = parent_run_id
+    lg_context["forked_from_step"] = from_step
+    lg_context["rehydrated_from"] = rehydrated_from
+    for key, value in merged_inputs.items():
+        lg_context[str(key)] = value
+    if overrides:
+        lg_context["__step_input_overrides__"] = {from_step: dict(overrides)}
+
+    # Keep only reused steps in the initial LangGraph state (downstream steps
+    # will execute fresh and populate their own entries).
+    lg_steps = {k: v for k, v in lg_steps.items() if k in reused_set}
+
+    langgraph_state: dict[str, Any] = {
+        "messages": [],
+        "context": lg_context,
+        "inputs": dict(merged_inputs),
+        "outputs": lg_outputs,
+        "steps": lg_steps,
+        "current_step": "",
+        "errors": [],
+    }
+
+    changed_files, changed_files_notice = detect_run_changed_files(
+        run_log_path, run_data
+    )
+
+    return RehydratedForkState(
+        context=fork_ctx,
+        langgraph_state=langgraph_state,
+        reused_steps=reused_steps,
+        downstream_steps=downstream_steps,
+        rehydrated_from=rehydrated_from,
+        changed_files=changed_files,
+        changed_files_notice=changed_files_notice,
+        merged_inputs=merged_inputs,
+    )
+
+
+async def _run_native_fork_stream(
+    adapter_name: str,
+    workflow_name: str,
+    run_id: str,
+    parent_run_id: str,
+    rehydrated: RehydratedForkState,
+) -> WorkflowResult:
+    """Execute a forked workflow via a non-LangChain adapter on a new thread."""
+    from ..adapters.registry import get_registry
+    from ..adapters.workflows import load_workflow
+
+    scoring_listener = build_step_scoring_listener()
+
+    async def _broadcast_and_score_update(event: dict[str, Any]) -> None:
+        if scoring_listener is not None:
+            await scoring_listener.handle_update(event)
+        if event.get("type") == "workflow_end":
+            return
+        await websocket.manager.broadcast(run_id, event)
+
+    registry = get_registry()
+    registry.validate_selected(adapter_name)
+    engine = registry.get_adapter(adapter_name)
+    definition = load_workflow(adapter_name, workflow_name)
+    result: WorkflowResult = await engine.execute(
+        definition,
+        ctx=rehydrated.context,
+        thread_id=run_id,
+        on_update=_broadcast_and_score_update,
+        workflow_inputs=dict(rehydrated.merged_inputs),
+    )
+    result.workflow_id = run_id
+    result.metadata["parent_run_id"] = parent_run_id
+    result.metadata["forked_from_run"] = parent_run_id
+    result.metadata["forked_from_step"] = rehydrated.context.metadata.get(
+        "forked_from_step"
+    )
+    result.metadata["rehydrated_from"] = rehydrated.rehydrated_from
+    if scoring_listener is not None:
+        result.metadata["step_scores"] = scoring_listener.get_summary()
+    return result
+
+
+async def _stream_and_fork(
+    workflow_name: str,
+    run_id: str,
+    parent_run_id: str,
+    rehydrated: RehydratedForkState,
+    *,
+    workflow_cfg: Any = None,
+    adapter_name: str = "langchain",
+    tenant_id: str = DEFAULT_TENANT_ID,
+    model_override: str | None = None,
+) -> WorkflowResult:
+    """Stream forked execution events on a fresh thread, then build a WorkflowResult."""
+    if adapter_name != "langchain":
+        return await _run_native_fork_stream(
+            adapter_name,
+            workflow_name,
+            run_id,
+            parent_run_id,
+            rehydrated,
+        )
+
+    scoring_listener = build_step_scoring_listener()
+    started_perf = time.perf_counter()
+    step_start_times: dict[str, float] = {}
+    last_status_by_step: dict[str, str] = {}
+    aggregated_state: dict[str, Any] = {
+        "context": dict(rehydrated.langgraph_state.get("context") or {}),
+        "steps": dict(rehydrated.langgraph_state.get("steps") or {}),
+        "outputs": dict(rehydrated.langgraph_state.get("outputs") or {}),
+        "errors": [],
+    }
+
+    if workflow_cfg is None:
+        try:
+            workflow_cfg = await asyncio.to_thread(load_workflow_config, workflow_name)
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            logger.debug("Workflow config unavailable for %s: %s", workflow_name, exc)
+
+    planned_step_names: list[str] = []
+    step_observers: dict[str, list[str] | None] | None = None
+    if workflow_cfg is not None and getattr(workflow_cfg, "steps", None):
+        planned_step_names = [s.name for s in workflow_cfg.steps]
+        step_observers = {
+            s.name: getattr(s, "observers", None) for s in workflow_cfg.steps
+        }
+
+    pruned_cfg = (
+        build_pruned_workflow_config(workflow_cfg, set(rehydrated.reused_steps))
+        if workflow_cfg is not None
+        else workflow_name
+    )
+
+    cancelled = False
+    runner = _get_lc_runner()
+    try:
+        async for node_update in runner.astream_fork(
+            pruned_cfg,
+            initial_state_override=rehydrated.langgraph_state,
+            thread_id=run_id,
+            model_override=model_override,
+        ):
+            if not isinstance(node_update, Mapping):
+                continue
+
+            _merge_stream_state(aggregated_state, node_update)
+            now = datetime.now(UTC).isoformat()
+            await _broadcast_node_steps(
+                node_update,
+                aggregated_state=aggregated_state,
+                run_id=run_id,
+                tenant_id=tenant_id,
+                now=now,
+                step_start_times=step_start_times,
+                last_status_by_step=last_status_by_step,
+                scoring_listener=scoring_listener,
+                step_observers=step_observers,
+            )
+    except asyncio.CancelledError:
+        cancelled = True
+        logger.info("Forked workflow stream cancelled for run_id=%s", run_id)
+        cancelled_update = _cancelled_steps_update(
+            planned_step_names, aggregated_state["steps"], last_status_by_step
+        )
+        _merge_stream_state(aggregated_state, cancelled_update)
+        try:
+            await _broadcast_node_steps(
+                cancelled_update,
+                aggregated_state=aggregated_state,
+                run_id=run_id,
+                tenant_id=tenant_id,
+                now=datetime.now(UTC).isoformat(),
+                step_start_times=step_start_times,
+                last_status_by_step=last_status_by_step,
+                scoring_listener=scoring_listener,
+                step_observers=step_observers,
+            )
+        except Exception:
+            logger.warning(
+                "Could not report cancelled steps for forked run_id=%s",
+                run_id,
+                exc_info=True,
+            )
+    except Exception as stream_err:
+        logger.warning(
+            "Forked workflow stream failed for run_id=%s (parent=%s): %s",
+            run_id,
+            parent_run_id,
+            stream_err,
+            exc_info=True,
+        )
+        aggregated_state["errors"].append(str(stream_err) or type(stream_err).__name__)
+        step_names = planned_step_names
+        if not step_names:
+            try:
+                cfg = load_workflow_config(workflow_name)
+                step_names = [step.name for step in cfg.steps]
+            except Exception:
+                step_names = []
+        unfinished = _unfinished_steps_update(
+            step_names, aggregated_state["steps"], stream_err
+        )
+        _merge_stream_state(aggregated_state, unfinished)
+        try:
+            await _broadcast_node_steps(
+                unfinished,
+                aggregated_state=aggregated_state,
+                run_id=run_id,
+                tenant_id=tenant_id,
+                now=datetime.now(UTC).isoformat(),
+                step_start_times=step_start_times,
+                last_status_by_step=last_status_by_step,
+                scoring_listener=scoring_listener,
+                step_observers=step_observers,
+            )
+        except Exception:
+            logger.warning(
+                "Could not report unfinished steps for forked run_id=%s",
+                run_id,
+                exc_info=True,
+            )
+
+    result = _build_stream_result(
+        aggregated_state,
+        workflow_name=workflow_name,
+        run_id=run_id,
+        started_perf=started_perf,
+        overall_status=StepStatus.CANCELLED if cancelled else StepStatus.SUCCESS,
+    )
+    if cancelled:
+        result.metadata["cancelled"] = True
+    result.metadata["parent_run_id"] = parent_run_id
+    result.metadata["forked_from_run"] = parent_run_id
+    result.metadata["forked_from_step"] = rehydrated.context.metadata.get(
+        "forked_from_step"
+    )
+    result.metadata["rehydrated_from"] = rehydrated.rehydrated_from
+    if scoring_listener is not None:
+        result.metadata["step_scores"] = scoring_listener.get_summary()
+    return result
+
+
+async def _fork_and_log(
+    workflow_name: str,
+    run_id: str,
+    parent_run_id: str,
+    from_step: str,
+    rehydrated: RehydratedForkState,
+    *,
+    workflow_cfg: Any = None,
+    adapter_name: str = "langchain",
+    tenant_id: str = DEFAULT_TENANT_ID,
+    model_override: str | None = None,
+    model_pack: ModelPack | None = None,
+    model_pack_source: str = "default",
+) -> None:
+    """Background task: fork workflow from rehydrated state, stream events, and log."""
+    try:
+        logger.info(
+            "Starting background fork for run_id=%s "
+            "(forked_from_run=%s, forked_from_step=%s, rehydrated_from=%s)",
+            run_id,
+            parent_run_id,
+            from_step,
+            rehydrated.rehydrated_from,
+        )
+        websocket.manager.bind_run_tenant(run_id, tenant_id)
+        await websocket.manager.broadcast(
+            run_id,
+            {
+                "type": "workflow_start",
+                "run_id": run_id,
+                "parent_run_id": parent_run_id,
+                "forked_from_run": parent_run_id,
+                "forked_from_step": from_step,
+                "rehydrated_from": rehydrated.rehydrated_from,
+                "workflow_name": workflow_name,
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+        )
+        with (
+            model_pack_routing(model_pack),
+            approval_context(run_id=run_id, tenant_id=tenant_id),
+        ):
+            result = await _stream_and_fork(
+                workflow_name,
+                run_id,
+                parent_run_id,
+                rehydrated,
+                workflow_cfg=workflow_cfg,
+                adapter_name=adapter_name,
+                tenant_id=tenant_id,
+                model_override=model_override,
+            )
+
+        degraded = mark_degraded(result)
+        status = "degraded" if degraded else result.overall_status.value
+        workflow_errors = [
+            step.error
+            for step in result.steps
+            if step.status == StepStatus.FAILED and step.error
+        ]
+        metadata_errors = result.metadata.get("errors")
+        if isinstance(metadata_errors, list):
+            workflow_errors.extend(str(err) for err in metadata_errors if err)
+        workflow_errors.extend(
+            f"Step '{d['step']}' produced placeholder output "
+            f"({d['reason']}): {d['detail']}"
+            for d in degraded
+        )
+
+        await websocket.manager.broadcast(
+            run_id,
+            {
+                "type": "workflow_end",
+                "run_id": run_id,
+                "parent_run_id": parent_run_id,
+                "forked_from_run": parent_run_id,
+                "forked_from_step": from_step,
+                "rehydrated_from": rehydrated.rehydrated_from,
+                "status": status,
+                "outputs": result.final_output,
+                "elapsed_seconds": (
+                    (result.total_duration_ms or 0.0) / 1000.0
+                    if result.total_duration_ms is not None
+                    else 0.0
+                ),
+                "errors": workflow_errors,
+                **({"degraded_steps": degraded} if degraded else {}),
+                "evaluation_enabled": False,
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+        )
+
+        log_extra = _build_run_log_extra(
+            result,
+            evaluation=None,
+            scored_evaluation=None,
+            evaluation_error=None,
+            degraded=degraded,
+            model_override=model_override,
+            model_pack=model_pack,
+            model_pack_source=model_pack_source,
+        )
+        log_extra["parent_run_id"] = parent_run_id
+        log_extra["forked_from_run"] = parent_run_id
+        log_extra["forked_from_step"] = from_step
+        log_extra["rehydrated_from"] = rehydrated.rehydrated_from
+        if rehydrated.changed_files:
+            log_extra["changed_files"] = list(rehydrated.changed_files)
+            log_extra["changed_files_notice"] = rehydrated.changed_files_notice
+        run_logger.for_tenant(tenant_id).log(
+            result,
+            workflow_inputs=rehydrated.merged_inputs,
+            extra=log_extra,
+        )
+        logger.info(
+            "Completed background fork for run_id=%s (forked_from_run=%s)",
+            run_id,
+            parent_run_id,
+        )
+    except asyncio.CancelledError:
+        await _broadcast_run_cancelled(run_id)
+        raise
+    except Exception as e:
+        logger.error(
+            "Error in background fork for run_id=%s (forked_from_run=%s): %s",
             run_id,
             parent_run_id,
             e,
