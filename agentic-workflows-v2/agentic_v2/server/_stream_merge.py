@@ -7,7 +7,8 @@ into a mutable aggregate state dict produced by :func:`_stream_and_run`.
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable, Mapping
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 _FAILED_TASK_NOTE = re.compile(r"During task with name '([^']+)'")
 

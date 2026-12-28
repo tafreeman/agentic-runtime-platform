@@ -17,7 +17,7 @@ builder pattern (``with_context()``, ``with_constraint()``) for
 programmatic task construction.
 """
 
-from enum import Enum
+from enum import StrEnum
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 T = TypeVar("T")
 
 
-class Severity(str, Enum):
+class Severity(StrEnum):
     """Severity level for code issues."""
 
     CRITICAL = "critical"
@@ -35,7 +35,7 @@ class Severity(str, Enum):
     INFO = "info"
 
 
-class IssueCategory(str, Enum):
+class IssueCategory(StrEnum):
     """Category of code issue."""
 
     SECURITY = "security"
@@ -47,7 +47,7 @@ class IssueCategory(str, Enum):
     TESTING = "testing"
 
 
-class TestType(str, Enum):
+class TestType(StrEnum):
     """Type of test to generate."""
 
     __test__ = False  # Not a pytest test class

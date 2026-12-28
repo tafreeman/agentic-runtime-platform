@@ -41,12 +41,12 @@ npm --prefix agentic-workflows-v2/ui run dev
 | `/workflows/:name/edit` | Workflow editor |
 | `/datasets` | Evaluation datasets |
 | `/evaluations` | Evaluation setup and comparison |
-| `/models` | Model finder, providers, tiers, and model packs |
+| `/models` | Model finder, tiers, and model packs |
+| `/playground` | Chat test for one model |
+| `/settings` | Providers and hardware |
 | `/runs` | Saved runs |
 | `/runs/:filename` | Saved run details |
 | `/live/:runId` | Live execution |
-
-`/settings` redirects to the provider tab under `/models`.
 
 The workflow editor is enabled by default in development, but production builds
 require `VITE_AGENTIC_ENABLE_WORKFLOW_BUILDER=1` or

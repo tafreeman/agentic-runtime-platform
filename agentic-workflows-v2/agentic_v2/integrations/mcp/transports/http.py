@@ -12,7 +12,7 @@ import logging
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any, Union
+from typing import Any
 
 import httpx
 
@@ -67,7 +67,7 @@ class StreamableHttpTransport(McpTransport):
         self.url = url
         self.headers = headers or {}
         self._http: httpx.AsyncClient | None = None
-        self._in_flight: dict[Union[str, int], asyncio.Task[None]] = {}
+        self._in_flight: dict[str | int, asyncio.Task[None]] = {}
         # What an ``initialize`` answer set, for servers that need a handshake.
         self._session_headers: dict[str, str] = {}
         self._argument_headers: dict[str, HeaderMap] = {}
@@ -121,7 +121,7 @@ class StreamableHttpTransport(McpTransport):
             reason = str(e) or type(e).__name__
             raise ConnectionError(f"HTTP send failed: {reason}") from e
 
-    def abandon(self, request_id: Union[str, int]) -> None:
+    def abandon(self, request_id: str | int) -> None:
         """Stop waiting for a response by closing its connection."""
         if task := self._in_flight.get(request_id):
             task.cancel()

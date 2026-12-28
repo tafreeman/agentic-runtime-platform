@@ -19,13 +19,13 @@ and ``exclude_none`` serialization.
 """
 
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 
-class MessageType(str, Enum):
+class MessageType(StrEnum):
     """Type of message in the agent workflow."""
 
     TASK = "task"
@@ -36,7 +36,7 @@ class MessageType(str, Enum):
     TOOL_RESULT = "tool_result"
 
 
-class StepStatus(str, Enum):
+class StepStatus(StrEnum):
     """Status of a workflow step execution."""
 
     PENDING = "pending"
@@ -48,7 +48,7 @@ class StepStatus(str, Enum):
     CANCELLED = "cancelled"
 
 
-class ReviewStatus(str, Enum):
+class ReviewStatus(StrEnum):
     """Canonical review outcome values.
 
     All LLM-returned review statuses are normalized to one of
@@ -118,7 +118,7 @@ class ReviewStatus(str, Enum):
         return cls.NEEDS_FIXES
 
 
-class TestGateStatus(str, Enum):
+class TestGateStatus(StrEnum):
     """Pass/fail status returned by test-execution and validator agents.
 
     Used in YAML conditions:
@@ -145,7 +145,7 @@ class TestGateStatus(str, Enum):
         return cls.FAIL
 
 
-class FindingSeverity(str, Enum):
+class FindingSeverity(StrEnum):
     """Severity level for a code review finding."""
 
     CRITICAL = "critical"

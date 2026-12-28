@@ -63,8 +63,17 @@ async function renderAppAt(path: string, workflowBuilderEnabled: boolean) {
       return <div>Model Finder Page {pathname + search}</div>;
     },
   }));
+  vi.doMock("../pages/PlaygroundPage", () => ({
+    default: function PlaygroundPageStub() {
+      const { pathname, search } = useLocation();
+      return <div>Playground Page {pathname + search}</div>;
+    },
+  }));
   vi.doMock("../pages/SettingsPage", () => ({
-    default: () => <div>Settings Page</div>,
+    default: function SettingsPageStub() {
+      const { pathname, search } = useLocation();
+      return <div>Settings Page {pathname + search}</div>;
+    },
   }));
   vi.doMock("../pages/RunsPage", () => ({
     default: () => <div>Runs Page</div>,
@@ -124,11 +133,19 @@ describe("App routing", () => {
     expect(screen.queryByText("Not Found Page")).not.toBeInTheDocument();
   });
 
-  it("keeps /settings as a legacy alias for the Model Router providers tab", async () => {
+  it("mounts SettingsPage directly at /settings", async () => {
     healthy();
     await renderAppAt("/settings", false);
     expect(
-      await screen.findByText("Model Finder Page /models?tab=providers")
+      await screen.findByText("Settings Page /settings")
+    ).toBeInTheDocument();
+  });
+
+  it("mounts PlaygroundPage at /playground and preserves query params", async () => {
+    healthy();
+    await renderAppAt("/playground?model=openai:gpt-4o", false);
+    expect(
+      await screen.findByText("Playground Page /playground?model=openai:gpt-4o")
     ).toBeInTheDocument();
   });
 });

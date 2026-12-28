@@ -7,7 +7,8 @@ Strictly separated from transport layer (doesn't know about WebSocket, HTTP or s
 
 import asyncio
 import logging
-from typing import Any, Callable, Union
+from collections.abc import Callable
+from typing import Any
 
 from agentic_v2.integrations.mcp.protocol.messages import (
     DEFAULT_CLIENT_INFO,
@@ -107,7 +108,7 @@ class McpProtocolClient:
             transport: Transport layer (stdio, websocket, etc.)
         """
         self.transport = transport
-        self._pending_requests: dict[Union[str, int], asyncio.Future] = {}
+        self._pending_requests: dict[str | int, asyncio.Future] = {}
         self._notification_handlers: dict[str, Callable[[dict[str, Any]], None]] = {}
         self._initialized = False
         self._transport_closed = False
