@@ -269,6 +269,357 @@ class TestMcpConnectionManager:
                 # Should be different clients
                 assert client1 is not client2
 
+    async def test_connect_healthy_server_not_blocked_by_slow_connect(self):
+        """Connecting to healthy server B returns immediately while server A blocks in _attempt_connect."""
+        manager = McpConnectionManager()
+        config_a = McpServerConfig(
+            name="slow-server",
+            transport_type=TransportType.STDIO,
+            stdio=McpStdioConfig(command="cmd-a"),
+        )
+        config_b = McpServerConfig(
+            name="healthy-server",
+            transport_type=TransportType.STDIO,
+            stdio=McpStdioConfig(command="cmd-b"),
+        )
+
+        server_a_started = asyncio.Event()
+        release_server_a = asyncio.Event()
+
+        async def slow_connect() -> None:
+            server_a_started.set()
+            await release_server_a.wait()
+
+        client_a = MagicMock()
+        client_a.is_initialized = True
+        client_a.connect = AsyncMock(side_effect=slow_connect)
+        client_a.initialize = AsyncMock(
+            return_value={
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "serverInfo": {"name": "a", "version": "1.0"},
+            }
+        )
+        client_a.close = AsyncMock()
+
+        client_b = MagicMock()
+        client_b.is_initialized = True
+        client_b.connect = AsyncMock()
+        client_b.initialize = AsyncMock(
+            return_value={
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "serverInfo": {"name": "b", "version": "1.0"},
+            }
+        )
+        client_b.close = AsyncMock()
+
+        with (
+            patch("agentic_v2.integrations.mcp.runtime.manager.StdioTransport"),
+            patch(
+                "agentic_v2.integrations.mcp.runtime.manager.McpProtocolClient",
+                side_effect=[client_a, client_b],
+            ),
+        ):
+            task_a = asyncio.create_task(manager.connect(config_a))
+            await asyncio.wait_for(server_a_started.wait(), timeout=2)
+
+            async with asyncio.timeout(2):
+                result_b = await manager.connect(config_b)
+
+            assert result_b is client_b
+            assert not task_a.done()
+            assert manager.get_connection("healthy-server") is client_b
+            assert "healthy-server" in manager.list_connections()
+
+            release_server_a.set()
+            result_a = await asyncio.wait_for(task_a, timeout=2)
+            assert result_a is client_a
+
+    async def test_connect_healthy_server_not_blocked_by_retry_backoff(self):
+        """Connecting to healthy server B returns immediately while server A sleeps in _schedule_retry."""
+        manager = McpConnectionManager()
+        config_a = McpServerConfig(
+            name="retrying-server",
+            transport_type=TransportType.STDIO,
+            stdio=McpStdioConfig(command="cmd-a"),
+        )
+        config_b = McpServerConfig(
+            name="healthy-server",
+            transport_type=TransportType.STDIO,
+            stdio=McpStdioConfig(command="cmd-b"),
+        )
+
+        retry_sleep_started = asyncio.Event()
+        release_retry_sleep = asyncio.Event()
+
+        async def blocking_sleep(_delay: float) -> None:
+            retry_sleep_started.set()
+            await release_retry_sleep.wait()
+
+        failing_client_a = MagicMock()
+        failing_client_a.is_initialized = False
+        failing_client_a.connect = AsyncMock(side_effect=TimeoutError("timed out"))
+        failing_client_a.close = AsyncMock()
+
+        recovered_client_a = MagicMock()
+        recovered_client_a.is_initialized = True
+        recovered_client_a.connect = AsyncMock()
+        recovered_client_a.initialize = AsyncMock(
+            return_value={
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "serverInfo": {"name": "a", "version": "1.0"},
+            }
+        )
+        recovered_client_a.close = AsyncMock()
+
+        client_b = MagicMock()
+        client_b.is_initialized = True
+        client_b.connect = AsyncMock()
+        client_b.initialize = AsyncMock(
+            return_value={
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "serverInfo": {"name": "b", "version": "1.0"},
+            }
+        )
+        client_b.close = AsyncMock()
+
+        def build_client(transport: MagicMock) -> MagicMock:
+            if transport.command == "cmd-b":
+                return client_b
+            if not failing_client_a.connect.called:
+                return failing_client_a
+            return recovered_client_a
+
+        def build_transport(command: str, **_kwargs: object) -> MagicMock:
+            transport = MagicMock()
+            transport.command = command
+            return transport
+
+        with (
+            patch(
+                "agentic_v2.integrations.mcp.runtime.manager.StdioTransport",
+                side_effect=build_transport,
+            ),
+            patch(
+                "agentic_v2.integrations.mcp.runtime.manager.McpProtocolClient",
+                side_effect=build_client,
+            ),
+            patch(
+                "agentic_v2.integrations.mcp.runtime.manager.asyncio.sleep",
+                side_effect=blocking_sleep,
+            ),
+        ):
+            task_a = asyncio.create_task(manager.connect(config_a))
+            await asyncio.wait_for(retry_sleep_started.wait(), timeout=2)
+
+            async with asyncio.timeout(2):
+                result_b = await manager.connect(config_b)
+
+            assert result_b is client_b
+            assert not task_a.done()
+
+            release_retry_sleep.set()
+            result_a = await asyncio.wait_for(task_a, timeout=2)
+            assert result_a is recovered_client_a
+
+    async def test_concurrent_connect_same_server_deduplicates(
+        self, sample_stdio_config
+    ):
+        """Two concurrent connect() calls for the same server initialize only one client."""
+        manager = McpConnectionManager()
+        connect_started = asyncio.Event()
+        release_connect = asyncio.Event()
+
+        async def gated_connect() -> None:
+            connect_started.set()
+            await release_connect.wait()
+
+        mock_client = MagicMock(spec=McpProtocolClient)
+        mock_client.is_initialized = True
+        mock_client.connect = AsyncMock(side_effect=gated_connect)
+        mock_client.initialize = AsyncMock(
+            return_value={
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "serverInfo": {"name": "test", "version": "1.0"},
+            }
+        )
+        mock_client.close = AsyncMock()
+
+        with (
+            patch("agentic_v2.integrations.mcp.runtime.manager.StdioTransport"),
+            patch(
+                "agentic_v2.integrations.mcp.runtime.manager.McpProtocolClient",
+                return_value=mock_client,
+            ) as mock_client_cls,
+        ):
+            task1 = asyncio.create_task(manager.connect(sample_stdio_config))
+            await asyncio.wait_for(connect_started.wait(), timeout=2)
+
+            task2 = asyncio.create_task(manager.connect(sample_stdio_config))
+            await asyncio.sleep(0)
+            assert not task2.done()
+
+            release_connect.set()
+            client1, client2 = await asyncio.wait_for(
+                asyncio.gather(task1, task2), timeout=2
+            )
+
+            assert client1 is mock_client
+            assert client2 is mock_client
+            assert client1 is client2
+            assert mock_client_cls.call_count == 1
+            assert mock_client.initialize.call_count == 1
+
+    async def test_slow_disconnect_does_not_block_other_server_connect(self):
+        """A slow disconnect(server_a) must not block connect(server_b)."""
+        manager = McpConnectionManager()
+        config_a = McpServerConfig(
+            name="slow-close-server",
+            transport_type=TransportType.STDIO,
+            stdio=McpStdioConfig(command="cmd-a"),
+        )
+        config_b = McpServerConfig(
+            name="fast-server",
+            transport_type=TransportType.STDIO,
+            stdio=McpStdioConfig(command="cmd-b"),
+        )
+
+        close_started = asyncio.Event()
+        release_close = asyncio.Event()
+
+        async def slow_close() -> None:
+            close_started.set()
+            await release_close.wait()
+
+        client_a = MagicMock()
+        client_a.is_initialized = True
+        client_a.connect = AsyncMock()
+        client_a.initialize = AsyncMock(
+            return_value={
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "serverInfo": {"name": "a", "version": "1.0"},
+            }
+        )
+        client_a.close = AsyncMock(side_effect=slow_close)
+
+        client_b = MagicMock()
+        client_b.is_initialized = True
+        client_b.connect = AsyncMock()
+        client_b.initialize = AsyncMock(
+            return_value={
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "serverInfo": {"name": "b", "version": "1.0"},
+            }
+        )
+        client_b.close = AsyncMock()
+
+        with (
+            patch("agentic_v2.integrations.mcp.runtime.manager.StdioTransport"),
+            patch(
+                "agentic_v2.integrations.mcp.runtime.manager.McpProtocolClient",
+                side_effect=[client_a, client_b],
+            ),
+        ):
+            await manager.connect(config_a)
+
+            disconnect_task = asyncio.create_task(manager.disconnect(config_a.name))
+            await asyncio.wait_for(close_started.wait(), timeout=2)
+
+            async with asyncio.timeout(2):
+                result_b = await manager.connect(config_b)
+
+            assert result_b is client_b
+            assert not disconnect_task.done()
+
+            release_close.set()
+            await asyncio.wait_for(disconnect_task, timeout=2)
+
+            assert config_a.name not in manager._connections
+            assert manager.get_connection(config_b.name) is client_b
+
+    async def test_per_server_lock_pruned_after_disconnect_and_disconnect_all(self):
+        """Unused per-server locks are pruned after disconnect unless a waiter is queued."""
+        manager = McpConnectionManager()
+        config_a = McpServerConfig(
+            name="transient-a",
+            transport_type=TransportType.STDIO,
+            stdio=McpStdioConfig(command="cmd-a"),
+        )
+        config_b = McpServerConfig(
+            name="transient-b",
+            transport_type=TransportType.STDIO,
+            stdio=McpStdioConfig(command="cmd-b"),
+        )
+
+        close_started = asyncio.Event()
+        release_close = asyncio.Event()
+
+        async def gated_close() -> None:
+            close_started.set()
+            await release_close.wait()
+
+        def make_client(close_side_effect: object = None) -> MagicMock:
+            client = MagicMock()
+            client.is_initialized = True
+            client.connect = AsyncMock()
+            client.initialize = AsyncMock(
+                return_value={
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {},
+                    "serverInfo": {"name": "srv", "version": "1.0"},
+                }
+            )
+            client.close = AsyncMock(side_effect=close_side_effect)
+            return client
+
+        clients = [
+            make_client(close_side_effect=gated_close),
+            make_client(),
+            make_client(),
+        ]
+
+        with (
+            patch("agentic_v2.integrations.mcp.runtime.manager.StdioTransport"),
+            patch(
+                "agentic_v2.integrations.mcp.runtime.manager.McpProtocolClient",
+                side_effect=clients,
+            ),
+        ):
+            await manager.connect(config_a)
+            await manager.connect(config_b)
+            assert set(manager._server_locks.keys()) == {config_a.name, config_b.name}
+
+            # Start disconnecting server_a while a reconnect for server_a queues on the same lock.
+            disconnect_a = asyncio.create_task(manager.disconnect(config_a.name))
+            await asyncio.wait_for(close_started.wait(), timeout=2)
+            reconnect_a = asyncio.create_task(manager.connect(config_a))
+            await asyncio.sleep(0)
+
+            lock_during_wait = manager._server_locks[config_a.name]
+            release_close.set()
+            await asyncio.wait_for(disconnect_a, timeout=2)
+            reconnected_client = await asyncio.wait_for(reconnect_a, timeout=2)
+
+            assert reconnected_client is clients[2]
+            assert manager._server_locks[config_a.name] is lock_during_wait
+
+            # Now disconnect with no waiters: lock must be pruned.
+            await manager.disconnect(config_a.name)
+            assert config_a.name not in manager._server_locks
+            assert config_a.name not in manager._server_lock_waiters
+            assert config_b.name in manager._server_locks
+
+            # disconnect_all prunes all remaining locks.
+            await manager.disconnect_all()
+            assert manager._server_locks == {}
+            assert manager._server_lock_waiters == {}
+
 
 class TestBackoffStrategy:
     """Test exponential backoff strategy."""

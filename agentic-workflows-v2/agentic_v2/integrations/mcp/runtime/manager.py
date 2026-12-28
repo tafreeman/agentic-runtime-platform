@@ -10,7 +10,8 @@ import hashlib
 import logging
 import re
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 
 from agentic_v2.integrations.mcp.protocol.client import (
     McpProbeClosedError,
@@ -124,7 +125,39 @@ class McpConnectionManager:
     def __init__(self) -> None:
         """Initialize connection manager."""
         self._connections: dict[str, ConnectionMetadata] = {}
-        self._lock = asyncio.Lock()
+        self._registry_lock = asyncio.Lock()
+        self._server_locks: dict[str, asyncio.Lock] = {}
+        self._server_lock_waiters: dict[str, int] = {}
+
+    @asynccontextmanager
+    async def _acquire_server_lock(self, name: str) -> AsyncIterator[None]:
+        """Acquire the per-server lock for *name* and prune it when unused.
+
+        Enforces strict lock ordering: ``self._registry_lock`` is never held
+        while acquiring a per-server lock, preventing deadlocks between
+        ``connect()``, ``disconnect()``, and ``disconnect_all()``.
+        """
+        async with self._registry_lock:
+            lock = self._server_locks.get(name)
+            if lock is None:
+                lock = asyncio.Lock()
+                self._server_locks[name] = lock
+            self._server_lock_waiters[name] = self._server_lock_waiters.get(name, 0) + 1
+        try:
+            async with lock:
+                yield
+        finally:
+            async with self._registry_lock:
+                remaining = self._server_lock_waiters.get(name, 1) - 1
+                if remaining <= 0:
+                    self._server_lock_waiters.pop(name, None)
+                    if (
+                        name not in self._connections
+                        and self._server_locks.get(name) is lock
+                    ):
+                        self._server_locks.pop(name, None)
+                else:
+                    self._server_lock_waiters[name] = remaining
 
     def _compute_server_signature(self, config: McpServerConfig) -> str:
         """Delegate to module-level function for testability."""
@@ -158,11 +191,12 @@ class McpConnectionManager:
             config = config_or_name
             name = config.name
 
-        async with self._lock:
+        async with self._acquire_server_lock(name):
             signature = self._compute_server_signature(config)
 
             # Check for existing connection by name
-            existing = self._connections.get(name)
+            async with self._registry_lock:
+                existing = self._connections.get(name)
             if (
                 not force_new
                 and existing is not None
@@ -222,7 +256,8 @@ class McpConnectionManager:
             backoff=backoff,
             signature=signature,
         )
-        self._connections[name] = metadata
+        async with self._registry_lock:
+            self._connections[name] = metadata
 
         # Attempt connection with backoff
         last_error: Exception | None = None
@@ -282,7 +317,8 @@ class McpConnectionManager:
 
     async def _close_existing(self, name: str) -> None:
         """Close and forget any current connection registered under *name*."""
-        old = self._connections.pop(name, None)
+        async with self._registry_lock:
+            old = self._connections.pop(name, None)
         if old is None:
             return
         logger.info(f"Closing previous connection before replacing: {name}")
@@ -398,31 +434,38 @@ class McpConnectionManager:
         Args:
             name: Server name
         """
-        async with self._lock:
-            # Find connection by name
-            for signature, metadata in self._connections.items():
-                if metadata.name == name:
-                    logger.info(f"Disconnecting from {name}")
-                    await metadata.client.close()
-                    metadata.state = McpConnectionState.DISCONNECTED
-                    del self._connections[signature]
-                    return
-
-            logger.warning(f"No connection found for {name}")
+        async with self._acquire_server_lock(name):
+            async with self._registry_lock:
+                metadata = self._connections.pop(name, None)
+            if metadata is None:
+                logger.warning(f"No connection found for {name}")
+                return
+            logger.info(f"Disconnecting from {name}")
+            try:
+                await metadata.client.close()
+            finally:
+                metadata.state = McpConnectionState.DISCONNECTED
 
     async def disconnect_all(self) -> None:
         """Disconnect from all servers at the same time."""
+        async with self._registry_lock:
+            names = list(self._connections.keys())
+        logger.info(f"Disconnecting from {len(names)} servers")
 
-        async def close(metadata: ConnectionMetadata) -> None:
-            try:
-                await metadata.client.close()
-            except Exception as e:
-                logger.error(f"Error closing connection {metadata.name}: {e}")
+        async def close_one(name: str) -> None:
+            async with self._acquire_server_lock(name):
+                async with self._registry_lock:
+                    metadata = self._connections.pop(name, None)
+                if metadata is None:
+                    return
+                try:
+                    await metadata.client.close()
+                except Exception as e:
+                    logger.error(f"Error closing connection {metadata.name}: {e}")
+                finally:
+                    metadata.state = McpConnectionState.DISCONNECTED
 
-        async with self._lock:
-            logger.info(f"Disconnecting from {len(self._connections)} servers")
-            await asyncio.gather(*map(close, self._connections.values()))
-            self._connections.clear()
+        await asyncio.gather(*(close_one(name) for name in names))
 
     def get_connection(self, name: str) -> McpProtocolClient | None:
         """Get existing connection by name (if connected).
@@ -433,9 +476,9 @@ class McpConnectionManager:
         Returns:
             Protocol client if connected, None otherwise
         """
-        for metadata in self._connections.values():
-            if metadata.name == name and metadata.state == McpConnectionState.CONNECTED:
-                return metadata.client
+        metadata = self._connections.get(name)
+        if metadata is not None and metadata.state == McpConnectionState.CONNECTED:
+            return metadata.client
         return None
 
     def get_connection_state(self, name: str) -> McpConnectionState | None:
@@ -447,9 +490,9 @@ class McpConnectionManager:
         Returns:
             Connection state if exists, None otherwise
         """
-        for metadata in self._connections.values():
-            if metadata.name == name:
-                return metadata.state
+        metadata = self._connections.get(name)
+        if metadata is not None:
+            return metadata.state
         return None
 
     def list_connections(self) -> dict[str, tuple[McpConnectionState, str | None]]:
@@ -460,5 +503,5 @@ class McpConnectionManager:
         """
         return {
             metadata.name: (metadata.state, metadata.last_error)
-            for metadata in self._connections.values()
+            for metadata in list(self._connections.values())
         }
