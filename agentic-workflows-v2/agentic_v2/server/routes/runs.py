@@ -6,6 +6,7 @@ Provides:
 * ``GET /api/runs/summary`` -- aggregate statistics across runs.
 * ``GET /api/runs/{filename}`` -- full run detail with step data.
 * ``GET /api/runs/{run_id}/stream`` -- SSE event stream for a running workflow.
+* ``POST /api/runs/{run_id}/cancel`` -- cooperatively cancel an active run.
 """
 
 from __future__ import annotations
@@ -20,14 +21,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import yaml
-from fastapi import (
-    APIRouter,
-    BackgroundTasks,
-    Depends,
-    HTTPException,
-    Query,
-    Request,
-)
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
@@ -49,6 +43,7 @@ from .. import websocket
 from ..models import (
     ResumePlanRoute,
     ResumePlanStep,
+    RunCancelResponse,
     RunEvaluationDetail,
     RunEvaluationDetailResponse,
     RunReEvaluationRequest,
@@ -64,6 +59,7 @@ from ..models_settings import (
     EvalComparisonResponse,
     build_criteria_deltas,
 )
+from ..run_registry import run_registry
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["workflows"])
@@ -1177,7 +1173,6 @@ async def get_run_resume_plan(
 )
 async def resume_run(
     run_id: str,
-    background_tasks: BackgroundTasks,
     http_request: Request,
     body: RunResumeRequest | None = None,
     *,
@@ -1240,42 +1235,152 @@ async def resume_run(
             detail=f"Run {plan.run_id} is already being resumed.",
         )
 
-    background_tasks.add_task(
-        _resume_and_log,
-        plan.workflow_name,
+    task = run_registry.submit(
         resumed_run_id,
-        plan.run_id,
-        captured_inputs,
-        adapter_name=plan.adapter,
-        tenant_id=tenant.tenant_id,
-        model_override=model_override,
-        model_pack=model_pack,
-        model_pack_source=model_pack_source,
-        resumed_from_step=plan.failed_step,
-    )
-
-    try:
-        await audit_request_event(
-            http_request,
-            "workflow.run_resumed",
-            outcome="success",
-            target={"workflow": plan.workflow_name, "parent_run_id": plan.run_id},
-            run_id=resumed_run_id,
+        tenant.tenant_id,
+        _resume_and_log(
+            plan.workflow_name,
+            resumed_run_id,
+            plan.run_id,
+            captured_inputs,
+            adapter_name=plan.adapter,
             tenant_id=tenant.tenant_id,
-            metadata={
-                "adapter": plan.adapter,
-                "parent_run_id": plan.run_id,
-                "failed_step": plan.failed_step,
-                "model_override": model_override,
-                "tenant_source": tenant.source,
-            },
-        )
-    except Exception:
-        # The background task never starts when the request fails.
-        release_resume(plan.run_id)
-        raise
+            model_override=model_override,
+            model_pack=model_pack,
+            model_pack_source=model_pack_source,
+            resumed_from_step=plan.failed_step,
+        ),
+    )
+    # A callback also runs when the task is stopped before it starts.
+    task.add_done_callback(lambda _task: release_resume(plan.run_id))
+
+    await audit_request_event(
+        http_request,
+        "workflow.run_resumed",
+        outcome="success",
+        target={"workflow": plan.workflow_name, "parent_run_id": plan.run_id},
+        run_id=resumed_run_id,
+        tenant_id=tenant.tenant_id,
+        metadata={
+            "adapter": plan.adapter,
+            "parent_run_id": plan.run_id,
+            "failed_step": plan.failed_step,
+            "model_override": model_override,
+            "tenant_source": tenant.source,
+        },
+    )
     return RunResumeResponse(
         run_id=resumed_run_id,
         parent_run_id=plan.run_id,
         status=StepStatus.PENDING,
+    )
+
+
+@router.post(
+    "/runs/{run_id}/cancel",
+    response_model=RunCancelResponse,
+    status_code=202,
+    responses={
+        200: {"description": "Run already cancelled"},
+        202: {"description": "Cancellation accepted"},
+        404: {"description": "Run not found"},
+        409: {"description": "Run already finished with a terminal status"},
+    },
+)
+async def cancel_run(
+    request: Request,
+    response: Response,
+    run_id: str,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> RunCancelResponse:
+    """Cooperatively cancel an active workflow run owned by the caller's tenant.
+
+    Returns:
+        - ``202`` when cancellation is newly accepted for an active run.
+        - ``200`` when the run is already cancelling or already cancelled.
+        - ``409`` when the run already finished with another terminal status.
+        - ``404`` when the run is unknown or owned by a different tenant.
+    """
+    from ...contracts import StepStatus
+    from ..audit_log import audit_request_event
+
+    cancel_result = run_registry.cancel(run_id, tenant.tenant_id)
+    if cancel_result == "accepted":
+        await audit_request_event(
+            request,
+            "workflow.run_cancelled",
+            outcome="success",
+            target={"type": "run", "run_id": run_id},
+            run_id=run_id,
+            tenant_id=tenant.tenant_id,
+            metadata={
+                "tenant_source": tenant.source,
+                "cancel_state": "accepted",
+            },
+        )
+        response.status_code = 202
+        return RunCancelResponse(
+            run_id=run_id,
+            status=StepStatus.CANCELLED,
+            message="Cancellation requested",
+        )
+
+    if cancel_result == "already_cancelled":
+        await audit_request_event(
+            request,
+            "workflow.run_cancelled",
+            outcome="success",
+            target={"type": "run", "run_id": run_id},
+            run_id=run_id,
+            tenant_id=tenant.tenant_id,
+            metadata={
+                "tenant_source": tenant.source,
+                "cancel_state": "already_cancelled",
+            },
+        )
+        response.status_code = 200
+        return RunCancelResponse(
+            run_id=run_id,
+            status=StepStatus.CANCELLED,
+            message="Run already cancelled",
+        )
+
+    # Active entry owned by another tenant must fail closed with 404.
+    active_entry = run_registry.get(run_id)
+    if active_entry is not None and active_entry.tenant_id != tenant.tenant_id:
+        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+
+    # Not currently active: check if this tenant has a persisted run record.
+    tenant_logger = _tenant_run_logger(tenant)
+    resolved = tenant_logger.resolve_run_path(run_id)
+    if resolved is None or not is_within_base(
+        resolved.resolve(), tenant_logger.base_runs_dir
+    ):
+        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+
+    run_data = tenant_logger.load_run(resolved)
+    persisted_status = str(run_data.get("status", "")).strip().lower()
+    if persisted_status in {"cancelled", "canceled"}:
+        await audit_request_event(
+            request,
+            "workflow.run_cancelled",
+            outcome="success",
+            target={"type": "run", "run_id": run_id},
+            run_id=run_id,
+            tenant_id=tenant.tenant_id,
+            metadata={
+                "tenant_source": tenant.source,
+                "cancel_state": "already_cancelled",
+            },
+        )
+        response.status_code = 200
+        return RunCancelResponse(
+            run_id=run_id,
+            status=StepStatus.CANCELLED,
+            message="Run already cancelled",
+        )
+
+    raise HTTPException(
+        status_code=409,
+        detail=f"Run '{run_id}' already finished with status '{persisted_status}'",
     )

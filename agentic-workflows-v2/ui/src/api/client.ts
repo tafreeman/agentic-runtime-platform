@@ -28,6 +28,7 @@ import type {
   ProviderEndpointConfig,
   ProviderProbeResponse,
   ProviderSettingsResponse,
+  RunCancelResponse,
   RunDetail,
   RunEvaluationDetailResponse,
   RunResumePlan,
@@ -382,6 +383,13 @@ export function runWorkflow(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
+  });
+}
+
+/** Request cooperative cancellation for an active workflow run. */
+export function cancelRun(runId: string): Promise<RunCancelResponse> {
+  return fetchJSON(`${BASE}/runs/${encodeURIComponent(runId)}/cancel`, {
+    method: "POST",
   });
 }
 

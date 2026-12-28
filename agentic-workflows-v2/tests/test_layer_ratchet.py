@@ -132,6 +132,8 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("server", "core"),
         ("server", "engine"),
         ("server", "install_hints"),
+        # A stopped run is denied further tool calls at the approval gate.
+        ("server", "governance"),
         ("server", "integrations"),
         ("server", "langchain"),
         ("server", "logging_config"),

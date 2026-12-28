@@ -22,6 +22,9 @@ export function terminalRecordStatus(
   if (normalized === "success" || normalized === "completed" || normalized === "ok") {
     return "completed";
   }
+  if (normalized === "cancelled" || normalized === "canceled") {
+    return "cancelled";
+  }
   if (normalized === "failed" || normalized === "error") {
     return "failed";
   }

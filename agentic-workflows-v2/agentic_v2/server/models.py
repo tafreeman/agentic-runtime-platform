@@ -231,6 +231,14 @@ class WorkflowRunResponse(BaseModel):
     status: StepStatus
 
 
+class RunCancelResponse(BaseModel):
+    """Response returned by ``POST /api/runs/{run_id}/cancel``."""
+
+    run_id: str
+    status: StepStatus = StepStatus.CANCELLED
+    message: str = "Cancellation requested"
+
+
 class StepResultModel(BaseModel):
     """Serialized result of a single workflow step execution.
 

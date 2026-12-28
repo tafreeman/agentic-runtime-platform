@@ -34,9 +34,11 @@ not introduce that complexity here; swap the provider at process start.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import enum
 import inspect
 import logging
+import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
@@ -211,6 +213,23 @@ def tool_requires_approval(tool: Any, tool_name: str) -> bool:
     )
 
 
+RUN_STOPPED_MESSAGE = "the run was stopped"
+
+# Set for the lifetime of a server run. LangGraph runs a step on a worker thread
+# that task cancellation cannot interrupt, but that thread gets a copy of the
+# run's context. The gate checks this event before every tool call, so a stopped
+# run starts no more tools.
+run_stop_event: contextvars.ContextVar[threading.Event | None] = contextvars.ContextVar(
+    "agentic_run_stop_event", default=None
+)
+
+
+def is_run_stopped() -> bool:
+    """Whether the run that owns the current context was asked to stop."""
+    event = run_stop_event.get()
+    return event is not None and event.is_set()
+
+
 @dataclass(frozen=True)
 class ApprovalOutcome:
     """Result of consulting the gate for one tool call.
@@ -226,6 +245,15 @@ class ApprovalOutcome:
     provider_label: str
 
 
+def _run_stopped_outcome(tool_name: str) -> ApprovalOutcome:
+    return ApprovalOutcome(
+        allowed=False,
+        decision=ApprovalDecision.DENIED,
+        error_message=f"Tool '{tool_name}' was not run: {RUN_STOPPED_MESSAGE}.",
+        provider_label="run stopped",
+    )
+
+
 async def evaluate_tool_approval(
     tool: Any,
     tool_name: str,
@@ -238,8 +266,11 @@ async def evaluate_tool_approval(
     Returns an :class:`ApprovalOutcome`. When approval is not required the call
     is allowed unconditionally. When required, the registered provider decides;
     a missing provider fails closed (DENIED). This function never executes the
-    tool — callers branch on :attr:`ApprovalOutcome.allowed`.
+    tool — callers branch on :attr:`ApprovalOutcome.allowed`. Every call is
+    denied once the run is stopped, whether or not the tool needs approval.
     """
+    if is_run_stopped():
+        return _run_stopped_outcome(tool_name)
     if not tool_requires_approval(tool, tool_name):
         return ApprovalOutcome(
             allowed=True,
@@ -325,6 +356,9 @@ async def evaluate_tool_approval(
         label,
     )
 
+    if is_run_stopped():
+        # The run was stopped while the provider was deciding.
+        return _run_stopped_outcome(tool_name)
     if decision is ApprovalDecision.APPROVED:
         return ApprovalOutcome(
             allowed=True,

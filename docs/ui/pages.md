@@ -45,9 +45,15 @@ editable.
 
 The live page connects to the run WebSocket, reduces duplicate and out-of-order
 events, bounds the event history, and distinguishes transport state from
-workflow state. A terminal run links to its permanent detail page. The interface
-does not present pause or cancel controls, because the backend has no such
-contract. A failed run resumes from its detail page.
+workflow state. A terminal run links to its permanent detail page.
+
+**Stop run** in the top bar ends an active run through
+`POST /api/runs/{run_id}/cancel`. The run is saved as cancelled, with the output
+of every finished step, and it is not evaluated. A LangGraph step runs on a
+worker thread that the server can't interrupt, so a model call in progress still
+finishes in the background, but no further tool call runs. There is no pause
+control, because the backend can't pause a run. A failed run resumes from its
+detail page.
 
 ## Workflows — `/workflows`
 

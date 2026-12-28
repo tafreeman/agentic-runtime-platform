@@ -100,6 +100,7 @@ and the settings API never returns secret values.
 | `GET` | `/api/runs/{run_id}/stream` | Stream run events over SSE |
 | `GET` | `/api/runs/{run_id}/resume-plan` | Say whether a failed run can resume, and which steps would run again |
 | `POST` | `/api/runs/{run_id}/resume` | Resume a failed run from the step that failed, as a new run |
+| `POST` | `/api/runs/{run_id}/cancel` | Stop an active run (`202`; `409` when it has already finished) |
 | `POST` | `/api/eval/compare` | Compare evaluation results |
 | `GET` | `/api/eval/datasets` | List evaluation datasets (optional `workflow` filter) |
 | `GET` | `/api/eval/datasets/{source}/{dataset_id:path}/samples` | List dataset samples (`offset`, `limit`) |

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LivePage from "../pages/LivePage";
@@ -6,6 +6,18 @@ import LivePage from "../pages/LivePage";
 const mockUseWorkflowStream = vi.fn();
 const mockUseWorkflowDAG = vi.fn();
 const mockUseRuns = vi.fn();
+const mockCancelRun = vi.fn();
+
+const { mockToastError } = vi.hoisted(() => ({ mockToastError: vi.fn() }));
+vi.mock("sonner", () => ({ toast: { error: mockToastError } }));
+
+vi.mock("../api/client", async () => {
+  const actual = await vi.importActual<typeof import("../api/client")>("../api/client");
+  return {
+    ...actual,
+    cancelRun: (...args: unknown[]) => mockCancelRun(...args),
+  };
+});
 
 vi.mock("../hooks/useWorkflowStream", () => ({
   useWorkflowStream: (...args: unknown[]) => mockUseWorkflowStream(...args),
@@ -529,5 +541,136 @@ describe("LivePage", () => {
     expect(alert).toHaveTextContent(/still valid/);
     expect(within(alert).queryByRole("button", { name: "Reconnect" })).toBeNull();
     expect(within(alert).getByText("judge required but none configured")).toBeInTheDocument();
+  });
+
+  it("shows Stop run button while active, disables it as Stopping… in flight, and invokes cancelRun", async () => {
+    let resolveCancel!: (value: { run_id: string; status: string }) => void;
+    mockCancelRun.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCancel = resolve;
+        })
+    );
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map([["review", { status: "running" }]]),
+      events: [{ type: "workflow_start", workflow_name: "review_flow" }],
+      evaluation: null,
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage();
+
+    const stopBtn = screen.getByTestId("stop-run-button");
+    expect(stopBtn).toBeEnabled();
+    expect(stopBtn).toHaveTextContent("Stop run");
+
+    fireEvent.click(stopBtn);
+
+    expect(mockCancelRun).toHaveBeenCalledWith("review_flow-1234abcd");
+    expect(stopBtn).toBeDisabled();
+    expect(stopBtn).toHaveTextContent("Stopping…");
+
+    resolveCancel({ run_id: "review_flow-1234abcd", status: "cancelling" });
+    await waitFor(() => {
+      expect(mockCancelRun).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("handles 409 conflict cleanly without showing an error alert when run already finished", async () => {
+    mockCancelRun.mockRejectedValueOnce(
+      new Error('API 409: {"detail":"already finished"}')
+    );
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map([["review", { status: "running" }]]),
+      events: [{ type: "workflow_start", workflow_name: "review_flow" }],
+      evaluation: null,
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage();
+
+    const stopBtn = screen.getByTestId("stop-run-button");
+    fireEvent.click(stopBtn);
+
+    await waitFor(() => {
+      expect(stopBtn).toBeEnabled();
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mockToastError).not.toHaveBeenCalled();
+  });
+
+  it("says so when the stop request fails", async () => {
+    mockCancelRun.mockRejectedValueOnce(new Error("API 500: boom"));
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map([["review", { status: "running" }]]),
+      events: [{ type: "workflow_start", workflow_name: "review_flow" }],
+      evaluation: null,
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage();
+    fireEvent.click(screen.getByTestId("stop-run-button"));
+
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        expect.stringContaining("Couldn't stop the run.")
+      )
+    );
+    expect(screen.getByTestId("stop-run-button")).toBeEnabled();
+  });
+
+  it("hides Stop run button and renders Cancelled status badge + run link when cancelled", () => {
+    mockUseRuns.mockReturnValue({
+      data: [
+        {
+          run_id: "review_flow-1234abcd",
+          filename: "20260714_review_flow-1234abcd_cancelled.json",
+          status: "cancelled",
+        },
+      ],
+      isLoading: false,
+    });
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "cancelled",
+      error: null,
+      stepStates: new Map([
+        ["plan", { status: "success", durationMs: 500 }],
+        ["review", { status: "cancelled", durationMs: 1200 }],
+      ]),
+      events: [{ type: "workflow_start", workflow_name: "review_flow" }],
+      evaluation: null,
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage();
+
+    expect(screen.queryByTestId("stop-run-button")).toBeNull();
+    expect(screen.getByTestId("workflow-status")).toHaveTextContent("Cancelled");
+    expect(screen.getByRole("link", { name: "Open run record →" })).toHaveAttribute(
+      "href",
+      "/runs/20260714_review_flow-1234abcd_cancelled.json"
+    );
+  });
+
+  it("hides Stop run button on completed, failed, and error terminal states", () => {
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+    for (const status of ["completed", "failed", "error"] as const) {
+      mockUseWorkflowStream.mockReturnValue({
+        workflowStatus: status,
+        error: null,
+        stepStates: new Map(),
+        events: [],
+        evaluation: null,
+      });
+      const { unmount } = renderPage();
+      expect(screen.queryByTestId("stop-run-button")).toBeNull();
+      unmount();
+    }
   });
 });
