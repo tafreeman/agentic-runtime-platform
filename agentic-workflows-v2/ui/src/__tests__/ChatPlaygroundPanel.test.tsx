@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ChatPlaygroundPanel from "../components/models/ChatPlaygroundPanel";
+import { expectLabelInName } from "./a11yLabelInName";
 import {
   VERIFICATION_STORAGE_KEY,
   loadVerifications,
@@ -425,8 +426,9 @@ describe("ChatPlaygroundPanel", () => {
 
   it("clear resets the transcript and the error banner", async () => {
     mockSendChat.mockRejectedValue(new Error("boom"));
-    renderPanel(makeChatProbe());
+    const { container } = renderPanel(makeChatProbe());
     await pickerWithDefault("anthropic:claude-haiku-4-5");
+    expectLabelInName(container);
 
     fireEvent.change(screen.getByTestId("chat-input"), {
       target: { value: "will fail" },
@@ -434,7 +436,7 @@ describe("ChatPlaygroundPanel", () => {
     fireEvent.click(screen.getByTestId("chat-send"));
     await screen.findByTestId("chat-error");
 
-    fireEvent.click(screen.getByRole("button", { name: "clear" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear session" }));
 
     expect(screen.queryByTestId("chat-error")).not.toBeInTheDocument();
     expect(screen.queryAllByTestId("chat-message")).toHaveLength(0);
@@ -925,5 +927,19 @@ describe("ChatPlaygroundPanel", () => {
     expect(
       await screen.findByAltText("Image returned by the model"),
     ).toBeInTheDocument();
+  });
+
+  it("excludes the programmatic file input from tab order and opens it via the visible button", async () => {
+    renderPanel(makeChatProbe());
+    await pickerWithDefault("anthropic:claude-haiku-4-5");
+
+    const fileInput = screen.getByLabelText("Attach images") as HTMLInputElement;
+    expect(fileInput).toHaveAttribute("hidden");
+    expect(fileInput).toHaveAttribute("tabindex", "-1");
+    expect(fileInput).toHaveAttribute("aria-hidden", "true");
+
+    const clickSpy = vi.spyOn(fileInput, "click");
+    fireEvent.click(screen.getByRole("button", { name: /attach image/i }));
+    expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 });

@@ -299,7 +299,7 @@ describe("RunDetailPage", () => {
 
     renderAtRoute("run.json");
 
-    fireEvent.click(screen.getByRole("tab", { name: "YAML" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "YAML" }), { button: 0 });
 
     await waitFor(() =>
       expect(screen.getByText(/name: review_flow/)).toBeInTheDocument()

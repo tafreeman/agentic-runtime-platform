@@ -22,7 +22,8 @@ class LLMClientAdapter:
     - local:* - Local ONNX models
     - windows-ai:* - Windows AI / Phi Silica
     - azure-foundry:* - Azure Foundry API
-    - gh:* - GitHub Models
+    - ollama:* - Ollama server
+    - gh:* - GitHub Models (retired 2026-07-30; calls fail)
     - gemini:* - Google Gemini
     - claude:* - Anthropic Claude
     - gpt* - OpenAI
@@ -31,9 +32,9 @@ class LLMClientAdapter:
         >>> from agentic_v2_eval.adapters import LLMClientAdapter
         >>> from agentic_v2_eval.evaluators.llm import LLMEvaluator, STANDARD_CHOICES
         >>>
-        >>> client = LLMClientAdapter(default_model="gh:gpt-4o-mini")
+        >>> client = LLMClientAdapter(default_model="ollama:llama3.2")
         >>> evaluator = LLMEvaluator(
-        ...     model_id="gh:gpt-4o-mini",
+        ...     model_id="ollama:llama3.2",
         ...     system_prompt="You are a helpful evaluator.",
         ...     prompt_template="Rate this: {output}",
         ...     choices=STANDARD_CHOICES,
@@ -76,7 +77,7 @@ class LLMClientAdapter:
         """Generate text using tools.llm.LLMClient.
 
         Args:
-            model_name: Model identifier (e.g., "gh:gpt-4o-mini", "local:phi4")
+            model_name: Model identifier (e.g., "ollama:llama3.2", "local:phi4")
             prompt: The prompt to send to the model
             temperature: Sampling temperature (default: 0.0 for deterministic)
             **kwargs: Additional arguments passed to LLMClient.generate_text
@@ -136,8 +137,8 @@ def create_llm_client(
         Configured LLMClientAdapter instance.
 
     Example:
-        >>> client = create_llm_client(model="gh:gpt-4o-mini")
-        >>> response = client.generate_text("gh:gpt-4o", "Hello!")
+        >>> client = create_llm_client(model="ollama:llama3.2")
+        >>> response = client.generate_text("local:phi4", "Hello!")
     """
     return LLMClientAdapter(
         default_model=model,

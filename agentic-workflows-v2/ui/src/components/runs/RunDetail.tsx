@@ -6,6 +6,7 @@ import TierMark from "../common/TierMark";
 import DurationDisplay from "../common/DurationDisplay";
 import JsonViewer from "../common/JsonViewer";
 import NoData from "../states/NoData";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 
 type DetailTab = "output" | "input" | "metadata";
 
@@ -36,13 +37,6 @@ export default function RunDetailSteps({
       </div>
     );
   }
-
-  const tabData =
-    activeTab === "input"
-      ? selected.input
-      : activeTab === "metadata"
-        ? selected.metadata
-        : selected.output;
 
   return (
     <div className="space-y-3">
@@ -109,35 +103,51 @@ export default function RunDetailSteps({
           </div>
         ) : null}
 
-        <div className="flex border-b border-el-divider bg-el-subtle">
-          {(
-            [
-              ["output", "Output"],
-              ["input", "Input"],
-              ["metadata", "Metadata"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setActiveTab(value)}
-              // e2e/run-detail.spec.ts asserts aria-selected on these buttons;
-              // converting them to role="tab" needs that spec updated too.
-              aria-selected={activeTab === value}
-              className={`focus-ring-inset min-h-9 border-r border-b-2 border-r-el-divider px-3 text-xs transition-colors ${
-                activeTab === value
-                  ? "border-b-el-accent bg-el-surface text-el-ink"
-                  : "border-b-transparent text-el-muted hover:text-el-ink"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => setActiveTab(value as DetailTab)}
+          className="gap-0"
+        >
+          <TabsList
+            aria-label="Step detail sections"
+            className="flex w-full justify-start border-b border-el-divider bg-el-subtle"
+          >
+            {(
+              [
+                ["output", "Output"],
+                ["input", "Input"],
+                ["metadata", "Metadata"],
+              ] as const
+            ).map(([value, label]) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="min-h-9 h-auto flex-none border-r border-b-2 border-r-el-divider px-3 text-xs font-normal text-el-muted hover:text-el-ink data-[state=active]:border-b-el-accent data-[state=active]:bg-el-surface data-[state=active]:text-el-ink"
+              >
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
 
-        <div className="max-h-[360px] overflow-auto p-3">
-          <JsonViewer data={tabData ?? null} defaultExpanded />
-        </div>
+          <TabsContent
+            value="output"
+            className="max-h-[360px] overflow-auto p-3 focus-ring-inset data-[state=inactive]:hidden"
+          >
+            <JsonViewer data={selected.output ?? null} defaultExpanded />
+          </TabsContent>
+          <TabsContent
+            value="input"
+            className="max-h-[360px] overflow-auto p-3 focus-ring-inset data-[state=inactive]:hidden"
+          >
+            <JsonViewer data={selected.input ?? null} defaultExpanded />
+          </TabsContent>
+          <TabsContent
+            value="metadata"
+            className="max-h-[360px] overflow-auto p-3 focus-ring-inset data-[state=inactive]:hidden"
+          >
+            <JsonViewer data={selected.metadata ?? null} defaultExpanded />
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
   );

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,6 +22,7 @@ from ..artifact_contracts import (
     parse_artifact_contracts,
     validate_contract_bindings,
 )
+from ..prompts.registry import PROMPTS_DIR
 from ..step_references import (
     find_undeclared_output_references,
     find_unknown_step_references,
@@ -136,6 +138,8 @@ class WorkflowConfig:
 # ---------------------------------------------------------------------------
 
 _DEFAULT_DEFINITIONS_DIR = Path(__file__).parent.parent / "workflows" / "definitions"
+_PROMPTS_DIR: Path = PROMPTS_DIR
+_AGENT_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
 def get_workflow_path(
@@ -307,6 +311,58 @@ def _validate_step_observers(step_name: str, raw_step: dict[str, Any]) -> None:
         )
 
 
+def _validate_step_agent(step_name: str, raw_step: dict[str, Any]) -> None:
+    """Validate a step's ``agent`` identifier when non-empty."""
+    raw_agent = raw_step.get("agent")
+    if raw_agent is None or raw_agent == "":
+        return
+    if not isinstance(raw_agent, str) or not _AGENT_NAME_PATTERN.fullmatch(raw_agent):
+        raise ValueError(
+            f"Workflow step {step_name!r} has invalid 'agent' {raw_agent!r} "
+            "(must be a safe identifier without path separators or traversal)."
+        )
+
+
+def _validate_step_prompt_file(step_name: str, raw_step: dict[str, Any]) -> None:
+    """Validate a step's ``prompt_file`` stays confined inside ``_PROMPTS_DIR``."""
+    raw_prompt_file = raw_step.get("prompt_file")
+    if raw_prompt_file is None:
+        return
+    if not isinstance(raw_prompt_file, str) or not raw_prompt_file.strip():
+        raise ValueError(
+            f"Workflow step {step_name!r} has invalid 'prompt_file' "
+            "(must be a non-empty relative path)."
+        )
+    if "\0" in raw_prompt_file:
+        raise ValueError(
+            f"Workflow step {step_name!r} has invalid 'prompt_file' "
+            "(must not contain null bytes)."
+        )
+    candidate_path = Path(raw_prompt_file)
+    if candidate_path.is_absolute():
+        raise ValueError(
+            f"Workflow step {step_name!r} has invalid 'prompt_file' "
+            f"{raw_prompt_file!r} (must be a relative path)."
+        )
+    if ".." in candidate_path.parts:
+        raise ValueError(
+            f"Workflow step {step_name!r} has invalid 'prompt_file' "
+            f"{raw_prompt_file!r} (must not contain parent traversal)."
+        )
+    try:
+        resolved = ensure_within_base(_PROMPTS_DIR / candidate_path, _PROMPTS_DIR)
+    except ValueError as exc:
+        raise ValueError(
+            f"Workflow step {step_name!r} has invalid 'prompt_file' "
+            f"{raw_prompt_file!r}: {exc}"
+        ) from exc
+    if resolved == Path(os.path.realpath(_PROMPTS_DIR)):
+        raise ValueError(
+            f"Workflow step {step_name!r} has invalid 'prompt_file' "
+            f"{raw_prompt_file!r} (must reference a file inside prompts directory)."
+        )
+
+
 def _validate_step(index: int, raw_step: Any, seen_step_names: set[str]) -> None:
     """Validate a single raw step mapping, tracking seen names for dup detection."""
     if not isinstance(raw_step, dict):
@@ -318,6 +374,8 @@ def _validate_step(index: int, raw_step: Any, seen_step_names: set[str]) -> None
         raise ValueError(f"Workflow step name {step_name!r} is duplicated.")
     seen_step_names.add(step_name)
 
+    _validate_step_agent(step_name, raw_step)
+    _validate_step_prompt_file(step_name, raw_step)
     _validate_step_depends_on(step_name, raw_step)
     _validate_step_mappings(step_name, raw_step)
     _validate_step_model_params(step_name, raw_step)

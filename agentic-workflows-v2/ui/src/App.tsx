@@ -8,6 +8,7 @@ import ApiOfflineBanner from "./components/states/ApiOfflineBanner";
 import CliStrip from "./components/layout/CliStrip";
 import CommandPalette from "./components/common/CommandPalette";
 import { CliProvider, useCliRouteSync } from "./hooks/useCli";
+import { useDocumentTitleSync } from "./hooks/useDocumentTitleSync";
 import { useGoNav } from "./hooks/useGoNav";
 import { Toaster } from "./components/ui/sonner";
 
@@ -41,6 +42,7 @@ function RouteFallback() {
 function GoNav() {
   useGoNav();
   useCliRouteSync();
+  useDocumentTitleSync();
   return null;
 }
 

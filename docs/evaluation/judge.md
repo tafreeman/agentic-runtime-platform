@@ -155,8 +155,9 @@ a reply of `1`, so check the `label` and `details` fields to tell them apart.
 Call `evaluate(definition, inputs, output, model_override=None)`, which returns
 one float between `0.0` and `1.0`. A reply with no matching label returns
 `0.0`, but a failed provider call raises its exception, so catch it if you score
-many outputs. Always pass `model_override`, because the built-in definitions
-default to the retired `gh:gpt-4o`.
+many outputs. The built-in definitions name no judge, so pass `model_override`
+or set `default_model` on the client, and a call with neither raises
+`ValueError`.
 
 ### `StandardEvaluator`
 
@@ -177,10 +178,10 @@ score = evaluator.score_prompt(
 )
 ```
 
-Always pass `model`, because the default is `gh:gpt-4o`, a GitHub Models ID,
-and GitHub retired GitHub Models upstream on 2026-07-30. The default is one
-run, and when `runs` is greater than one the evaluator takes the median for
-each dimension to reduce variance between runs.
+Pass `model`, or set `default_model` on the client, because there is no built-in
+judge and a call with neither raises `ValueError`. The default is one run, and
+when `runs` is greater than one the evaluator takes the median for each
+dimension to reduce variance between runs.
 
 ### `PatternEvaluator`
 
@@ -189,8 +190,7 @@ each dimension to reduce variance between runs.
 
 It returns a `PatternScore` with universal scores, pattern-specific scores,
 hard-gate results, parse success counts and judge metadata. The default is one
-run, and the default model is also the retired `gh:gpt-4o`, so pass `model`
-here too.
+run, and the judge model is chosen the same way as for `StandardEvaluator`.
 
 ## Using judge scores responsibly
 

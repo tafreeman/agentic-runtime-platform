@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from typing import Any, Awaitable, Callable
 
 from ..contracts import StepResult, StepStatus, WorkflowResult
+from ..integrations.genai_attributes import workflow_attributes
 from ..integrations.otel import get_tracer as _get_tracer
 from .context import ExecutionContext, get_context
 from .dag import DAG
@@ -653,7 +654,9 @@ class DAGExecutor:
 
         _tracer = _get_tracer()
         if _tracer:
-            with _tracer.start_as_current_span("engine.execute") as _span:
+            with _tracer.start_as_current_span(
+                "engine.execute", attributes=workflow_attributes(dag.name)
+            ) as _span:
                 _span.set_attribute("workflow.name", dag.name)
                 if effective_timeout is not None:
                     _span.set_attribute("workflow.timeout_seconds", effective_timeout)

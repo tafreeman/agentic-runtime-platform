@@ -15,9 +15,12 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from .base import TraceAdapter
+from .genai_attributes import ERROR_TYPE, agent_attributes
 from .tracing import NullTraceAdapter
 
 logger = logging.getLogger(__name__)
@@ -170,6 +173,32 @@ def get_tracer() -> Any:
             return None
 
     return _tracer_instance
+
+
+@contextmanager
+def agent_span(tracer: Any, agent_name: str) -> Iterator[None]:
+    """Wrap one agent run in a span, or do nothing when *tracer* is ``None``."""
+    if tracer is None:
+        yield
+        return
+    # An exception's message can quote model output, so it needs the opt-in.
+    sensitive = is_sensitive_capture_enabled()
+    with tracer.start_as_current_span(
+        f"agent.{agent_name}",
+        attributes=agent_attributes(agent_name),
+        record_exception=sensitive,
+        set_status_on_exception=sensitive,
+    ) as span:
+        try:
+            yield
+        except Exception as e:
+            error_type = type(e).__qualname__
+            span.set_attribute(ERROR_TYPE, error_type)
+            if not sensitive:
+                from opentelemetry.trace import StatusCode
+
+                span.set_status(StatusCode.ERROR, error_type)
+            raise
 
 
 def create_trace_adapter() -> TraceAdapter:

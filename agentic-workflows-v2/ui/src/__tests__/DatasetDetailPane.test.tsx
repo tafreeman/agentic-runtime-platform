@@ -15,6 +15,7 @@ vi.mock("../hooks/useWorkflows", () => ({
 }));
 
 import DatasetDetailPane from "../components/datasets/DatasetDetailPane";
+import { expectLabelInName } from "./a11yLabelInName";
 
 function renderPane() {
   return render(
@@ -89,14 +90,26 @@ describe("DatasetDetailPane", () => {
   });
 
   it("labels the metadata toggle for assistive tech", () => {
-    renderPane();
+    const { container } = renderPane();
+    expectLabelInName(container);
 
     const toggle = screen.getByRole("button", {
-      name: "Toggle dataset metadata",
+      name: "Show dataset metadata",
     });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const closedControlsId = toggle.getAttribute("aria-controls");
+    if (closedControlsId) {
+      expect(document.getElementById(closedControlsId)).not.toBeNull();
+    }
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("button", { name: "Hide dataset metadata" })
+    ).toBe(toggle);
+    const openControlsId = toggle.getAttribute("aria-controls");
+    expect(openControlsId).toBeTruthy();
+    expect(document.getElementById(openControlsId!)).toBeVisible();
+    expectLabelInName(container);
   });
 
   it("explains a failed sample load with the server detail and a remedy", () => {

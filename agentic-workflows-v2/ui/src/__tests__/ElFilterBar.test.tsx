@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setShortcutMode } from "../hooks/useShortcutMode";
 
 import {
   FilterBar,
@@ -161,6 +162,40 @@ describe("FilterSearch", () => {
     unmount();
     expect(fireEvent.keyDown(window, { key: "/" })).toBe(true);
   });
+
+  describe("shortcut preference modes", () => {
+    afterEach(() => {
+      act(() => setShortcutMode("single"));
+      localStorage.clear();
+    });
+
+    it("disables / and removes aria-keyshortcuts when mode is off", () => {
+      setShortcutMode("off");
+      render(<FilterSearch aria-label="Search runs" value="" onChange={() => {}} />);
+      const field = screen.getByLabelText("Search runs");
+      expect(field).not.toHaveAttribute("aria-keyshortcuts");
+      fireEvent.keyDown(window, { key: "/" });
+      expect(field).not.toHaveFocus();
+    });
+
+    it("requires Alt+Shift+/ and updates aria-keyshortcuts in modifier mode", () => {
+      setShortcutMode("modifier");
+      render(<FilterSearch aria-label="Search runs" value="" onChange={() => {}} />);
+      const field = screen.getByLabelText("Search runs");
+      expect(field).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+/");
+
+      fireEvent.keyDown(window, { key: "/" });
+      expect(field).not.toHaveFocus();
+
+      fireEvent.keyDown(window, {
+        key: "?",
+        code: "Slash",
+        altKey: true,
+        shiftKey: true,
+      });
+      expect(field).toHaveFocus();
+    });
+  });
 });
 
 describe("FilterSegments", () => {
@@ -254,5 +289,14 @@ describe("FilterBar", () => {
     fireEvent.change(screen.getByLabelText("Workflow"), { target: { value: "code_review" } });
     fireEvent.click(screen.getByRole("button", { name: "Running" }));
     expect(screen.getByTestId("state")).toHaveTextContent("c71|code_review|running");
+  });
+
+  it("outlines the active segment with --el-control-border for >= 3:1 contrast", () => {
+    render(<Harness />);
+    const active = screen.getByRole("button", { name: "All" });
+    const inactive = screen.getByRole("button", { name: "Passed" });
+    expect(active.className).toContain("rgb(var(--el-control-border))");
+    expect(active.className).not.toContain("rgb(var(--el-divider))");
+    expect(inactive.className).not.toContain("rgb(var(--el-control-border))");
   });
 });

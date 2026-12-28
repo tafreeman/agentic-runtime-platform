@@ -11,6 +11,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useRuns, useRunsSummary } from "../hooks/useRuns";
 import { useWorkflows } from "../hooks/useWorkflows";
 import { useHotkeys } from "../hooks/useHotkeys";
+import {
+  formatAriaKeyShortcuts,
+  formatShortcutHint,
+  useShortcutMode,
+} from "../hooks/useShortcutMode";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import { listAgents } from "../api/client";
 import ConsoleStatus from "../components/common/ConsoleStatus";
@@ -84,6 +89,8 @@ export default function DashboardPage() {
     retry: false,
   });
   const { apiDown, reason: apiDownReason } = useApiAvailability();
+  const [shortcutMode] = useShortcutMode();
+  const newRunHint = formatShortcutHint("N", shortcutMode);
   const newRunReasonId = useId();
   const summary = summaryQuery.data;
   const runs = runsQuery.data;
@@ -181,7 +188,7 @@ export default function DashboardPage() {
           onKeyDown={(e) => e.key === "Escape" && clearFilter()}
           placeholder="Filter runs…"
           aria-label="Filter runs"
-          aria-keyshortcuts="f /"
+          aria-keyshortcuts={formatAriaKeyShortcuts(["f", "/"], shortcutMode)}
           // A real control boundary (>= 3:1), sized to sit inside the 36px
           // top bar; min-h-0 opts out of the 40px base form-control floor.
           className="focus-ring hidden h-8 min-h-0 w-40 rounded-md border border-el-control-border bg-el-raised px-2 text-xs text-el-ink placeholder:text-el-muted sm:block"
@@ -195,7 +202,7 @@ export default function DashboardPage() {
           size="sm"
           onClick={goWorkflows}
           disabled={apiDown}
-          aria-keyshortcuts="n"
+          aria-keyshortcuts={formatAriaKeyShortcuts("n", shortcutMode)}
           aria-describedby={apiDown ? newRunReasonId : undefined}
           className="relative h-9 bg-el-action text-el-action-ink after:absolute after:-inset-1"
         >
@@ -203,12 +210,14 @@ export default function DashboardPage() {
           <span>New run</span>
           {/* Shortcut hint beside the sentence-case label; the name stays
               "New run" (aria-keyshortcuts carries the key). */}
-          <kbd
-            aria-hidden="true"
-            className="hidden rounded-sm border border-el-action-ink/40 px-1 font-mono text-micro leading-4 sm:inline"
-          >
-            N
-          </kbd>
+          {newRunHint && (
+            <kbd
+              aria-hidden="true"
+              className="hidden rounded-sm border border-el-action-ink/40 px-1 font-mono text-micro leading-4 sm:inline"
+            >
+              {newRunHint}
+            </kbd>
+          )}
         </Button>
       </BTopBar>
 

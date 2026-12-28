@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import CanonicalEvent, TraceAdapter
+from .genai_attributes import workflow_attributes
 
 logger = logging.getLogger(__name__)
 
@@ -194,7 +195,10 @@ class OtelTraceAdapter(TraceAdapter):
         self, event: CanonicalEvent, sanitized: dict[str, Any], run_id: Any
     ) -> None:
         """Start and register a span for a workflow_start event."""
-        span = self._tracer.start_span(event.type, attributes=sanitized)
+        attributes = dict(sanitized)
+        if name := event.data.get("workflow_name"):
+            attributes |= workflow_attributes(str(name))
+        span = self._tracer.start_span(event.type, attributes=attributes)
         if run_id:
             self._workflow_spans[run_id] = span
 

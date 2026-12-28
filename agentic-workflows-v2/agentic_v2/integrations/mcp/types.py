@@ -72,6 +72,24 @@ class McpWebSocketConfig(BaseModel):
         return v
 
 
+class McpHttpConfig(BaseModel):
+    """Configuration for streamable HTTP transport."""
+
+    type: Literal[TransportType.HTTP] = TransportType.HTTP
+    url: str = Field(..., description="MCP endpoint URL (http:// or https://)")
+    headers: dict[str, str] | None = Field(
+        None, description="Headers to send with requests"
+    )
+
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, v: str) -> str:
+        """Ensure URL uses an HTTP scheme."""
+        if not v.startswith(("http://", "https://")):
+            raise ValueError("HTTP URL must start with http:// or https://")
+        return v
+
+
 class McpSSEConfig(BaseModel):
     """Configuration for Server-Sent Events transport."""
 
@@ -91,13 +109,15 @@ class McpSSEConfig(BaseModel):
 
 
 # Union type for transport configs (for backward compatibility)
-McpTransportConfig = Union[McpStdioConfig, McpWebSocketConfig, McpSSEConfig]
+McpTransportConfig = Union[
+    McpStdioConfig, McpWebSocketConfig, McpHttpConfig, McpSSEConfig
+]
 
 
 class McpServerConfig(BaseModel):
     """Complete server configuration including metadata and transport.
 
-    Wraps transport-specific configs (stdio/websocket/sse) with server
+    Wraps transport-specific configs (stdio/websocket/http) with server
     metadata.
     """
 
@@ -108,9 +128,12 @@ class McpServerConfig(BaseModel):
     websocket: McpWebSocketConfig | None = Field(
         None, description="WebSocket transport config"
     )
+    http: McpHttpConfig | None = Field(
+        None, description="Streamable HTTP transport config"
+    )
     sse: McpSSEConfig | None = Field(None, description="SSE transport config")
 
-    @field_validator("stdio", "websocket", "sse")
+    @field_validator("stdio", "websocket", "http", "sse")
     @classmethod
     def validate_transport_config(cls, v: Any) -> Any:
         """Ensure at least one transport config is provided."""

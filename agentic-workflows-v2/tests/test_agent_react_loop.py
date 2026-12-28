@@ -310,7 +310,7 @@ class _RecordingTracer:
     def __init__(self) -> None:
         self.span_names: list[str] = []
 
-    def start_as_current_span(self, name: str) -> Any:
+    def start_as_current_span(self, name: str, **_: Any) -> Any:
         self.span_names.append(name)
         from contextlib import nullcontext
 

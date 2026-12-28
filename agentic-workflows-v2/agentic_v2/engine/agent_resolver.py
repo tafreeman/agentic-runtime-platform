@@ -29,13 +29,13 @@ Key constants:
 
 from __future__ import annotations
 
-import contextlib
 import logging
 from collections.abc import Mapping
 from typing import Any
 
 from ..artifact_contracts import ArtifactContract, reask_note
 from ..artifact_overlay import overlay_code_artifacts
+from ..integrations.otel import agent_span
 from ..integrations.otel import get_tracer as _get_tracer
 from ..models.router import ModelTier
 from .code_parsing import parse_code
@@ -63,6 +63,7 @@ from .tool_execution import (
     _executionkit_available,
     build_tool_contracts,
     complete_chat_with_fallback,
+    is_mcp_tool_name,
     run_tool_calls,
 )
 
@@ -538,6 +539,26 @@ def _should_use_ek_tool_loop(
     )
 
 
+async def _load_mcp_tools(enabled_tools: list[str] | None) -> list[Any]:
+    """Return the MCP tools a step names (ADR-066).
+
+    Raises:
+        ValueError: If one is not available. The step fails, because its author
+            wrote it around that tool.
+    """
+    names = [name for name in enabled_tools or () if is_mcp_tool_name(name)]
+    if not names:
+        return []
+    try:
+        from ..integrations.mcp.workflow_tools import load_mcp_tools
+    except ImportError as e:
+        raise ValueError(
+            f"Tool '{names[0]}' needs the 'mcp' extra, which is not installed: {e}"
+        ) from e
+    tools: list[Any] = await load_mcp_tools(names)
+    return tools
+
+
 async def _execute_llm_step(
     ctx: ExecutionContext,
     *,
@@ -557,8 +578,12 @@ async def _execute_llm_step(
     all_vars = ctx.all_variables()
 
     # Build tool contracts (also validates + normalizes the tool choice).
+    mcp_tools = await _load_mcp_tools(enabled_tools)
     tool_schemas, bound_tools, normalized_tool_choice = build_tool_contracts(
-        tier, enabled_tools, tool_choice
+        tier,
+        enabled_tools,
+        tool_choice,
+        **({"extra_tools": mcp_tools} if mcp_tools else {}),
     )
 
     # Assemble the full prompt
@@ -681,13 +706,7 @@ def _make_llm_step(
     persona_prompt = load_agent_system_prompt(agent_name, prompt_file_override)
 
     async def _llm_step(ctx: ExecutionContext) -> dict[str, Any]:
-        _tracer = _get_tracer()
-        _span_cm = (
-            _tracer.start_as_current_span(f"agent.{agent_name}")
-            if _tracer
-            else contextlib.nullcontext()
-        )
-        with _span_cm:
+        with agent_span(_get_tracer(), agent_name):
             return await _execute_llm_step(
                 ctx,
                 agent_name=agent_name,

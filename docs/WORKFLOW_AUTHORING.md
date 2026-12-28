@@ -529,6 +529,54 @@ An empty list (`tools: []`) disables all tools for the step. The
 `GET /api/tools` endpoint lists the tool names that a step can allow: `file_read`, `file_write`, `file_list`, `code_analyze`,
 `shell_run`, `search_files`, `web_search`, `context_store`, and `http_get`.
 
+### MCP tools
+
+A step can also call a tool from an MCP (Model Context Protocol) server, on either
+engine. Install the `mcp` extra, list the server in `.mcp.json` in the folder you run
+from, and name the tool as `mcp_<server>_<tool>`:
+
+```json
+{
+  "servers": {
+    "files": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "./data"]
+    }
+  }
+}
+```
+
+```yaml
+- name: read_notes
+  agent: tier2_analyst
+  tools: [mcp_files_read_file]
+```
+
+A step gets only the MCP tools that it names, and leaving out `tools:` gives it none.
+Write a character that is not a letter, digit, hyphen or underscore as `_`.
+
+Two things need approval, and without an approval provider the step fails before any
+server starts:
+
+- **Using the server:** the request is named `mcp_server:files` and shows the command or
+  the URL. It is asked once per process.
+- **Each call:** the request is named after the tool, such as `mcp_files_read_file`.
+
+Register a provider in the code that starts the runtime. This one approves by name:
+
+```python
+from agentic_v2.governance import PolicyApprovalProvider, set_approval_provider
+
+set_approval_provider(
+    PolicyApprovalProvider(frozenset({"mcp_server:files", "mcp_files_read_file"}))
+)
+```
+
+The step also fails when the server or the tool cannot be found, because the workflow was
+written around it. The [MCP client README](https://github.com/tafreeman/agentic-runtime-platform/blob/main/agentic-workflows-v2/agentic_v2/integrations/mcp/README.md)
+covers the configuration file, remote servers and protocol versions.
+
 ### Prompt file override
 
 The `prompt_file` field replaces the persona prompt that would otherwise be

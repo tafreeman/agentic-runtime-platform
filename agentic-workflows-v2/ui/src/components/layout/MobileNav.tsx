@@ -11,6 +11,7 @@ import {
 } from "../ui/sheet";
 import { useTheme } from "../../hooks/useTheme";
 import { NAV_ITEMS, isNavItemActive } from "./navigation";
+import ShortcutModeControl from "./ShortcutModeControl";
 
 const PRIMARY_ITEMS = NAV_ITEMS.filter((item) => item.mobilePrimary);
 
@@ -157,6 +158,7 @@ export default function MobileNav() {
             </ul>
           </nav>
           <div className="mx-4 mt-2 border-t border-el-divider pt-2">
+            <ShortcutModeControl variant="mobile" />
             <button type="button" onClick={() => setTheme(theme === "dark" ? "paper" : "dark")} className="focus-ring flex min-h-11 w-full items-center gap-3 rounded-md px-2 text-sm text-el-secondary hover:bg-el-hover">
               {theme === "dark" ? <Sun aria-hidden="true" className="size-4" /> : <Moon aria-hidden="true" className="size-4" />}
               Switch to {theme === "dark" ? "light" : "dark"} theme

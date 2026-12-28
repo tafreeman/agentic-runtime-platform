@@ -53,6 +53,7 @@ from ..engine.tool_recording import (
     record_tool_call,
     utc_now_iso,
 )
+from ..integrations.otel import agent_span
 from ..integrations.otel import get_tracer as _get_tracer
 from ..models import (
     LLMClientWrapper,
@@ -238,13 +239,7 @@ class BaseAgent(ABC, Generic[TInput, TOutput]):
             if _recorder is not None:
                 _record_cm = activate_recording(_recorder, step=self.config.name)
 
-        _tracer = _get_tracer()
-        _span_cm = (
-            _tracer.start_as_current_span(f"agent.{self.config.name}")
-            if _tracer
-            else contextlib.nullcontext()
-        )
-        with _record_cm, _span_cm:
+        with _record_cm, agent_span(_get_tracer(), self.config.name):
             try:
                 # Add task to memory
                 task_message = self._format_task_message(task)

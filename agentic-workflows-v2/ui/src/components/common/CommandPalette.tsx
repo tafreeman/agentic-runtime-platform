@@ -4,23 +4,32 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   CornerDownLeft,
   Database,
   Gauge,
+  Keyboard,
   LayoutDashboard,
   List,
   Radio,
-  Search,
   Trophy,
   Workflow,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import PaletteShortcut from "../layout/PaletteShortcut";
+import { useShortcutMode, type ShortcutMode } from "../../hooks/useShortcutMode";
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "../ui/command";
 
 /**
  * A single entry in the command palette. `run` performs the navigation; the
@@ -31,7 +40,7 @@ interface PaletteCommand {
   readonly id: string;
   readonly label: string;
   readonly hint?: string;
-  readonly icon: typeof Search;
+  readonly icon: LucideIcon;
   readonly run: () => void;
 }
 
@@ -42,22 +51,45 @@ interface PaletteCommand {
 export default function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [activeIndex, setActiveIndex] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const navigatedRef = useRef(false);
+  const triggerRef = useRef<HTMLElement | null>(null);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [shortcutMode, setShortcutMode] = useShortcutMode();
+
+  const captureTrigger = useCallback(() => {
+    const active = document.activeElement;
+    triggerRef.current = active instanceof HTMLElement ? active : null;
+  }, []);
+
+  const handleOpenChange = useCallback((nextOpen: boolean) => {
+    setOpen(nextOpen);
+    if (!nextOpen) {
+      setQuery("");
+    }
+  }, []);
 
   const close = useCallback(() => {
-    setOpen(false);
-    setQuery("");
-    setActiveIndex(0);
-  }, []);
+    handleOpenChange(false);
+  }, [handleOpenChange]);
 
   const goTo = useCallback(
     (path: string) => {
+      if (path !== pathname) {
+        navigatedRef.current = true;
+      }
       navigate(path);
       close();
     },
-    [navigate, close]
+    [navigate, pathname, close]
+  );
+
+  const chooseShortcutMode = useCallback(
+    (next: ShortcutMode) => {
+      setShortcutMode(next);
+      close();
+    },
+    [setShortcutMode, close]
   );
 
   const commands = useMemo<PaletteCommand[]>(
@@ -111,131 +143,103 @@ export default function CommandPalette() {
         icon: Gauge,
         run: () => goTo("/models"),
       },
+      {
+        id: "shortcuts-single",
+        label: "Shortcuts: Single-key mode",
+        hint: shortcutMode === "single" ? "active" : "single character keys",
+        icon: Keyboard,
+        run: () => chooseShortcutMode("single"),
+      },
+      {
+        id: "shortcuts-modifier",
+        label: "Shortcuts: Modifier mode (Alt+Shift)",
+        hint: shortcutMode === "modifier" ? "active" : "require Alt+Shift",
+        icon: Keyboard,
+        run: () => chooseShortcutMode("modifier"),
+      },
+      {
+        id: "shortcuts-off",
+        label: "Shortcuts: Turn off character shortcuts",
+        hint: shortcutMode === "off" ? "active" : "Esc & palette stay on",
+        icon: Keyboard,
+        run: () => chooseShortcutMode("off"),
+      },
     ],
-    [goTo]
+    [goTo, chooseShortcutMode, shortcutMode]
   );
 
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return commands;
-    return commands.filter(
-      (c) =>
-        c.label.toLowerCase().includes(q) ||
-        c.hint?.toLowerCase().includes(q) ||
-        c.id.toLowerCase().includes(q)
-    );
-  }, [commands, query]);
-
-  // Global ⌘K / Ctrl+K listener — opens the palette from anywhere.
+  // Global ⌘K / Ctrl+K listener — toggles the palette from anywhere.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen((prev) => !prev);
+        setOpen((prev) => {
+          if (prev) {
+            setQuery("");
+          } else {
+            captureTrigger();
+          }
+          return !prev;
+        });
       }
     }
     globalThis.addEventListener("keydown", onKeyDown);
     return () => globalThis.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [captureTrigger]);
 
   // Programmatic open — the header's search affordance dispatches this event
   // so it behaves exactly like pressing ⌘K.
   useEffect(() => {
     function onOpenEvent() {
+      captureTrigger();
       setOpen(true);
     }
     globalThis.addEventListener("open-command-palette", onOpenEvent);
     return () =>
       globalThis.removeEventListener("open-command-palette", onOpenEvent);
+  }, [captureTrigger]);
+
+  const handleCloseAutoFocus = useCallback((event: Event) => {
+    event.preventDefault();
+    if (navigatedRef.current) {
+      navigatedRef.current = false;
+      triggerRef.current = null;
+      document.getElementById("main-content")?.focus();
+      return;
+    }
+    const trigger = triggerRef.current;
+    triggerRef.current = null;
+    if (trigger?.isConnected) {
+      trigger.focus();
+    }
   }, []);
 
-  // Autofocus the search input whenever the palette opens.
-  useEffect(() => {
-    if (open) {
-      setQuery("");
-      setActiveIndex(0);
-      // Focus after paint so the input exists in the DOM.
-      const id = requestAnimationFrame(() => inputRef.current?.focus());
-      return () => cancelAnimationFrame(id);
-    }
-    return undefined;
-  }, [open]);
-
-  // Backstop Escape handler — closes the palette even if focus has moved off
-  // the search input onto the close button or a result row.
-  useEffect(() => {
-    if (!open) return undefined;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        close();
-      }
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, close]);
-
-  // Clamp the highlighted row whenever the filtered result set shrinks/grows.
-  useEffect(() => {
-    setActiveIndex((prev) => {
-      if (results.length === 0) return 0;
-      return Math.min(prev, results.length - 1);
-    });
-  }, [results.length]);
-
-  const handleInputKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActiveIndex((prev) => (results.length === 0 ? 0 : (prev + 1) % results.length));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActiveIndex((prev) =>
-        results.length === 0 ? 0 : (prev - 1 + results.length) % results.length
-      );
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      results[activeIndex]?.run();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      close();
-    }
-  };
-
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh]">
-      {/* Backdrop — same scrim as the shared Dialog overlay in both themes. */}
-      <button
-        type="button"
-        tabIndex={-1}
-        className="absolute inset-0 cursor-default border-0 bg-el-ink/25 dark:bg-el-canvas/75"
-        aria-label="Close command palette"
-        onClick={close}
-      />
-
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Command palette"
-        className="relative w-full max-w-lg rounded-lg border border-el-divider bg-el-raised font-sans shadow-(--el-shadow-raised)"
+    <CommandDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      title="Command palette"
+      description="Jump to a page or search commands."
+      showCloseButton={false}
+      onCloseAutoFocus={handleCloseAutoFocus}
+      className="top-[14vh] max-w-lg rounded-lg border border-el-divider bg-el-raised p-0 font-sans shadow-(--el-shadow-raised)"
+    >
+      <Command
+        loop
+        label="Search commands"
+        className="rounded-lg bg-el-raised p-0 text-el-ink"
       >
-        {/* Search row. The input draws no outline of its own: the row shows a
-            full-strength 2px inset ring while the input has focus. */}
-        <div className="flex items-center gap-2.5 rounded-t-lg border-b border-el-divider px-3.5 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring">
-          <Search size={14} className="flex-none text-el-muted" aria-hidden="true" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={handleInputKeyDown}
-            placeholder="jump to page… (g+key)"
-            aria-label="Search commands"
-            autoComplete="off"
-            spellCheck={false}
-            className="h-11 min-w-0 flex-1 bg-transparent text-[13px] text-el-ink placeholder:text-el-faint outline-hidden"
-          />
+        <div className="flex items-center gap-2 border-b border-el-divider px-2.5 py-2">
+          <div className="min-w-0 flex-1">
+            <CommandInput
+              value={query}
+              onValueChange={setQuery}
+              placeholder="jump to page… (g+key)"
+              aria-label="Search commands"
+              wrapperClassName="p-0"
+              className="text-[13px] text-el-ink placeholder:text-el-faint"
+            />
+          </div>
           {/* Platform-aware hint (⌘K on Apple, Ctrl K elsewhere), the same
               markup as the header search affordance. */}
           <PaletteShortcut variant="inline" className="text-el-muted" />
@@ -243,61 +247,53 @@ export default function CommandPalette() {
             type="button"
             onClick={close}
             aria-label="Close command palette"
-            className="-mr-2 flex size-9 flex-none items-center justify-center rounded-md text-el-muted transition-colors hover:bg-el-hover hover:text-el-ink focus-ring"
+            className="flex size-9 flex-none items-center justify-center rounded-md text-el-muted transition-colors hover:bg-el-hover hover:text-el-ink focus-ring"
           >
             <X size={14} aria-hidden="true" />
           </button>
         </div>
 
-        {/* Results */}
-        <ul role="listbox" aria-label="Commands" className="max-h-80 overflow-y-auto py-1.5">
-          {results.length === 0 && (
-            <li className="px-3.5 py-6 text-center text-xs text-el-muted">
-              No commands match &ldquo;{query}&rdquo;.
-            </li>
-          )}
-          {results.map((command, index) => {
+        <CommandList
+          label="Commands"
+          className="max-h-80 py-1.5 [&:not(:has([role=option]))]:py-0"
+        >
+          {commands.map((command) => {
             const Icon = command.icon;
-            const active = index === activeIndex;
             return (
-              <li key={command.id} role="presentation">
-                {/* Active row = selected-row rule (§7.4): subtle tint + 2px
-                    accent-strong rail; text stays ink. */}
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  onClick={() => command.run()}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  className={`flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-[13px] transition-colors focus-ring-inset ${
-                    active
-                      ? "bg-el-subtle text-el-ink shadow-[inset_2px_0_0_rgb(var(--el-accent-strong))]"
-                      : "text-el-secondary hover:bg-el-subtle"
-                  }`}
-                >
-                  <Icon
-                    size={15}
-                    className={`flex-none ${active ? "text-el-ink" : "text-el-muted"}`}
-                    aria-hidden="true"
-                  />
-                  <span className="min-w-0 flex-1 truncate">{command.label}</span>
-                  {command.hint && (
-                    <span className="flex-none truncate text-micro text-el-muted">
-                      {command.hint}
-                    </span>
-                  )}
-                  {active && (
-                    <ArrowRight
-                      size={13}
-                      className="flex-none text-el-accent-strong"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              </li>
+              <CommandItem
+                key={command.id}
+                value={command.label}
+                keywords={[command.id, ...(command.hint ? [command.hint] : [])]}
+                onSelect={() => command.run()}
+                className="mx-0 gap-3 rounded-none px-3.5 py-2.5 text-left text-[13px] text-el-secondary transition-colors hover:bg-el-subtle data-[selected=true]:bg-el-subtle data-[selected=true]:text-el-ink data-[selected=true]:shadow-[inset_2px_0_0_rgb(var(--el-accent-strong))]"
+              >
+                <Icon
+                  size={15}
+                  className="size-[15px] flex-none text-el-muted group-data-[selected=true]/command-item:text-el-ink"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 truncate">{command.label}</span>
+                {command.hint && (
+                  <span
+                    data-slot="command-shortcut"
+                    className="flex-none truncate text-micro text-el-muted"
+                  >
+                    {command.hint}
+                  </span>
+                )}
+                <ArrowRight
+                  size={13}
+                  className="size-[13px] flex-none text-el-accent-strong opacity-0 group-data-[selected=true]/command-item:opacity-100"
+                  aria-hidden="true"
+                />
+              </CommandItem>
             );
           })}
-        </ul>
+        </CommandList>
+
+        <CommandEmpty className="px-3.5 py-6 text-center text-xs text-el-muted">
+          No commands match &ldquo;{query}&rdquo;.
+        </CommandEmpty>
 
         {/* Footer hints */}
         <div className="flex items-center gap-4 rounded-b-lg border-t border-el-divider px-3.5 py-2 text-micro text-el-muted">
@@ -323,7 +319,7 @@ export default function CommandPalette() {
             close
           </span>
         </div>
-      </div>
-    </div>
+      </Command>
+    </CommandDialog>
   );
 }

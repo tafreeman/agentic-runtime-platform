@@ -8,6 +8,7 @@ evaluations.
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -234,7 +235,6 @@ class TestBenchmarkConfig:
         """Default config has sensible values."""
         config = BenchmarkConfig()
         assert config.benchmark_id == "custom-local"
-        assert config.model == "gh:gpt-4o-mini"
         assert config.timeout_seconds == 300
 
     def test_config_to_dict(self):
@@ -296,13 +296,13 @@ class TestBenchmarkRegistry:
 
     def test_validate_config_valid(self):
         """Valid config has no errors."""
-        config = BenchmarkConfig(benchmark_id="humaneval", model="gh:gpt-4o-mini")
+        config = BenchmarkConfig(benchmark_id="humaneval", model="local:phi4")
         errors = BenchmarkRegistry.validate_config(config)
         assert len(errors) == 0
 
     def test_validate_config_bad_benchmark(self):
         """Invalid benchmark ID produces error."""
-        config = BenchmarkConfig(benchmark_id="nonexistent", model="gh:gpt-4o-mini")
+        config = BenchmarkConfig(benchmark_id="nonexistent", model="local:phi4")
         errors = BenchmarkRegistry.validate_config(config)
         assert any("Unknown benchmark" in e for e in errors)
 
@@ -324,7 +324,8 @@ class TestPresetConfigs:
         assert config.limit <= 10  # Should be quick
 
     def test_all_presets_valid(self):
-        """All presets pass validation."""
-        for name, config in PRESET_CONFIGS.items():
+        """Every preset runs once a model is named."""
+        for name, preset in PRESET_CONFIGS.items():
+            config = replace(preset, model=preset.model or "local:phi4")
             errors = BenchmarkRegistry.validate_config(config)
             assert len(errors) == 0, f"Preset {name} has errors: {errors}"

@@ -76,7 +76,7 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
   const sampleTrigger = useRef<HTMLButtonElement | null>(null);
   // Fallback focus targets for selections restored from the URL, where no row
   // was clicked and so no trigger was recorded.
-  const catalogPane = useRef<HTMLDivElement | null>(null);
+  const catalogPane = useRef<HTMLElement | null>(null);
   const samplePane = useRef<HTMLElement | null>(null);
   const source = params.get("source");
   const selectedSource: SelectedSource = source === "repository" || source === "local" ? source : null;
@@ -115,7 +115,7 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
   return (
     <div className="flex h-full min-h-80 min-w-0 border-y border-el-divider bg-el-surface" onKeyDown={(event) => { if (event.key === "Escape" && selectedDatasetId) { event.stopPropagation(); goBack(selectedSampleIndex === null); } }}>
       {/* Left pane — dataset list */}
-      <div
+      <section
         ref={catalogPane}
         tabIndex={-1}
         aria-label="Dataset catalog" className={`min-w-0 flex-1 overflow-y-auto lg:w-1/4 lg:flex-none lg:border-r lg:border-el-divider ${selectedDatasetId ? "hidden lg:block" : "block"}`}
@@ -185,7 +185,7 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
               No datasets found. Add a dataset, then reload this page.
             </div>
           )}
-      </div>
+      </section>
 
       {/* Middle pane — sample index */}
       <section ref={samplePane} tabIndex={-1} aria-label="Dataset samples" className={`min-w-0 flex-1 flex-col lg:flex lg:w-1/3 lg:flex-none lg:border-r lg:border-el-divider ${selectedDatasetId && selectedSampleIndex === null ? "flex" : "hidden"}`}>

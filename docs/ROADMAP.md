@@ -11,7 +11,7 @@ entry without a pull request is only an aspiration.
 ## Next release
 
 The next planned release is the `0.4.0-rc.1` platform bundle
-(`release-manifest.toml`; see `CHANGELOG.md` under "Unreleased").
+(`release-manifest.toml`; see `CHANGELOG.md` under "0.4.0-rc.1").
 
 ## Partially implemented
 

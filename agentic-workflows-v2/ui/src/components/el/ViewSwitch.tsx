@@ -1,6 +1,11 @@
 import { useEffect } from "react";
 
 import { cn } from "@/lib/utils";
+import {
+  formatAriaKeyShortcuts,
+  useShortcutMode,
+} from "../../hooks/useShortcutMode";
+import { getCharacterShortcutKey } from "./keyboardGuards";
 
 export interface ViewSwitchItem<Id extends string> {
   readonly id: Id;
@@ -23,19 +28,6 @@ export interface ViewSwitchProps<Id extends string> {
   className?: string;
 }
 
-function isTextField(node: EventTarget | null): boolean {
-  if (!(node instanceof HTMLElement)) return false;
-  return (
-    node.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(node.tagName)
-  );
-}
-
-/** True when the key press belongs to a text field or is a modified shortcut. */
-function isTyping(event: KeyboardEvent): boolean {
-  if (event.ctrlKey || event.altKey || event.metaKey) return true;
-  return isTextField(event.target) || isTextField(document.activeElement);
-}
-
 function useDigitShortcuts<Id extends string>(
   items: readonly ViewSwitchItem<Id>[],
   enabled: boolean,
@@ -44,9 +36,13 @@ function useDigitShortcuts<Id extends string>(
   useEffect(() => {
     if (!enabled) return;
     function onKeyDown(event: KeyboardEvent): void {
-      if (!/^[1-9]$/.test(event.key) || isTyping(event)) return;
-      const item = items[Number(event.key) - 1];
-      if (item) onChange(item.id);
+      const key = getCharacterShortcutKey(event);
+      if (!key || !/^[1-9]$/.test(key)) return;
+      const item = items[Number(key) - 1];
+      if (item) {
+        if (event.altKey && event.shiftKey) event.preventDefault();
+        onChange(item.id);
+      }
     }
     globalThis.addEventListener("keydown", onKeyDown);
     return () => globalThis.removeEventListener("keydown", onKeyDown);
@@ -67,6 +63,7 @@ export function ViewSwitch<Id extends string>({
   shortcuts = false,
   className,
 }: Readonly<ViewSwitchProps<Id>>) {
+  const [shortcutMode] = useShortcutMode();
   useDigitShortcuts(items, shortcuts, onChange);
 
   return (
@@ -85,12 +82,16 @@ export function ViewSwitch<Id extends string>({
             key={item.id}
             type="button"
             aria-pressed={pressed}
-            aria-keyshortcuts={shortcuts ? String(index + 1) : undefined}
+            aria-keyshortcuts={
+              shortcuts
+                ? formatAriaKeyShortcuts(String(index + 1), shortcutMode)
+                : undefined
+            }
             onClick={() => onChange(item.id)}
             className={cn(
               "focus-ring flex h-[30px] items-center justify-center rounded-sm px-3 text-[13px] leading-none font-medium transition-colors duration-150 max-[760px]:flex-1",
               pressed
-                ? "bg-el-raised text-el-ink shadow-[0_0_0_1px_rgb(var(--el-divider))]"
+                ? "bg-el-raised text-el-ink shadow-[0_0_0_1px_rgb(var(--el-control-border))]"
                 : "text-el-muted hover:text-el-ink",
             )}
           >
