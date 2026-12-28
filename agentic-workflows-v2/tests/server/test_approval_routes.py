@@ -195,8 +195,6 @@ def test_approval_routes_do_not_use_shared_worker_thread_pool(
     async def _forbid_to_thread(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError("Approval routes must not use asyncio.to_thread")
 
-    monkeypatch.setattr(asyncio, "to_thread", _forbid_to_thread)
-
     app = create_app()
     with TestClient(app) as client:
         queue: ApprovalQueue = app.state.approval_queue
@@ -215,13 +213,16 @@ def test_approval_routes_do_not_use_shared_worker_thread_pool(
                     break
                 time.sleep(0.01)
 
-            r_get = client.get("/api/runs/run-nopool/approvals")
-            assert r_get.status_code == 200
-            assert len(r_get.json()["approvals"]) == 1
+            with monkeypatch.context() as mp:
+                mp.setattr(asyncio, "to_thread", _forbid_to_thread)
 
-            r_post = client.post(
-                f"/api/runs/run-nopool/approvals/{req.approval_id}",
-                json={"decision": "denied"},
-            )
-            assert r_post.status_code == 200
+                r_get = client.get("/api/runs/run-nopool/approvals")
+                assert r_get.status_code == 200
+                assert len(r_get.json()["approvals"]) == 1
+
+                r_post = client.post(
+                    f"/api/runs/run-nopool/approvals/{req.approval_id}",
+                    json={"decision": "denied"},
+                )
+                assert r_post.status_code == 200
             assert fut.result(timeout=2.0) is ApprovalDecision.DENIED

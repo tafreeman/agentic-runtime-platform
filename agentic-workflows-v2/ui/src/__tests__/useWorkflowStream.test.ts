@@ -291,12 +291,12 @@ describe("useWorkflowStream", () => {
     });
 
     expect(result.current.pendingApprovals).toHaveLength(1);
-    expect(result.current.pendingApprovals[0]?.approval_id).toBe("apr-1");
+    expect(result.current.pendingApprovals?.[0]?.approval_id).toBe("apr-1");
     expect(result.current.stepStates.get("apply_patch")?.needsApproval).toBe(true);
 
     // Approve the tool call
     await act(async () => {
-      await result.current.decideApproval("apr-1", "approved");
+      await result.current.decideApproval?.("apr-1", "approved");
     });
 
     expect(result.current.pendingApprovals).toHaveLength(0);
@@ -359,7 +359,7 @@ describe("useWorkflowStream", () => {
 
     const getCallsBefore = getCalls;
     await act(async () => {
-      await result.current.decideApproval("apr-stale", "denied");
+      await result.current.decideApproval?.("apr-stale", "denied");
       await Promise.resolve();
     });
 
