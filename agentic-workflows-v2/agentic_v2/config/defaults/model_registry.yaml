@@ -29,11 +29,14 @@
 # assumed: it treated GITHUB_TOKEN as a must-not-reach credential alongside the
 # metered providers.
 #
-# The two nvidia: tier ids below show "Free Endpoint: Available" on
-# build.nvidia.com (checked 2026-12-27) but are not in the 14-id inventory that
-# was confirmed by hand (evals/swe_ab/docs/MODEL-INVENTORY-2026-08-27.md), so
-# they are curated paid until a human confirms the free-tier billing. Keeping them paid also keeps AGENTIC_MAX_COST_LANE=free routing for
-# every tier exactly what it was before NIM retired their predecessors.
+# nvidia:z-ai/glm-5.3-flash shows "Free Endpoint: Available" on build.nvidia.com
+# (checked 2026-12-28) but is not in the 14-id inventory that was confirmed by
+# hand (evals/swe_ab/docs/MODEL-INVENTORY-2026-08-27.md), so it is curated paid
+# until a human confirms the free-tier billing. The tier-1 nvidia: id is in that
+# inventory, so AGENTIC_MAX_COST_LANE=free admits it as well as the local tail.
+#
+# Each cloud rung is the newest model in its family that ARP can call, checked
+# against the vendors' model and pricing pages on 2026-12-28.
 version: 1
 
 models:
@@ -67,21 +70,21 @@ models:
   # quarantined by the boot drift check — the NIM catalog is declared under
   # the ``nvidia:`` provider instead (ADR-051).
   #
-  # Replaces nvidia:meta/llama-3.1-8b-instruct, which NIM retired on 2026-08-26
-  # (HTTP 410 Gone, "reached its end of life"). Chat-verified 2026-10-11 through
-  # POST /api/chat under both nvidia: and the openai: alias. Its model card
-  # showed "Free Endpoint: Available" that day; it stays curated paid like the
-  # entry it replaces, so AGENTIC_MAX_COST_LANE=free routing is unchanged.
-  - id: nvidia:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+  # NVIDIA's newest 30B Nemotron, released 2026-08-11 and labelled 1.0-preview.
+  # One of the 14 free endpoints captured on 2026-08-27, when its one cold call
+  # timed out at 60 s; a call on 2026-08-29 answered with thinking turned off.
+  # https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b
+  - id: nvidia:nvidia/nemotron-3.5-lightning-30b-a3b
     provider: nvidia
     tiers: [1]
     capability: fast
     status: active
-    cost_lane: paid
-    price_in: null
-    price_out: null
+    cost_lane: free
+    price_in: 0.0
+    price_out: 0.0
     context_window: null
-  - id: anthropic:claude-haiku-4-5-20251001
+  # Prompts over 100,000 tokens cost five times as much per token.
+  - id: anthropic:claude-haiku-5-5
     provider: anthropic
     tiers: [1]
     capability: fast
@@ -140,9 +143,7 @@ models:
     price_in: null
     price_out: null
     context_window: null
-  # Undated alias: Anthropic dropped the dated ``-20260219`` id from its
-  # /v1/models listing (the boot probe quarantined it on every start).
-  - id: anthropic:claude-sonnet-4-6
+  - id: anthropic:claude-sonnet-5-6
     provider: anthropic
     tiers: [2, 3, 4]
     capability: balanced
@@ -151,7 +152,10 @@ models:
     price_in: null
     price_out: null
     context_window: null
-  - id: ollama:qwen3-coder:30b
+  # A 37 GB download that needs Ollama 0.40.21 or later. There is no Qwen4 coder
+  # model; this general one is the newest Qwen that runs locally.
+  # https://ollama.com/library/qwen4
+  - id: ollama:qwen4:35b-a3b
     provider: ollama
     tiers: [2, 3, 4, 5]
     capability: local
@@ -162,28 +166,19 @@ models:
     context_window: null
 
   # --- tier 4-5: capability escalation (hard problems, deep analysis) ---
-  # Replace gemini-2.5-pro, which Google also shut down on 2026-12-01 and serves
-  # from gemini-3.8-flash. Tier 4 gets the faster model and tier 5 the one Google
-  # recommends for the hardest problems. Both need a paid Gemini API account.
+  # Replaces gemini-2.5-pro, which Google also shut down on 2026-12-01 and serves
+  # from gemini-3.8-flash. It is newer than gemini-4-carbon, costs less per token
+  # and per task, and scores at least as high. It needs a paid Gemini API account.
   - id: gemini:gemini-4-neon
     provider: gemini
-    tiers: [4]
+    tiers: [4, 5]
     capability: reasoning
     status: active
     cost_lane: paid
     price_in: null
     price_out: null
     context_window: null
-  - id: gemini:gemini-4-carbon
-    provider: gemini
-    tiers: [5]
-    capability: reasoning
-    status: active
-    cost_lane: paid
-    price_in: null
-    price_out: null
-    context_window: null
-  - id: anthropic:claude-opus-4-6
+  - id: anthropic:claude-opus-5-6
     provider: anthropic
     tiers: [5]
     capability: reasoning
@@ -242,14 +237,6 @@ models:
     price_out: 0.0
     context_window: null
   - id: nvidia:openai/gpt-oss-20b
-    provider: nvidia
-    tiers: []
-    status: active
-    cost_lane: free
-    price_in: 0.0
-    price_out: 0.0
-    context_window: null
-  - id: nvidia:nvidia/nemotron-3.5-lightning-30b-a3b
     provider: nvidia
     tiers: []
     status: active
@@ -381,7 +368,7 @@ models:
 # Ordered fallback chains per tier. Reconciled from the previously divergent
 # router.DEFAULT_CHAINS (escalating, cloud-only) and langchain._TIER_FALLBACK_CHAINS
 # (flat, +local). Resolution = cloud-capability-first then a local Ollama tail;
-# tiers 4-5 escalate to Gemini 4 and claude-opus-4-6 (ADR-040). The local
+# tiers 4-5 escalate to Gemini 4 Neon and tier 5 to Claude Opus (ADR-040). The local
 # tail is the last candidate get_model_candidates_for_tier returns -- nothing
 # is appended after it, so a failover never crosses back out of the local lane.
 #
@@ -392,29 +379,29 @@ models:
 tiers:
   1:
     - gemini:gemini-3.5-flash-lite
-    - nvidia:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
-    - anthropic:claude-haiku-4-5-20251001
+    - nvidia:nvidia/nemotron-3.5-lightning-30b-a3b
+    - anthropic:claude-haiku-5-5
     - ollama:gemma4:31b
   2:
     - gemini:gemini-helium
     - nvidia:z-ai/glm-5.3-flash
-    - anthropic:claude-sonnet-4-6
-    - ollama:qwen3-coder:30b
+    - anthropic:claude-sonnet-5-6
+    - ollama:qwen4:35b-a3b
   3:
     - gemini:gemini-helium
-    - anthropic:claude-sonnet-4-6
+    - anthropic:claude-sonnet-5-6
     - nvidia:z-ai/glm-5.3-flash
-    - ollama:qwen3-coder:30b
+    - ollama:qwen4:35b-a3b
   4:
     - gemini:gemini-4-neon
-    - anthropic:claude-sonnet-4-6
+    - anthropic:claude-sonnet-5-6
     - nvidia:z-ai/glm-5.3-flash
-    - ollama:qwen3-coder:30b
+    - ollama:qwen4:35b-a3b
   5:
-    - gemini:gemini-4-carbon
-    - anthropic:claude-opus-4-6
+    - gemini:gemini-4-neon
+    - anthropic:claude-opus-5-6
     - nvidia:z-ai/glm-5.3-flash
-    - ollama:qwen3-coder:30b
+    - ollama:qwen4:35b-a3b
 
 # NOTE: named-agent model selection is NOT in this registry. Agents resolve
 # their model via their tier (the chains above); the default_model/fallback_models
@@ -432,4 +419,4 @@ tiers:
 special:
   judge_default: nvidia:z-ai/glm-5.3-flash
   notebooklm_fallback: gemini:gemini-4-neon
-  tier_ultimate_fallback: ollama:qwen3-coder:30b
+  tier_ultimate_fallback: ollama:qwen4:35b-a3b
