@@ -1542,6 +1542,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#post-apirunsrun_idresume" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        POST /api/runs/{run_id}/resume
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ws-wsexecutionrun_id" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3361,6 +3372,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#post-apirunsrun_idresume" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        POST /api/runs/{run_id}/resume
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ws-wsexecutionrun_id" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3734,6 +3756,16 @@ and the settings API never returns secret values.</p>
 <td>Stream run events over SSE</td>
 </tr>
 <tr>
+<td><code>GET</code></td>
+<td><code>/api/runs/{run_id}/resume-plan</code></td>
+<td>Say whether a failed run can resume, and which steps would run again</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/runs/{run_id}/resume</code></td>
+<td>Resume a failed run from the step that failed, as a new run</td>
+</tr>
+<tr>
 <td><code>POST</code></td>
 <td><code>/api/eval/compare</code></td>
 <td>Compare evaluation results</td>
@@ -4023,6 +4055,16 @@ for another tenant's run, returns <code>404</code>.</p>
 every 30 seconds and keeps the stream open. The stream ends after an <code>error</code>
 event, an <code>evaluation_complete</code> event, or a <code>workflow_end</code> event with no
 evaluation pending.</p>
+<h3 id="post-apirunsrun_idresume"><code>POST /api/runs/{run_id}/resume</code><a class="headerlink" href="#post-apirunsrun_idresume" title="Permanent link">&para;</a></h3>
+<p>Starts a new run from the checkpoint taken just before the failed step, so the
+steps before it keep their output and aren't paid for twice. The failed step,
+every step after it, and any step that ran beside it run again. The new run
+keeps the model pack and model override of the original run, unless the optional
+<code>model_override</code> in the body names another model. The original record doesn't
+change, and the new one stores <code>parent_run_id</code>.</p>
+<p>The route returns <code>409</code> when no checkpoint exists or the run is already being
+resumed. Checkpoints are held in the server's memory for LangChain runs only, so
+a run can't resume after a server restart.</p>
 <h3 id="ws-wsexecutionrun_id"><code>WS /ws/execution/{run_id}</code><a class="headerlink" href="#ws-wsexecutionrun_id" title="Permanent link">&para;</a></h3>
 <p>Delivers workflow execution events in real time, so use it instead of SSE when your
 client wants events as they happen and also needs reconnection support. The
@@ -4139,7 +4181,7 @@ with no default value. Code that builds these models from dictionaries must pass
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 18:04:22 UTC">December 28, 2026</span>
   </span>
 
     

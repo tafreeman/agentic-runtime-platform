@@ -3459,14 +3459,18 @@ provenance section shows:</p>
 <li>exact model-pack identity/version and immutable snapshot;</li>
 <li>resolved step model and provider.</li>
 </ul>
+<p>A failed run also offers <strong>Re-run from</strong> the failed step. A sheet first lists the
+output that is kept, the steps that run again, and their models. The button is
+disabled, with the reason beside it, when the server holds no checkpoint for the
+run, for example after a restart.</p>
 <p>The page displays recorded evidence as untrusted text, and the evidence is never
 editable.</p>
 <h2 id="live-execution-liverunid-and-livelatest">Live execution — <code>/live/:runId</code> and <code>/live/latest</code><a class="headerlink" href="#live-execution-liverunid-and-livelatest" title="Permanent link">&para;</a></h2>
 <p>The live page connects to the run WebSocket, reduces duplicate and out-of-order
 events, bounds the event history, and distinguishes transport state from
 workflow state. A terminal run links to its permanent detail page. The interface
-does not present pause, resume, or cancel controls, because the backend has no
-such contract.</p>
+does not present pause or cancel controls, because the backend has no such
+contract. A failed run resumes from its detail page.</p>
 <h2 id="workflows-workflows">Workflows — <code>/workflows</code><a class="headerlink" href="#workflows-workflows" title="Permanent link">&para;</a></h2>
 <p>The workflow registry searches the real registered workflows and links to their
 launch and detail pages. Descriptions, latest-run state, and model-pack status
@@ -3602,7 +3606,7 @@ in
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 17:35:22 UTC">December 28, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 18:04:22 UTC">December 28, 2026</span>
   </span>
 
     
