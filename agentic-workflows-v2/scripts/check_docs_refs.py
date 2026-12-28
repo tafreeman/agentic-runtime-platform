@@ -89,6 +89,7 @@ EXCLUDED_DOCS_TREES: dict[str, str] = {
     # Accepted, superseded and draft ADRs record the repository as it was when
     # each decision was made; many name files that later ADRs removed.
     "docs/adr/": "historical decision records",
+    "agentic-workflows-v2/docs/adr/": "historical decision records",
 }
 # Files inside an excluded tree that are current-facing and stay checked.
 EXCLUDED_TREE_EXCEPTIONS = frozenset({"docs/adr/ADR-INDEX.md"})
