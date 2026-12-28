@@ -148,6 +148,8 @@ class ApprovalRequiredEvent(BaseModel):
     tool_name: str
     call_id: str
     agent_or_step: str | None = None
+    approval_id: str | None = None
+    expires_at: str | None = None
     timestamp: str
 
 
@@ -161,6 +163,7 @@ class ApprovalDecisionEvent(BaseModel):
     decision: str
     provider: str | None = None
     agent_or_step: str | None = None
+    approval_id: str | None = None
     timestamp: str
 
 

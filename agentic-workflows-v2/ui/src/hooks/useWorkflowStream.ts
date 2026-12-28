@@ -1,9 +1,16 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { connectExecutionStream } from "../api/websocket";
+import {
+  ApiRequestError,
+  listRunApprovals,
+  submitApprovalDecision,
+} from "../api/client";
 import type {
+  ApprovalDecisionKind,
   EvaluationCriterionScore,
   EvaluationResult,
   ExecutionEvent,
+  PendingApproval,
   StepStatus,
 } from "../api/types";
 
@@ -18,6 +25,15 @@ export interface StepState {
   output?: Record<string, unknown>;
   error?: string | null;
   modelInferred?: boolean;
+  /** True while a gated tool call in this step is waiting for human approval. */
+  needsApproval?: boolean;
+}
+
+export interface ResolvedApprovalNotice {
+  approvalId: string;
+  toolName: string;
+  stepName?: string | null;
+  state: "denied" | "timed_out";
 }
 
 export interface WorkflowStreamState {
@@ -38,6 +54,19 @@ export interface WorkflowStreamState {
   errorKind?: StreamErrorKind | null;
   /** Re-open the stream after the automatic reconnects were exhausted. */
   reconnect?: () => void;
+  /** Open approval requests currently waiting on a human decision. */
+  pendingApprovals?: PendingApproval[];
+  /** Most recent denied or timed-out approval so the gate can show its resolved line. */
+  resolvedApproval?: ResolvedApprovalNotice | null;
+  /** Approval ID whose POST decision request is currently in flight. */
+  submittingApprovalId?: string | null;
+  /** Submit an approve or deny decision for a pending approval. */
+  decideApproval?: (
+    approvalId: string,
+    decision: ApprovalDecisionKind,
+  ) => Promise<void>;
+  /** Re-fetch open approval requests from the server. */
+  refreshApprovals?: () => Promise<void>;
 }
 
 export type StreamErrorKind = "server" | "connection";
@@ -53,6 +82,35 @@ function normaliseWorkflowTerminalStatus(rawStatus: string): WorkflowStreamState
   return "error";
 }
 
+function syncNeedsApprovalFlags(
+  prev: Map<string, StepState>,
+  approvals: readonly PendingApproval[],
+): Map<string, StepState> {
+  const waitingSteps = new Set<string>();
+  for (const item of approvals) {
+    if (item.step_name) {
+      waitingSteps.add(item.step_name);
+    }
+  }
+
+  let changed = false;
+  const next = new Map(prev);
+  for (const [stepName, state] of next) {
+    const shouldWait = waitingSteps.has(stepName);
+    if (Boolean(state.needsApproval) !== shouldWait) {
+      next.set(stepName, { ...state, needsApproval: shouldWait });
+      changed = true;
+    }
+  }
+  for (const stepName of waitingSteps) {
+    if (!next.has(stepName)) {
+      next.set(stepName, { status: "running", needsApproval: true });
+      changed = true;
+    }
+  }
+  return changed ? next : prev;
+}
+
 export function useWorkflowStream(runId: string | null): WorkflowStreamState {
   const [stepStates, setStepStates] = useState<Map<string, StepState>>(
     new Map()
@@ -63,6 +121,12 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
   const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorKind, setErrorKind] = useState<StreamErrorKind | null>(null);
+  const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
+  const [resolvedApproval, setResolvedApproval] =
+    useState<ResolvedApprovalNotice | null>(null);
+  const [submittingApprovalId, setSubmittingApprovalId] = useState<string | null>(
+    null
+  );
   // Bumped by reconnect() to re-run the connect effect without resetting the
   // run's accumulated state (the server replays its buffer; duplicates are
   // dropped by seenEventsRef below).
@@ -83,108 +147,261 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
     workflowStatusRef.current = workflowStatus;
   }, [workflowStatus]);
 
-  const handleEvent = useCallback((event: ExecutionEvent) => {
-    const eventIdentity = JSON.stringify(event);
-    if (seenEventsRef.current.has(eventIdentity)) return;
-    seenEventsRef.current.add(eventIdentity);
-    setEvents((prev) => [...prev, event]);
+  const runIdRef = useRef(runId);
+  useEffect(() => {
+    runIdRef.current = runId;
+  }, [runId]);
 
-    switch (event.type) {
-      case "workflow_start":
-        setWorkflowStatus("running");
-        break;
-
-      case "step_start":
-        setStepStates((prev) => {
-          const next = new Map(prev);
-          next.set(event.step, {
-            status: "running",
-            startTime: event.timestamp,
-            input: event.input ?? undefined,
-          });
-          return next;
-        });
-        break;
-
-      case "step_end":
-        setStepStates((prev) => {
-          const next = new Map(prev);
-          next.set(event.step, {
-            // Wire schema types `status` as string; the server populates it
-            // from the StepStatus enum. Coerce at the boundary.
-            status: event.status as StepStatus,
-            durationMs: event.duration_ms,
-            modelUsed: event.model_used ?? undefined,
-            tokensUsed: event.tokens_used ?? undefined,
-            tier: event.tier,
-            input: event.input ?? undefined,
-            output: event.output ?? undefined,
-            error: event.error,
-          });
-          return next;
-        });
-        break;
-
-      case "step_complete":
-      case "step_error":
-        setStepStates((prev) => {
-          const next = new Map(prev);
-          next.set(event.step, {
-            status:
-              event.type === "step_error"
-                ? "failed"
-                : ((event.status ?? "success") as StepStatus),
-            durationMs: event.duration_ms,
-            modelUsed: event.model_used ?? undefined,
-            tokensUsed: event.tokens_used ?? undefined,
-            tier: event.tier,
-            input: event.input ?? undefined,
-            output: event.output ?? event.outputs ?? undefined,
-            error: event.error ?? null,
-          });
-          return next;
-        });
-        break;
-
-      case "workflow_end":
-        setWorkflowStatus(normaliseWorkflowTerminalStatus(event.status));
-        break;
-
-      case "evaluation_start":
-        setWorkflowStatus("evaluating");
-        break;
-
-      case "evaluation_complete":
-        // Wire schema types `criteria` as an array of unknown dicts (Pydantic
-        // `list[dict[str, Any]]`) and marks defaulted fields (`passed`,
-        // `pass_threshold`) as optional at the JSON Schema level. The server
-        // always populates them — coerce/default at the boundary.
-        setEvaluation({
-          enabled: true,
-          rubric: event.rubric,
-          criteria: (event.criteria ?? []) as unknown as EvaluationCriterionScore[],
-          overall_score: event.overall_score,
-          weighted_score: event.weighted_score,
-          grade: event.grade,
-          passed: event.passed ?? false,
-          pass_threshold: event.pass_threshold ?? 70,
-          judge_skipped: event.judge_skipped,
-          judge_skip_reason: event.judge_skip_reason,
-          expected_text_present: event.expected_text_present,
-          generated_at: event.timestamp,
-        });
-        setWorkflowStatus((prev) => (prev === "failed" ? prev : "completed"));
-        break;
-
-      case "error":
-        setError(event.error);
-        setErrorKind("server");
-        setWorkflowStatus("error");
-        break;
+  const refreshApprovals = useCallback(async () => {
+    const activeRunId = runIdRef.current;
+    if (!activeRunId) return;
+    try {
+      const response = await listRunApprovals(activeRunId);
+      // Ignore stale responses if runId changed while in flight.
+      if (runIdRef.current !== activeRunId) return;
+      const items = Array.isArray(response?.approvals) ? response.approvals : [];
+      setPendingApprovals(items);
+      setStepStates((prev) => syncNeedsApprovalFlags(prev, items));
+    } catch {
+      // Best-effort sync: runs without the queue enabled or completed runs may
+      // return 404 or fail in offline unit tests without breaking the stream.
     }
   }, []);
 
-  // A new run id starts from a clean slate.
+  const handleEvent = useCallback(
+    (event: ExecutionEvent) => {
+      const eventIdentity = JSON.stringify(event);
+      if (seenEventsRef.current.has(eventIdentity)) return;
+      seenEventsRef.current.add(eventIdentity);
+      setEvents((prev) => [...prev, event]);
+
+      switch (event.type) {
+        case "workflow_start":
+          setWorkflowStatus("running");
+          break;
+
+        case "step_start":
+          setStepStates((prev) => {
+            const next = new Map(prev);
+            next.set(event.step, {
+              status: "running",
+              startTime: event.timestamp,
+              input: event.input ?? undefined,
+              needsApproval: false,
+            });
+            return next;
+          });
+          break;
+
+        case "step_end":
+          setStepStates((prev) => {
+            const next = new Map(prev);
+            next.set(event.step, {
+              // Wire schema types `status` as string; the server populates it
+              // from the StepStatus enum. Coerce at the boundary.
+              status: event.status as StepStatus,
+              durationMs: event.duration_ms,
+              modelUsed: event.model_used ?? undefined,
+              tokensUsed: event.tokens_used ?? undefined,
+              tier: event.tier,
+              input: event.input ?? undefined,
+              output: event.output ?? undefined,
+              error: event.error,
+              needsApproval: false,
+            });
+            return next;
+          });
+          break;
+
+        case "step_complete":
+        case "step_error":
+          setStepStates((prev) => {
+            const next = new Map(prev);
+            next.set(event.step, {
+              status:
+                event.type === "step_error"
+                  ? "failed"
+                  : ((event.status ?? "success") as StepStatus),
+              durationMs: event.duration_ms,
+              modelUsed: event.model_used ?? undefined,
+              tokensUsed: event.tokens_used ?? undefined,
+              tier: event.tier,
+              input: event.input ?? undefined,
+              output: event.output ?? event.outputs ?? undefined,
+              error: event.error ?? null,
+              needsApproval: false,
+            });
+            return next;
+          });
+          break;
+
+        case "approval_required": {
+          const approvalId = event.approval_id ?? event.call_id;
+          const stepName = event.agent_or_step ?? null;
+          setResolvedApproval(null);
+          setPendingApprovals((prev) => {
+            if (prev.some((item) => item.approval_id === approvalId)) {
+              return prev;
+            }
+            const placeholder: PendingApproval = {
+              approval_id: approvalId,
+              run_id: event.run_id,
+              tool_name: event.tool_name,
+              call_id: event.call_id,
+              step_name: stepName,
+              arguments: {},
+              arguments_truncated: false,
+              truncated_keys: [],
+              created_at: event.timestamp,
+              expires_at: event.expires_at ?? null,
+            };
+            const next = [...prev, placeholder];
+            setStepStates((stepPrev) => syncNeedsApprovalFlags(stepPrev, next));
+            return next;
+          });
+          if (stepName) {
+            setStepStates((prev) => {
+              const next = new Map(prev);
+              const existing = next.get(stepName);
+              next.set(stepName, {
+                ...(existing ?? { status: "running" as StepStatus }),
+                needsApproval: true,
+              });
+              return next;
+            });
+          }
+          // Fetch full masked arguments and deadline from the authenticated route.
+          void refreshApprovals();
+          break;
+        }
+
+        case "approval_decision": {
+          const decidedId = event.approval_id ?? event.call_id;
+          setPendingApprovals((prev) => {
+            const next = prev.filter(
+              (item) =>
+                item.approval_id !== decidedId && item.call_id !== event.call_id
+            );
+            setStepStates((stepPrev) => syncNeedsApprovalFlags(stepPrev, next));
+            return next;
+          });
+          setSubmittingApprovalId((prev) => (prev === decidedId ? null : prev));
+          const normalized = event.decision.trim().toLowerCase();
+          if (normalized === "denied" || normalized === "timed_out") {
+            setResolvedApproval({
+              approvalId: decidedId,
+              toolName: event.tool_name,
+              stepName: event.agent_or_step ?? null,
+              state: normalized === "timed_out" ? "timed_out" : "denied",
+            });
+          } else {
+            setResolvedApproval(null);
+          }
+          break;
+        }
+
+        case "workflow_end":
+          setPendingApprovals([]);
+          setStepStates((prev) => syncNeedsApprovalFlags(prev, []));
+          setWorkflowStatus(normaliseWorkflowTerminalStatus(event.status));
+          break;
+
+        case "evaluation_start":
+          setWorkflowStatus("evaluating");
+          break;
+
+        case "evaluation_complete":
+          // Wire schema types `criteria` as an array of unknown dicts (Pydantic
+          // `list[dict[str, Any]]`) and marks defaulted fields (`passed`,
+          // `pass_threshold`) as optional at the JSON Schema level. The server
+          // always populates them — coerce/default at the boundary.
+          setEvaluation({
+            enabled: true,
+            rubric: event.rubric,
+            criteria: (event.criteria ?? []) as unknown as EvaluationCriterionScore[],
+            overall_score: event.overall_score,
+            weighted_score: event.weighted_score,
+            grade: event.grade,
+            passed: event.passed ?? false,
+            pass_threshold: event.pass_threshold ?? 70,
+            judge_skipped: event.judge_skipped,
+            judge_skip_reason: event.judge_skip_reason,
+            expected_text_present: event.expected_text_present,
+            generated_at: event.timestamp,
+          });
+          setWorkflowStatus((prev) => (prev === "failed" ? prev : "completed"));
+          break;
+
+        case "error":
+          setError(event.error);
+          setErrorKind("server");
+          setWorkflowStatus("error");
+          break;
+      }
+    },
+    [refreshApprovals]
+  );
+
+  const decideApproval = useCallback(
+    async (approvalId: string, decision: ApprovalDecisionKind) => {
+      const activeRunId = runIdRef.current;
+      if (!activeRunId) return;
+
+      const target = pendingApprovals.find(
+        (item) => item.approval_id === approvalId
+      );
+      setSubmittingApprovalId(approvalId);
+      try {
+        await submitApprovalDecision(activeRunId, approvalId, decision);
+        setPendingApprovals((prev) => {
+          const next = prev.filter((item) => item.approval_id !== approvalId);
+          setStepStates((stepPrev) => syncNeedsApprovalFlags(stepPrev, next));
+          return next;
+        });
+        if (decision === "denied") {
+          setResolvedApproval({
+            approvalId,
+            toolName: target?.tool_name ?? "tool",
+            stepName: target?.step_name ?? null,
+            state: "denied",
+          });
+        } else {
+          setResolvedApproval(null);
+        }
+      } catch (err) {
+        if (err instanceof ApiRequestError && err.status === 409) {
+          const detailObj =
+            typeof err.detail === "object" && err.detail !== null
+              ? (err.detail as { status?: string; tool_name?: string })
+              : null;
+          const resolvedStatus = detailObj?.status;
+          setPendingApprovals((prev) => {
+            const next = prev.filter((item) => item.approval_id !== approvalId);
+            setStepStates((stepPrev) => syncNeedsApprovalFlags(stepPrev, next));
+            return next;
+          });
+          if (resolvedStatus !== "approved") {
+            setResolvedApproval({
+              approvalId,
+              toolName: detailObj?.tool_name ?? target?.tool_name ?? "tool",
+              stepName: target?.step_name ?? null,
+              state: resolvedStatus === "timed_out" ? "timed_out" : "denied",
+            });
+          } else {
+            setResolvedApproval(null);
+          }
+          void refreshApprovals();
+        } else {
+          void refreshApprovals();
+        }
+      } finally {
+        setSubmittingApprovalId((prev) => (prev === approvalId ? null : prev));
+      }
+    },
+    [pendingApprovals, refreshApprovals]
+  );
+
+  // A new run id starts from a clean slate and fetches any open approvals.
   useEffect(() => {
     if (!runId) return;
     setStepStates(new Map());
@@ -194,12 +411,19 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
     setWorkflowStatus("connecting");
     setError(null);
     setErrorKind(null);
-  }, [runId]);
+    setPendingApprovals([]);
+    setResolvedApproval(null);
+    setSubmittingApprovalId(null);
+    void refreshApprovals();
+  }, [runId, refreshApprovals]);
 
   useEffect(() => {
     if (!runId) return;
 
     connectionRef.current = connectExecutionStream(runId, handleEvent, {
+      onOpen: () => {
+        void refreshApprovals();
+      },
       onRetriesExhausted: () => {
         const current = workflowStatusRef.current;
         // A finished run also closes the socket — don't overwrite a terminal
@@ -215,7 +439,7 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
     return () => {
       connectionRef.current?.close();
     };
-  }, [runId, handleEvent, connectAttempt]);
+  }, [runId, handleEvent, connectAttempt, refreshApprovals]);
 
   const reconnect = useCallback(() => {
     setError(null);
@@ -232,5 +456,10 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
     error,
     errorKind,
     reconnect,
+    pendingApprovals,
+    resolvedApproval,
+    submittingApprovalId,
+    decideApproval,
+    refreshApprovals,
   };
 }

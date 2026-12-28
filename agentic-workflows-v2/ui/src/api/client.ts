@@ -2,6 +2,9 @@ import { assertShape, validateSchema } from "./responseShape";
 import { stepResultSchema } from "./step_result.schema.generated";
 import type {
   AgentInfo,
+  ApprovalDecisionKind,
+  ApprovalDecisionResponse,
+  ApprovalListResponse,
   ChatRequest,
   ChatStreamEvent,
   DAGResponse,
@@ -72,10 +75,30 @@ function resolveRequestUrl(url: string): string {
     : url;
 }
 
+/** Structured HTTP error carrying status code and optional parsed JSON detail. */
+export class ApiRequestError extends Error {
+  readonly status: number;
+  readonly detail: unknown;
+
+  constructor(status: number, message: string, detail?: unknown) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
 /** Canonical `API {status}: {text}` error for a failed HTTP response. */
-async function toApiError(res: Response): Promise<Error> {
+async function toApiError(res: Response): Promise<ApiRequestError> {
   const text = await res.text().catch(() => res.statusText);
-  return new Error(`API ${res.status}: ${text}`);
+  let detail: unknown;
+  try {
+    const parsed = JSON.parse(text) as { detail?: unknown };
+    detail = parsed?.detail;
+  } catch {
+    detail = text;
+  }
+  return new ApiRequestError(res.status, `API ${res.status}: ${text}`, detail);
 }
 
 async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
@@ -804,4 +827,29 @@ export function deleteHardwareOverride(): Promise<HardwareOverrideClearResponse>
   return fetchJSON(`${BASE}/model-finder/profile-override`, {
     method: "DELETE",
   });
+}
+
+// ---------------------------------------------------------------------------
+// Live run tool approvals — /api/runs/{run_id}/approvals (ADR-067)
+// ---------------------------------------------------------------------------
+
+/** List pending tool-call approval requests for a live run. */
+export function listRunApprovals(runId: string): Promise<ApprovalListResponse> {
+  return fetchJSON(`${BASE}/runs/${encodeURIComponent(runId)}/approvals`);
+}
+
+/** Submit an approve or deny decision for a waiting tool call. */
+export function submitApprovalDecision(
+  runId: string,
+  approvalId: string,
+  decision: ApprovalDecisionKind,
+): Promise<ApprovalDecisionResponse> {
+  return fetchJSON(
+    `${BASE}/runs/${encodeURIComponent(runId)}/approvals/${encodeURIComponent(approvalId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision }),
+    },
+  );
 }

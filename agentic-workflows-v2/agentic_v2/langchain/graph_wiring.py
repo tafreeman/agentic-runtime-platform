@@ -210,12 +210,15 @@ def _build_tier0_node(step: StepConfig, trace: TraceAdapter) -> Any:
             )
         trace.emit_step_start(step.name, run_id, resolved_inputs)
 
+        from ..governance.approval import approval_context
+
         updated = {**state, "context": ctx}
-        if deterministic_fn:
-            result = deterministic_fn(updated)
-        else:
-            # Unknown tier0 agent — noop
-            result = {"context": ctx}
+        with approval_context(run_id=run_id or None, step_name=step.name):
+            if deterministic_fn:
+                result = deterministic_fn(updated)
+            else:
+                # Unknown tier0 agent — noop
+                result = {"context": ctx}
 
         # Move step outputs from __current__ into named step
         step_outputs = result.get("steps", {}).get("__current__", {}).get("outputs", {})
@@ -566,6 +569,7 @@ def _build_llm_node(
                 return any(key in parsed for key in declared_keys)
 
         from ..engine.tool_recording import recording_step
+        from ..governance.approval import approval_context
 
         callbacks = config.get("callbacks") if isinstance(config, dict) else None
         invoke_config: dict[str, Any] | None = (
@@ -577,7 +581,9 @@ def _build_llm_node(
             else None
         )
 
-        with recording_step(step.name):
+        with recording_step(step.name), approval_context(
+            run_id=run_id or None, step_name=step.name
+        ):
             outcome = _invoke_with_failover(
                 step,
                 task_description,

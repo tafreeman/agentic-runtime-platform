@@ -14,6 +14,10 @@ export function connectExecutionStream(
     retryDelayMs?: number;
     pathPrefix?: string;
     /**
+     * Called whenever the WebSocket opens (initial connect and reconnects).
+     */
+    onOpen?: () => void;
+    /**
      * Called once when the socket closes after all reconnect attempts are
      * exhausted. Lets the caller surface a "connection lost" state instead of
      * leaving a stale view that looks like it is still streaming.
@@ -26,6 +30,7 @@ export function connectExecutionStream(
     maxRetries = 5,
     retryDelayMs = 1000,
     pathPrefix = "execution",
+    onOpen,
     onRetriesExhausted,
   } = options;
   let ws: WebSocket | null = null;
@@ -50,6 +55,7 @@ export function connectExecutionStream(
 
     ws.onopen = () => {
       retries = 0;
+      onOpen?.();
     };
 
     ws.onmessage = (evt) => {

@@ -924,3 +924,42 @@ class DatasetSampleDetailResponse(BaseModel):
     sample: dict[str, Any] = {}
     dataset_meta: dict[str, Any] = {}
     workflow_preview: dict[str, Any] | None = None
+
+
+class PendingApprovalItem(BaseModel):
+    """One waiting tool-call approval request returned by the approvals API."""
+
+    approval_id: str
+    run_id: str
+    tool_name: str
+    call_id: str
+    step_name: str | None = None
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    arguments_truncated: bool = False
+    truncated_keys: list[str] = Field(default_factory=list)
+    created_at: str
+    expires_at: str | None = None
+
+
+class ApprovalListResponse(BaseModel):
+    """Response payload for ``GET /api/runs/{run_id}/approvals``."""
+
+    run_id: str
+    approvals: list[PendingApprovalItem] = Field(default_factory=list)
+
+
+class ApprovalDecisionRequest(BaseModel):
+    """Request body for ``POST /api/runs/{run_id}/approvals/{approval_id}``."""
+
+    decision: Literal["approved", "denied"]
+
+
+class ApprovalDecisionResponse(BaseModel):
+    """Response payload for ``POST /api/runs/{run_id}/approvals/{approval_id}``."""
+
+    approval_id: str
+    run_id: str
+    tool_name: str | None = None
+    step_name: str | None = None
+    decision: Literal["approved", "denied"]
+

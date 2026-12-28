@@ -553,7 +553,11 @@ async def _execute_run(
             "timestamp": datetime.now(UTC).isoformat(),
         },
     )
-    with model_pack_routing(model_pack):
+    from ..governance.approval import approval_context
+
+    with model_pack_routing(model_pack), approval_context(
+        run_id=run_id, tenant_id=tenant_id
+    ):
         # Pack tier chains are read at graph-compile time, so a run with
         # an active pack must bypass the shared compiled-graph cache
         # (same rule as model_override): the pack-blind cache is neither

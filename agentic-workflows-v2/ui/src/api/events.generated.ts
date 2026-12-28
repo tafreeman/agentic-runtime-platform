@@ -162,7 +162,9 @@ export interface EvaluationCompleteEvent {
  */
 export interface ApprovalRequiredEvent {
   agent_or_step?: string | null;
+  approval_id?: string | null;
   call_id: string;
+  expires_at?: string | null;
   run_id: string;
   timestamp: string;
   tool_name: string;
@@ -173,6 +175,7 @@ export interface ApprovalRequiredEvent {
  */
 export interface ApprovalDecisionEvent {
   agent_or_step?: string | null;
+  approval_id?: string | null;
   call_id: string;
   decision: string;
   provider?: string | null;
