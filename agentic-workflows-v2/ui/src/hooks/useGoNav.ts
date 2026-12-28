@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { getCharacterShortcutKey } from "../components/el/keyboardGuards";
 
 /** How long a leading `g` stays "armed" waiting for its second key. */
 const GO_SEQUENCE_WINDOW_MS = 1500;
@@ -28,26 +29,11 @@ export const GO_TARGETS: Readonly<Record<string, GoTarget>> = {
   s: { path: "/models?tab=providers" },
 };
 
-/** Returns true if a text-entry element currently has focus. */
-function isInputFocused(): boolean {
-  const el = document.activeElement;
-  if (!el || el === document.body || el === document.documentElement) {
-    return false;
-  }
-  const tag = el.tagName.toLowerCase();
-  return (
-    tag === "input" ||
-    tag === "textarea" ||
-    tag === "select" ||
-    (el as HTMLElement).isContentEditable
-  );
-}
-
 /**
  * Binds the global `g` + key navigation sequence. Mount once (in App, inside
- * the router). Suppressed while typing in an input and for modifier-key
- * combos; an unrecognised second key disarms the sequence so ordinary typing
- * is never hijacked.
+ * the router). Routed through the shared character shortcut guard so typing
+ * targets, overlays, and the user's shortcut preference (`single`, `modifier`,
+ * or `off`) apply consistently.
  */
 export function useGoNav(): void {
   const navigate = useNavigate();
@@ -55,12 +41,14 @@ export function useGoNav(): void {
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {
-      if (e.ctrlKey || e.altKey || e.metaKey || isInputFocused()) return;
+      const rawKey = getCharacterShortcutKey(e);
+      if (!rawKey) return;
 
-      const key = e.key.toLowerCase();
+      const key = rawKey.toLowerCase();
       const now = Date.now();
 
       if (key === "g") {
+        if (e.altKey && e.shiftKey) e.preventDefault();
         armedUntil.current = now + GO_SEQUENCE_WINDOW_MS;
         return;
       }

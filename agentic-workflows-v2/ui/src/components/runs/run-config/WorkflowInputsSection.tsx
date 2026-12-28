@@ -232,13 +232,16 @@ export function WorkflowInputsSection({
         const fieldClass = `w-full ${CONTROL_CLASS}`;
 
         return (
-          <label key={input.name} htmlFor={id} className="block">
-            <span className={`mb-1 block ${FIELD_LABEL_CLASS}`}>
+          <div key={input.name}>
+            <label
+              htmlFor={id}
+              className={`mb-1 block ${FIELD_LABEL_CLASS}`}
+            >
               {input.name}
               {input.required ? (
                 <span className="text-el-danger"> *</span>
               ) : null}
-            </span>
+            </label>
             <WorkflowInputControl
               id={id}
               input={input}
@@ -249,7 +252,7 @@ export function WorkflowInputsSection({
               onFile={(file) => onFileSelect(input.name, file)}
               onClearFile={() => onClearFile(input.name)}
             />
-          </label>
+          </div>
         );
       })}
     </div>

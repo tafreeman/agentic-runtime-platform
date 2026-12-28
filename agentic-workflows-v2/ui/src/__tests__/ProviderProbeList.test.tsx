@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import type { ModelProbeResponse } from "../api/types";
 import ProviderProbeList from "../components/models/ProviderProbeList";
+import { expectLabelInName } from "./a11yLabelInName";
 
 // Keep the list off the network: the health check is only read for the
 // disabled-load hint, which these tests do not exercise.
@@ -245,5 +246,17 @@ describe("ProviderProbeList free and local filter", () => {
     expect(toggle()).toBeDisabled();
     expect(toggle()).toHaveAttribute("aria-pressed", "false");
     expect(count()).toHaveTextContent("5 / 5 models");
+  });
+
+  it("keeps ProbedModelRow controls compliant with WCAG 2.2 SC 2.5.3 Label in Name", () => {
+    const { container } = renderList();
+    expandProvider("anthropic");
+
+    expect(
+      screen.getByRole("button", {
+        name: "Chat with anthropic:claude-sonnet in playground",
+      }),
+    ).toBeInTheDocument();
+    expectLabelInName(container);
   });
 });

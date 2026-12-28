@@ -1,3 +1,5 @@
+import { LiveStatus } from "../../el/LiveStatus";
+
 /** Filter toggle: 40px tall to match the search field beside it. */
 const FILTER_TOGGLE =
   "focus-ring flex h-10 flex-none items-center rounded-md border px-3 font-mono text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50";
@@ -49,14 +51,17 @@ export default function ProbeFilterToolbar({
       </button>
       {/* One count line: with the filter on it states the filtered total
           rather than stacking a second "x / y" beside it. */}
-      <span
+      <LiveStatus
+        as="span"
+        tone="status"
+        atomic
         data-testid="catalog-search-count"
         className="text-xs text-el-muted"
       >
         {priceFilterActive
           ? `Showing ${filteredCount} of ${totalCount} models`
           : `${filteredCount} / ${totalCount} models`}
-      </span>
+      </LiveStatus>
     </div>
   );
 }

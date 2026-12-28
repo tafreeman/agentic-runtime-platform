@@ -270,11 +270,7 @@ export function TierLanes({
 
   return (
     <div className={className} {...rest}>
-      <div
-        role="list"
-        aria-label={ariaLabel ?? `Steps by capability tier over wall clock, ${describeScale(scale)}`}
-        className="relative bg-el-graph-canvas"
-      >
+      <div className="relative bg-el-graph-canvas">
         <div aria-hidden="true" className="grid h-9 grid-cols-[168px_minmax(0,1fr)] border-b border-el-divider bg-el-surface max-[760px]:hidden">
           <div />
           <div className="relative text-xs/9 text-el-faint tabular-nums">
@@ -289,31 +285,42 @@ export function TierLanes({
             ))}
           </div>
         </div>
-        {lanes.map(({ tier, items }) => (
-          <Lane
-            key={tier ?? "unknown"}
-            tier={tier}
-            capability={tier === null ? undefined : capabilities?.[tier]}
-            items={items}
-            divisions={scale.divisions}
-            selectedId={selectedId}
-            onSelect={onSelect}
-          />
-        ))}
-        {cold.length > 0 ? <ColdLane tiers={cold} reason={coldReason} /> : null}
+        <div
+          role="list"
+          aria-label={ariaLabel ?? `Steps by capability tier over wall clock, ${describeScale(scale)}`}
+        >
+          {lanes.map(({ tier, items }) => (
+            <Lane
+              key={tier ?? "unknown"}
+              tier={tier}
+              capability={tier === null ? undefined : capabilities?.[tier]}
+              items={items}
+              divisions={scale.divisions}
+              selectedId={selectedId}
+              onSelect={onSelect}
+            />
+          ))}
+          {cold.length > 0 ? <ColdLane tiers={cold} reason={coldReason} /> : null}
+        </div>
         {cascade === null ? null : (
-          <div className="pointer-events-none absolute top-9 right-0 bottom-0 left-[168px] max-[760px]:hidden">
-            <div className="absolute inset-y-0 w-0.5 bg-el-accent" style={{ left: `${cascade}%` }}>
-              <span
-                className={cn(
-                  "absolute top-1.5 bg-el-graph-canvas px-1 text-xs/4 font-semibold whitespace-nowrap text-el-accent-strong",
-                  cascade > 50 ? "right-2" : "left-2",
-                )}
-              >
-                Cascade at {formatDuration(cascadeMs)}
-              </span>
+          <>
+            <p className="sr-only">Cascade at {formatDuration(cascadeMs)}</p>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-9 right-0 bottom-0 left-[168px] max-[760px]:hidden"
+            >
+              <div className="absolute inset-y-0 w-0.5 bg-el-accent" style={{ left: `${cascade}%` }}>
+                <span
+                  className={cn(
+                    "absolute top-1.5 bg-el-graph-canvas px-1 text-xs/4 font-semibold whitespace-nowrap text-el-accent-strong",
+                    cascade > 50 ? "right-2" : "left-2",
+                  )}
+                >
+                  Cascade at {formatDuration(cascadeMs)}
+                </span>
+              </div>
             </div>
-          </div>
+          </>
         )}
       </div>
       {held.length > 0 ? (

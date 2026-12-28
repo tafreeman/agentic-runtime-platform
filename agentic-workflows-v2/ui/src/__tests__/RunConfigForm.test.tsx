@@ -338,7 +338,9 @@ describe("RunConfigForm", () => {
     expect(thumb.src).toMatch(/^data:image\/png/);
 
     // Removing the file clears the submitted value and the chip.
-    fireEvent.click(screen.getByRole("button", { name: "remove photo" }));
+    const removeButton = screen.getByRole("button", { name: "remove photo" });
+    expect(removeButton.closest("label")).toBeNull();
+    fireEvent.click(removeButton);
     await waitFor(() => {
       const lastCall = onChange.mock.calls.at(-1)?.[0];
       expect(lastCall.inputValues.photo).toBe("");

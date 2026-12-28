@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import {
   EmptyRow,
   GroupCaption,
+  RowSelectedContext,
   SkeletonRows,
   cellClass,
   groupRows,
@@ -28,7 +29,7 @@ export interface DataTableProps<Row> {
    * in order; a caption is added whenever the label changes.
    */
   groupBy?: (row: Row) => string;
-  /** The open row: `aria-selected`, tint and a 3px select rail. */
+  /** The open row: `data-selected`, tint and a 3px select rail. */
   selectedKey?: string | null;
   /** Enter on the cursor row, or a click on the row outside its links. */
   onRowActivate?: (row: Row) => void;
@@ -87,22 +88,24 @@ function DataRow<Row>({
     <tr
       ref={cursor.rowRef(rowKey)}
       tabIndex={-1}
-      aria-selected={selected ? true : undefined}
+      data-selected={selected ? "true" : undefined}
       data-cursor={isCursor ? "true" : undefined}
       onClick={onClick}
       onFocus={() => cursor.select(rowKey)}
       className={rowClass({ hover: !ledger, stack, interactive: Boolean(onActivate) })}
     >
-      {columns.map((col) => (
-        <td key={col.id} className={cellClass(col, ledger, stack)}>
-          {stack && col.stackLabel ? (
-            <span className="mr-2 hidden text-xs text-el-muted max-[760px]:inline">
-              {col.stackLabel}
-            </span>
-          ) : null}
-          {col.cell(row)}
-        </td>
-      ))}
+      <RowSelectedContext.Provider value={selected}>
+        {columns.map((col) => (
+          <td key={col.id} className={cellClass(col, ledger, stack)}>
+            {stack && col.stackLabel ? (
+              <span className="mr-2 hidden text-xs text-el-muted max-[760px]:inline">
+                {col.stackLabel}
+              </span>
+            ) : null}
+            {col.cell(row)}
+          </td>
+        ))}
+      </RowSelectedContext.Provider>
     </tr>
   );
 }

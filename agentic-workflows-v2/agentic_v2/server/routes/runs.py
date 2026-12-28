@@ -81,15 +81,20 @@ async def list_runs(
     """List past workflow runs with summary data."""
     tenant_logger = _tenant_run_logger(tenant)
     results = tenant_logger.list_run_summaries(workflow_name=workflow, limit=limit)
-    for item in results:
-        await _audit_data_accessed(
-            request,
-            tenant,
-            "run.list",
-            run_id=(
-                item.get("run_id") if isinstance(item.get("run_id"), str) else None
-            ),
-        )
+    run_ids = [
+        item["run_id"] for item in results if isinstance(item.get("run_id"), str)
+    ]
+    await _audit_data_accessed(
+        request,
+        tenant,
+        "run.list",
+        metadata={
+            "count": len(results),
+            "run_ids": run_ids,
+            "limit": limit,
+            "workflow": workflow,
+        },
+    )
     return results
 
 
@@ -577,9 +582,14 @@ async def _audit_data_accessed(
     target_type: str,
     *,
     run_id: str | None = None,
+    metadata: dict[str, Any] | None = None,
 ) -> None:
     from ..audit_log import audit_request_event
 
+    event_metadata: dict[str, Any] = {
+        **(metadata or {}),
+        "tenant_source": tenant.source,
+    }
     await audit_request_event(
         request,
         "data.accessed",
@@ -587,7 +597,7 @@ async def _audit_data_accessed(
         target={"type": target_type},
         run_id=run_id,
         tenant_id=tenant.tenant_id,
-        metadata={"tenant_source": tenant.source},
+        metadata=event_metadata,
     )
 
 

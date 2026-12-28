@@ -169,7 +169,7 @@ export default function ProbedModelRow({
       )}
       <button
         type="button"
-        aria-label={`Open ${model.id} in playground`}
+        aria-label={`Chat with ${model.id} in playground`}
         data-testid={`open-in-playground-${model.id}`}
         onClick={() => onOpenInPlayground(model.id)}
         className={ROW_ACTION}
