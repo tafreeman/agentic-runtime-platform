@@ -11,7 +11,7 @@ Implements a three-stage scoring pipeline:
 2. **Criterion evaluation** (:func:`_compute_criterion_score`) -- per-criterion
    raw scores (0--100) computed from workflow execution signals (success rate,
    text overlap, step failures, duration, output richness).  Each criterion
-   is then normalized via :mod:`~agentic_v2.server.normalization` and
+   is then normalized via :mod:`~agentic_v2.evaluation.normalization` and
    optionally adjusted for sample size.
 
 3. **Aggregation and grading** (:func:`score_workflow_result_impl`) --

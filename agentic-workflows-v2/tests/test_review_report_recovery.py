@@ -26,12 +26,12 @@ from typing import Any
 import pytest
 
 from agentic_v2.artifact_contracts import validate_non_empty
-from agentic_v2.engine.llm_output_parsing import (
+from agentic_v2.langchain.graph_wiring import parse_step_outputs
+from agentic_v2.llm_output_parsing import (
     _repair_json_object,
     parse_llm_json_output,
     parse_sentinel_output,
 )
-from agentic_v2.langchain.graph_wiring import parse_step_outputs
 
 # Declared outputs of fullstack_generation.yaml's review_code step.
 REVIEW_OUTPUT_KEYS = [

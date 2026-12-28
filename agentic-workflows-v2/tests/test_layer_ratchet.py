@@ -62,6 +62,7 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("adapters", "langchain"),
         ("adapters", "workflows"),  # against order: see _AGAINST_ORDER_IMPORTS
         ("agents", "contracts"),
+        ("agents", "core"),
         ("agents", "engine"),
         ("agents", "integrations"),
         ("agents", "models"),
@@ -111,6 +112,7 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("langchain", "engine"),
         ("langchain", "install_hints"),
         ("langchain", "integrations"),
+        ("langchain", "llm_output_parsing"),
         ("langchain", "middleware"),
         ("langchain", "models"),
         ("langchain", "prompts"),
@@ -132,7 +134,6 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("server", "contracts"),
         ("server", "core"),
         ("server", "engine"),
-        ("server", "evaluation"),
         ("server", "install_hints"),
         ("server", "integrations"),
         ("server", "langchain"),

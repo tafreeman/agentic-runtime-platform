@@ -17,12 +17,12 @@ from agentic_v2.langchain.model_builders import (
     build_azure_foundry_model,
     build_azure_model,
 )
-from agentic_v2.langchain.model_utils import PROVIDER_ENV_KEYS, is_provider_available
 from agentic_v2.langchain.models import (
     _KNOWN_PREFIXES,
     _PREFIX_BUILDERS,
     get_chat_model,
 )
+from agentic_v2.models.model_utils import PROVIDER_ENV_KEYS, is_provider_available
 
 pytest.importorskip("langchain_openai")
 

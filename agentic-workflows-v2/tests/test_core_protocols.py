@@ -2,18 +2,16 @@
 
 Verifies:
 - All existing executors satisfy ``ExecutionEngine`` via structural subtyping.
-- Protocols are importable from both ``core/`` (canonical) and ``engine/``
-  (backward-compat shim).
-- New Protocols (AgentProtocol, ToolProtocol, MemoryStore) have correct shape.
+- New Protocols (AgentProtocol, ToolProtocol, MemoryStoreProtocol) have correct shape.
 - Negative cases: classes that DON'T match the protocol fail isinstance checks.
 """
 
 from __future__ import annotations
 
+from agentic_v2.core.memory import MemoryStoreProtocol
 from agentic_v2.core.protocols import (
     AgentProtocol,
     ExecutionEngine,
-    MemoryStore,
     SupportsCheckpointing,
     SupportsStreaming,
     ToolProtocol,
@@ -52,31 +50,6 @@ class TestExecutionEngineProtocol:
                 pass
 
         assert not isinstance(_WrongMethod(), ExecutionEngine)
-
-
-# ── Backward-compat shim ──────────────────────────────────────────────
-
-
-class TestBackwardCompatShim:
-    """Verify engine/protocol.py re-exports from core/protocols.py."""
-
-    def test_import_from_engine_protocol(self):
-        from agentic_v2.core.protocols import ExecutionEngine as CoreEE
-        from agentic_v2.engine.protocol import ExecutionEngine as EngineEE
-
-        assert EngineEE is CoreEE
-
-    def test_import_from_engine_protocol_streaming(self):
-        from agentic_v2.core.protocols import SupportsStreaming as CoreSS
-        from agentic_v2.engine.protocol import SupportsStreaming as EngineSS
-
-        assert EngineSS is CoreSS
-
-    def test_import_from_engine_protocol_checkpointing(self):
-        from agentic_v2.core.protocols import SupportsCheckpointing as CoreCP
-        from agentic_v2.engine.protocol import SupportsCheckpointing as EngineCP
-
-        assert EngineCP is CoreCP
 
 
 # ── SupportsStreaming / SupportsCheckpointing ─────────────────────────
@@ -177,11 +150,11 @@ class TestToolProtocol:
         assert not isinstance(_NoDesc(), ToolProtocol)
 
 
-# ── MemoryStore ───────────────────────────────────────────────────────
+# ── MemoryStoreProtocol ───────────────────────────────────────────────
 
 
-class TestMemoryStore:
-    """Verify MemoryStore conformance (now aliases MemoryStoreProtocol)."""
+class TestMemoryStoreProtocol:
+    """Verify MemoryStoreProtocol conformance."""
 
     def test_conforming_memory_store(self):
         class _InMemoryStore:
@@ -200,7 +173,7 @@ class TestMemoryStore:
             async def list_keys(self, *, prefix=None):
                 return []
 
-        assert isinstance(_InMemoryStore(), MemoryStore)
+        assert isinstance(_InMemoryStore(), MemoryStoreProtocol)
 
     def test_missing_search_fails(self):
         class _Incomplete:
@@ -213,7 +186,7 @@ class TestMemoryStore:
             async def delete(self, key):
                 return False
 
-        assert not isinstance(_Incomplete(), MemoryStore)
+        assert not isinstance(_Incomplete(), MemoryStoreProtocol)
 
 
 # ── AgentProtocol.run signature ──────────────────────────────────────
@@ -277,7 +250,7 @@ class TestCoreModuleExports:
         from agentic_v2.core import (  # noqa: F401
             AgentProtocol,
             ExecutionEngine,
-            MemoryStore,
+            MemoryStoreProtocol,
             SupportsCheckpointing,
             SupportsStreaming,
             ToolProtocol,

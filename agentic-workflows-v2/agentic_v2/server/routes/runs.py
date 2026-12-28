@@ -23,12 +23,12 @@ from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
 from ...core.tenant import TenantContext, get_tenant_context
+from ...models.model_utils import resolve_model_override
 from ...utils.path_safety import is_within_base
 
 # LangChain imports — optional at the package level.
 try:
     from ...langchain import load_workflow_config
-    from ...langchain.model_utils import resolve_model_override
 
     _LANGCHAIN_AVAILABLE = True
 except ImportError:

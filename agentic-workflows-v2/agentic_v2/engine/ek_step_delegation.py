@@ -16,7 +16,7 @@ LLM-backed step (``engine.agent_resolver._make_llm_step`` ->
   single ledger.
 * **6c — structured/JSON extraction** flows through EK ``structured()``
   (``extract_json`` 3-strategy). The runtime ``ReviewStatus.normalize`` STILL
-  runs at the DAG/gating layer (``engine.step`` / ``engine.llm_output_parsing``)
+  runs at the DAG/gating layer (``engine.step`` / ``agentic_v2.llm_output_parsing``)
   *after* this — it is intentionally NOT performed here.
 
 Observability (study telemetry): each entry point accepts an optional EK

@@ -5,7 +5,7 @@ Tests every concrete implementation against its structural protocol via
 ``test_core_protocols.py``.
 
 Covered protocols:
-- Core: AgentProtocol, ToolProtocol, MemoryStoreProtocol (MemoryStore alias)
+- Core: AgentProtocol, ToolProtocol, MemoryStoreProtocol
 
 Each section has:
 1. Positive tests — concrete implementations satisfy the protocol.
@@ -154,13 +154,6 @@ class TestMemoryStoreConformance:
         from agentic_v2.core.memory import InMemoryStore, MemoryStoreProtocol
 
         assert isinstance(InMemoryStore(), MemoryStoreProtocol)
-
-    def test_in_memory_store_satisfies_memory_store_alias(self):
-        """The MemoryStore alias exported from core.protocols must match."""
-        from agentic_v2.core.memory import InMemoryStore
-        from agentic_v2.core.protocols import MemoryStore
-
-        assert isinstance(InMemoryStore(), MemoryStore)
 
     def test_memory_store_missing_list_keys_fails(self):
         from agentic_v2.core.memory import MemoryStoreProtocol

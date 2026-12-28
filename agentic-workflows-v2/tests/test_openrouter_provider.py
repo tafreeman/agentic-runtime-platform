@@ -16,11 +16,6 @@ import pytest
 
 from agentic_v2.langchain import models as langchain_models
 from agentic_v2.langchain.model_builders import build_openrouter_model
-from agentic_v2.langchain.model_utils import (
-    PROVIDER_ENV_KEYS,
-    is_provider_available,
-    provider_prefix,
-)
 from agentic_v2.langchain.models import (
     _KNOWN_PREFIXES,
     _PREFIX_BUILDERS,
@@ -28,6 +23,11 @@ from agentic_v2.langchain.models import (
     enumerate_known_models,
 )
 from agentic_v2.models.cloud_discovery import CloudModelInfo
+from agentic_v2.models.model_utils import (
+    PROVIDER_ENV_KEYS,
+    is_provider_available,
+    provider_prefix,
+)
 
 _FREE_ID = "openrouter:meta-llama/llama-3.1-8b-instruct:free"
 _DEFAULT_BASE = "https://openrouter.ai/api/v1"

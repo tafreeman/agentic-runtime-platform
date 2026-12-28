@@ -16,8 +16,8 @@ from typing import Any
 import pytest
 
 from agentic_v2.langchain.model_builders import build_digitalocean_model
-from agentic_v2.langchain.model_utils import PROVIDER_ENV_KEYS, is_provider_available
 from agentic_v2.langchain.models import _KNOWN_PREFIXES, _PREFIX_BUILDERS
+from agentic_v2.models.model_utils import PROVIDER_ENV_KEYS, is_provider_available
 
 _DO_BASE = "https://inference.do-ai.run/v1"
 _MODEL = "deepseek-v4-flash-0731"

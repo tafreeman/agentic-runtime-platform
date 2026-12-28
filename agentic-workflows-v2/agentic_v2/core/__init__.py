@@ -7,7 +7,7 @@ rather than from ``engine/`` or ``contracts/`` for engine-agnostic code.
 Exports:
 - **Protocols**: :class:`ExecutionEngine`, :class:`SupportsStreaming`,
   :class:`SupportsCheckpointing`, :class:`AgentProtocol`,
-  :class:`ToolProtocol`, :class:`MemoryStore`, :class:`MemoryStoreProtocol`.
+  :class:`ToolProtocol`, :class:`MemoryStoreProtocol`.
 - **Memory**: :class:`MemoryStoreProtocol`, :class:`InMemoryStore`.
 - **Contracts**: Re-exports from ``contracts/`` — :class:`StepResult`,
   :class:`WorkflowResult`, :class:`StepStatus`, :class:`TaskInput`,
@@ -32,7 +32,6 @@ __all__ = [
     "SupportsCheckpointing",
     "AgentProtocol",
     "ToolProtocol",
-    "MemoryStore",
     # Memory
     "MemoryStoreProtocol",
     "InMemoryStore",
@@ -81,7 +80,6 @@ _LAZY_EXPORTS: dict[str, str] = {
     "MemoryStoreProtocol": ".memory",
     "AgentProtocol": ".protocols",
     "ExecutionEngine": ".protocols",
-    "MemoryStore": ".protocols",
     "SupportsCheckpointing": ".protocols",
     "SupportsStreaming": ".protocols",
     "ToolProtocol": ".protocols",
@@ -131,7 +129,6 @@ if TYPE_CHECKING:
     from .protocols import (
         AgentProtocol,
         ExecutionEngine,
-        MemoryStore,
         SupportsCheckpointing,
         SupportsStreaming,
         ToolProtocol,

@@ -322,8 +322,7 @@ them in a table. Two implementation details belong here:
 - `ExecutionEngine` is implemented by `DAGExecutor`, `PipelineExecutor`,
   `WorkflowExecutor`, and `LangChainEngine`.
 - `MemoryStoreProtocol` (`core/memory.py`) is an async key-value store with
-  search, and its only implementation is `InMemoryStore`. `MemoryStore` in
-  `core/protocols.py` is a deprecated alias for the protocol.
+  search, and its only implementation is `InMemoryStore`.
 
 ---
 
