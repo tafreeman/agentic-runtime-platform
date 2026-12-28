@@ -138,7 +138,7 @@ configuration fields control what the node runs and when it runs.
 | `tools` | No | list | Tool allowlist (omit for the tier's default tools) |
 | `prompt_file` | No | string | Persona prompt file, relative to `prompts/` |
 | `persona` | No | string | Persona id from `config/defaults/personas.yaml`; wins over `prompt_file` (LangGraph engine only) |
-| `model_override` | No | string | Pin a model, for example `gemini:gemini-2.5-flash` (LangGraph engine only) |
+| `model_override` | No | string | Pin a model, for example `gemini:gemini-helium` (LangGraph engine only) |
 | `model_params` | No | mapping | `max_tokens` on both engines; `temperature` and `top_p` on LangGraph only |
 | `observers` | No | list | Event channels the step reports to: any of `trace`, `websocket`, and `scoring`; omit it for all three |
 | `loop_until` | No | string | `${...}` expression; the step re-runs until it is true |
@@ -506,7 +506,7 @@ native engine ignores this field:
 ```yaml
 - name: review_code
   agent: tier3_reviewer
-  model_override: env:REVIEW_MODEL|gemini:gemini-2.5-flash
+  model_override: env:REVIEW_MODEL|gemini:gemini-helium
 ```
 
 The expected format is `env:ENV_VAR_NAME|provider:model_name`. If the

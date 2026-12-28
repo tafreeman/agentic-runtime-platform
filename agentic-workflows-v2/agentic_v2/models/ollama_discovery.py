@@ -49,6 +49,21 @@ _CLOUD_SUFFIXES = (":cloud", "-cloud")
 _FALSEY_ENV_VALUES = frozenset({"0", "false", "no", "off"})
 
 
+def has_cloud_suffix(model_name: str) -> bool:
+    """Whether ``model_name`` carries a published Ollama Cloud suffix."""
+    return model_name.endswith(_CLOUD_SUFFIXES)
+
+
+def direct_api_name(model_name: str) -> str:
+    """Return the name ollama.com's own API uses for ``model_name``.
+
+    ``deepseek-v4.1-flash:1214-cloud`` is what the Ollama app and local daemon
+    call the model; ollama.com lists it as ``deepseek-v4.1-flash:1214``
+    (https://docs.ollama.com/cloud). A plain ``:cloud`` tag works on both.
+    """
+    return model_name.removesuffix("-cloud")
+
+
 def ollama_think_setting() -> bool | None:
     """Return the ``think`` value to send with an Ollama request.
 
@@ -125,7 +140,7 @@ def _is_cloud(entry: dict[str, Any], name: str) -> bool:
     """
     if entry.get("remote_host") or entry.get("remote_model"):
         return True
-    return any(name.endswith(suffix) for suffix in _CLOUD_SUFFIXES)
+    return has_cloud_suffix(name)
 
 
 def _running_model_names(base_url: str) -> set[str]:

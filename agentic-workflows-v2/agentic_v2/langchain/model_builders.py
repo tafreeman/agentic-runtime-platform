@@ -101,7 +101,7 @@ def _resolve_notebooklm_model_name(model_name: str) -> str:
     from ..models.model_registry import special
 
     value = special("notebooklm_fallback")
-    fallback = value if isinstance(value, str) else "gemini:gemini-2.5-pro"
+    fallback = value if isinstance(value, str) else "gemini:gemini-helium"
     return fallback.split(":", 1)[-1]
 
 
@@ -770,7 +770,8 @@ def build_notebooklm_model(model_name: str, temperature: float) -> Any:
     model_name:
         Optional bare model name after the ``notebooklm:`` prefix.  When empty
         the value is resolved from ``NOTEBOOKLM_MODEL`` / ``NOTEBOOKLM_GEMINI_MODEL``
-        env vars, falling back to ``gemini-2.5-pro``.
+        env vars, falling back to the registry's
+        ``notebooklm_fallback``.
     temperature:
         Sampling temperature.
 
@@ -825,6 +826,7 @@ def build_ollama_model(model_name: str, temperature: float) -> Any:
         DEFAULT_LOCAL_HOST,
         ENV_API_KEY,
         ENV_BASE_URL,
+        direct_api_name,
         is_served_locally,
         ollama_think_setting,
     )
@@ -834,6 +836,7 @@ def build_ollama_model(model_name: str, temperature: float) -> Any:
     api_key = os.environ.get(ENV_API_KEY)
     if api_key and not is_served_locally(model_name):
         base_url = CLOUD_HOST
+        model_name = direct_api_name(model_name)
         client_kwargs = {"headers": {"Authorization": f"Bearer {api_key}"}}
         logger.debug("Using Ollama cloud: %s at %s", model_name, base_url)
     else:

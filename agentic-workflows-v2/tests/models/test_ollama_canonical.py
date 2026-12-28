@@ -374,6 +374,29 @@ async def test_cloud_model_routes_to_ollama_com_when_key_set(
 
 
 @pytest.mark.unit
+async def test_dated_cloud_tag_is_sent_to_ollama_com_without_its_suffix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``x:tag-cloud`` is the daemon's name; ollama.com lists it as ``x:tag``."""
+    monkeypatch.setenv("OLLAMA_API_KEY", "test-key")
+    monkeypatch.setattr(
+        "agentic_v2.models.ollama_discovery.is_served_locally",
+        lambda name, base_url=None: False,
+    )
+    factory = _RecordingClientFactory(_chat_ok())
+    monkeypatch.setattr("agentic_v2.models.backends_local.ollama.AsyncClient", factory)
+
+    result = await OllamaBackend().complete_chat(
+        model="ollama:some-model:1214-cloud",
+        messages=[{"role": "user", "content": "hi"}],
+    )
+
+    assert factory.stubs[0].calls[0]["model"] == "some-model:1214"
+    # Callers still see the id that they asked for.
+    assert result["model"] == "some-model:1214-cloud"
+
+
+@pytest.mark.unit
 async def test_locally_served_model_stays_local_with_key_set(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

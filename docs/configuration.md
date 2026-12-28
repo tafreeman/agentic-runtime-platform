@@ -91,7 +91,7 @@ Model overrides let you replace the model that the router would otherwise choose
 on the LangChain path carry a provider prefix followed by a colon:
 
 ```bash
-AGENTIC_MODEL_TIER_2=gemini:gemini-2.5-flash
+AGENTIC_MODEL_TIER_2=gemini:gemini-helium
 ```
 
 An override does not install a provider package or supply its credential.

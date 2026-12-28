@@ -16,7 +16,11 @@ from agentic_v2.langchain.models import (
     get_model_candidates_for_tier,
     is_retryable_model_error,
 )
-from agentic_v2.models.model_registry import CostLaneCeilingExceededError, cost_lane_for
+from agentic_v2.models.model_registry import (
+    CostLaneCeilingExceededError,
+    cost_lane_for,
+    load_registry,
+)
 from agentic_v2.models.ollama_discovery import OllamaModelInfo
 
 
@@ -446,12 +450,13 @@ class TestEnumerateKnownModelsMerge:
     ) -> None:
         """A discovered model already in a tier chain keeps its tier but gains
         availability + metadata (no duplicate tier-0 entry)."""
+        tail = load_registry().special.tier_ultimate_fallback
         monkeypatch.setattr(
             "agentic_v2.langchain.models.discover_ollama_models",
             lambda: [
                 OllamaModelInfo(
-                    id="ollama:qwen3-coder:30b",
-                    name="qwen3-coder:30b",
+                    id=tail,
+                    name=tail.removeprefix("ollama:"),
                     cloud=False,
                     capabilities=("tools", "thinking"),
                     running=False,
@@ -459,7 +464,7 @@ class TestEnumerateKnownModelsMerge:
             ],
         )
         models = enumerate_known_models()
-        matches = [m for m in models if m["id"] == "ollama:qwen3-coder:30b"]
+        matches = [m for m in models if m["id"] == tail]
         assert len(matches) == 1, "must enrich in place, not duplicate as tier-0"
         entry = matches[0]
         assert entry["tier"] >= 1, "keeps its original tier-chain tier"
@@ -485,12 +490,13 @@ class TestEnumerateKnownModelsMerge:
     ) -> None:
         """A catalog model that is NOT discovered must not gain spurious
         cloud/capabilities/running keys (guards against blanket enrichment)."""
+        tail = load_registry().special.tier_ultimate_fallback
         monkeypatch.setattr(
             "agentic_v2.langchain.models.discover_ollama_models",
             lambda: [],
         )
         models = enumerate_known_models()
-        entry = next((m for m in models if m["id"] == "ollama:qwen3-coder:30b"), None)
+        entry = next((m for m in models if m["id"] == tail), None)
         assert entry is not None, "tier-chain ollama model must be present"
         assert "cloud" not in entry
         assert "capabilities" not in entry
@@ -952,6 +958,13 @@ class TestRegistryDriftDetection:
     """
 
     @staticmethod
+    def _gemini_id() -> str:
+        """The Gemini model the registry lists in tier 2."""
+        from agentic_v2.models import model_registry as mr
+
+        return next(m for m in mr.tier_chain(2) if m.startswith("gemini:"))
+
+    @staticmethod
     def _patch_cloud(monkeypatch: pytest.MonkeyPatch, ids: list[str]) -> None:
         from agentic_v2.models.cloud_discovery import CloudModelInfo
 
@@ -975,7 +988,7 @@ class TestRegistryDriftDetection:
         # live gemini listing that no longer includes the registry's gemini ids
         self._patch_cloud(monkeypatch, ["gemini:gemini-3-pro"])
 
-        retired = "gemini:gemini-2.5-flash"
+        retired = self._gemini_id()
         with caplog.at_level(logging.WARNING, logger="agentic_v2.langchain.models"):
             report = lcm.detect_registry_drift()
 
@@ -1094,14 +1107,15 @@ class TestRegistryDriftDetection:
 
         monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
         self._patch_cloud(monkeypatch, ["gemini:gemini-3-pro"])
+        retired = self._gemini_id()
         r1 = lcm.detect_registry_drift()
-        assert "gemini:gemini-2.5-flash" in r1.quarantined
+        assert retired in r1.quarantined
 
         # gemini now returns nothing (auth/network failure) -> keep prior quarantine
         self._patch_cloud(monkeypatch, [])
         r2 = lcm.detect_registry_drift()
-        assert "gemini:gemini-2.5-flash" in r2.quarantined
-        assert mr.is_quarantined("gemini:gemini-2.5-flash")
+        assert retired in r2.quarantined
+        assert mr.is_quarantined(retired)
 
     def test_successful_relisting_unquarantines(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1112,15 +1126,16 @@ class TestRegistryDriftDetection:
 
         monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
         self._patch_cloud(monkeypatch, ["gemini:gemini-3-pro"])
+        retired = self._gemini_id()
         lcm.detect_registry_drift()
-        assert mr.is_quarantined("gemini:gemini-2.5-flash")
+        assert mr.is_quarantined(retired)
 
         # gemini lists all its registry ids again -> nothing retired, un-quarantined
         gem_ids = [m.id for m in mr.load_registry().models if m.provider == "gemini"]
         self._patch_cloud(monkeypatch, gem_ids)
         report = lcm.detect_registry_drift()
-        assert not mr.is_quarantined("gemini:gemini-2.5-flash")
-        assert "gemini:gemini-2.5-flash" not in report.quarantined
+        assert not mr.is_quarantined(retired)
+        assert retired not in report.quarantined
 
     def test_concurrent_probe_quarantine_not_overwritten(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1354,6 +1369,54 @@ class TestBuildOllamaModelRouting:
         expected = {"headers": {"Authorization": "Bearer test-key"}}
         assert model.client_kwargs == expected
         assert model.async_client_kwargs == expected
+
+    @pytest.mark.parametrize(
+        ("local_names", "sent_name"),
+        [
+            (frozenset(), "some-model:1214"),
+            (frozenset({"some-model:1214-cloud"}), "some-model:1214-cloud"),
+        ],
+    )
+    def test_dated_cloud_tag_drops_its_suffix_only_on_ollama_com(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        local_names: frozenset[str],
+        sent_name: str,
+    ) -> None:
+        """``x:tag-cloud`` is the daemon's name; ollama.com lists it as ``x:tag``."""
+        from agentic_v2.langchain.model_builders import build_ollama_model
+
+        monkeypatch.setenv("OLLAMA_API_KEY", "test-key")
+        self._patch_local_names(monkeypatch, local_names)
+        assert build_ollama_model("some-model:1214-cloud", 0.0).model == sent_name
+
+
+class TestOllamaCloudChainEntries:
+    """An Ollama Cloud entry in a tier chain needs OLLAMA_API_KEY, like any other
+    hosted model.
+
+    Without the key it is skipped instead of failing first.
+    """
+
+    _CLOUD = "ollama:some-model:1214-cloud"
+
+    @pytest.mark.parametrize("key", ["", "test-key"])
+    def test_candidates_include_it_only_with_a_key(
+        self, monkeypatch: pytest.MonkeyPatch, key: str
+    ) -> None:
+        from agentic_v2.langchain import models as lc_models
+
+        monkeypatch.setenv("OLLAMA_API_KEY", key)
+        monkeypatch.delenv("AGENTIC_MODEL_TIER_2", raising=False)
+        local = "ollama:some-local-model:8b"
+        monkeypatch.setitem(lc_models._TIER_FALLBACK_CHAINS, 2, (self._CLOUD, local))
+        # Before a probe runs, the default is the first entry of the chain.
+        monkeypatch.setitem(lc_models._TIER_DEFAULTS, 2, self._CLOUD)
+
+        candidates = lc_models.get_model_candidates_for_tier(2)
+
+        assert (self._CLOUD in candidates) is bool(key)
+        assert local in candidates
 
 
 class TestOnnxPrefixRouting:

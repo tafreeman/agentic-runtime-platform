@@ -32,7 +32,7 @@ second candidate for an order-consistency check.
 It needs a configured runtime model client or an injected `response_provider`,
 which is a callable that returns the judge's reply and lets you test without a
 provider, as the example below does. When you pass no `model`, it uses the
-`judge_default` entry in the model registry, which is `nvidia:z-ai/glm-5.3`
+`judge_default` entry in the model registry, which is `nvidia:z-ai/glm-5.3-flash`
 today. Temperature defaults to `0.1` and is clamped to the range `0.0` to
 `0.1`, and `max_tokens` defaults to `1200`.
 

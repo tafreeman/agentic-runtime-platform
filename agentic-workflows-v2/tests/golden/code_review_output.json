@@ -66,7 +66,7 @@
       "metadata": {
         "tokens_used": 518
       },
-      "model_used": "gemini:gemini-2.5-flash-lite",
+      "model_used": "gemini:gemini-3.5-flash-lite",
       "output_data": {
         "issues": []
       },
@@ -95,7 +95,7 @@
       "metadata": {
         "tokens_used": 511
       },
-      "model_used": "nvidia:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "model_used": "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
       "output_data": {
         "complexity_report": {
           "average": 1,
@@ -133,7 +133,7 @@
       "metadata": {
         "tokens_used": 2411
       },
-      "model_used": "gemini:gemini-2.5-flash",
+      "model_used": "gemini:gemini-helium",
       "output_data": {
         "review": {
           "findings": [],

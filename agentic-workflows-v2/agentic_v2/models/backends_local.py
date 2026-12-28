@@ -122,6 +122,14 @@ class OllamaBackend(LLMBackend):
             logger.debug("Using Ollama cloud for %s at %s", model_name, CLOUD_HOST)
         return self._cloud_client
 
+    def _wire_name(self, model_name: str, client: ollama.AsyncClient) -> str:
+        """Return the model name that ``client``'s host knows the model by."""
+        from .ollama_discovery import direct_api_name
+
+        return (
+            direct_api_name(model_name) if client is self._cloud_client else model_name
+        )
+
     def _resolve_think(self, model_name: str) -> bool | None:
         """Decide whether to request a separated ``thinking`` channel.
 
@@ -197,7 +205,7 @@ class OllamaBackend(LLMBackend):
 
         try:
             response = await client.generate(
-                model=model_name,
+                model=self._wire_name(model_name, client),
                 prompt=prompt,
                 think=self._resolve_think(model_name),
                 options={"num_predict": max_tokens, "temperature": temperature},
@@ -236,7 +244,7 @@ class OllamaBackend(LLMBackend):
 
         try:
             response = await client.chat(
-                model=model_name,
+                model=self._wire_name(model_name, client),
                 messages=self._to_ollama_messages(messages),
                 tools=tools or None,
                 think=self._resolve_think(model_name),

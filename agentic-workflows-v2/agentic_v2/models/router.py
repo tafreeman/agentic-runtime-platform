@@ -14,7 +14,7 @@ Provides the foundational routing layer for LLM model selection:
   Ollama tail.
 
 Model identifiers use a ``provider:model_name`` format, e.g.
-``"gemini:gemini-2.5-flash"`` or ``"ollama:qwen3-coder:30b"``.
+``"gemini:gemini-helium"`` or ``"ollama:qwen4:35b-a3b"``.
 """
 
 import asyncio
@@ -29,6 +29,7 @@ from .model_registry import (
     is_within_cost_lane,
     max_cost_lane_ceiling,
 )
+from .model_utils import lacks_ollama_cloud_key
 
 
 class ModelTier(IntEnum):
@@ -75,8 +76,8 @@ class FallbackChain:
         Usage:
             chain = FallbackChain.build("my-chain")
                 .add("ollama:phi4")
-                .add("gemini:gemini-2.5-flash")
-                .add("anthropic:claude-sonnet-4-6")
+                .add("gemini:gemini-helium")
+                .add("anthropic:claude-sonnet-5-6")
                 .done()
         """
         return ChainBuilder(name)
@@ -197,6 +198,8 @@ class ModelRouter:
         :meth:`scoped`), then the default chain with ``AGENTIC_MODEL_TIER_{N}``
         tried first when that env var is set -- the same per-tier override the
         LangChain engine honours (``langchain.models.get_model_candidates_for_tier``).
+        The default chain leaves out Ollama Cloud models while ``OLLAMA_API_KEY``
+        is unset; a pinned one stays, because a signed-in local daemon serves it.
 
         Args:
             tier: Model tier
@@ -208,6 +211,9 @@ class ModelRouter:
         if custom is not None:
             return custom
         default = DEFAULT_CHAINS.get(tier, DEFAULT_CHAINS[ModelTier.TIER_2])
+        usable = tuple(m for m in default if not lacks_ollama_cloud_key(m))
+        if usable and len(usable) < len(default):
+            default = FallbackChain(usable, default.name)
         pinned = _env_tier_pin(tier)
         if not pinned:
             return default

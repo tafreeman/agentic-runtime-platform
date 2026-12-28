@@ -980,8 +980,10 @@ class TestModelRegistry:
         monkeypatch.delenv("NOTEBOOKLM_MODEL", raising=False)
         monkeypatch.delenv("NOTEBOOKLM_GEMINI_MODEL", raising=False)
         from agentic_v2.langchain.models import _resolve_notebooklm_model_name
+        from agentic_v2.models.model_registry import special
 
-        assert _resolve_notebooklm_model_name("") == "gemini-2.5-pro"
+        curated = special("notebooklm_fallback").removeprefix("gemini:")
+        assert _resolve_notebooklm_model_name("") == curated
 
         monkeypatch.setenv("NOTEBOOKLM_MODEL", "gemini-2.5-flash")
         assert _resolve_notebooklm_model_name("") == "gemini-2.5-flash"

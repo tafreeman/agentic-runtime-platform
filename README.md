@@ -360,6 +360,8 @@ fails if you ask for it.
 For Ollama models, ARP tries your local Ollama first. When the model is not on
 your machine and `OLLAMA_API_KEY` is set, ARP sends the request to Ollama Cloud
 instead, so leave `OLLAMA_API_KEY` unset if you want requests to stay local.
+With the key set, tiers 2 to 4 try DeepSeek V4.1 Flash on Ollama Cloud before any
+other provider, and each call uses credits from your Ollama plan.
 
 ## How it fits with other tools
 

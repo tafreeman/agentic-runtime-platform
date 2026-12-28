@@ -248,6 +248,7 @@ class TestModelRouter:
     def test_env_tier_pin_is_tried_first(self, monkeypatch):
         """AGENTIC_MODEL_TIER_N puts its model at the head of the default chain,
         matching the LangChain engine's per-tier override."""
+        monkeypatch.setenv("OLLAMA_API_KEY", "test-key")  # keep the whole chain
         monkeypatch.setenv("AGENTIC_MODEL_TIER_2", "ollama:beam:cloud")
         router = ModelRouter()
 
@@ -260,6 +261,7 @@ class TestModelRouter:
     def test_env_tier_pin_already_in_chain_is_not_duplicated(self, monkeypatch):
         default = DEFAULT_CHAINS[ModelTier.TIER_2]
         last = tuple(default)[-1]
+        monkeypatch.setenv("OLLAMA_API_KEY", "test-key")  # keep the whole chain
         monkeypatch.setenv("AGENTIC_MODEL_TIER_2", last)
 
         chain = ModelRouter().get_chain(ModelTier.TIER_2)
@@ -273,9 +275,35 @@ class TestModelRouter:
         assert chain is DEFAULT_CHAINS[ModelTier.TIER_1]
 
     def test_blank_env_tier_pin_is_ignored(self, monkeypatch):
+        monkeypatch.setenv("OLLAMA_API_KEY", "test-key")  # keep the whole chain
         monkeypatch.setenv("AGENTIC_MODEL_TIER_2", "   ")
         chain = ModelRouter().get_chain(ModelTier.TIER_2)
         assert chain is DEFAULT_CHAINS[ModelTier.TIER_2]
+
+    @pytest.mark.parametrize("router_class", [ModelRouter, SmartModelRouter])
+    @pytest.mark.parametrize("key", ["", "test-key"])
+    def test_ollama_cloud_entry_needs_a_key(self, monkeypatch, router_class, key):
+        """The ``ollama`` provider needs no key, but its cloud models do."""
+        cloud, local = "ollama:some-model:1214-cloud", "ollama:some-model:8b"
+        monkeypatch.setenv("OLLAMA_API_KEY", key)
+        monkeypatch.setitem(
+            DEFAULT_CHAINS, ModelTier.TIER_2, FallbackChain((cloud, local), "t")
+        )
+
+        assert router_class().get_model_for_tier(ModelTier.TIER_2) == (
+            cloud if key else local
+        )
+
+    @pytest.mark.parametrize("router_class", [ModelRouter, SmartModelRouter])
+    def test_pinned_ollama_cloud_model_needs_no_key(self, monkeypatch, router_class):
+        """A signed-in local daemon serves cloud models with no key set."""
+        monkeypatch.delenv("OLLAMA_API_KEY", raising=False)
+        monkeypatch.setenv("AGENTIC_MODEL_TIER_2", "ollama:some-model:1214-cloud")
+
+        assert (
+            router_class().get_model_for_tier(ModelTier.TIER_2)
+            == "ollama:some-model:1214-cloud"
+        )
 
     def test_custom_chain_wins_over_env_tier_pin(self, monkeypatch):
         monkeypatch.setenv("AGENTIC_MODEL_TIER_2", "ollama:beam:cloud")
@@ -409,16 +437,18 @@ class TestModelRouterCostLaneCeiling:
     def test_get_fallback_for_model_skips_above_ceiling(
         self, monkeypatch: pytest.MonkeyPatch
     ):
+        from agentic_v2.models.model_registry import load_registry
+
         monkeypatch.setenv("AGENTIC_MAX_COST_LANE", "free")
+        local_tail = load_registry().special.tier_ultimate_fallback
         router = ModelRouter()
         router.register_chain(
             ModelTier.TIER_2,
-            FallbackChain((self._LOCAL, self._PAID, "ollama:qwen3-coder:30b"), "test"),
+            FallbackChain((self._LOCAL, self._PAID, local_tail), "test"),
         )
         # The paid model in between is skipped; the next local one is returned.
         assert (
-            router.get_fallback_for_model(self._LOCAL, ModelTier.TIER_2)
-            == "ollama:qwen3-coder:30b"
+            router.get_fallback_for_model(self._LOCAL, ModelTier.TIER_2) == local_tail
         )
 
     def test_get_fallback_for_model_raises_when_ceiling_exhausts_the_chain(

@@ -12,6 +12,12 @@ provider_prefix(model_id)
 is_provider_available(provider)
     Return True when the required env vars for a provider are set.
 
+is_model_available(model_id)
+    Same check for one model: an Ollama Cloud model also needs OLLAMA_API_KEY.
+
+lacks_ollama_cloud_key(model_id)
+    Return True for an Ollama Cloud model when OLLAMA_API_KEY is unset.
+
 is_retryable_model_error(exc)
     Heuristic: return True for transient provider / network errors.
 
@@ -126,6 +132,29 @@ def is_provider_available(provider: str) -> bool:
     if not keys:
         return True  # ollama / local -- no key required
     return any(os.environ.get(k) for k in keys)
+
+
+def lacks_ollama_cloud_key(model_id: str) -> bool:
+    """Whether ``model_id`` is an Ollama Cloud model and ``OLLAMA_API_KEY`` is unset.
+
+    The ``ollama`` provider itself needs no key, because it also serves local
+    models. Without this check a tier chain that lists a cloud model would try
+    it, and fail, before every other model.
+    """
+    from .ollama_discovery import ENV_API_KEY, has_cloud_suffix
+
+    return (
+        provider_prefix(model_id) == "ollama"
+        and has_cloud_suffix(model_id)
+        and not os.environ.get(ENV_API_KEY)
+    )
+
+
+def is_model_available(model_id: str) -> bool:
+    """Check whether the environment variables that ``model_id`` needs are present."""
+    return is_provider_available(
+        provider_prefix(model_id)
+    ) and not lacks_ollama_cloud_key(model_id)
 
 
 def probe_available_providers() -> dict[str, bool]:
