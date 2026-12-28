@@ -268,10 +268,23 @@ with no limit:
 AGENTIC_APPROVAL_TIMEOUT_SECONDS=1800
 ```
 
-The gate is programmatic today, and the dashboard has no full pause, approve
-and resume flow. Register an `ApprovalProvider` at application startup, and
-test how it handles a denial, a timeout, a provider failure and a duplicate
-request.
+To let a person decide in the dashboard, turn on the approval queue. The live run
+page then shows each waiting call with its arguments and deadline, and the run
+waits for the answer:
+
+```dotenv
+AGENTIC_APPROVAL_QUEUE=1
+```
+
+Turn on `AGENTIC_API_KEY` or OIDC with it. The server has no separate approver
+role, so anyone who can open a run can approve its calls, and with neither
+setting that is anyone who can reach the server. Keep one server process,
+because the queue lives in its memory. A restart denies every waiting call.
+`AGENTIC_APPROVAL_MAX_PENDING` limits how many calls can wait at once.
+
+For unattended runs, register your own `ApprovalProvider` at application startup
+instead, and test how it handles a denial, a timeout, a provider failure and a
+duplicate request.
 
 Do not use `AutoApproveProvider` as a substitute for reviewing whether a tool
 needs a gate.

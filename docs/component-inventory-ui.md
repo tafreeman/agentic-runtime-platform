@@ -92,12 +92,12 @@ primitive instead of another helper.
 `ApprovalGate`, `Button`, `DataTable`, `EventLog`, `Evidence`, `FilterBar`,
 `LiveSteps`, `Meter`, `ModelChain`, `PageIntro`, `ReRunSheet`, `StatusPill`,
 `TierLanes`, `ViewSwitch`, and `Waterfall`. They have unit tests
-(`__tests__/ElPrimitives.test.tsx`, `ElDataTable.test.tsx`), but no routed page
-or production component imports them. Only the helper `components/el/status`
-is used elsewhere, by `runSentence.ts`, so treat the rest as available rather
-than shipped. `ApprovalGate` is presentational and has no backend pause or resume
-contract (see
-[Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet)).
+(`__tests__/ElPrimitives.test.tsx`, `ElDataTable.test.tsx`). The live run page
+imports `ApprovalGate`, to approve or deny a waiting tool call when the server's
+approval queue is on (see
+[Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-dashboard-approval-queue-is-opt-in-in-process-and-shares-run-level-authorization)).
+`runSentence.ts` uses the helper `components/el/status`. No routed page imports
+the rest, so treat them as available rather than shipped.
 
 ## Primitives, icons, and styling
 

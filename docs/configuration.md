@@ -149,6 +149,8 @@ objects that are generated at runtime use the native engine.
 | `AGENTIC_REQUIRE_TOOL_APPROVAL` | `0` | Require approval for every tool call |
 | `AGENTIC_APPROVAL_REQUIRED_TOOLS` | empty | Comma-separated extra tool names that require approval |
 | `AGENTIC_APPROVAL_TIMEOUT_SECONDS` | `1800` | Maximum wait for an approval decision; zero or negative disables the timeout |
+| `AGENTIC_APPROVAL_QUEUE` | `0` | Hold each gated tool call until a person approves or denies it on the live run page |
+| `AGENTIC_APPROVAL_MAX_PENDING` | half of the worker thread pool | Most calls that can wait at once; further calls are denied |
 | `AGENTIC_SANITIZE_AGENT_LOOP` | `1` | Sanitize model output and web tool results on both engines, and all model input inside the native agent loop |
 
 High-impact built-in tools can require approval even when the global flag is off,

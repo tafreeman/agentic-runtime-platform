@@ -44,6 +44,10 @@ workflow state. A terminal run links to its permanent detail page. The interface
 does not present pause, resume, or cancel controls, because the backend has no
 such contract.
 
+With `AGENTIC_APPROVAL_QUEUE=1` on the server, the page also shows each tool call
+that waits for approval, with its arguments and deadline, and buttons to approve
+or deny it. The waiting call blocks its own step only.
+
 ## Workflows — `/workflows`
 
 The workflow registry searches the real registered workflows and links to their

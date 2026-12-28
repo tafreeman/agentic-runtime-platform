@@ -98,6 +98,8 @@ and the settings API never returns secret values.
 | `POST` | `/api/runs/{filename}/evaluate` | Evaluate one saved run |
 | `GET` | `/api/runs/{filename}/evaluation` | Read a saved evaluation |
 | `GET` | `/api/runs/{run_id}/stream` | Stream run events over SSE |
+| `GET` | `/api/runs/{run_id}/approvals` | List the run's tool calls that wait for approval, with secrets masked |
+| `POST` | `/api/runs/{run_id}/approvals/{approval_id}` | Approve or deny one waiting call (`409` when it is already decided or timed out) |
 | `POST` | `/api/eval/compare` | Compare evaluation results |
 | `GET` | `/api/eval/datasets` | List evaluation datasets (optional `workflow` filter) |
 | `GET` | `/api/eval/datasets/{source}/{dataset_id:path}/samples` | List dataset samples (`offset`, `limit`) |
