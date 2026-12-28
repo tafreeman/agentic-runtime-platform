@@ -189,11 +189,10 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
           expected_text_present: event.expected_text_present,
           generated_at: event.timestamp,
         });
-        setWorkflowStatus((prev) => {
-          const next = prev === "failed" ? prev : "completed";
-          workflowStatusRef.current = next;
-          return next;
-        });
+        if (workflowStatusRef.current !== "failed") {
+          workflowStatusRef.current = "completed";
+          setWorkflowStatus("completed");
+        }
         setReconnecting(false);
         setReconnectAttempt(0);
         break;
