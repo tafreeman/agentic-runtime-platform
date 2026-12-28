@@ -4,18 +4,36 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from agentic_v2.contracts import StepResult, StepStatus, WorkflowResult
 from agentic_v2.server import execution as server_execution
 from agentic_v2.server import websocket as server_websocket
 from agentic_v2.server.routes import runs as runs_routes
+from agentic_v2.server.run_registry import run_registry
 from agentic_v2.workflows.run_logger import RunLogger
 from tests._server_test_helpers import make_configured_app
+
+
+@pytest.fixture
+def live_client():
+    """A client whose event loop stays open, so a resumed run can finish."""
+    with TestClient(make_configured_app()) as client:
+        yield client
+
+
+def _wait_until_idle(timeout: float = 10.0) -> None:
+    deadline = time.monotonic() + timeout
+    while run_registry.active_run_ids():
+        assert time.monotonic() < deadline, "the resumed run did not finish"
+        time.sleep(0.02)
 
 
 def _write_failed_run(
@@ -377,7 +395,7 @@ def test_resume_plan_missing_checkpoint_returns_disabled_reason(monkeypatch, tmp
 
 
 def test_resume_langchain_streams_only_remaining_steps_and_preserves_original_log(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, live_client
 ):
     """POST /api/runs/{run_id}/resume streams LangGraph resume and logs parent_run_id."""
     original_path = _write_failed_run(tmp_path)
@@ -443,7 +461,7 @@ def test_resume_langchain_streams_only_remaining_steps_and_preserves_original_lo
 
     monkeypatch.setattr(server_websocket.manager, "broadcast", _capture_broadcast)
 
-    client = TestClient(make_configured_app())
+    client = live_client
     resp = client.post(
         "/api/runs/code_review-7f2a19c4/resume",
         json={"model_override": "openai:gpt-4o"},
@@ -454,6 +472,8 @@ def test_resume_langchain_streams_only_remaining_steps_and_preserves_original_lo
     resumed_run_id = body["run_id"]
     assert body["parent_run_id"] == "code_review-7f2a19c4"
     assert resumed_run_id != "code_review-7f2a19c4"
+
+    _wait_until_idle()
 
     # Runner resumed with parent thread_id and model_override.
     assert len(fake_runner.resume_calls) == 1
@@ -484,7 +504,7 @@ def test_resume_langchain_streams_only_remaining_steps_and_preserves_original_lo
 
 
 def test_resume_native_checkpoint_executes_and_saves_parent_run_id(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, live_client
 ):
     """POST /api/runs/{run_id}/resume supports NativeEngine checkpoints."""
     original_path = _write_failed_run(tmp_path)
@@ -511,7 +531,7 @@ def test_resume_native_checkpoint_executes_and_saves_parent_run_id(
     )
     _patch_fake_registry(monkeypatch, native_engine)
 
-    client = TestClient(make_configured_app())
+    client = live_client
 
     # Rejects model_override for native adapter (matches POST /api/run).
     bad_resp = client.post(
@@ -524,6 +544,7 @@ def test_resume_native_checkpoint_executes_and_saves_parent_run_id(
     resp = client.post("/api/runs/code_review-7f2a19c4/resume", json={})
     assert resp.status_code == 200
     resumed_run_id = resp.json()["run_id"]
+    _wait_until_idle()
     assert len(native_engine.resume_calls) == 1
     assert native_engine.resume_calls[0]["thread_id"] == "code_review-7f2a19c4"
     assert original_path.read_text(encoding="utf-8") == original_bytes
@@ -657,10 +678,8 @@ def _failing_once(monkeypatch: Any) -> dict[str, int]:
     return calls
 
 
-def test_failed_run_resumes_from_the_failed_step_with_the_real_runner(
-    monkeypatch, tmp_path
-):
-    """A failed step doesn't stop the graph, so resume must go back to it."""
+def _fail_a_real_run(monkeypatch: Any, tmp_path: Path) -> tuple[dict, RunLogger]:
+    """Run the workflow with the real runner until its second step fails."""
     from agentic_v2.langchain.runner import WorkflowRunner
 
     definitions = tmp_path / "definitions"
@@ -692,7 +711,15 @@ def test_failed_run_resumes_from_the_failed_step_with_the_real_runner(
             model_override="openai:gpt-4o",
         )
     )
-    client = TestClient(make_configured_app())
+    return calls, logger
+
+
+def test_failed_run_resumes_from_the_failed_step_with_the_real_runner(
+    monkeypatch, tmp_path, live_client
+):
+    """A failed step doesn't stop the graph, so resume must go back to it."""
+    calls, logger = _fail_a_real_run(monkeypatch, tmp_path)
+    client = live_client
     plan = client.get("/api/runs/failed-run/resume-plan").json()
 
     assert plan["available"] is True
@@ -706,6 +733,7 @@ def test_failed_run_resumes_from_the_failed_step_with_the_real_runner(
     calls_before = calls["model"]
     response = client.post("/api/runs/failed-run/resume", json={})
     assert response.status_code == 200
+    _wait_until_idle()
     assert calls["model"] == calls_before + 1
 
     path = logger.for_tenant("default").resolve_run_path(response.json()["run_id"])
@@ -723,3 +751,34 @@ def test_failed_run_resumes_from_the_failed_step_with_the_real_runner(
     server_execution.release_resume("failed-run")
     assert second.status_code == 409
     assert "already being resumed" in second.json()["detail"]
+
+
+def test_a_resumed_run_can_be_stopped(monkeypatch, tmp_path, live_client):
+    """Stop works on a resumed run, and the original can then resume again."""
+    from agentic_v2.langchain import graph_wiring
+
+    _, logger = _fail_a_real_run(monkeypatch, tmp_path)
+    step_started = threading.Event()
+    let_step_end = threading.Event()
+    call_model = graph_wiring._invoke_with_failover
+
+    def wait_in_step(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        step_started.set()
+        let_step_end.wait(timeout=5)
+        return call_model(*args, **kwargs)
+
+    monkeypatch.setattr(graph_wiring, "_invoke_with_failover", wait_in_step)
+    run_id = live_client.post("/api/runs/failed-run/resume", json={}).json()["run_id"]
+    assert step_started.wait(timeout=5)
+    response = live_client.post(f"/api/runs/{run_id}/cancel")
+    let_step_end.set()
+    _wait_until_idle()
+
+    assert response.status_code == 202
+    path = logger.for_tenant("default").resolve_run_path(run_id)
+    assert path is not None
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record["status"] == "cancelled"
+    assert record["steps"][0]["status"] == "success"
+    assert server_execution.claim_resume("failed-run") is True
+    server_execution.release_resume("failed-run")

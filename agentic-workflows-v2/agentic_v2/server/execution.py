@@ -952,6 +952,27 @@ def _build_run_log_extra(
     return log_extra
 
 
+async def _broadcast_run_cancelled(run_id: str) -> None:
+    """End the stream of a run that was stopped before its first step.
+
+    No partial result exists, but the live page and SSE clients still need a
+    terminal event.
+    """
+    await websocket.manager.broadcast(
+        run_id,
+        {
+            "type": "workflow_end",
+            "run_id": run_id,
+            "status": StepStatus.CANCELLED.value,
+            "outputs": {},
+            "elapsed_seconds": 0.0,
+            "errors": [],
+            "evaluation_enabled": False,
+            "timestamp": datetime.now(UTC).isoformat(),
+        },
+    )
+
+
 async def _run_and_evaluate(
     workflow_name: str,
     run_id: str,
@@ -1053,21 +1074,7 @@ async def _run_and_evaluate(
         )
         logger.info("Completed background execution for run_id=%s", run_id)
     except asyncio.CancelledError:
-        # Stopped before the first step, so no partial result exists. The live
-        # page and SSE clients still need a terminal event.
-        await websocket.manager.broadcast(
-            run_id,
-            {
-                "type": "workflow_end",
-                "run_id": run_id,
-                "status": StepStatus.CANCELLED.value,
-                "outputs": {},
-                "elapsed_seconds": 0.0,
-                "errors": [],
-                "evaluation_enabled": False,
-                "timestamp": datetime.now(UTC).isoformat(),
-            },
-        )
+        await _broadcast_run_cancelled(run_id)
         raise
     except Exception as e:
         logger.error(
@@ -1193,9 +1200,12 @@ async def _stream_and_resume(
         if isinstance(value, Mapping):
             aggregated_state[key] = dict(value)
 
+    cancelled = False
+    planned_step_names: list[str] = []
     step_observers: dict[str, list[str] | None] | None = None
     try:
         workflow_cfg = await asyncio.to_thread(load_workflow_config, workflow_name)
+        planned_step_names = [s.name for s in workflow_cfg.steps]
         step_observers = {s.name: s.observers for s in workflow_cfg.steps}
     except (OSError, ValueError, yaml.YAMLError) as exc:
         logger.debug("Observer config unavailable for %s: %s", workflow_name, exc)
@@ -1225,6 +1235,31 @@ async def _stream_and_resume(
                 last_status_by_step=last_status_by_step,
                 scoring_listener=scoring_listener,
                 step_observers=step_observers,
+            )
+    except asyncio.CancelledError:
+        cancelled = True
+        logger.info("Resumed workflow stream cancelled for run_id=%s", run_id)
+        cancelled_update = _cancelled_steps_update(
+            planned_step_names, aggregated_state["steps"], last_status_by_step
+        )
+        _merge_stream_state(aggregated_state, cancelled_update)
+        try:
+            await _broadcast_node_steps(
+                cancelled_update,
+                aggregated_state=aggregated_state,
+                run_id=run_id,
+                tenant_id=tenant_id,
+                now=datetime.now(UTC).isoformat(),
+                step_start_times=step_start_times,
+                last_status_by_step=last_status_by_step,
+                scoring_listener=scoring_listener,
+                step_observers=step_observers,
+            )
+        except Exception:
+            logger.warning(
+                "Could not report cancelled steps for resumed run_id=%s",
+                run_id,
+                exc_info=True,
             )
     except Exception as stream_err:
         logger.warning(
@@ -1264,7 +1299,10 @@ async def _stream_and_resume(
         workflow_name=workflow_name,
         run_id=run_id,
         started_perf=started_perf,
+        overall_status=StepStatus.CANCELLED if cancelled else StepStatus.SUCCESS,
     )
+    if cancelled:
+        result.metadata["cancelled"] = True
     result.metadata["parent_run_id"] = parent_run_id
     if scoring_listener is not None:
         result.metadata["step_scores"] = scoring_listener.get_summary()
@@ -1375,6 +1413,9 @@ async def _resume_and_log(
             run_id,
             parent_run_id,
         )
+    except asyncio.CancelledError:
+        await _broadcast_run_cancelled(run_id)
+        raise
     except Exception as e:
         logger.error(
             "Error in background resume for run_id=%s (parent_run_id=%s): %s",
@@ -1392,5 +1433,3 @@ async def _resume_and_log(
                 "timestamp": datetime.now(UTC).isoformat(),
             },
         )
-    finally:
-        release_resume(parent_run_id)
