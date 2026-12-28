@@ -8,9 +8,9 @@ import type {
   TierSettingsUpdateRequest,
 } from "../../api/types";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
-import { describeApiError } from "../../lib/apiErrors";
 import BPill from "../common/BPill";
 import { apiErrorText } from "../common/apiErrorText";
+import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 
 const CARD_CLASS = "rounded-lg border border-el-divider bg-el-surface";
@@ -145,7 +145,7 @@ export default function TierBoard() {
   const [dryTier, setDryTier] = useState(2);
   const [dryCapability, setDryCapability] = useState("");
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["tier-settings"],
     queryFn: getTierSettings,
   });
@@ -155,7 +155,6 @@ export default function TierBoard() {
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const apiHintId = useId();
   const describedBy = apiDown ? apiHintId : undefined;
-  const loadErrorInfo = error ? describeApiError(error) : null;
 
   const saveMutation = useMutation({
     mutationFn: (update: TierSettingsUpdateRequest) => putTierSettings(update),
@@ -217,19 +216,13 @@ export default function TierBoard() {
         </p>
       </div>
 
-      {error && loadErrorInfo?.unreachable && (
-        // The shell banner already reports the outage — a quiet note here.
-        <p className="mb-3 text-xs text-el-muted">
-          tier settings unavailable — {loadErrorInfo.summary}
-        </p>
-      )}
-      {error && !loadErrorInfo?.unreachable && (
-        <div
-          role="alert"
-          className="mb-3 rounded-lg border border-el-danger/40 bg-el-danger-soft p-4 text-sm text-el-danger"
-        >
-          failed to load tier settings: {apiErrorText(error)}
-        </div>
+      {error && (
+        <InlineError
+          message="Couldn't load tier settings."
+          error={error}
+          onRetry={() => void refetch()}
+          className="mb-3"
+        />
       )}
       {isLoading && (
         <div className="p-4 text-sm text-el-muted">

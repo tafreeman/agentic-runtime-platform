@@ -468,8 +468,9 @@ describe("ModelFinderPage", () => {
     renderPage();
 
     expect(
-      await screen.findByText(/model recommendations unavailable/),
+      await screen.findByText(/Couldn't load model recommendations\. The API server is unreachable\./),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText("0 GB")).not.toBeInTheDocument();
     expect(screen.queryByText("0 threads")).not.toBeInTheDocument();
     expect(screen.queryByText("CPU only")).not.toBeInTheDocument();
@@ -509,13 +510,20 @@ describe("ModelFinderPage", () => {
     });
   });
 
-  it("renders an alert when the recommendations request fails", async () => {
-    mockGetModelRecommendations.mockRejectedValue(new Error("boom"));
+  it("renders an alert with Retry when recommendations fail and recovers on retry", async () => {
+    mockGetModelRecommendations.mockRejectedValueOnce(new Error("boom"));
     renderPage();
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("failed to load model recommendations: boom");
-    expect(alert).toHaveTextContent("check the API server log");
+    expect(alert).toHaveTextContent(/Couldn't load model recommendations\./);
+    expect(alert).toHaveTextContent(/boom/);
+    expect(alert).toHaveTextContent(/check the API server log/i);
+
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    await waitFor(() => {
+      expect(mockGetModelRecommendations).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows an empty state when no providers have credentials", async () => {

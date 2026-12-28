@@ -190,6 +190,7 @@ export default function WorkflowDetailPage() {
     isLoading: dagLoading,
     isError: dagError,
     error: dagQueryError,
+    refetch: refetchDag,
   } = useWorkflowDAG(name);
   const {
     data: runs,
@@ -499,27 +500,14 @@ export default function WorkflowDetailPage() {
             </div>
           )}
           {!dagLoading && dagFailure && (
-            // An unreachable API is already announced by the shell's offline
-            // banner — a quiet note here, not a second alert.
-            dagFailure.unreachable ? (
-              <div className="flex flex-1 items-center justify-center px-4 text-center text-xs text-el-muted">
-                Workflow graph unavailable while the API is unreachable.
-              </div>
-            ) : (
-              <div
-                role="alert"
-                className="flex flex-1 flex-col items-center justify-center gap-1 px-4 text-center text-xs text-el-danger"
-              >
-                <span className="flex items-start gap-1.5">
-                  <CircleAlert
-                    aria-hidden="true"
-                    className="mt-0.5 size-3.5 flex-none"
-                  />
-                  <span>{dagFailure.summary}</span>
-                </span>
-                <span className="text-el-secondary">{dagFailure.remedy}</span>
-              </div>
-            )
+            <div className="flex flex-1 items-center justify-center px-4">
+              <InlineError
+                message="Couldn't load the workflow graph."
+                error={dagQueryError}
+                onRetry={() => void refetchDag()}
+                className="max-w-lg"
+              />
+            </div>
           )}
           {!dagLoading && !dagError && dag && hasWorkflowSteps && (
             <div className="flex-1 overflow-hidden">

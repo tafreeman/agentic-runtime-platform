@@ -530,24 +530,37 @@ describe("SettingsPage", () => {
     renderPage();
 
     expect(
-      await screen.findByText(/provider settings unavailable — Can't reach the API server\./),
+      await screen.findByText(/Couldn't load provider settings\. The API server is unreachable\./),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText(/tier settings unavailable — Can't reach the API server\./),
+      await screen.findByText(/Couldn't load tier settings\. The API server is unreachable\./),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("renders load errors for both settings queries", async () => {
-    mockGetProviderSettings.mockRejectedValue(new Error("boom-providers"));
-    mockGetTierSettings.mockRejectedValue(new Error("boom-tiers"));
+  it("renders load errors with Retry buttons for both settings queries", async () => {
+    mockGetProviderSettings.mockRejectedValueOnce(new Error("boom-providers"));
+    mockGetTierSettings.mockRejectedValueOnce(new Error("boom-tiers"));
     renderPage();
 
     expect(
-      await screen.findByText(/failed to load provider settings: boom-providers/),
+      await screen.findByText(/Couldn't load provider settings\./),
     ).toBeInTheDocument();
+    expect(await screen.findByText(/boom-providers/)).toBeInTheDocument();
     expect(
-      await screen.findByText(/failed to load tier settings: boom-tiers/),
+      await screen.findByText(/Couldn't load tier settings\./),
     ).toBeInTheDocument();
+    expect(await screen.findByText(/boom-tiers/)).toBeInTheDocument();
+
+    const retryButtons = screen.getAllByRole("button", { name: /retry/i });
+    expect(retryButtons).toHaveLength(2);
+    for (const button of retryButtons) {
+      fireEvent.click(button);
+    }
+
+    await waitFor(() => {
+      expect(mockGetProviderSettings).toHaveBeenCalledTimes(2);
+      expect(mockGetTierSettings).toHaveBeenCalledTimes(2);
+    });
   });
 });
