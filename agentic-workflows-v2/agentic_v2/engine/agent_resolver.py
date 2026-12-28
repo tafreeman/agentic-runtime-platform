@@ -29,13 +29,13 @@ Key constants:
 
 from __future__ import annotations
 
-import contextlib
 import logging
 from collections.abc import Mapping
 from typing import Any
 
 from ..artifact_contracts import ArtifactContract, reask_note
 from ..artifact_overlay import overlay_code_artifacts
+from ..integrations.otel import agent_span
 from ..integrations.otel import get_tracer as _get_tracer
 from ..models.router import ModelTier
 from .code_parsing import parse_code
@@ -706,13 +706,7 @@ def _make_llm_step(
     persona_prompt = load_agent_system_prompt(agent_name, prompt_file_override)
 
     async def _llm_step(ctx: ExecutionContext) -> dict[str, Any]:
-        _tracer = _get_tracer()
-        _span_cm = (
-            _tracer.start_as_current_span(f"agent.{agent_name}")
-            if _tracer
-            else contextlib.nullcontext()
-        )
-        with _span_cm:
+        with agent_span(_get_tracer(), agent_name):
             return await _execute_llm_step(
                 ctx,
                 agent_name=agent_name,

@@ -173,11 +173,17 @@ which one a run used before you look for a span by name:
   `step_complete` trace events through the `TraceAdapter`. The OpenTelemetry
   adapter (`integrations/tracing.py`) turns them into workflow and step spans,
   with step spans parented to the workflow span.
-- There are no dedicated `llm.call` or `tool.execute` spans.
+- Workflow and agent spans carry the standard OpenTelemetry names, so tracing
+  tools can recognize them: `gen_ai.operation.name`, `gen_ai.workflow.name` and
+  `gen_ai.agent.name`. A failed agent also sets `error.type`. They follow
+  [version 0.1.0 of the GenAI conventions](https://github.com/open-telemetry/semantic-conventions-genai/tree/v0.1.0),
+  which can still change. Older attributes such as `workflow.name` stay.
+- There are no dedicated `llm.call` or `tool.execute` spans, so no span carries a
+  model name or token counts.
 - Spans export over OTLP to `OTEL_EXPORTER_OTLP_ENDPOINT`, and the file
   `otel/otel-collector-config.yaml` configures a local OpenTelemetry Collector.
-- Prompt text, LLM outputs, and tool arguments stay out of spans unless
-  `AGENTIC_TRACE_SENSITIVE=1`.
+- Prompt text, LLM outputs, tool arguments and a failed agent's error message
+  stay out of spans unless `AGENTIC_TRACE_SENSITIVE=1`.
 
 ---
 
