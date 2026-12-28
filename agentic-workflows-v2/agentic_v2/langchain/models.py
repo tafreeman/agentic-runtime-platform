@@ -539,7 +539,13 @@ def _make_env_health_checker(
     def _env_health_checker(model_id: str) -> bool:
         p = provider_prefix(model_id)
         available = availability.get(p, is_provider_available(p))
-        return available and not lacks_ollama_cloud_key(model_id)
+        # A signed-in local daemon serves cloud models without a key, so a model
+        # that the user pinned is still tried.
+        is_pinned = any(
+            (os.environ.get(f"AGENTIC_MODEL_TIER_{tier}") or "").strip() == model_id
+            for tier in range(1, 6)
+        )
+        return available and (is_pinned or not lacks_ollama_cloud_key(model_id))
 
     return _env_health_checker
 
@@ -831,7 +837,8 @@ def get_model_candidates_for_tier(
         logger.debug("UI settings tier override unavailable: %s", exc)
 
     default_id = _TIER_DEFAULTS.get(tier, _TIER_DEFAULTS.get(2, _ultimate_fallback()))
-    if default_id:
+    # Seeded from the chain, not chosen by the user, so it needs its key too.
+    if default_id and (include_unavailable or not lacks_ollama_cloud_key(default_id)):
         pinned.append(default_id)
 
     fallback = list(_TIER_FALLBACK_CHAINS.get(tier, _TIER_FALLBACK_CHAINS.get(2, [])))
