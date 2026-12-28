@@ -598,7 +598,7 @@ class RunLogger:
     def tenant_id(self) -> str | None:
         return self._tenant_id
 
-    def for_tenant(self, tenant_id: str) -> "RunLogger":
+    def for_tenant(self, tenant_id: str) -> RunLogger:
         """Return a tenant-scoped logger rooted at ``runs/{tenant_id}``."""
         return RunLogger(self._base_runs_dir, tenant_id=tenant_id)
 

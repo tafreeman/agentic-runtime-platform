@@ -73,7 +73,6 @@ ignore = [
     "S101", "S105", "S603", "S607",  # Security: reviewed manually
     "S110", "S112",                   # Try-except-pass/continue: graceful degradation patterns
     "S310", "S311", "S324",           # URL open, pseudo-random, hash: non-security-critical usage
-    "UP007", "UP045", "UP017", "UP035", "UP037",  # PEP 604 migration deferred
     "E501",   # Line length: long strings/URLs
     "E402",   # Module-level import ordering: deferred (conditional imports)
     "I001",   # Unsorted imports: deferred

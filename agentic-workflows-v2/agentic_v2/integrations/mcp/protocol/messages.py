@@ -5,7 +5,7 @@ the MCP protocol.
 """
 
 import uuid
-from typing import Any, Union
+from typing import Any
 
 from agentic_v2.integrations.mcp.protocol.versions import LATEST_HANDSHAKE_VERSION
 from agentic_v2.integrations.mcp.types import (
@@ -28,7 +28,7 @@ class MessageBuilder:
     def create_request(
         method: str,
         params: dict[str, Any] | None = None,
-        request_id: Union[str, int] | None = None,
+        request_id: str | int | None = None,
     ) -> JsonRpcRequest:
         """Create a JSON-RPC request.
 
@@ -52,7 +52,7 @@ class MessageBuilder:
 
     @staticmethod
     def create_response(
-        request_id: Union[str, int],
+        request_id: str | int,
         result: Any | None = None,
         error: dict[str, Any] | None = None,
     ) -> JsonRpcResponse:

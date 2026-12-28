@@ -14,7 +14,8 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from tools.core import ErrorCode, classify_error
 from tools.llm.probe_config import (

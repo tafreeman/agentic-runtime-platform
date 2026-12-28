@@ -153,7 +153,7 @@ def _http_get_with_redirect_guard(
     *,
     timeout: float = 15,
     headers: dict[str, str] | None = None,
-) -> "httpx.Response":
+) -> httpx.Response:
     """Perform an HTTP GET following redirects with SSRF re-validation.
 
     Args:
