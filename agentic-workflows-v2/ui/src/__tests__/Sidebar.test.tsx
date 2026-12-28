@@ -44,10 +44,12 @@ const ALL_DESTINATIONS = [
   ["Overview", "/"],
   ["Live execution", "/live/latest"],
   ["Runs", "/runs"],
-  ["Model router", "/models"],
-  ["Evaluations", "/evaluations"],
   ["Workflow builder", "/workflows"],
+  ["Evaluations", "/evaluations"],
   ["Datasets", "/datasets"],
+  ["Model router", "/models"],
+  ["Playground", "/playground"],
+  ["Settings", "/settings"],
 ] as const;
 
 describe("Sidebar", () => {
@@ -76,15 +78,24 @@ describe("Sidebar", () => {
     );
     expect(screen.getByTestId("nav-runs")).toHaveAttribute("href", "/runs");
     expect(screen.getByTestId("nav-models")).toHaveAttribute("href", "/models");
+    expect(screen.getByTestId("nav-playground")).toHaveAttribute(
+      "href",
+      "/playground"
+    );
+    expect(screen.getByTestId("nav-settings")).toHaveAttribute(
+      "href",
+      "/settings"
+    );
   });
 
-  it("lists seven destinations with a single Configure entry (no providers & tiers duplicate)", () => {
+  it("lists nine destinations including Model router, Playground, and Settings", () => {
     renderSidebar("/");
 
     const primary = screen.getByRole("navigation", { name: "Primary" });
     const links = within(primary).getAllByRole("link");
-    expect(links).toHaveLength(7);
-    expect(screen.queryByTestId("nav-settings")).not.toBeInTheDocument();
+    expect(links).toHaveLength(9);
+    expect(screen.getByTestId("nav-playground")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-settings")).toBeInTheDocument();
     expect(within(primary).queryByText(/providers & tiers/i)).not.toBeInTheDocument();
   });
 
@@ -104,9 +115,18 @@ describe("Sidebar", () => {
     expect(screen.getByTestId("nav-dashboard")).not.toHaveAttribute("aria-current");
   });
 
-  it("keeps model router active for any /models URL, including the providers tab", () => {
-    renderSidebar("/models?tab=providers");
+  it("keeps model router active for any /models URL, including tabbed views", () => {
+    renderSidebar("/models?tab=tiers");
     expect(screen.getByTestId("nav-models")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("marks Playground and Settings active for their respective routes", () => {
+    const { unmount } = renderSidebar("/playground?model=openai:gpt-4o");
+    expect(screen.getByTestId("nav-playground")).toHaveAttribute("aria-current", "page");
+    unmount();
+
+    renderSidebar("/settings?tab=hardware");
+    expect(screen.getByTestId("nav-settings")).toHaveAttribute("aria-current", "page");
   });
 
   it("keeps live execution active for a concrete run id, not only the alias", () => {
@@ -305,7 +325,7 @@ describe("Sidebar mobile navigation", () => {
   });
 
   it("opens a sheet listing every destination with a 44px target", async () => {
-    renderSidebar("/models?tab=providers");
+    renderSidebar("/settings?tab=hardware");
 
     fireEvent.click(within(mobileNav()).getByRole("button", { name: /more destinations/i }));
 
@@ -316,11 +336,11 @@ describe("Sidebar mobile navigation", () => {
       ALL_DESTINATIONS.map(([label, href]) => [label, href])
     );
     // No decorative section numbers anywhere in the sheet.
-    expect(sheetNav.textContent).not.toMatch(/0[1-7]/);
+    expect(sheetNav.textContent).not.toMatch(/0[1-9]/);
     for (const link of links) {
       expect(link.className).toContain("min-h-11");
     }
-    expect(within(sheetNav).getByRole("link", { name: /model router/i })).toHaveAttribute(
+    expect(within(sheetNav).getByRole("link", { name: /settings/i })).toHaveAttribute(
       "aria-current",
       "page"
     );

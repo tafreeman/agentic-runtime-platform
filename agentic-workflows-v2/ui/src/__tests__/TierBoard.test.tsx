@@ -1,0 +1,243 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import TierBoard from "../components/settings/TierBoard";
+import type { TierSettingsResponse } from "../api/types";
+
+const mockGetTierSettings = vi.fn();
+const mockPutTierSettings = vi.fn();
+const mockHealthCheck = vi.fn();
+
+vi.mock("../api/client", async () => {
+  const actual = await vi.importActual("../api/client");
+  return {
+    ...actual,
+    getTierSettings: (...args: unknown[]) => mockGetTierSettings(...args),
+    putTierSettings: (...args: unknown[]) => mockPutTierSettings(...args),
+    healthCheck: () => mockHealthCheck(),
+  };
+});
+
+function makeTierResponse(
+  overrides: Partial<TierSettingsResponse> = {},
+): TierSettingsResponse {
+  return {
+    tiers: [
+      { tier: 0, default_chain: [], override: [], effective: [] },
+      {
+        tier: 1,
+        default_chain: ["anthropic:haiku", "ollama:qwen"],
+        override: [],
+        effective: ["anthropic:haiku", "ollama:qwen"],
+      },
+      {
+        tier: 2,
+        default_chain: ["anthropic:sonnet"],
+        override: ["ollama:qwen", "anthropic:sonnet"],
+        effective: ["ollama:qwen", "anthropic:sonnet"],
+      },
+      { tier: 3, default_chain: ["anthropic:sonnet"], override: [], effective: ["anthropic:sonnet"] },
+      { tier: 4, default_chain: ["anthropic:opus"], override: [], effective: ["anthropic:opus"] },
+      { tier: 5, default_chain: ["anthropic:opus"], override: [], effective: ["anthropic:opus"] },
+    ],
+    models: [
+      {
+        id: "anthropic:haiku",
+        provider: "anthropic",
+        capabilities: ["tools"],
+        capability_overridden: false,
+      },
+      {
+        id: "ollama:qwen",
+        provider: "ollama",
+        capabilities: ["tools", "thinking"],
+        capability_overridden: true,
+      },
+      {
+        id: "anthropic:sonnet",
+        provider: "anthropic",
+        capabilities: ["tools", "vision"],
+        capability_overridden: false,
+      },
+      {
+        id: "anthropic:opus",
+        provider: "anthropic",
+        capabilities: ["tools", "vision", "thinking"],
+        capability_overridden: false,
+      },
+    ],
+    known_capabilities: ["tools", "thinking", "vision"],
+    ...overrides,
+  };
+}
+
+function renderBoard() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <TierBoard />
+    </QueryClientProvider>,
+  );
+}
+
+describe("TierBoard", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockHealthCheck.mockResolvedValue({ status: "ok", version: "test" });
+    mockGetTierSettings.mockResolvedValue(makeTierResponse());
+    mockPutTierSettings.mockResolvedValue(makeTierResponse());
+  });
+
+  it("renders tier sections T0–T5 with effective chains and the routing winner", async () => {
+    renderBoard();
+
+    for (const label of ["T0", "T1", "T2", "T3", "T4", "T5"]) {
+      expect(await screen.findByText(label)).toBeInTheDocument();
+    }
+    expect(
+      screen.getByText(/no model chain — tier 0 runs deterministic/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("anthropic:haiku")).toBeInTheDocument();
+    expect(screen.getAllByText("ollama:qwen").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Routes here").length).toBeGreaterThan(0);
+    expect(screen.getByText("reranked")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reset tier 2 to default" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("overridden").length).toBeGreaterThan(0);
+  });
+
+  it("moving the first chip down sends the swapped tier order", async () => {
+    renderBoard();
+    await screen.findByText("T1");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Move anthropic:haiku down in tier 1" }),
+    );
+
+    await waitFor(() => expect(mockPutTierSettings).toHaveBeenCalledTimes(1));
+    expect(mockPutTierSettings).toHaveBeenCalledWith({
+      tier_overrides: { "1": ["ollama:qwen", "anthropic:haiku"] },
+    });
+  });
+
+  it("moving the last chip up sends the swapped tier order", async () => {
+    renderBoard();
+    await screen.findByText("T1");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Move ollama:qwen up in tier 1" }),
+    );
+
+    await waitFor(() => expect(mockPutTierSettings).toHaveBeenCalledTimes(1));
+    expect(mockPutTierSettings).toHaveBeenCalledWith({
+      tier_overrides: { "1": ["ollama:qwen", "anthropic:haiku"] },
+    });
+  });
+
+  it("disables move-up on the winner and move-down on the last entry", async () => {
+    renderBoard();
+    await screen.findByText("T1");
+
+    expect(
+      screen.getByRole("button", { name: "Move anthropic:haiku up in tier 1" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Move ollama:qwen down in tier 1" }),
+    ).toBeDisabled();
+  });
+
+  it("reset-to-default sends an empty override list for the tier", async () => {
+    renderBoard();
+    await screen.findByText("T2");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reset tier 2 to default" }),
+    );
+
+    await waitFor(() => expect(mockPutTierSettings).toHaveBeenCalledTimes(1));
+    expect(mockPutTierSettings).toHaveBeenCalledWith({
+      tier_overrides: { "2": [] },
+    });
+  });
+
+  it("capability editor toggles a tag and saves model_capabilities", async () => {
+    renderBoard();
+    await screen.findByText("T1");
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Edit capabilities for anthropic:haiku in tier 1",
+      }),
+    );
+    const thinking = screen.getByRole("button", { name: "thinking" });
+    expect(thinking).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "tools" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(thinking);
+    expect(thinking).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "save capabilities" }));
+
+    await waitFor(() => expect(mockPutTierSettings).toHaveBeenCalledTimes(1));
+    expect(mockPutTierSettings).toHaveBeenCalledWith({
+      model_capabilities: { "anthropic:haiku": ["tools", "thinking"] },
+    });
+  });
+
+  it("clear override sends an empty capability list for the model", async () => {
+    renderBoard();
+    await screen.findByText("T1");
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Edit capabilities for ollama:qwen in tier 1",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "clear override" }));
+
+    await waitFor(() => expect(mockPutTierSettings).toHaveBeenCalledTimes(1));
+    expect(mockPutTierSettings).toHaveBeenCalledWith({
+      model_capabilities: { "ollama:qwen": [] },
+    });
+  });
+
+  it("renders a tier save failure as readable copy with the server detail", async () => {
+    mockPutTierSettings.mockRejectedValue(
+      new Error('API 500: {"detail":"settings file is read-only"}'),
+    );
+    renderBoard();
+    await screen.findByText("T2");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reset tier 2 to default" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "save failed: The API failed (HTTP 500): settings file is read-only. Check the API server log, then retry.",
+      ),
+    ).toHaveAttribute("role", "alert");
+  });
+
+  it("disables tier mutations while the API is down and says why", async () => {
+    mockHealthCheck.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderBoard();
+    await screen.findByText("T1");
+
+    const tierHint = screen.getByText(/Reordering and saving are unavailable/);
+    const moveDown = screen.getByRole("button", {
+      name: "Move anthropic:haiku down in tier 1",
+    });
+    expect(moveDown).toBeDisabled();
+    expect(moveDown).toHaveAttribute("aria-describedby", tierHint.id);
+    expect(
+      screen.getByRole("button", { name: "Reset tier 2 to default" }),
+    ).toBeDisabled();
+    expect(mockPutTierSettings).not.toHaveBeenCalled();
+  });
+});

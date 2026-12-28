@@ -23,6 +23,8 @@ const LivePage = lazy(() => import("./pages/LivePage"));
 const DatasetsPage = lazy(() => import("./pages/DatasetsPage"));
 const EvaluationsPage = lazy(() => import("./pages/EvaluationsPage"));
 const ModelFinderPage = lazy(() => import("./pages/ModelFinderPage"));
+const PlaygroundPage = lazy(() => import("./pages/PlaygroundPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 
 function RouteFallback() {
   return (
@@ -102,9 +104,8 @@ export default function App() {
           <Route path="/datasets" element={<DatasetsPage />} />
           <Route path="/evaluations" element={<EvaluationsPage />} />
           <Route path="/models" element={<ModelFinderPage />} />
-          {/* Legacy deep-link alias: provider settings are the Model Router's
-              "providers" tab (one Configure destination, design system §8.1). */}
-          <Route path="/settings" element={<Navigate to="/models?tab=providers" replace />} />
+          <Route path="/playground" element={<PlaygroundPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="/runs" element={<RunsPage />} />
           <Route path="/runs/:filename" element={<RunDetailPage />} />
           {/* Bare /live resolves to the "latest" alias that LivePage handles. */}
