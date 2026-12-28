@@ -285,7 +285,7 @@ export default function RunConfigForm({
       </Button>
 
       {advancedOpen ? (
-        <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+        <div data-testid="advanced-config-panel" className="space-y-3">
           <ModelSelectionSection
             workflowName={workflowName}
             modelPackKey={modelPackKey}

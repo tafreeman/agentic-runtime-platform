@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type {
   DatasetSampleSummary,
   EvaluationDatasetOption,
@@ -14,6 +15,7 @@ import {
 } from "./shared";
 
 interface DatasetSelectorProps {
+  id: string;
   datasetSource: DatasetSource;
   datasetId: string;
   evalSetId: string;
@@ -25,6 +27,7 @@ interface DatasetSelectorProps {
 }
 
 function DatasetSelector({
+  id,
   datasetSource,
   datasetId,
   evalSetId,
@@ -36,47 +39,60 @@ function DatasetSelector({
 }: Readonly<DatasetSelectorProps>) {
   if (datasetSource === "repository" || datasetSource === "local") {
     return (
-      <select
-        aria-label="Dataset"
-        value={datasetId}
-        onChange={(event) => onDatasetIdChange(event.target.value)}
-        className={CONTROL_CLASS}
-        disabled={datasetsLoading}
-      >
-        <option value="">
-          {datasetsLoading ? "loading datasets..." : "select dataset"}
-        </option>
-        {datasetOptions.map((dataset) => (
-          <option key={dataset.id} value={dataset.id}>
-            {dataset.name} ({dataset.sample_count ?? "?"})
+      <div>
+        <label htmlFor={id} className={`mb-1 block ${FIELD_LABEL_CLASS}`}>
+          Dataset
+        </label>
+        <select
+          id={id}
+          value={datasetId}
+          onChange={(event) => onDatasetIdChange(event.target.value)}
+          className={`w-full ${CONTROL_CLASS}`}
+          disabled={datasetsLoading}
+        >
+          <option value="">
+            {datasetsLoading ? "loading datasets..." : "select dataset"}
           </option>
-        ))}
-      </select>
+          {datasetOptions.map((dataset) => (
+            <option key={dataset.id} value={dataset.id}>
+              {dataset.name} ({dataset.sample_count ?? "?"})
+            </option>
+          ))}
+        </select>
+      </div>
     );
   }
   if (datasetSource === "eval_set") {
     return (
-      <select
-        aria-label="Evaluation set"
-        value={evalSetId}
-        onChange={(event) => onEvalSetIdChange(event.target.value)}
-        className={CONTROL_CLASS}
-        disabled={datasetsLoading}
-      >
-        <option value="">
-          {datasetsLoading ? "loading eval sets..." : "select eval set"}
-        </option>
-        {evalSetOptions.map((evalSet) => (
-          <option key={evalSet.id} value={evalSet.id}>
-            {evalSet.name} ({evalSet.datasets.length})
+      <div>
+        <label htmlFor={id} className={`mb-1 block ${FIELD_LABEL_CLASS}`}>
+          Evaluation set
+        </label>
+        <select
+          id={id}
+          value={evalSetId}
+          onChange={(event) => onEvalSetIdChange(event.target.value)}
+          className={`w-full ${CONTROL_CLASS}`}
+          disabled={datasetsLoading}
+        >
+          <option value="">
+            {datasetsLoading ? "loading eval sets..." : "select eval set"}
           </option>
-        ))}
-      </select>
+          {evalSetOptions.map((evalSet) => (
+            <option key={evalSet.id} value={evalSet.id}>
+              {evalSet.name} ({evalSet.datasets.length})
+            </option>
+          ))}
+        </select>
+      </div>
     );
   }
   return (
-    <div className="flex items-center rounded-md border border-el-divider bg-el-canvas px-2 py-1.5 text-sm text-el-muted">
-      no dataset
+    <div>
+      <span className={`mb-1 block ${FIELD_LABEL_CLASS}`}>Dataset</span>
+      <div className="flex items-center rounded-md border border-el-divider bg-el-canvas px-2 py-1.5 text-xs text-el-muted">
+        no dataset
+      </div>
     </div>
   );
 }
@@ -183,33 +199,47 @@ export function EvaluationConfigSection({
   selectedSamples,
   onRetryPreview,
 }: Readonly<EvaluationConfigSectionProps>) {
+  const datasetSourceId = useId();
+  const datasetIdField = useId();
+  const sampleIndexesId = useId();
+  const runsPerRecordId = useId();
+
   return (
-    <div className={`p-3 md:col-span-3 ${CARD_CLASS}`}>
-      <label className={`flex min-h-9 items-center gap-2 ${FIELD_LABEL_CLASS}`}>
+    <div data-testid="evaluation-config" className={`p-3 ${CARD_CLASS}`}>
+      <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-semibold text-el-ink">
         <input
           type="checkbox"
           checked={evaluationEnabled}
           onChange={(event) => onEvaluationEnabledChange(event.target.checked)}
           className="focus-ring size-4 accent-el-action"
         />
-        eval
+        Enable evaluation
       </label>
-      <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-4">
-        <select
-          aria-label="Dataset source"
-          value={datasetSource}
-          onChange={(event) =>
-            onDatasetSourceChange(event.target.value as DatasetSource)
-          }
-          className={CONTROL_CLASS}
-        >
-          <option value="none">none</option>
-          <option value="repository">repository</option>
-          <option value="local">local</option>
-          <option value="eval_set">eval set</option>
-        </select>
+      <div className="mt-2.5 space-y-2.5">
+        <div>
+          <label
+            htmlFor={datasetSourceId}
+            className={`mb-1 block ${FIELD_LABEL_CLASS}`}
+          >
+            Dataset source
+          </label>
+          <select
+            id={datasetSourceId}
+            value={datasetSource}
+            onChange={(event) =>
+              onDatasetSourceChange(event.target.value as DatasetSource)
+            }
+            className={`w-full ${CONTROL_CLASS}`}
+          >
+            <option value="none">none</option>
+            <option value="repository">repository</option>
+            <option value="local">local</option>
+            <option value="eval_set">eval set</option>
+          </select>
+        </div>
 
         <DatasetSelector
+          id={datasetIdField}
           datasetSource={datasetSource}
           datasetId={datasetId}
           evalSetId={evalSetId}
@@ -220,25 +250,43 @@ export function EvaluationConfigSection({
           onEvalSetIdChange={onEvalSetIdChange}
         />
 
-        <input
-          aria-label="Sample indexes"
-          value={sampleText}
-          onChange={(event) => onSampleTextChange(event.target.value)}
-          placeholder="0,1,2"
-          className={CONTROL_CLASS}
-        />
-        <input
-          aria-label="Runs per record"
-          type="number"
-          min={1}
-          value={runsPerRecord}
-          onChange={(event) =>
-            onRunsPerRecordChange(
-              Math.max(1, Number.parseInt(event.target.value, 10) || 1)
-            )
-          }
-          className={CONTROL_CLASS}
-        />
+        <div className="grid grid-cols-2 gap-2">
+          <div className="min-w-0">
+            <label
+              htmlFor={sampleIndexesId}
+              className={`mb-1 block ${FIELD_LABEL_CLASS}`}
+            >
+              Sample indexes
+            </label>
+            <input
+              id={sampleIndexesId}
+              value={sampleText}
+              onChange={(event) => onSampleTextChange(event.target.value)}
+              placeholder="0,1,2"
+              className={`w-full min-w-0 ${CONTROL_CLASS}`}
+            />
+          </div>
+          <div className="min-w-0">
+            <label
+              htmlFor={runsPerRecordId}
+              className={`mb-1 block ${FIELD_LABEL_CLASS}`}
+            >
+              Runs per record
+            </label>
+            <input
+              id={runsPerRecordId}
+              type="number"
+              min={1}
+              value={runsPerRecord}
+              onChange={(event) =>
+                onRunsPerRecordChange(
+                  Math.max(1, Number.parseInt(event.target.value, 10) || 1)
+                )
+              }
+              className={`w-full min-w-0 ${CONTROL_CLASS}`}
+            />
+          </div>
+        </div>
       </div>
       {showPreview ? (
         <div data-testid="sample-preview" className="mt-2 space-y-0.5">
