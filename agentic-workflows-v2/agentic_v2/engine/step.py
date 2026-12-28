@@ -8,11 +8,7 @@ import math
 import re
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
-<<<<<<< HEAD
 from enum import Enum, StrEnum
-=======
-from enum import Enum
->>>>>>> origin/main
 from typing import TYPE_CHECKING, Any, TypeVar
 
 if TYPE_CHECKING:
