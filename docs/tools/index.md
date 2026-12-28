@@ -39,7 +39,7 @@ pass another provider's model explicitly.
 | `tools/llm/check_provider_limits.py` | Provider metadata checks |
 | `tools/llm/rank_models.py` | Ranking from probe and limit files |
 | `tools/agents/benchmarks/` | Benchmark definitions, loaders, runners, and evaluation helpers |
-| `tools/core/` | Configuration, errors, response cache, prompt storage, and utilities |
+| `tools/core/` | Configuration, errors, and utilities |
 
 ## Install
 
@@ -57,7 +57,6 @@ the optional clients. Name an extra when you need one, as in
 | --- | --- | --- |
 | `llm` | `anthropic`, `openai` | Claude, OpenAI, and Azure OpenAI calls |
 | `langchain` | `langchain-core` | The repository analyzer |
-| `media` | `numpy` | Local image and audio work |
 
 A few features need packages that no extra declares:
 

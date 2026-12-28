@@ -169,29 +169,3 @@ except LLMClientError as error:
 Do not log prompts, credentials or complete provider responses by default,
 because they can contain user data and secrets that should not reach a log
 store.
-
-## Response cache
-
-The client imports a top-level module named `cache`, which resolves to
-`tools/core/cache.py` only when `tools/core` is on `sys.path`. In a normal
-install that import fails and caching stays off. When the cache does load, a
-cached reply returns before the remote-provider gate runs, so set
-`PROMPTS_CACHE_ENABLED=0` when every call must reach the provider.
-
-A cache hit is not proof that a provider is currently available. Disable or
-clear caches for availability probes and time-sensitive comparisons.
-
-## Minimal LangChain adapter
-
-`tools.llm.langchain_adapter.LangChainAdapter` exposes `predict()`,
-`generate()`, and `__call__()` over `LLMClient`:
-
-```python
-from tools.llm.langchain_adapter import LangChainAdapter
-
-model = LangChainAdapter("ollama:llama3")
-print(model.predict("Summarize this change."))
-```
-
-This is a small compatibility shim, not the runtime's LangGraph execution
-adapter. Test it against the exact LangChain version used by the caller.
