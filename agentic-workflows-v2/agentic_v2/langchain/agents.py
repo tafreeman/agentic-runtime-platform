@@ -11,7 +11,6 @@ Each "agent" in YAML (e.g. ``tier2_reviewer``) maps to a configured
 from __future__ import annotations
 
 import logging
-import os
 import re
 from pathlib import Path
 from typing import Any
@@ -19,7 +18,7 @@ from typing import Any
 from langgraph.prebuilt import create_react_agent
 
 from ..prompts import PROMPTS_DIR
-from ..utils.path_safety import ensure_within_base
+from ..utils.path_safety import resolve_prompt_path
 from .config import ModelParamsConfig
 from .models import apply_model_params, get_model_for_tier
 from .personas import resolve_persona_prompt
@@ -37,27 +36,6 @@ _AGENT_PATTERN = re.compile(r"tier(\d+)_(.+)")
 # ---------------------------------------------------------------------------
 # Prompt loading
 # ---------------------------------------------------------------------------
-
-
-def _resolve_prompt_path(candidate: str, base_dir: Path) -> Path:
-    """Resolve a relative prompt path strictly inside *base_dir*."""
-    if not candidate.strip():
-        raise ValueError("Prompt path must not be empty or whitespace-only.")
-    if "\0" in candidate:
-        raise ValueError("Prompt path must not contain null bytes.")
-    candidate_path = Path(candidate)
-    if candidate_path.is_absolute():
-        raise ValueError(f"Prompt path must be relative: {candidate!r}")
-    if ".." in candidate_path.parts:
-        raise ValueError(
-            f"Prompt path must not contain parent traversal: {candidate!r}"
-        )
-    resolved: Path = ensure_within_base(base_dir / candidate_path, base_dir)
-    if resolved == Path(os.path.realpath(base_dir)):
-        raise ValueError(
-            f"Prompt path must reference a file inside prompts directory: {candidate!r}"
-        )
-    return resolved
 
 
 def _load_system_prompt(
@@ -81,7 +59,7 @@ def _load_system_prompt(
 
     # Try override next
     if prompt_file_override is not None:
-        p = _resolve_prompt_path(prompt_file_override, _PROMPTS_DIR)
+        p: Path = resolve_prompt_path(prompt_file_override, _PROMPTS_DIR)
         if p.is_file():
             return p.read_text(encoding="utf-8")
 
@@ -91,7 +69,7 @@ def _load_system_prompt(
         role = match.group(2)
         if not role.strip():
             raise ValueError(f"Invalid agent role in {agent_name!r}.")
-        p = _resolve_prompt_path(f"{role}.md", _PROMPTS_DIR)
+        p = resolve_prompt_path(f"{role}.md", _PROMPTS_DIR)
         if p.is_file():
             return p.read_text(encoding="utf-8")
 
