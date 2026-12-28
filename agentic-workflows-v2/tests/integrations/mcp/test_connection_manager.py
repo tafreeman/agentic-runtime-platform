@@ -8,6 +8,7 @@ Validates:
 - Concurrent connection safety
 """
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -186,8 +187,11 @@ class TestMcpConnectionManager:
                 mock_client.close.assert_called_once()
 
     async def test_disconnect_all(self, sample_stdio_config):
-        """Test disconnecting all connections."""
+        """Test disconnecting all connections at the same time."""
         manager = McpConnectionManager()
+        # Lets the clients close only once both have started to, because a
+        # slow server must not use up the time that the others need.
+        both_closing = asyncio.Barrier(2)
 
         # Create two different configs
         config2 = McpServerConfig(
@@ -211,7 +215,7 @@ class TestMcpConnectionManager:
                             "serverInfo": {"name": "test", "version": "1.0"},
                         }
                     )
-                    mock_client.close = AsyncMock()
+                    mock_client.close = AsyncMock(side_effect=both_closing.wait)
                     mock_clients.append(mock_client)
 
                 MockClient.side_effect = mock_clients
@@ -219,7 +223,8 @@ class TestMcpConnectionManager:
                 await manager.connect(sample_stdio_config)
                 await manager.connect(config2)
 
-                await manager.disconnect_all()
+                async with asyncio.timeout(5):
+                    await manager.disconnect_all()
 
                 # All connections should be removed
                 assert len(manager._connections) == 0
