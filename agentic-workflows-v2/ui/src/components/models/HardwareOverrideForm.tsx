@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   deleteHardwareOverride,
   getHardwareOverride,
@@ -12,6 +13,7 @@ import type {
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { Button } from "../ui/button";
 import { apiErrorText } from "../common/apiErrorText";
+import { toastFailure } from "../common/toastError";
 import InlineError from "../states/InlineError";
 
 // Inline "[edit specs]" form for the SYSTEM PROFILE section — lets the user
@@ -82,7 +84,11 @@ function HardwareOverrideFields({
     mutationFn: (body: HardwareOverride) => putHardwareOverride(body),
     onSuccess: () => {
       invalidateDerived();
+      toast.success("Hardware override saved.");
       onClose();
+    },
+    onError: (err) => {
+      toastFailure(err);
     },
   });
 
@@ -90,7 +96,11 @@ function HardwareOverrideFields({
     mutationFn: () => deleteHardwareOverride(),
     onSuccess: () => {
       invalidateDerived();
+      toast.success("Hardware override cleared.");
       onClose();
+    },
+    onError: (err) => {
+      toastFailure(err);
     },
   });
 
@@ -241,11 +251,12 @@ function HardwareOverrideFields({
           size="sm"
           data-testid="save-specs"
           aria-label="Save hardware override"
+          aria-busy={saveMutation.isPending || undefined}
           aria-describedby={apiDown ? apiDownHintId : undefined}
           onClick={handleSave}
           disabled={mutationsDisabled}
         >
-          Save
+          {saveMutation.isPending ? "Saving..." : "Save"}
         </Button>
         <Button
           type="button"
@@ -253,11 +264,12 @@ function HardwareOverrideFields({
           variant="outline"
           data-testid="clear-specs"
           aria-label="Clear hardware override"
+          aria-busy={clearMutation.isPending || undefined}
           aria-describedby={apiDown ? apiDownHintId : undefined}
           onClick={() => clearMutation.mutate()}
           disabled={mutationsDisabled}
         >
-          Clear
+          {clearMutation.isPending ? "Clearing..." : "Clear"}
         </Button>
         <Button
           type="button"
