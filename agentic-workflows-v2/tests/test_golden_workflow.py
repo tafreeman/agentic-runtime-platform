@@ -75,8 +75,12 @@ def scripted_model() -> MockBackend:
 
 
 @pytest.mark.asyncio
-async def test_code_review_golden_output(scripted_model: MockBackend) -> None:
+async def test_code_review_golden_output(
+    scripted_model: MockBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """code_review workflow output must match the committed golden file."""
+    # The key adds Ollama Cloud models to the tier chains.
+    monkeypatch.delenv("OLLAMA_API_KEY", raising=False)
     from agentic_v2.adapters.registry import get_registry
     from agentic_v2.engine.context import ExecutionContext
     from agentic_v2.workflows import WorkflowLoader

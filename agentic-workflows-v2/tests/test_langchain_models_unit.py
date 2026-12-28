@@ -1418,29 +1418,6 @@ class TestOllamaCloudChainEntries:
         assert (self._CLOUD in candidates) is bool(key)
         assert local in candidates
 
-    @pytest.mark.parametrize("key", ["", "test-key"])
-    def test_native_health_check_passes_it_only_with_a_key(
-        self, monkeypatch: pytest.MonkeyPatch, key: str
-    ) -> None:
-        from agentic_v2.langchain.models import _make_env_health_checker
-
-        monkeypatch.setenv("OLLAMA_API_KEY", key)
-        is_healthy = _make_env_health_checker({"ollama": True})
-
-        assert is_healthy(self._CLOUD) is bool(key)
-        assert is_healthy("ollama:some-local-model:8b") is True
-
-    def test_native_health_check_passes_a_pinned_one_without_a_key(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A signed-in local daemon serves cloud models with no key set."""
-        from agentic_v2.langchain.models import _make_env_health_checker
-
-        monkeypatch.delenv("OLLAMA_API_KEY", raising=False)
-        monkeypatch.setenv("AGENTIC_MODEL_TIER_2", self._CLOUD)
-
-        assert _make_env_health_checker({"ollama": True})(self._CLOUD) is True
-
 
 class TestOnnxPrefixRouting:
     def test_onnx_prefix_routes_to_onnx_builder_not_ollama(

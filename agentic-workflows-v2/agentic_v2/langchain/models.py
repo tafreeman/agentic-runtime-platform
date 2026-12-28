@@ -538,14 +538,7 @@ def _make_env_health_checker(
 
     def _env_health_checker(model_id: str) -> bool:
         p = provider_prefix(model_id)
-        available = availability.get(p, is_provider_available(p))
-        # A signed-in local daemon serves cloud models without a key, so a model
-        # that the user pinned is still tried.
-        is_pinned = any(
-            (os.environ.get(f"AGENTIC_MODEL_TIER_{tier}") or "").strip() == model_id
-            for tier in range(1, 6)
-        )
-        return available and (is_pinned or not lacks_ollama_cloud_key(model_id))
+        return availability.get(p, is_provider_available(p))
 
     return _env_health_checker
 
