@@ -25,28 +25,27 @@ export default function ConsoleHeader() {
   let statusLabel: string;
   let statusTitle: string;
 
-  if (health.data) {
-    if (noLlmMode) {
-      statusDotClass = "bg-el-warning";
-      statusTextClass = "text-el-warning";
-      statusLabel = "no-llm · deterministic";
-      statusTitle = `connected${versionSuffix} · deterministic placeholder mode — no provider calls`;
-    } else {
-      statusDotClass = "bg-el-success";
-      statusTextClass = "text-el-success";
-      statusLabel = "live providers";
-      statusTitle = `connected${versionSuffix} · live providers`;
-    }
-  } else if (health.isError) {
+  // A failed poll keeps the last good `data`, so check for the error first.
+  if (health.isError) {
     statusDotClass = "bg-el-danger";
     statusTextClass = "text-el-danger";
     statusLabel = "engine offline";
     statusTitle = "API unreachable";
-  } else {
+  } else if (!health.data) {
     statusDotClass = "bg-el-warning motion-safe:animate-pulse";
     statusTextClass = "text-el-warning";
     statusLabel = "checking…";
     statusTitle = "Checking API connection";
+  } else if (noLlmMode) {
+    statusDotClass = "bg-el-warning";
+    statusTextClass = "text-el-warning";
+    statusLabel = "no-llm · deterministic";
+    statusTitle = `connected${versionSuffix} · deterministic placeholder mode — no provider calls`;
+  } else {
+    statusDotClass = "bg-el-success";
+    statusTextClass = "text-el-success";
+    statusLabel = "live providers";
+    statusTitle = `connected${versionSuffix} · live providers`;
   }
 
   const openPalette = () => {

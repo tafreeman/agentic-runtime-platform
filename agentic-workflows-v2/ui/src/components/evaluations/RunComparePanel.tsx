@@ -1,5 +1,4 @@
 import { useId, useMemo, useState } from "react";
-import { Search } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { compareRuns } from "../../api/client";
 import type {
@@ -208,22 +207,19 @@ function ComparisonResult({
  */
 export default function RunComparePanel({
   runs,
-  embedded = false,
-  searchQuery,
+  query,
 }: Readonly<{
   runs: RunSummary[];
-  embedded?: boolean;
-  searchQuery?: string;
+  /** Picker filter, owned by the page and shared with the Evaluate tab. */
+  query: string;
 }>) {
   const [runA, setRunA] = useState<string | null>(null);
   const [runB, setRunB] = useState<string | null>(null);
   const [rubricId, setRubricId] = useState("");
-  const [localQuery, setLocalQuery] = useState("");
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const apiDownReasonId = useId();
 
   const compareMutation = useMutation({ mutationFn: compareRuns });
-  const activeQuery = searchQuery ?? localQuery;
 
   // All loaded runs, grouped by workflow so same-workflow candidates sit
   // together (stable sort preserves API recency within each workflow group).
@@ -250,43 +246,13 @@ export default function RunComparePanel({
     });
   };
 
-  const body = (
-    <>
-      {!embedded && (
-        <div className="mb-3.5 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="m-0 font-sans text-[15px] font-semibold text-el-ink">
-              Compare runs
-            </h2>
-            <p className="mt-0.5 text-xs text-el-muted">
-              Scores two recorded runs head-to-head under one rubric.
-            </p>
-          </div>
-          {searchQuery === undefined && (
-            <div className="relative w-full sm:w-64">
-              <Search
-                size={14}
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-el-muted"
-              />
-              <input
-                type="text"
-                value={localQuery}
-                onChange={(event) => setLocalQuery(event.target.value)}
-                placeholder="Search runs by workflow or ID…"
-                aria-label="Search runs by workflow or ID"
-                className="focus-ring h-8 min-h-0 w-full rounded-md border border-el-control-border bg-el-canvas pr-2.5 pl-8 text-xs text-el-ink placeholder:text-el-muted"
-              />
-            </div>
-          )}
-        </div>
-      )}
-
+  return (
+    <div className="p-4 sm:p-5">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_220px]">
         <RunPickerColumn
           slot="A"
           runs={pickerRuns}
-          query={activeQuery}
+          query={query}
           selected={runA}
           blockedFilename={runB}
           onSelect={setRunA}
@@ -294,7 +260,7 @@ export default function RunComparePanel({
         <RunPickerColumn
           slot="B"
           runs={pickerRuns}
-          query={activeQuery}
+          query={query}
           selected={runB}
           blockedFilename={runA}
           onSelect={setRunB}
@@ -345,19 +311,6 @@ export default function RunComparePanel({
       </div>
 
       {compareMutation.data && <ComparisonResult result={compareMutation.data} />}
-    </>
-  );
-
-  if (embedded) {
-    return <div className="p-4 sm:p-5">{body}</div>;
-  }
-
-  return (
-    <section
-      className="relative overflow-hidden rounded-lg border border-el-divider bg-el-surface px-5 py-[18px]"
-      aria-label="compare runs"
-    >
-      {body}
-    </section>
+    </div>
   );
 }

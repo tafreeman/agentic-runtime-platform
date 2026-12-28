@@ -16,6 +16,7 @@ import InlineError from "../components/states/InlineError";
 import EvaluationRubricAccordion from "../components/evaluations/EvaluationRubricAccordion";
 import RunComparePanel from "../components/evaluations/RunComparePanel";
 import SearchableRunPicker from "../components/evaluations/SearchableRunPicker";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import {
   gradeColorClass,
   gradeLetter,
@@ -56,13 +57,18 @@ function rateBarColor(ratio: number): BarColor {
   return "danger";
 }
 
+type ActionTab = "evaluate" | "compare";
+
+const ACTION_TAB_CLASS =
+  "h-auto flex-none rounded-md border border-transparent px-3 py-1.5 text-xs font-normal text-el-muted hover:text-el-ink data-[state=active]:border-el-divider data-[state=active]:bg-el-surface data-[state=active]:font-medium data-[state=active]:text-el-ink";
+
 export default function EvaluationsPage() {
   const { data: runs, isLoading, isError, error, refetch } = useRuns();
   const [expandedFilename, setExpandedFilename] = useState<string | null>(null);
   const [selectedRunFilename, setSelectedRunFilename] = useState<string | null>(
     null,
   );
-  const [actionTab, setActionTab] = useState<"evaluate" | "compare">("evaluate");
+  const [actionTab, setActionTab] = useState<ActionTab>("evaluate");
   const [pickerQuery, setPickerQuery] = useState("");
   const queryClient = useQueryClient();
   const { apiDown, reason: apiDownReason } = useApiAvailability();
@@ -519,66 +525,41 @@ export default function EvaluationsPage() {
               className="absolute inset-x-0 top-0 h-[3px] bg-el-accent"
               aria-hidden="true"
             />
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-el-divider bg-el-subtle/50 px-5 py-2.5">
-              <div
-                className="flex items-center gap-1"
-                role="tablist"
-                aria-label="Evaluation actions"
-              >
-                <button
-                  id="eval-tab-evaluate"
-                  type="button"
-                  role="tab"
-                  aria-selected={actionTab === "evaluate"}
-                  aria-controls="eval-panel-evaluate"
-                  onClick={() => setActionTab("evaluate")}
-                  className={`focus-ring rounded-md px-3 py-1.5 text-xs transition-colors ${
-                    actionTab === "evaluate"
-                      ? "border border-el-divider bg-el-surface font-medium text-el-ink"
-                      : "text-el-muted hover:text-el-ink"
-                  }`}
+            <Tabs
+              value={actionTab}
+              onValueChange={(value) => setActionTab(value as ActionTab)}
+              className="gap-0"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-el-divider bg-el-subtle/50 px-5 py-2.5">
+                <TabsList
+                  aria-label="Evaluation actions"
+                  className="gap-1 border-b-0"
                 >
-                  Evaluate run
-                </button>
-                <button
-                  id="eval-tab-compare"
-                  type="button"
-                  role="tab"
-                  aria-selected={actionTab === "compare"}
-                  aria-controls="eval-panel-compare"
-                  onClick={() => setActionTab("compare")}
-                  className={`focus-ring rounded-md px-3 py-1.5 text-xs transition-colors ${
-                    actionTab === "compare"
-                      ? "border border-el-divider bg-el-surface font-medium text-el-ink"
-                      : "text-el-muted hover:text-el-ink"
-                  }`}
-                >
-                  Compare runs
-                </button>
+                  <TabsTrigger value="evaluate" className={ACTION_TAB_CLASS}>
+                    Evaluate run
+                  </TabsTrigger>
+                  <TabsTrigger value="compare" className={ACTION_TAB_CLASS}>
+                    Compare runs
+                  </TabsTrigger>
+                </TabsList>
+                <div className="relative w-full sm:w-72">
+                  <Search
+                    size={14}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-el-muted"
+                  />
+                  <input
+                    type="text"
+                    value={pickerQuery}
+                    onChange={(e) => setPickerQuery(e.target.value)}
+                    placeholder="Search runs by workflow or ID…"
+                    aria-label="Search runs by workflow or ID"
+                    className="focus-ring h-8 min-h-0 w-full rounded-md border border-el-control-border bg-el-surface pr-2.5 pl-8 text-xs text-el-ink placeholder:text-el-muted"
+                  />
+                </div>
               </div>
-              <div className="relative w-full sm:w-72">
-                <Search
-                  size={14}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-el-muted"
-                />
-                <input
-                  type="text"
-                  value={pickerQuery}
-                  onChange={(e) => setPickerQuery(e.target.value)}
-                  placeholder="Search runs by workflow or ID…"
-                  aria-label="Search runs by workflow or ID"
-                  className="focus-ring h-8 min-h-0 w-full rounded-md border border-el-control-border bg-el-surface pr-2.5 pl-8 text-xs text-el-ink placeholder:text-el-muted"
-                />
-              </div>
-            </div>
 
-            {actionTab === "evaluate" ? (
-              <div
-                id="eval-panel-evaluate"
-                role="tabpanel"
-                aria-labelledby="eval-tab-evaluate"
-              >
+              <TabsContent value="evaluate">
                 <SearchableRunPicker
                   runs={runs ?? []}
                   query={pickerQuery}
@@ -646,20 +627,17 @@ export default function EvaluationsPage() {
                     {evalMutation.isPending ? "Scoring…" : "Evaluate run"}
                   </button>
                 </div>
-              </div>
-            ) : (
-              <div
-                id="eval-panel-compare"
-                role="tabpanel"
-                aria-labelledby="eval-tab-compare"
+              </TabsContent>
+              {/* Stays mounted, so the picks and the comparison survive a look
+                  at the other tab. */}
+              <TabsContent
+                value="compare"
+                forceMount
+                hidden={actionTab !== "compare"}
               >
-                <RunComparePanel
-                  runs={runs ?? []}
-                  embedded
-                  searchQuery={pickerQuery}
-                />
-              </div>
-            )}
+                <RunComparePanel runs={runs ?? []} query={pickerQuery} />
+              </TabsContent>
+            </Tabs>
           </section>
         </div>
       </div>

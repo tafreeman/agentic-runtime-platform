@@ -324,7 +324,9 @@ describe("EvaluationsPage", () => {
     renderPage();
 
     // Switch to the Compare runs tab in the compact actions band.
-    fireEvent.click(screen.getByRole("tab", { name: "Compare runs" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Compare runs" }), {
+      button: 0,
+    });
 
     const compareButton = screen.getByRole("button", { name: "Compare runs" });
     expect(compareButton).toBeDisabled();

@@ -36,7 +36,8 @@ The application starts in `main.tsx`, which creates one query client and renders
 `StrictMode > QueryClientProvider > BrowserRouter > AppErrorBoundary > App`.
 The `App` component holds the skip link, the sidebar (a five-item bottom
 navigation below the `md` breakpoint), the
-`ConsoleHeader`, the lazy route boundary, the CLI status strip, and the toaster.
+`ConsoleHeader`, the lazy route boundary, the CLI strip (only on views
+with a real `agentic` command), and the toaster.
 Every routed page has a Suspense fallback, and the main landmark is focusable.
 The light theme is the default, and a near-black dark theme is an operator
 preference that you select with `data-theme`.
@@ -47,7 +48,7 @@ preference that you select with `data-theme`.
 
 | Route | Product area |
 |---|---|
-| `/` | Overview |
+| `/` | Dashboard |
 | `/runs`, `/runs/:filename` | Run ledger and permanent evidence |
 | `/live/:runId`, `/live/latest` (`/live` redirects to `/live/latest`) | Live execution |
 | `/workflows`, `/workflows/:name` | Workflow registry and launch |

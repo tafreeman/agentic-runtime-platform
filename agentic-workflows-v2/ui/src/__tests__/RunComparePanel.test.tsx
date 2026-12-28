@@ -19,13 +19,16 @@ vi.mock("../hooks/useApiAvailability", () => ({
 
 import RunComparePanel from "../components/evaluations/RunComparePanel";
 
-function renderPanel(runs: RunSummary[]): ReturnType<typeof render> {
+function renderPanel(
+  runs: RunSummary[],
+  query = "",
+): ReturnType<typeof render> {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <RunComparePanel runs={runs} />
+      <RunComparePanel runs={runs} query={query} />
     </QueryClientProvider>
   );
 }
@@ -190,10 +193,7 @@ describe("RunComparePanel", () => {
         workflow_name: idx === 10 ? "legacy_eval_flow" : "review_flow",
       })
     );
-    renderPanel(manyRuns);
-
-    const search = screen.getByLabelText("Search runs by workflow or ID");
-    fireEvent.change(search, { target: { value: "legacy_eval_flow" } });
+    renderPanel(manyRuns, "legacy_eval_flow");
 
     const candidateABtn = screen.getByRole("button", {
       name: /legacy_eval_flow.*id0010.*for candidate A/i,

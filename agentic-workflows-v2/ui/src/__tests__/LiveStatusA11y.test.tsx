@@ -441,6 +441,7 @@ describe("EvaluationsPage and RunComparePanel live status regions", () => {
             makeRunSummary({ filename: "run-a.json", run_id: "run-a" }),
             makeRunSummary({ filename: "run-b.json", run_id: "run-b" }),
           ]}
+          query=""
         />
       </QueryClientProvider>,
     );

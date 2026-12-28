@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ConsoleHeader from "../components/layout/ConsoleHeader";
@@ -94,6 +94,34 @@ describe("ConsoleHeader", () => {
     expect(await screen.findByText("engine offline")).toBeInTheDocument();
     expect(screen.queryByText("live providers")).not.toBeInTheDocument();
     expect(screen.queryByText("no-llm · deterministic")).not.toBeInTheDocument();
+  });
+
+  it("switches to engine offline when a later health check fails", async () => {
+    mockHealthCheck
+      .mockResolvedValueOnce({
+        status: "ok",
+        version: "0.1.0",
+        no_llm_mode: false,
+      })
+      .mockRejectedValue(new Error("API 502: "));
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ConsoleHeader />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    expect(await screen.findByText("live providers")).toBeInTheDocument();
+
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: ["backend-health"] })
+    );
+
+    expect(await screen.findByText("engine offline")).toBeInTheDocument();
+    expect(screen.queryByText("live providers")).not.toBeInTheDocument();
   });
 
   it("shows the palette shortcut as ⌘K on Apple platforms", () => {
