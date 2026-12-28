@@ -33,6 +33,11 @@ provenance section shows:
 - exact model-pack identity/version and immutable snapshot;
 - resolved step model and provider.
 
+A failed run also offers **Re-run from** the failed step. A sheet first lists the
+output that is kept, the steps that run again, and their models. The button is
+disabled, with the reason beside it, when the server holds no checkpoint for the
+run, for example after a restart.
+
 The page displays recorded evidence as untrusted text, and the evidence is never
 editable.
 
@@ -46,8 +51,9 @@ workflow state. A terminal run links to its permanent detail page.
 `POST /api/runs/{run_id}/cancel`. The run is saved as cancelled, with the output
 of every finished step, and it is not evaluated. A LangGraph step runs on a
 worker thread that the server can't interrupt, so a model call in progress still
-finishes in the background, but no further tool call runs. There are no pause or
-resume controls, because the backend can't pause a run.
+finishes in the background, but no further tool call runs. There is no pause
+control, because the backend can't pause a run. A failed run resumes from its
+detail page.
 
 ## Workflows — `/workflows`
 

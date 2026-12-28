@@ -98,6 +98,8 @@ and the settings API never returns secret values.
 | `POST` | `/api/runs/{filename}/evaluate` | Evaluate one saved run |
 | `GET` | `/api/runs/{filename}/evaluation` | Read a saved evaluation |
 | `GET` | `/api/runs/{run_id}/stream` | Stream run events over SSE |
+| `GET` | `/api/runs/{run_id}/resume-plan` | Say whether a failed run can resume, and which steps would run again |
+| `POST` | `/api/runs/{run_id}/resume` | Resume a failed run from the step that failed, as a new run |
 | `POST` | `/api/runs/{run_id}/cancel` | Stop an active run (`202`; `409` when it has already finished) |
 | `POST` | `/api/eval/compare` | Compare evaluation results |
 | `GET` | `/api/eval/datasets` | List evaluation datasets (optional `workflow` filter) |
@@ -295,6 +297,19 @@ While no events are available, the server sends `data: {"type": "keepalive"}`
 every 30 seconds and keeps the stream open. The stream ends after an `error`
 event, an `evaluation_complete` event, or a `workflow_end` event with no
 evaluation pending.
+
+### `POST /api/runs/{run_id}/resume`
+
+Starts a new run from the checkpoint taken just before the failed step, so the
+steps before it keep their output and aren't paid for twice. The failed step,
+every step after it, and any step that ran beside it run again. The new run
+keeps the model pack and model override of the original run, unless the optional
+`model_override` in the body names another model. The original record doesn't
+change, and the new one stores `parent_run_id`.
+
+The route returns `409` when no checkpoint exists or the run is already being
+resumed. Checkpoints are held in the server's memory for LangChain runs only, so
+a run can't resume after a server restart.
 
 ### `WS /ws/execution/{run_id}`
 
