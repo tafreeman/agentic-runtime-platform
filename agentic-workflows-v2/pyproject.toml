@@ -278,7 +278,7 @@ ignore = [
     # These rules each have <25 hits and are safe style-class suppressions
     # while we unblock CI. Tracked in tech-debt backlog.
     # -------------------------------------------------------------------------
-    "UP042",   # replace-str-enum (20 hits)
+    "UP042",   # replace-str-enum: new string enums may use either style
     "E402",    # module-import-not-at-top-of-file (16 hits)
     "TC003",   # typing-only-standard-library-import (12 hits)
     # B904 removed — all raise-without-from sites fixed (Wave 3)

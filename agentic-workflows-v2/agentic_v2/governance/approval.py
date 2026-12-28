@@ -50,7 +50,7 @@ logger = logging.getLogger(__name__)
 _MAX_ARG_REPR_CHARS = 200
 
 
-class ApprovalDecision(str, enum.Enum):
+class ApprovalDecision(enum.StrEnum):
     """Outcome of an approval request."""
 
     APPROVED = "approved"
