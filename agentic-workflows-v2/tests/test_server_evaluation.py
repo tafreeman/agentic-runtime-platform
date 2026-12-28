@@ -887,11 +887,12 @@ async def test_sse_payload_includes_hard_gates(monkeypatch):
         ),
     )
     background = BackgroundTasks()
-    await workflow_routes.run_workflow(
+    response = await workflow_routes.run_workflow(
         request, background, _build_http_request(), FAKE_TENANT
     )
-    for task in background.tasks:
-        await task()
+    entry = workflow_routes.run_registry.get(response.run_id)
+    if entry is not None:
+        await entry.task
 
     evaluation_events = [
         event for event in events if event.get("type") == "evaluation_complete"
@@ -959,11 +960,12 @@ async def test_run_log_evaluation_has_gate_fields(monkeypatch):
         ),
     )
     background = BackgroundTasks()
-    await workflow_routes.run_workflow(
+    response = await workflow_routes.run_workflow(
         request, background, _build_http_request(), FAKE_TENANT
     )
-    for task in background.tasks:
-        await task()
+    entry = workflow_routes.run_registry.get(response.run_id)
+    if entry is not None:
+        await entry.task
 
     evaluation_payload = captured["extra"]["evaluation"]
     assert "hard_gates" in evaluation_payload
@@ -1024,11 +1026,12 @@ async def test_run_log_persists_when_judge_required_unmet(monkeypatch):
         ),
     )
     background = BackgroundTasks()
-    await workflow_routes.run_workflow(
+    response = await workflow_routes.run_workflow(
         request, background, _build_http_request(), FAKE_TENANT
     )
-    for task in background.tasks:
-        await task()
+    entry = workflow_routes.run_registry.get(response.run_id)
+    if entry is not None:
+        await entry.task
 
     # The run log was still written, with the policy failure recorded.
     assert captured["extra"]["evaluation"] is None
@@ -1079,11 +1082,12 @@ async def test_sse_payload_schema_validation(monkeypatch):
         ),
     )
     background = BackgroundTasks()
-    await workflow_routes.run_workflow(
+    response = await workflow_routes.run_workflow(
         request, background, _build_http_request(), FAKE_TENANT
     )
-    for task in background.tasks:
-        await task()
+    entry = workflow_routes.run_registry.get(response.run_id)
+    if entry is not None:
+        await entry.task
 
     evaluation_events = [
         event for event in events if event.get("type") == "evaluation_complete"
