@@ -5,7 +5,11 @@ protocol types. Follows the patterns from claude-code-main but adapted
 for Python/Pydantic.
 """
 
+<<<<<<< HEAD
 from enum import StrEnum
+=======
+from enum import Enum
+>>>>>>> origin/main
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator

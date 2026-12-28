@@ -27,7 +27,11 @@ import traceback
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+<<<<<<< HEAD
 from enum import StrEnum
+=======
+from enum import Enum
+>>>>>>> origin/main
 from typing import Any
 
 logger = logging.getLogger(__name__)

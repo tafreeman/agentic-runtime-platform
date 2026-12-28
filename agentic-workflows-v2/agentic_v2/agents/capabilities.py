@@ -30,7 +30,11 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
+<<<<<<< HEAD
 from enum import StrEnum
+=======
+from enum import Enum
+>>>>>>> origin/main
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 logger = logging.getLogger(__name__)

@@ -28,7 +28,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+<<<<<<< HEAD
 from enum import StrEnum
+=======
+from enum import Enum
+>>>>>>> origin/main
 from typing import TYPE_CHECKING, Any
 
 from ..models import ModelTier

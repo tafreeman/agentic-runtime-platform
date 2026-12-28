@@ -21,7 +21,11 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+<<<<<<< HEAD
 from enum import StrEnum
+=======
+from enum import Enum
+>>>>>>> origin/main
 from typing import Any
 
 from ..contracts import StepResult, StepStatus, WorkflowResult
