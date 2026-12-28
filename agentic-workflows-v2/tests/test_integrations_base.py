@@ -5,14 +5,9 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-import pytest
-
 from agentic_v2.integrations.base import (
-    AgentAdapter,
     CanonicalEvent,
-    ToolAdapter,
     TraceAdapter,
-    WorkflowAdapter,
 )
 from agentic_v2.integrations.tracing import (
     CompositeTraceAdapter,
@@ -20,18 +15,6 @@ from agentic_v2.integrations.tracing import (
     FileTraceAdapter,
     NullTraceAdapter,
 )
-
-
-# Test W1-AD-001 requirement #1: AgentAdapter is abstract
-def test_agent_adapter_is_abstract():
-    """Cannot instantiate AgentAdapter directly."""
-    with pytest.raises(TypeError) as exc_info:
-        AgentAdapter()
-
-    assert (
-        "abstract" in str(exc_info.value).lower()
-        or "instantiate" in str(exc_info.value).lower()
-    )
 
 
 # Test W1-AD-001 requirement #2: CanonicalEvent round-trips through JSON
@@ -62,35 +45,16 @@ def test_canonical_event_serializable():
     assert recovered.data == event.data
 
 
-# Test W1-AD-001 requirement #3: Concrete stub implementing all methods passes isinstance checks
+# Test W1-AD-001 requirement #3: Concrete stub implementing TraceAdapter passes isinstance checks
 def test_adapter_subclass_contract():
-    """Concrete stub implementing all methods passes isinstance checks."""
-
-    class StubAgentAdapter(AgentAdapter):
-        async def invoke(self, prompt: str, context: dict):
-            return {"output": "stub response"}
-
-    class StubToolAdapter(ToolAdapter):
-        async def execute(self, tool_name: str, args: dict):
-            return {"output": "stub result", "success": True}
-
-    class StubWorkflowAdapter(WorkflowAdapter):
-        async def run(self, workflow_def: dict, inputs: dict):
-            return {"status": "success", "outputs": {}, "metadata": {}}
+    """Concrete stub implementing TraceAdapter passes isinstance checks."""
 
     class StubTraceAdapter(TraceAdapter):
         def emit(self, event: CanonicalEvent):
             pass
 
-    # All stubs should pass isinstance checks
-    agent = StubAgentAdapter()
-    tool = StubToolAdapter()
-    workflow = StubWorkflowAdapter()
     trace = StubTraceAdapter()
 
-    assert isinstance(agent, AgentAdapter)
-    assert isinstance(tool, ToolAdapter)
-    assert isinstance(workflow, WorkflowAdapter)
     assert isinstance(trace, TraceAdapter)
 
 

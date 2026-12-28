@@ -207,14 +207,7 @@ evaluation:
   # Deep Research Pipeline (ADR-007)
   # ==========================================================================
   deep_research:
-    # Feature flag: set to 'multidimensional' to activate the DORA-style
-    # classification matrix engine defined in multidimensional_scoring.py.
-    # Set to 'legacy' (default) to keep the existing CI weighted-sum gate.
-    # This flag can be flipped without any code changes.
-    scoring_engine: legacy # 'legacy' | 'multidimensional'
-
-    # Minimum CI score used by the LEGACY engine stop gate.
-    # Has no effect when scoring_engine = multidimensional.
+    # Minimum CI score used by the stop gate.
     min_ci: 0.80
 
     # Minimum number of recent sources required by BOTH engines.

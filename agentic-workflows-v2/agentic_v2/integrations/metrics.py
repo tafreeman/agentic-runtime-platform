@@ -318,19 +318,6 @@ def record_active_workflows_delta(delta: int) -> None:
     _active_workflows.add(delta)
 
 
-def set_circuit_breaker_state(provider: str, state_value: int) -> None:
-    """Update the circuit breaker state gauge for a provider.
-
-    Args:
-        provider: Provider/model key.
-        state_value: 0=closed, 1=open, 2=half_open.
-    """
-    if _circuit_breaker_state is None:
-        return
-    # UpDownCounter: emit the absolute value each call (caller manages sign)
-    _circuit_breaker_state.add(state_value, {"provider": provider})
-
-
 def shutdown_metrics() -> None:
     """Flush and shut down the metrics provider."""
     global _meter_provider
