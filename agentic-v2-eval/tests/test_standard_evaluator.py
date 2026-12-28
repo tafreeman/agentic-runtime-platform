@@ -88,7 +88,7 @@ def test_empty_score_when_no_runs_parse() -> None:
         SequencedLLMClient(["not json", RuntimeError("judge failed")])
     )
 
-    score = evaluator.score_prompt("empty.md", "content", runs=2)
+    score = evaluator.score_prompt("empty.md", "content", runs=2, model="local:judge")
 
     assert score.prompt_file == "empty.md"
     assert score.scores == {}
@@ -107,7 +107,7 @@ def test_score_prompt_skips_a_judge_reply_that_is_not_a_score_object(
     client = SequencedLLMClient([reply, standard_payload(8, 8, 8, 8, 8)])
     evaluator = StandardEvaluator(client)
 
-    score = evaluator.score_prompt("prompt.md", "content", runs=2)
+    score = evaluator.score_prompt("prompt.md", "content", runs=2, model="local:judge")
 
     assert score.overall_score == 8.0
 
@@ -153,7 +153,7 @@ def test_score_prompt_truncates_long_content_for_judge() -> None:
     evaluator = StandardEvaluator(client)
     long_content = "a" * 17_500 + "middle should be removed" + "z" * 1_200
 
-    score = evaluator.score_prompt("long.md", long_content)
+    score = evaluator.score_prompt("long.md", long_content, model="local:judge")
 
     prompt = client.calls[0]["prompt"]
     assert "[...TRUNCATED... tail of prompt follows]" in prompt

@@ -505,6 +505,8 @@ class RunLogger:
         limit: int | None = None,
     ) -> list[dict[str, Any]]:
         """List lightweight summary dicts for valid logged runs, newest first."""
+        if limit is not None and limit <= 0:
+            return []
         return self._index.list_summaries(
             self._search_dirs(),
             self.load_run,

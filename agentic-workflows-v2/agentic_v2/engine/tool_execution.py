@@ -24,6 +24,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import logging
+from collections.abc import Sequence
 from functools import lru_cache
 from typing import Any
 
@@ -33,6 +34,7 @@ from ..models.router import ModelTier
 # them as deliberate re-exports so existing imports from this module keep working.
 from ..tools.tool_payloads import MAX_TOOL_RESULT_CHARS as MAX_TOOL_RESULT_CHARS
 from ..tools.tool_payloads import call_id_for as call_id_for
+from ..tools.tool_payloads import is_mcp_tool_name as is_mcp_tool_name
 from ..tools.tool_payloads import serialize_tool_result as serialize_tool_result
 from ..tools.tool_payloads import tool_result_to_payload as tool_result_to_payload
 from ..tools.tool_payloads import truncate_tool_result as truncate_tool_result
@@ -189,6 +191,7 @@ def build_tool_contracts(
     tier: ModelTier,
     requested_tools: list[str] | None,
     tool_choice: str | dict[str, Any] | None = "auto",
+    extra_tools: Sequence[Any] = (),
 ) -> tuple[list[dict[str, Any]], dict[str, Any], str | dict[str, Any]]:
     """Return OpenAI-compatible tool schemas, bound tools, and a tool choice.
 
@@ -202,6 +205,8 @@ def build_tool_contracts(
             name (or forced dict) forces that specific tool. Validated against
             the resolved tool set — forcing a tool that was not selected raises
             ``ValueError``.
+        extra_tools: Tools that are not in the registry, which the caller found
+            for names in *requested_tools* (MCP tools, see ADR-066).
 
     Returns:
         A ``(tool_schemas, bound_tools, normalized_tool_choice)`` triple.
@@ -224,6 +229,8 @@ def build_tool_contracts(
             tool = available.get(tool_name) or available.get(
                 _NATIVE_TOOL_NAMES.get(tool_name, "")
             )
+            if tool is None and is_mcp_tool_name(tool_name):
+                continue  # in extra_tools, unless there is no model to call it
             if tool is None:
                 logger.warning("Unknown tool '%s' requested; skipping.", tool_name)
                 continue
@@ -238,11 +245,21 @@ def build_tool_contracts(
             if tool not in selected:
                 selected.append(tool)
 
+    selected.extend(extra_tools)
     selected.sort(key=lambda t: t.name)
 
     tool_schemas: list[dict[str, Any]] = []
     bound_tools: dict[str, Any] = {}
     for tool in selected:
+        if tool.input_schema is not None:
+            function = {
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": tool.input_schema,
+            }
+            tool_schemas.append({"type": "function", "function": function})
+            bound_tools[tool.name] = tool
+            continue
         schema = tool.get_schema()
         params = schema.parameters if schema else {}
         required_fields = [

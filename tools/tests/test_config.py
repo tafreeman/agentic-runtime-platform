@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from tools.core.config import Config, ModelConfig, PathConfig
+from tools.core.config import DEFAULT_MODEL, Config, ModelConfig, PathConfig
 
 
 class TestModelConfig:
     def test_defaults(self):
         cfg = ModelConfig()
-        assert cfg.generator_model == "gpt-4o-mini"
-        assert cfg.reviewer_model == "gpt-4o-mini"
-        assert cfg.refiner_model == "gpt-4o-mini"
+        assert cfg.generator_model == DEFAULT_MODEL
+        assert cfg.reviewer_model == DEFAULT_MODEL
+        assert cfg.refiner_model == DEFAULT_MODEL
         assert cfg.generator_temp == 0.7
         assert cfg.reviewer_temp == 0.0
         assert cfg.refiner_temp == 0.5
@@ -22,7 +22,7 @@ class TestModelConfig:
         assert cfg.generator_model == "claude-3-haiku"
         assert cfg.generator_temp == 0.3
         # Other fields remain default
-        assert cfg.reviewer_model == "gpt-4o-mini"
+        assert cfg.reviewer_model == DEFAULT_MODEL
 
 
 class TestPathConfig:
@@ -57,4 +57,4 @@ class TestConfig:
     def test_missing_env_falls_back_to_default(self, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.delenv("GEN_MODEL", raising=False)
         cfg = Config()
-        assert cfg.models.generator_model == "gpt-4o-mini"
+        assert cfg.models.generator_model == DEFAULT_MODEL

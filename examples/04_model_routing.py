@@ -34,9 +34,12 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
 logger = logging.getLogger(__name__)
 
 MODEL_OLLAMA_PHI4 = "ollama:phi4"
-MODEL_GH_GPT4O_MINI = "gh:openai/gpt-4o-mini"
-MODEL_GEMINI_FLASH_2 = "gemini:gemini-2.0-flash"
-MODEL_OPENAI_GPT4O_MINI = "openai:gpt-4o-mini"
+
+# The demos below simulate the models that tier 2 routes to today, read from the
+# registry, so the simulated health affects which model the router selects.
+TIER_2_FIRST, TIER_2_SECOND, TIER_2_THIRD = list(
+    ModelRouter().get_chain(ModelTier.TIER_2)
+)[:3]
 
 
 def demo_basic_routing() -> None:
@@ -79,7 +82,7 @@ def demo_custom_chains() -> None:
         FallbackChain.build("my-tier2")
         .add(MODEL_OLLAMA_PHI4)  # Local model first (free)
         .add("ollama:llama3.2:latest")  # Another local option
-        .add(MODEL_GH_GPT4O_MINI)  # GitHub Models fallback
+        .add(TIER_2_FIRST)  # Hosted fallback
         .done()
     )
 
@@ -133,26 +136,26 @@ def demo_smart_routing() -> None:
 
     # Simulate successful calls to build health scores
     print("\n  Simulating model performance...")
-    router.record_success(MODEL_GEMINI_FLASH_2, latency_ms=120.0)
-    router.record_success(MODEL_GEMINI_FLASH_2, latency_ms=150.0)
-    router.record_success(MODEL_GEMINI_FLASH_2, latency_ms=130.0)
-    print("    gemini:gemini-2.0-flash — 3 successes (~130ms avg)")
+    router.record_success(TIER_2_SECOND, latency_ms=120.0)
+    router.record_success(TIER_2_SECOND, latency_ms=150.0)
+    router.record_success(TIER_2_SECOND, latency_ms=130.0)
+    print(f"    {TIER_2_SECOND} — 3 successes (~130ms avg)")
 
-    router.record_success(MODEL_GH_GPT4O_MINI, latency_ms=450.0)
-    router.record_success(MODEL_GH_GPT4O_MINI, latency_ms=500.0)
-    print("    gh:openai/gpt-4o-mini — 2 successes (~475ms avg)")
+    router.record_success(TIER_2_THIRD, latency_ms=450.0)
+    router.record_success(TIER_2_THIRD, latency_ms=500.0)
+    print(f"    {TIER_2_THIRD} — 2 successes (~475ms avg)")
 
-    # Simulate failures for one model
-    router.record_failure(MODEL_OPENAI_GPT4O_MINI, error_type="timeout")
-    router.record_failure(MODEL_OPENAI_GPT4O_MINI, error_type="timeout")
-    print("    openai:gpt-4o-mini — 2 failures (timeout)")
+    # Simulate failures for the model that is first in the chain
+    router.record_failure(TIER_2_FIRST, error_type="timeout")
+    router.record_failure(TIER_2_FIRST, error_type="timeout")
+    print(f"    {TIER_2_FIRST} — 2 failures (timeout)")
 
-    # Health-weighted selection prefers the healthy, fast model
+    # Health-weighted selection skips the failing model, though it is first
     selected = router.get_model_for_tier(ModelTier.TIER_2, prefer_healthy=True)
     print(f"\n  Health-weighted selection for TIER_2: {selected}")
 
     # Check model availability prediction
-    for model_name in [MODEL_GEMINI_FLASH_2, MODEL_OPENAI_GPT4O_MINI]:
+    for model_name in [TIER_2_SECOND, TIER_2_FIRST]:
         prediction = router.predict_availability(model_name)
         print(f"\n  Availability prediction for {model_name}:")
         print(f"    Available: {prediction['available']}")
@@ -175,9 +178,9 @@ def demo_stats_summary() -> None:
     router = SmartModelRouter()
 
     # Build some stats
-    router.record_success(MODEL_GEMINI_FLASH_2, latency_ms=100.0)
-    router.record_success(MODEL_GH_GPT4O_MINI, latency_ms=400.0)
-    router.record_failure(MODEL_OPENAI_GPT4O_MINI, error_type="rate_limit")
+    router.record_success(TIER_2_SECOND, latency_ms=100.0)
+    router.record_success(TIER_2_THIRD, latency_ms=400.0)
+    router.record_failure(TIER_2_FIRST, error_type="rate_limit")
 
     summary = router.get_stats_summary()
     print(f"  Total models tracked: {summary['total_models']}")
@@ -203,8 +206,8 @@ async def demo_call_with_fallback() -> None:
         nonlocal call_count
         call_count += 1
         # Simulate: first model in TIER_2 chain fails, second succeeds
-        if "gemini" in model:
-            raise RuntimeError("Simulated Gemini API timeout")
+        if model == TIER_2_FIRST:
+            raise RuntimeError(f"Simulated {model} timeout")
         return f"Response from {model}: processed '{prompt[:30]}...'"
 
     try:

@@ -21,6 +21,7 @@ from agentic_v2_eval.interfaces import LLMClientProtocol
 from agentic_v2_eval.rubrics import load_rubric
 
 from ._judge_json import parse_judge_json
+from ._judge_model import resolve_judge_model
 from .base import EvaluatorRegistry
 
 
@@ -175,11 +176,16 @@ class PatternEvaluator:
         prompt_content: str,
         model_output: str,
         pattern: str,
-        model: str = "gh:gpt-4o",
+        model: str | None = None,
         runs: int = 1,  # Default reduced for speed, usually 20
         temperature: float = 0.1,
     ) -> PatternScore:
-        """Score a prompt using pattern (complex) evaluation."""
+        """Score a prompt using pattern (complex) evaluation.
+
+        Raises:
+            ValueError: If the pattern is unknown, or if neither ``model`` nor
+                the client's ``default_model`` names a judge.
+        """
 
         pattern = pattern.lower()
         if pattern not in PATTERN_PHASES:
@@ -188,6 +194,8 @@ class PatternEvaluator:
             raise ValueError(
                 f"Unknown pattern: {pattern}. Must be one of: {valid_patterns}"
             )
+
+        model = resolve_judge_model(model, self.llm_client)
 
         # Safe formatting
         safe_prompt_content = prompt_content.replace("{", "{{").replace("}", "}}")

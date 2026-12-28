@@ -1,8 +1,8 @@
-"""The MCP client against a server that answers, over both transports.
+"""The MCP client against a server that answers, over every transport.
 
 The other tests in this directory mock the client or the transport, so they
 cannot show whether the two sides understand each other. Everything here runs
-on this machine: a subprocess of this Python, or a loopback WebSocket.
+on this machine: a subprocess of this Python, or a loopback connection.
 """
 
 from __future__ import annotations
@@ -31,12 +31,15 @@ from agentic_v2.integrations.mcp.protocol.client import (
     McpProtocolClient,
     McpProtocolError,
 )
+from agentic_v2.integrations.mcp.protocol.versions import LATEST_HANDSHAKE_VERSION
 from agentic_v2.integrations.mcp.runtime import manager as manager_mod
 from agentic_v2.integrations.mcp.runtime.backoff import ExponentialBackoff
 from agentic_v2.integrations.mcp.runtime.manager import McpConnectionManager
 from agentic_v2.integrations.mcp.transports import stdio as stdio_mod
 from agentic_v2.integrations.mcp.types import (
+    JsonRpcResponse,
     McpConnectionState,
+    McpHttpConfig,
     McpServerConfig,
     McpStdioConfig,
     McpWebSocketConfig,
@@ -44,7 +47,8 @@ from agentic_v2.integrations.mcp.types import (
 )
 from agentic_v2.settings import get_settings
 
-from .local_server import LocalServer
+from .http_server import serve_http
+from .local_server import CURRENT_VERSION, CurrentServer, LocalServer
 
 SERVER = str(Path(__file__).with_name("local_server.py"))
 
@@ -71,32 +75,46 @@ async def manager() -> AsyncIterator[McpConnectionManager]:
     await manager.disconnect_all()
 
 
-@pytest.fixture(params=["stdio", "websocket"])
+HANDSHAKE_TRANSPORTS = ["stdio", "websocket", "http"]
+
+
+@pytest.fixture(params=[*HANDSHAKE_TRANSPORTS, "stdio-current", "http-current"])
 async def client(
     request: pytest.FixtureRequest,
     manager: McpConnectionManager,
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[McpProtocolClient]:
-    """A client connected to the local server, once per transport."""
-    if request.param == "stdio":
-        yield await manager.connect(_stdio())
+    """A client connected to a local server, per transport and protocol era."""
+    transport, _, era = request.param.partition("-")
+    if transport == "stdio":
+        yield await manager.connect(_stdio(*(["--current"] if era else [])))
         return
     monkeypatch.setenv("AGENTIC_BLOCK_PRIVATE_IPS", "false")
     get_settings.cache_clear()
-    async with serve(_session, "127.0.0.1", 0) as server:
-        port = server.sockets[0].getsockname()[1]
-        config = McpServerConfig(
-            name="local",
-            transport_type=TransportType.WEBSOCKET,
-            websocket=McpWebSocketConfig(url=f"ws://127.0.0.1:{port}"),
-        )
-        yield await manager.connect(config)
-        await manager.disconnect_all()
+    if transport == "http":
+        with serve_http(CurrentServer() if era else LocalServer()) as http:
+            config = McpServerConfig(
+                name="local",
+                transport_type=TransportType.HTTP,
+                http=McpHttpConfig(url=http.url),
+            )
+            yield await manager.connect(config)
+            await manager.disconnect_all()
+    else:
+        async with serve(_session, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            config = McpServerConfig(
+                name="local",
+                transport_type=TransportType.WEBSOCKET,
+                websocket=McpWebSocketConfig(url=f"ws://127.0.0.1:{port}"),
+            )
+            yield await manager.connect(config)
+            await manager.disconnect_all()
     monkeypatch.undo()
     get_settings.cache_clear()
 
 
-async def test_handshake_reads_the_declared_capabilities(
+async def test_connecting_reads_the_declared_capabilities(
     client: McpProtocolClient, manager: McpConnectionManager
 ) -> None:
     assert client.is_initialized
@@ -108,9 +126,8 @@ async def test_handshake_reads_the_declared_capabilities(
     assert manager.list_connections() == {"local": (McpConnectionState.CONNECTED, None)}
 
 
-async def test_tools_are_listed_called_and_refreshed(client: McpProtocolClient) -> None:
+async def test_tools_are_listed_and_called(client: McpProtocolClient) -> None:
     discovery = ToolDiscovery()
-    discovery.register_client_notification_handlers("local", client)
     tools = await discovery.discover_tools("local", client)
     assert [tool.name for tool in tools] == ["echo"]
     assert await discovery.discover_tools("local", client) is tools  # cached
@@ -119,7 +136,15 @@ async def test_tools_are_listed_called_and_refreshed(client: McpProtocolClient) 
     # Longer than asyncio's 64 KiB line limit.
     assert await adapter.execute({"text": "ab", "times": 50_000}) == "ab" * 50_000
 
-    # The server then says its tools changed, so the next listing is fetched.
+
+@pytest.mark.parametrize("client", HANDSHAKE_TRANSPORTS, indirect=True)
+async def test_the_tool_list_is_refreshed_when_the_server_says_it_changed(
+    client: McpProtocolClient,
+) -> None:
+    discovery = ToolDiscovery()
+    discovery.register_client_notification_handlers("local", client)
+    tools = await discovery.discover_tools("local", client)
+    await client.call_tool("echo", {"text": "a"})
     await client.request("prompts/list")
     assert await discovery.discover_tools("local", client) is not tools
 
@@ -213,3 +238,59 @@ async def test_a_tool_call_may_outlast_the_default_request_timeout(
     (pending,) = client._pending_requests.values()
     pending.set_result({"content": []})
     assert await call == {"content": []}
+
+
+async def test_a_current_server_is_used_without_a_handshake(
+    manager: McpConnectionManager,
+) -> None:
+    client = await manager.connect(_stdio("--current"))
+    assert client.protocol_version == CURRENT_VERSION
+
+
+@pytest.mark.parametrize("behaviour", ["--exit-on-probe", "--ignore-probe"])
+async def test_an_older_server_that_cannot_answer_the_first_question_still_connects(
+    behaviour: str, manager: McpConnectionManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(client_mod, "DISCOVER_TIMEOUT", 0.5)
+    monkeypatch.setattr(
+        manager_mod,
+        "ExponentialBackoff",
+        functools.partial(ExponentialBackoff, initial_delay=0.1),
+    )
+    client = await manager.connect(_stdio(behaviour))
+    assert client.protocol_version == LATEST_HANDSHAKE_VERSION
+    assert await client.call_tool("echo", {"text": "a"})
+
+
+async def test_a_server_that_exited_is_started_again(
+    manager: McpConnectionManager,
+) -> None:
+    first = await manager.connect(_stdio())
+    first.transport._process.kill()
+    await first.transport._read_task
+    second = await manager.connect(_stdio())
+    assert second is not first
+    assert await second.call_tool("echo", {"text": "a"})
+
+
+async def test_a_server_with_no_version_in_common_is_refused(
+    mock_transport: Any,
+) -> None:
+    client = McpProtocolClient(mock_transport)
+    server = CurrentServer(versions=("2099-01-01",))
+
+    async def send(message: Any) -> None:
+        for answer in server.reply(message.model_dump()):
+            client._handle_message(JsonRpcResponse(**answer))
+
+    mock_transport.send = send
+    with pytest.raises(McpProtocolError, match="2099-01-01"):
+        await client.initialize()
+
+
+@pytest.mark.parametrize("client", ["stdio-current"], indirect=True)
+async def test_a_result_that_asks_for_input_is_an_error(
+    client: McpProtocolClient,
+) -> None:
+    with pytest.raises(McpProtocolError, match="input"):
+        await client.call_tool("echo", {"text": "ask me"})

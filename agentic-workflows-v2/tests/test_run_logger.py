@@ -875,3 +875,18 @@ class TestRunMetadataIndex:
             list(pool.map(_worker, range(18)))
 
         assert rl.summary()["total_runs"] == 18
+
+    def test_list_run_summaries_limit_zero_and_lossy_workflow_names(self, tmp_path):
+        rl = RunLogger(runs_dir=tmp_path)
+        rl.log(_result(workflow_name="team/flow", workflow_id="t1"))
+        rl.log(_result(workflow_name="team_flow", workflow_id="t2"))
+        rl.log(_result(workflow_name="team/flow", workflow_id="t3"))
+        (tmp_path / "20260502T181725Z_team_flow_artifact.json").write_text(
+            json.dumps({"not_a_run": True}), encoding="utf-8"
+        )
+
+        assert rl.list_run_summaries(limit=0) == []
+        filtered = rl.list_run_summaries(workflow_name="team/flow", limit=10)
+        assert {item["run_id"] for item in filtered} == {"t1", "t3"}
+        limited = rl.list_run_summaries(limit=2)
+        assert len(limited) == 2
