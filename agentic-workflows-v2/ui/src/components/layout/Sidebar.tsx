@@ -17,42 +17,11 @@ export default function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const { pathname } = useLocation();
 
-  // Footer engine-status dot wired to the shared backend health probe (see
-  // useBackendHealth). The dot colour + label reflect the live connection
-  // state.
+  // Subscribe to the shared backend health probe only to gate the "Live
+  // execution" nav dot; backend connection status and No-LLM mode live once in
+  // ConsoleHeader.
   const health = useBackendHealth();
   const engineConnected = health.isSuccess;
-  const engineChecking = health.isLoading || health.isFetching;
-  // No-LLM indicator reflects the server's own reported mode (health.data.no_llm_mode),
-  // not a client build-time flag, so it can never drift from how the server was
-  // actually started.
-  const noLlmMode = health.data?.no_llm_mode ?? false;
-  // Unknown until the server reports it: show "—", never a guessed "off".
-  let noLlmTitle = "No-LLM mode unknown";
-  let noLlmWord = "—";
-  if (health.data !== undefined) {
-    noLlmTitle = noLlmMode ? "No-LLM mode active" : "No-LLM mode off";
-    noLlmWord = noLlmMode ? "on" : "off";
-  }
-  const serverVersion = health.data?.version;
-
-  let engineDotClass = "bg-el-danger";
-  let engineTextClass = "text-el-danger";
-  let engineLabel = "engine: offline";
-  if (engineConnected) {
-    engineDotClass = "bg-el-success";
-    engineTextClass = "text-el-success";
-    engineLabel = "engine: ready";
-  } else if (engineChecking) {
-    // Only the transient "checking" state pulses (motion-safe).
-    engineDotClass = "bg-el-warning motion-safe:animate-pulse";
-    engineTextClass = "text-el-warning";
-    engineLabel = "engine: checking";
-  }
-  const engineTitle =
-    engineConnected && serverVersion
-      ? `${engineLabel} · server v${serverVersion}`
-      : engineLabel;
 
   // Toggle cycles only between the two supported themes (dark ⇄ paper).
   const nextTheme = theme === "dark" ? "paper" : "dark";
@@ -181,47 +150,8 @@ export default function Sidebar() {
         </div>
       )}
 
-      {/* Footer: engine status, no-LLM mode, theme toggle, collapse */}
+      {/* Footer: shortcut preference, theme toggle, collapse */}
       <div className="mx-2 mt-auto mb-0 flex flex-col gap-1 rounded-md border-t border-el-divider bg-el-canvas p-2.5">
-        {/* Engine / connection status — wired to the live /health probe */}
-        <div
-          className="flex items-center gap-2.5 px-2.5 py-[7px]"
-          title={engineTitle}
-        >
-          <span
-            aria-hidden="true"
-            className={`h-2 w-2 flex-none rounded-full ${engineDotClass}`}
-          />
-          <span className={`${labelClass} text-micro ${engineTextClass}`}>
-            {engineLabel}
-          </span>
-          {!collapsed && engineConnected && serverVersion && (
-            <span className="ml-auto font-mono text-micro text-el-muted">
-              v{serverVersion}
-            </span>
-          )}
-        </div>
-
-        {/* No-LLM mode indicator (server-reported). The on/off word carries
-            the state; the dot is a supplement, never the only cue. */}
-        <div
-          className="flex items-center gap-2.5 px-2.5 py-[7px]"
-          title={noLlmTitle}
-        >
-          <span
-            aria-hidden="true"
-            className={`h-2 w-2 flex-none rounded-full ${
-              noLlmMode ? "bg-el-warning" : "border border-el-muted"
-            }`}
-          />
-          <span className={`${labelClass} text-micro text-el-secondary`}>
-            No-LLM mode{" "}
-            <span className={noLlmMode ? "text-el-warning" : "text-el-muted"}>
-              {noLlmWord}
-            </span>
-          </span>
-        </div>
-
         {/* Character-key shortcut preference (WCAG 2.2 SC 2.1.4) */}
         <ShortcutModeControl variant="sidebar" collapsed={collapsed} />
 

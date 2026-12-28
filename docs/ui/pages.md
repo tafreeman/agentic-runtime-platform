@@ -5,7 +5,7 @@ the responsive Evidence Ledger application shell, the paper-theme design tokens,
 the route Suspense state, and the focus rules. They also share semantic status
 treatment, and they offer CLI parity where an equivalent command exists.
 
-## Overview — `/`
+## Dashboard — `/`
 
 The landing page summarizes real run and runtime data, recent evidence,
 available workflows, and first-run guidance. Its filters and links navigate to
@@ -88,9 +88,9 @@ workflow configuration page, so it does not start work silently.
 
 The Evaluations page presents backed run scores, workflow pass rates, rubric
 layers, gate failures, expected-output presence, and explicit reasons for a
-skipped judge. You can re-evaluate an existing run or compare two comparable
-runs. A comparison remains ephemeral, because no persistence contract exists for
-it.
+skipped judge. Below them, one search box filters every loaded run, and you pick
+a run to re-evaluate or two runs to compare. A comparison remains ephemeral,
+because no persistence contract exists for it.
 
 ## Model Router — `/models`
 

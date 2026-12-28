@@ -355,6 +355,7 @@ describe("WorkflowEditorPage", () => {
   });
 
   it("confirms via AlertDialog before discarding unsaved changes on mode switch", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm");
     renderPage();
 
     // Dirty the visual draft.
@@ -363,19 +364,38 @@ describe("WorkflowEditorPage", () => {
     });
     expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument();
 
-    // First attempt canceled — stays in visual mode with edits intact.
+    // First attempt opens AlertDialog; declining keeps visual mode and edits intact.
     fireEvent.click(screen.getByRole("button", { name: "yaml" }));
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByText("Discard unsaved changes?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
     expect(screen.getByLabelText("Temperature")).toBeInTheDocument();
     expect(screen.getByLabelText("Temperature")).toHaveValue(0.9);
 
-    // Second attempt confirmed — switches and resets the visual draft.
+    // Escape also cancels safely.
+    fireEvent.click(screen.getByRole("button", { name: "yaml" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByLabelText("Temperature")).toBeInTheDocument();
+
+    // Confirming switches to YAML and resets the visual draft.
     fireEvent.click(screen.getByRole("button", { name: "yaml" }));
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Discard and switch" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
     expect(screen.getByLabelText("Workflow source")).toBeInTheDocument();
     expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
+
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
   });
 
   it("switches modes without prompting when there are no unsaved changes", () => {

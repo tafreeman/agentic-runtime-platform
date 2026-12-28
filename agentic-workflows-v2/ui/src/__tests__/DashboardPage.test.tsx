@@ -373,23 +373,7 @@ describe("DashboardPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows a disconnected backend state when health check fails", async () => {
-    mockHealthCheck.mockRejectedValue(new Error("offline"));
-    mockUseRunsSummary.mockReturnValue({
-      data: { total_runs: 0, success: 0, failed: 0 },
-      isLoading: false,
-    });
-    mockUseRuns.mockReturnValue({ data: [], isLoading: false });
-    mockUseWorkflows.mockReturnValue({ data: ["triage"], isLoading: false });
-
-    renderDashboard();
-
-    await waitFor(() => {
-      expect(screen.getByText(/api disconnected/i)).toBeInTheDocument();
-    });
-  });
-
-  it("shows a no-LLM demo mode signal when the server reports it enabled", async () => {
+  it("does not duplicate backend status inside the dashboard body", async () => {
     mockHealthCheck.mockResolvedValue({
       status: "ok",
       version: "0.1.0",
@@ -404,8 +388,57 @@ describe("DashboardPage", () => {
 
     renderDashboard();
 
-    expect(await screen.findByText(/api connected/i)).toBeInTheDocument();
-    expect(screen.getByText(/no-llm/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockHealthCheck).toHaveBeenCalled();
+    });
+    expect(screen.queryByTestId("console-status")).not.toBeInTheDocument();
+    expect(screen.queryByText(/api connected/i)).not.toBeInTheDocument();
+  });
+
+  it("filters across all loaded runs past index 7 and caps visible matches at 7", () => {
+    const manyRuns = Array.from({ length: 12 }, (_, idx) => ({
+      filename: `run-file-${idx}.json`,
+      run_id: `id-${idx}`,
+      workflow_name: idx === 10 ? "needle_workflow" : "common_flow",
+      status: "success",
+      start_time: null,
+      step_count: 1,
+      failed_step_count: 0,
+      total_duration_ms: 1000,
+      evaluation_score: null,
+    }));
+    mockUseRunsSummary.mockReturnValue({
+      data: { total_runs: 12, success: 12, failed: 0 },
+      isLoading: false,
+    });
+    mockUseRuns.mockReturnValue({ data: manyRuns, isLoading: false });
+    mockUseWorkflows.mockReturnValue({ data: ["common_flow", "needle_workflow"] });
+
+    renderDashboard();
+
+    const filterInput = screen.getByLabelText("Filter runs");
+
+    // Match ranked at index 10 by workflow_name
+    fireEvent.change(filterInput, { target: { value: "needle_workflow" } });
+    expect(
+      document.querySelector('a[href="/runs/run-file-10.json"]')
+    ).toBeInTheDocument();
+
+    // Match ranked at index 9 by run_id
+    fireEvent.change(filterInput, { target: { value: "id-9" } });
+    expect(
+      document.querySelector('a[href="/runs/run-file-9.json"]')
+    ).toBeInTheDocument();
+
+    // Match ranked at index 11 by filename
+    fireEvent.change(filterInput, { target: { value: "run-file-11.json" } });
+    expect(
+      document.querySelector('a[href="/runs/run-file-11.json"]')
+    ).toBeInTheDocument();
+
+    // More than 7 matches are capped at 7 visible rows
+    fireEvent.change(filterInput, { target: { value: "common_flow" } });
+    expect(document.querySelectorAll('a[href^="/runs/"]')).toHaveLength(7);
   });
 
   it("shows empty states for recent runs and workflows", () => {
@@ -494,7 +527,7 @@ describe("DashboardPage", () => {
       renderDashboard();
 
       await waitFor(() =>
-        expect(screen.getByText(/api disconnected/i)).toBeInTheDocument()
+        expect(screen.getByRole("button", { name: "New run" })).toBeDisabled()
       );
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       expect(screen.queryByRole("status")).not.toBeInTheDocument();

@@ -1,8 +1,6 @@
-import { toast } from "sonner";
 import type { ModelPack, ModelPackRef } from "../../../api/types";
-import { describeApiError } from "../../../lib/apiErrors";
-import { apiErrorMessage } from "../../common/apiErrorText";
 import { draftFromPack } from "../pack-builder/packDraft";
+export { toastFailure } from "../../common/toastError";
 
 export interface EditorState {
   name: string;
@@ -31,20 +29,6 @@ export function editorFor(pack: ModelPack): EditorState {
 
 export function sortedTiers(...groups: readonly (readonly string[])[]): string[] {
   return [...new Set(groups.flat())].sort((a, b) => Number(a) - Number(b));
-}
-
-/**
- * Failure toast. API errors get the shared human-readable summary (with the
- * server's detail) and a recovery remedy; errors raised locally before any
- * request (e.g. "Pack is still used by …") keep their own message.
- */
-export function toastFailure(error: unknown): void {
-  const described = describeApiError(error);
-  if (described.status === undefined && !described.unreachable) {
-    toast.error(described.summary);
-    return;
-  }
-  toast.error(apiErrorMessage(error), { description: described.remedy });
 }
 
 export function downloadJson(filename: string, value: unknown): void {

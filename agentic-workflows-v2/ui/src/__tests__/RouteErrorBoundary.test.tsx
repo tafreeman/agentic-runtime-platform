@@ -157,4 +157,59 @@ describe("App RouteErrorBoundary integration", () => {
     // on a subsequent crash also recovers in place.
     shouldCrash = false;
   });
+
+  it("keeps the current page on screen while the next route loads", async () => {
+    vi.resetModules();
+
+    let finishLoading = () => {};
+    const nextPageLoaded = new Promise<void>((resolve) => {
+      finishLoading = resolve;
+    });
+    vi.doMock("../api/client", () => ({
+      healthCheck: () =>
+        Promise.resolve({ status: "ok", version: "0.1.0", no_llm_mode: false }),
+    }));
+    vi.doMock("../components/layout/ConsoleHeader", () => ({
+      default: () => <header>Console Header</header>,
+    }));
+    vi.doMock("../components/layout/Sidebar", () => ({
+      default: () => (
+        <nav aria-label="Sidebar">
+          <Link to="/runs">Go to Runs</Link>
+        </nav>
+      ),
+    }));
+    vi.doMock("../components/layout/CliStrip", () => ({
+      default: () => <footer>CLI Strip</footer>,
+    }));
+    vi.doMock("../pages/WorkflowsPage", () => ({
+      default: () => <div>Workflows Page Content</div>,
+    }));
+    vi.doMock("../pages/RunsPage", async () => {
+      await nextPageLoaded;
+      return { default: () => <div>Runs Page Content</div> };
+    });
+
+    const { default: App } = await import("../App");
+    const { QueryClient, QueryClientProvider } = await import(
+      "@tanstack/react-query"
+    );
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/workflows"]}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Workflows Page Content");
+
+    fireEvent.click(screen.getByRole("link", { name: "Go to Runs" }));
+
+    expect(screen.getByText("Workflows Page Content")).toBeVisible();
+    expect(screen.queryByText("Loading page")).not.toBeInTheDocument();
+
+    finishLoading();
+    expect(await screen.findByText("Runs Page Content")).toBeInTheDocument();
+  });
 });
