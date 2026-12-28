@@ -216,6 +216,16 @@ class _FakeRegistry:
         raise KeyError(name)
 
 
+def _patch_fake_registry(monkeypatch: Any, native_engine: _FakeNativeEngine) -> None:
+    fake_registry = _FakeRegistry(native_engine)
+    monkeypatch.setattr(
+        "agentic_v2.adapters.registry.get_registry", lambda: fake_registry
+    )
+    monkeypatch.setattr(
+        "agentic_v2.adapters.workflows.get_registry", lambda: fake_registry
+    )
+
+
 def _patch_fake_workflow_config(monkeypatch: Any) -> None:
     fake_cfg = SimpleNamespace(
         name="code_review_pipeline",
@@ -280,10 +290,7 @@ def test_resume_plan_langchain_checkpoint_available(monkeypatch, tmp_path):
         }
     )
     monkeypatch.setattr(server_execution, "_get_lc_runner", lambda: fake_runner)
-    monkeypatch.setattr(
-        "agentic_v2.adapters.registry.get_registry",
-        lambda: _FakeRegistry(_FakeNativeEngine(None)),
-    )
+    _patch_fake_registry(monkeypatch, _FakeNativeEngine(None))
 
     client = TestClient(make_configured_app())
     resp = client.get("/api/runs/code_review-7f2a19c4/resume-plan")
@@ -332,10 +339,7 @@ def test_resume_plan_native_checkpoint_available(monkeypatch, tmp_path):
             },
         }
     )
-    monkeypatch.setattr(
-        "agentic_v2.adapters.registry.get_registry",
-        lambda: _FakeRegistry(native_engine),
-    )
+    _patch_fake_registry(monkeypatch, native_engine)
 
     client = TestClient(make_configured_app())
     resp = client.get("/api/runs/code_review-7f2a19c4/resume-plan")
@@ -360,10 +364,7 @@ def test_resume_plan_missing_checkpoint_returns_disabled_reason(monkeypatch, tmp
         "_get_lc_runner",
         lambda: _FakeLangGraphRunner(snapshot={"values": {}, "next": []}),
     )
-    monkeypatch.setattr(
-        "agentic_v2.adapters.registry.get_registry",
-        lambda: _FakeRegistry(_FakeNativeEngine(None)),
-    )
+    _patch_fake_registry(monkeypatch, _FakeNativeEngine(None))
 
     client = TestClient(make_configured_app())
     resp = client.get("/api/runs/code_review-7f2a19c4/resume-plan")
@@ -433,10 +434,7 @@ def test_resume_langchain_streams_only_remaining_steps_and_preserves_original_lo
         ],
     )
     monkeypatch.setattr(server_execution, "_get_lc_runner", lambda: fake_runner)
-    monkeypatch.setattr(
-        "agentic_v2.adapters.registry.get_registry",
-        lambda: _FakeRegistry(_FakeNativeEngine(None)),
-    )
+    _patch_fake_registry(monkeypatch, _FakeNativeEngine(None))
 
     broadcast_events: list[tuple[str, dict[str, Any]]] = []
 
@@ -511,10 +509,7 @@ def test_resume_native_checkpoint_executes_and_saves_parent_run_id(
             }
         }
     )
-    monkeypatch.setattr(
-        "agentic_v2.adapters.registry.get_registry",
-        lambda: _FakeRegistry(native_engine),
-    )
+    _patch_fake_registry(monkeypatch, native_engine)
 
     client = TestClient(make_configured_app())
 
@@ -550,10 +545,7 @@ def test_resume_missing_checkpoint_returns_409(monkeypatch, tmp_path):
         "_get_lc_runner",
         lambda: _FakeLangGraphRunner(snapshot={"values": {}, "next": []}),
     )
-    monkeypatch.setattr(
-        "agentic_v2.adapters.registry.get_registry",
-        lambda: _FakeRegistry(_FakeNativeEngine(None)),
-    )
+    _patch_fake_registry(monkeypatch, _FakeNativeEngine(None))
 
     client = TestClient(make_configured_app())
     resp = client.post("/api/runs/code_review-7f2a19c4/resume", json={})
