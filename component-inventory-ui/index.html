@@ -1481,10 +1481,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#unrouted-components-componentsel" class="md-nav__link">
+  <a href="#shared-evidence-ledger-pieces-componentsel" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Unrouted components (components/el/)
+        Shared Evidence Ledger pieces (components/el/)
       
     </span>
   </a>
@@ -3111,10 +3111,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#unrouted-components-componentsel" class="md-nav__link">
+  <a href="#shared-evidence-ledger-pieces-componentsel" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Unrouted components (components/el/)
+        Shared Evidence Ledger pieces (components/el/)
       
     </span>
   </a>
@@ -3200,7 +3200,7 @@ fidelity, accessibility, or performance. For the stack and the routes, see
 </tr>
 <tr>
 <td><code>CliStrip</code></td>
-<td>Intentionally dark command and status strip</td>
+<td>Copyable <code>agentic</code> command for the current view, hidden where none exists</td>
 </tr>
 <tr>
 <td><code>BTopBar</code></td>
@@ -3209,8 +3209,8 @@ fidelity, accessibility, or performance. For the stack and the routes, see
 </tbody>
 </table>
 <p><code>BTopBar</code>, CLI text, and identifiers stay monospace because they show machine
-paths or commands. They use the canonical colors and spacing through the <code>b-*</code>
-compatibility aliases, and they define no separate theme.</p>
+paths or commands. They use the canonical colors and spacing, and they define no
+separate theme.</p>
 <h2 id="routed-pages">Routed pages<a class="headerlink" href="#routed-pages" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3357,16 +3357,39 @@ owned inputs.</p>
 scorelines, empty, loading, and error states, code and JSON evidence, and
 compact route headers. New generic interaction behavior should use an owned
 primitive instead of another helper.</p>
-<h2 id="unrouted-components-componentsel">Unrouted components (<code>components/el/</code>)<a class="headerlink" href="#unrouted-components-componentsel" title="Permanent link">&para;</a></h2>
-<p><code>components/el/</code> holds a second set of Evidence Ledger building blocks:
-<code>ApprovalGate</code>, <code>Button</code>, <code>DataTable</code>, <code>EventLog</code>, <code>Evidence</code>, <code>FilterBar</code>,
-<code>LiveSteps</code>, <code>Meter</code>, <code>ModelChain</code>, <code>PageIntro</code>, <code>ReRunSheet</code>, <code>StatusPill</code>,
-<code>TierLanes</code>, <code>ViewSwitch</code>, and <code>Waterfall</code>. They have unit tests
-(<code>__tests__/ElPrimitives.test.tsx</code>, <code>ElDataTable.test.tsx</code>), but no routed page
-or production component imports them. Only the helper <code>components/el/status</code>
-is used elsewhere, by <code>runSentence.ts</code>, so treat the rest as available rather
-than shipped. <code>ApprovalGate</code> is presentational and has no backend pause or resume
-contract (see
+<h2 id="shared-evidence-ledger-pieces-componentsel">Shared Evidence Ledger pieces (<code>components/el/</code>)<a class="headerlink" href="#shared-evidence-ledger-pieces-componentsel" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LiveStatus.tsx</code></td>
+<td>Announces status changes to screen readers</td>
+</tr>
+<tr>
+<td><code>keyboardGuards.ts</code></td>
+<td>Stops shortcuts from firing while someone types in a field</td>
+</tr>
+<tr>
+<td><code>ReRunSheet.tsx</code></td>
+<td>Confirms a re-run from one step</td>
+</tr>
+<tr>
+<td><code>ApprovalGate.tsx</code></td>
+<td>Shows a pending approval with approve and deny buttons</td>
+</tr>
+<tr>
+<td><code>Button.tsx</code>, <code>status.ts</code></td>
+<td>Button and status words that the two components above use</td>
+</tr>
+</tbody>
+</table>
+<p>No page uses <code>ReRunSheet</code> or <code>ApprovalGate</code> yet. Approval gates run only through
+code today (see
 <a href="../KNOWN_LIMITATIONS/#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet">Known limitations section 4.3</a>).</p>
 <h2 id="primitives-icons-and-styling">Primitives, icons, and styling<a class="headerlink" href="#primitives-icons-and-styling" title="Permanent link">&para;</a></h2>
 <ul>
@@ -3379,11 +3402,11 @@ contract (see
   text for primary actions, and icon-only controls have accessible names. Sonner
   is the one policy for transient mutation notices, and persistent errors stay in
   the page near their cause.</li>
-<li><strong>Styling.</strong> <code>styles/tokens.css</code> holds the semantic values and the temporary
-  aliases. <code>styles/globals.css</code> holds typography, the page canvas, focus, and
-  base behavior, and its <code>@theme</code> block bridges the tokens to Tailwind v4
+<li><strong>Styling.</strong> <code>styles/tokens.css</code> holds the semantic values.
+  <code>styles/globals.css</code> holds typography, the page canvas, focus, and base
+  behavior, and its <code>@theme</code> block bridges the tokens to Tailwind v4
   utilities. Route and component CSS is for graph and layout mechanics only, and
-  new code should use <code>el-*</code> or shadcn semantic classes, not <code>b-*</code>.</li>
+  new code should use <code>el-*</code> or shadcn semantic classes.</li>
 </ul>
 <p>Component tests live in <code>ui/src/__tests__/</code>, and the browser tests that cover
 flows across several routes live in <code>ui/e2e/</code>.</p>
@@ -3409,7 +3432,7 @@ flows across several routes live in <code>ui/e2e/</code>.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 17:24:19 UTC">December 28, 2026</span>
   </span>
 
     
