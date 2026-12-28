@@ -7,7 +7,7 @@ import logging
 import math
 import re
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Coroutine, TypeVar
 
 if TYPE_CHECKING:
@@ -34,7 +34,7 @@ T = TypeVar("T")
 REJECTED_ANSWER_KEY = "rejected_answer"
 
 
-class RetryStrategy(str, Enum):
+class RetryStrategy(StrEnum):
     """Retry backoff strategies."""
 
     NONE = "none"

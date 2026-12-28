@@ -35,7 +35,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from types import MappingProxyType
 from typing import Any, Mapping
 
@@ -75,7 +75,7 @@ _DEFAULT_MIN_RECENT_SOURCES: int = 10
 # ---------------------------------------------------------------------------
 
 
-class ResearchTier(str, Enum):
+class ResearchTier(StrEnum):
     """Performance tier for a single research dimension (DORA-inspired)."""
 
     ELITE = "Elite"

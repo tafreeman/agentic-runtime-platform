@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 _MAX_PARTIAL_CHARS = 500
 
 
-class FailureType(str, enum.Enum):
+class FailureType(enum.StrEnum):
     """Why a subtask reached the escalation gate."""
 
     ALL_AGENTS_EXHAUSTED = "all_agents_exhausted"

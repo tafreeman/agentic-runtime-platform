@@ -5,13 +5,13 @@ protocol types. Follows the patterns from claude-code-main but adapted
 for Python/Pydantic.
 """
 
-from enum import Enum
+from enum import StrEnum
 from typing import Any, Literal, Union
 
 from pydantic import BaseModel, Field, field_validator
 
 
-class TransportType(str, Enum):
+class TransportType(StrEnum):
     """Supported MCP transport types."""
 
     STDIO = "stdio"
@@ -20,7 +20,7 @@ class TransportType(str, Enum):
     HTTP = "http"
 
 
-class McpConnectionState(str, Enum):
+class McpConnectionState(StrEnum):
     """MCP connection lifecycle states."""
 
     CONNECTING = "connecting"

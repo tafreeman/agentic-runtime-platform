@@ -29,7 +29,7 @@ from __future__ import annotations
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Callable, TypeVar, cast
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from .base import BaseAgent
 
 
-class CapabilityType(str, Enum):
+class CapabilityType(StrEnum):
     """Enumeration of standardized agent capability identifiers.
 
     Organized into logical groups: code operations, testing, documentation,
