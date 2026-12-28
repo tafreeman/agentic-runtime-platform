@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import RunDetailPanel from "../components/runs/RunDetailPanel";
@@ -8,6 +8,8 @@ const mockUseRunDetail = vi.fn();
 const mockUseWorkflowDAG = vi.fn();
 const mockGetWorkflowEditor = vi.fn();
 const mockHealthCheck = vi.fn();
+const mockGetRunResumePlan = vi.fn();
+const mockResumeRun = vi.fn();
 const dagProps: Array<Record<string, unknown>> = [];
 
 vi.mock("../hooks/useRuns", () => ({
@@ -21,6 +23,8 @@ vi.mock("../api/client", () => ({
   runWorkflow: vi.fn(),
   getWorkflowEditor: (...a: unknown[]) => mockGetWorkflowEditor(...a),
   healthCheck: () => mockHealthCheck(),
+  getRunResumePlan: (...a: unknown[]) => mockGetRunResumePlan(...a),
+  resumeRun: (...a: unknown[]) => mockResumeRun(...a),
 }));
 vi.mock("../components/dag/WorkflowDAG", () => ({
   default: (props: Record<string, unknown> & { onNodeClick?: (s: string) => void }) => {
@@ -99,8 +103,11 @@ function setup(
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <RunDetailPanel filename="f.json" {...props} />
+      <MemoryRouter initialEntries={["/runs/f.json"]}>
+        <Routes>
+          <Route path="/runs/:filename" element={<RunDetailPanel filename="f.json" {...props} />} />
+          <Route path="/live/:runId" element={<div>Live resumed route</div>} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -111,6 +118,20 @@ describe("RunDetailPanel characterization", () => {
     vi.clearAllMocks();
     dagProps.length = 0;
     mockHealthCheck.mockResolvedValue({ status: "ok", version: "0.1.0" });
+    mockGetRunResumePlan.mockResolvedValue({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      available: false,
+      reason: "No active checkpoint is available for this run.",
+      adapter: null,
+      failed_step: "review_code",
+      failure_reason: null,
+      failed_model: null,
+      suggested_model_override: null,
+      reused_artifacts: [],
+      downstream_steps: [],
+      tier_routes: [],
+    });
   });
 
   it("builds step states and edge counts from the recorded steps", () => {
@@ -279,5 +300,120 @@ describe("RunDetailPanel characterization", () => {
     fireEvent.keyDown(yamlTab, { key: "ArrowLeft" });
     await waitFor(() => expect(spansTab).toHaveFocus());
     expect(spansTab).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("opens ReRunSheet from the action bar, applies fallback model fix, and navigates to /live/{run_id}", async () => {
+    mockGetRunResumePlan.mockResolvedValueOnce({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      available: true,
+      reason: null,
+      adapter: "langchain",
+      failed_step: "review_code",
+      failure_reason: "ModelTimeoutError: anthropic:claude-sonnet exceeded 30000ms",
+      failed_model: "anthropic:claude-sonnet",
+      suggested_model_override: "openai:gpt-4o",
+      reused_artifacts: ["write_output"],
+      downstream_steps: [
+        { step_name: "review_code", tier: 2 },
+        { step_name: "fix_issues", tier: 1 },
+      ],
+      tier_routes: [
+        { tier: 2, model: "anthropic:claude-sonnet", note: "fallback enabled" },
+      ],
+    });
+    mockResumeRun.mockResolvedValueOnce({
+      run_id: "review_flow-resumed99",
+      parent_run_id: "run-1",
+      status: "pending",
+    });
+
+    setup(makeRun({ status: "failed" }));
+
+    const trigger = await screen.findByRole("button", {
+      name: /Re-run from review_code/i,
+    });
+    await waitFor(() => expect(trigger).toBeEnabled());
+
+    fireEvent.click(trigger);
+
+    expect(
+      await screen.findByRole("heading", { name: /Fix & re-run from review_code/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText("write_output")).toBeInTheDocument();
+    expect(screen.getByText(/Use routed fallback model/i)).toBeInTheDocument();
+
+    const confirmBtn = screen.getByRole("button", { name: "Re-run 2 steps" });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() =>
+      expect(mockResumeRun).toHaveBeenCalledWith("run-1", {
+        model_override: "openai:gpt-4o",
+      })
+    );
+    expect(await screen.findByText("Live resumed route")).toBeInTheDocument();
+  });
+
+  it("shows an inline error inside ReRunSheet when resume dispatch fails", async () => {
+    mockGetRunResumePlan.mockResolvedValueOnce({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      available: true,
+      reason: null,
+      adapter: "langchain",
+      failed_step: "review_code",
+      failure_reason: null,
+      failed_model: null,
+      suggested_model_override: null,
+      reused_artifacts: ["write_output"],
+      downstream_steps: [{ step_name: "review_code", tier: 2 }],
+      tier_routes: [],
+    });
+    mockResumeRun.mockRejectedValueOnce(new Error("API 409: Checkpoint expired"));
+
+    setup(makeRun({ status: "failed" }));
+
+    const trigger = await screen.findByRole("button", {
+      name: /Re-run from review_code/i,
+    });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.click(trigger);
+
+    fireEvent.click(screen.getByRole("button", { name: "Re-run 1 step" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "API 409: Checkpoint expired"
+    );
+  });
+
+  it("disables failed-step resume with an inline explanation when no checkpoint exists while keeping full replay enabled", async () => {
+    mockGetRunResumePlan.mockResolvedValueOnce({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      available: false,
+      reason: "No active checkpoint is available for this run.",
+      adapter: null,
+      failed_step: "review_code",
+      failure_reason: null,
+      failed_model: null,
+      suggested_model_override: null,
+      reused_artifacts: [],
+      downstream_steps: [],
+      tier_routes: [],
+    });
+
+    setup(makeRun({ status: "failed" }));
+
+    const trigger = await screen.findByRole("button", {
+      name: /Re-run from review_code/i,
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByText("No active checkpoint is available for this run.")
+      ).toBeInTheDocument()
+    );
+    expect(trigger).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /Replay with same inputs/i })
+    ).toBeEnabled();
   });
 });

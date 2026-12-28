@@ -30,6 +30,9 @@ import type {
   ProviderSettingsResponse,
   RunDetail,
   RunEvaluationDetailResponse,
+  RunResumePlan,
+  RunResumeRequest,
+  RunResumeResponse,
   RunSummary,
   RunsSummary,
   StepModelParams,
@@ -352,6 +355,23 @@ export async function getRunDetail(filename: string): Promise<RunDetail> {
 export function getRunsSummary(workflow?: string): Promise<RunsSummary> {
   const params = workflow ? `?workflow=${encodeURIComponent(workflow)}` : "";
   return fetchJSON(`${BASE}/runs/summary${params}`);
+}
+
+/** Inspect checkpoint availability and build a failed-step resume plan. */
+export function getRunResumePlan(runId: string): Promise<RunResumePlan> {
+  return fetchJSON(`${BASE}/runs/${encodeURIComponent(runId)}/resume-plan`);
+}
+
+/** Resume a failed run from its active checkpoint. */
+export function resumeRun(
+  runId: string,
+  request: RunResumeRequest = {}
+): Promise<RunResumeResponse> {
+  return fetchJSON(`${BASE}/runs/${encodeURIComponent(runId)}/resume`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
 }
 
 /** Trigger a workflow run. */
