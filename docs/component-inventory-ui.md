@@ -86,14 +86,18 @@ scorelines, empty, loading, and error states, code and JSON evidence, and
 compact route headers. New generic interaction behavior should use an owned
 primitive instead of another helper.
 
-## Shared accessibility and keyboard helpers (`components/el/`)
+## Shared Evidence Ledger pieces (`components/el/`)
 
-`components/el/` holds two shared helpers. `LiveStatus.tsx` announces status
-changes to screen readers, and `keyboardGuards.ts` stops shortcuts from firing
-while someone types in a field.
+| File | Responsibility |
+|---|---|
+| `LiveStatus.tsx` | Announces status changes to screen readers |
+| `keyboardGuards.ts` | Stops shortcuts from firing while someone types in a field |
+| `ReRunSheet.tsx` | Confirms a re-run from one step |
+| `ApprovalGate.tsx` | Shows a pending approval with approve and deny buttons |
+| `Button.tsx`, `status.ts` | Button and status words that the two components above use |
 
-The UI has no human approval control, because approval gates run only through
-code (see
+No page uses `ReRunSheet` or `ApprovalGate` yet. Approval gates run only through
+code today (see
 [Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet)).
 
 ## Primitives, icons, and styling
