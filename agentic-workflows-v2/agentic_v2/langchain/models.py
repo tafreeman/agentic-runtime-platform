@@ -66,6 +66,7 @@ from ..models.local_discovery import (
     discover_lmstudio_models,
     discover_onnx_models,
 )
+from ..models.model_utils import SAMPLING_PARAMS, claude_accepts_sampling
 from ..models.ollama_discovery import discover_ollama_models
 from ..models.price_annotation import annotate_price_labels
 from .model_builders import (
@@ -759,15 +760,18 @@ def apply_model_params(model: Any, params: dict[str, Any] | None) -> Any:
     Works generically across LangChain chat-model integrations: a param is
     applied only when the model class declares a matching Pydantic field, so
     unsupported params are skipped silently (e.g. the no-LLM placeholder).
+    Sampling params are also skipped for the Claude models that reject them.
     """
     if not params:
         return model
     fields = getattr(type(model), "model_fields", None)
     if not fields:
         return model
+    is_claude = getattr(model, "_llm_type", "") == "anthropic-chat"
+    skip_sampling = is_claude and not claude_accepts_sampling(model.model)
     updates: dict[str, Any] = {}
     for param, value in params.items():
-        if value is None:
+        if value is None or (skip_sampling and param in SAMPLING_PARAMS):
             continue
         for candidate in _PARAM_FIELD_CANDIDATES.get(param, (param,)):
             if candidate in fields:

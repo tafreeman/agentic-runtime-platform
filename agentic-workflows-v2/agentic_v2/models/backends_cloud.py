@@ -23,6 +23,7 @@ from typing import Any, ClassVar
 import httpx
 
 from .backends_base import LLMBackend
+from .model_utils import SAMPLING_PARAMS, claude_accepts_sampling
 from .secrets import get_first_secret, get_secret
 
 # ---------------------------------------------------------------------------
@@ -530,6 +531,9 @@ class AnthropicBackend(LLMBackend):
             "temperature": temperature,
             **kwargs,
         }
+        if not claude_accepts_sampling(model_name):
+            for name in SAMPLING_PARAMS:
+                payload.pop(name, None)
 
         if tools:
             # Convert OpenAI tool format to Anthropic format
