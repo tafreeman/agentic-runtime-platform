@@ -337,4 +337,37 @@ describe("EvaluationsPage", () => {
     expect(alert).toHaveTextContent(/check the name or link/i);
     expect(alert).not.toHaveTextContent(/API 404/);
   });
+
+  it("exposes a role=img summary and sr-only non-zero bucket breakdown for the score histogram", () => {
+    mockUseRuns.mockReturnValue({
+      isLoading: false,
+      data: [
+        SCORED_RUN, // 91.4 -> bucket 90–95 (passing)
+        { ...SCORED_RUN, filename: "run-review.json", run_id: "run-review", evaluation_score: 62, evaluation_grade: "C" }, // 60–65 (review)
+        { ...SCORED_RUN, filename: "run-fail.json", run_id: "run-fail", evaluation_score: 23, evaluation_grade: "F" }, // 20–25 (failing)
+      ],
+    });
+
+    renderPage();
+
+    const chart = screen.getByRole("img", {
+      name: /Score distribution across 3 evaluated runs: 1 passing \(75–100\), 1 review \(50–74\), 1 failing \(0–49\)\./,
+    });
+    expect(chart).toBeInTheDocument();
+    // Every decorative bar container inside the chart is aria-hidden.
+    const barContainers = Array.from(chart.children);
+    expect(barContainers).toHaveLength(20);
+    for (const bar of barContainers) {
+      expect(bar).toHaveAttribute("aria-hidden", "true");
+    }
+
+    const bucketList = screen.getByRole("list", { name: "Score distribution buckets" });
+    expect(bucketList.className).toContain("sr-only");
+    const items = Array.from(bucketList.querySelectorAll("li")).map((li) => li.textContent);
+    expect(items).toEqual([
+      "20–25: 1 run (failing)",
+      "60–65: 1 run (review)",
+      "90–95: 1 run (passing)",
+    ]);
+  });
 });
