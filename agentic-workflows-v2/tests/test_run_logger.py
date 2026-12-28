@@ -597,3 +597,254 @@ class TestRunLoggerHardening:
         )
         _write_json_atomic(target, {"ok": 1})
         assert seen and seen[0][0] == target
+
+
+class TestRunLoggerMetadataCache:
+    """Regression tests for the process-wide mtime metadata cache and glob lookup."""
+
+    def test_summary_and_list_run_summaries_skip_json_loads_on_unchanged_files(
+        self, tmp_path, monkeypatch
+    ):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        base_logger = RunLogger(runs_dir=tmp_path)
+        tenant_a = base_logger.for_tenant("tenant-a")
+        tenant_a.log(
+            _result(
+                workflow_id="wf-cache-1",
+                workflow_name="code_review",
+                steps=[_step(metadata={"tokens_used": 120})],
+            )
+        )
+        tenant_a.log(
+            _result(
+                workflow_id="wf-cache-2",
+                workflow_name="code_review",
+                status=StepStatus.FAILED,
+                steps=[_step(metadata={"tokens_used": 80})],
+            )
+        )
+
+        # Cold scan from a fresh tenant instance populates/verifies cache.
+        first_summary = base_logger.for_tenant("tenant-a").summary()
+        first_list = base_logger.for_tenant("tenant-a").list_run_summaries(limit=10)
+        assert first_summary["total_runs"] == 2
+        assert first_summary["tokens_30d"] == 200
+        assert len(first_list) == 2
+
+        loads_calls = 0
+        real_loads = json.loads
+
+        def _counting_loads(*args: Any, **kwargs: Any) -> Any:
+            nonlocal loads_calls
+            loads_calls += 1
+            return real_loads(*args, **kwargs)
+
+        monkeypatch.setattr(rl_mod.json, "loads", _counting_loads)
+
+        # Warm polls across separate RunLogger.for_tenant() instances must not
+        # re-parse unchanged JSON files.
+        second_summary = base_logger.for_tenant("tenant-a").summary()
+        second_list = base_logger.for_tenant("tenant-a").list_run_summaries(limit=10)
+
+        assert second_summary == first_summary
+        assert second_list == first_list
+        assert loads_calls == 0
+
+    def test_annotate_run_refreshes_metadata_cache(self, tmp_path, monkeypatch):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+        path = rl.log(_result(workflow_id="wf-annotate-1"))
+
+        before = rl.list_run_summaries(limit=10)
+        assert len(before) == 1
+        assert before[0]["evaluation_score"] is None
+        assert before[0]["evaluation_grade"] is None
+
+        rl.annotate_run(
+            path,
+            evaluation={"weighted_score": 91.5, "overall_score": 88.0, "grade": "A"},
+        )
+
+        loads_calls = 0
+        real_loads = json.loads
+
+        def _counting_loads(*args: Any, **kwargs: Any) -> Any:
+            nonlocal loads_calls
+            loads_calls += 1
+            return real_loads(*args, **kwargs)
+
+        monkeypatch.setattr(rl_mod.json, "loads", _counting_loads)
+
+        after = rl.list_run_summaries(limit=10)
+        assert len(after) == 1
+        assert after[0]["evaluation_score"] == pytest.approx(91.5)
+        assert after[0]["evaluation_grade"] == "A"
+        assert loads_calls == 0
+
+    def test_external_file_modification_invalidates_cache(self, tmp_path):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+        path = rl.log(
+            _result(
+                workflow_id="wf-mod-1",
+                status=StepStatus.SUCCESS,
+                steps=[_step(metadata={"tokens_used": 100})],
+            )
+        )
+
+        initial = rl.summary()
+        assert initial["success"] == 1
+        assert initial["failed"] == 0
+        assert initial["tokens_30d"] == 100
+
+        # Externally rewrite the JSON file with updated status and token count.
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["status"] = "failed"
+        data["total_duration_ms"] = 1234.0
+        data["steps"] = [{"step_name": "step-1", "tokens_used": 450}]
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+        updated = rl.summary()
+        assert updated["success"] == 0
+        assert updated["failed"] == 1
+        assert updated["avg_duration_ms"] == pytest.approx(1234.0)
+        assert updated["tokens_30d"] == 450
+
+        listed = rl.list_run_summaries(limit=10)
+        assert listed[0]["status"] == "failed"
+        assert listed[0]["total_duration_ms"] == pytest.approx(1234.0)
+
+    def test_deleted_run_file_evicted_from_cache(self, tmp_path):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+        first = rl.log(_result(workflow_id="wf-del-1"))
+        second = rl.log(_result(workflow_id="wf-del-2"))
+
+        assert rl.summary()["total_runs"] == 2
+        assert str(first.resolve()) in rl_mod._METADATA_CACHE
+
+        first.unlink()
+
+        summary = rl.summary()
+        assert summary["total_runs"] == 1
+        assert str(first.resolve()) not in rl_mod._METADATA_CACHE
+        assert str(second.resolve()) in rl_mod._METADATA_CACHE
+        assert rl.resolve_run_path("wf-del-1") is None
+        assert rl.resolve_run_path("wf-del-2") == second
+
+    def test_resolve_run_path_uses_filename_glob_on_cold_cache(
+        self, tmp_path, monkeypatch
+    ):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl = RunLogger(runs_dir=tmp_path)
+        paths = [
+            rl.log(_result(workflow_id=f"wf-glob-{idx}", workflow_name="code_review"))
+            for idx in range(15)
+        ]
+
+        # Clear cache to simulate a cold lookup.
+        rl_mod.clear_metadata_cache()
+
+        loads_calls = 0
+        real_loads = json.loads
+
+        def _counting_loads(*args: Any, **kwargs: Any) -> Any:
+            nonlocal loads_calls
+            loads_calls += 1
+            return real_loads(*args, **kwargs)
+
+        monkeypatch.setattr(rl_mod.json, "loads", _counting_loads)
+
+        # Cold lookup should glob the target file and parse only that 1 file.
+        resolved = rl.resolve_run_path("wf-glob-0")
+        assert resolved == paths[0]
+        assert loads_calls == 1
+
+        # Warm lookup should hit the run_id index with 0 JSON parses.
+        resolved_warm = rl.resolve_run_path("wf-glob-0")
+        assert resolved_warm == paths[0]
+        assert loads_calls == 1
+
+    def test_resolve_run_path_legacy_filename_without_run_id(
+        self, tmp_path, monkeypatch
+    ):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        legacy_path = tmp_path / "20260502T181725Z_code_review_failed.json"
+        legacy_path.write_text(
+            json.dumps(
+                {
+                    "run_id": "legacy-run-xyz",
+                    "workflow_name": "code_review",
+                    "status": "failed",
+                    "steps": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+
+        assert rl.resolve_run_path("legacy-run-xyz") == legacy_path
+
+        loads_calls = 0
+        real_loads = json.loads
+
+        def _counting_loads(*args: Any, **kwargs: Any) -> Any:
+            nonlocal loads_calls
+            loads_calls += 1
+            return real_loads(*args, **kwargs)
+
+        monkeypatch.setattr(rl_mod.json, "loads", _counting_loads)
+        assert rl.resolve_run_path("legacy-run-xyz.json") == legacy_path
+        assert loads_calls == 0
+
+    def test_list_run_summaries_filtering_and_limit(self, tmp_path):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+        rl.log(_result(workflow_name="team/flow", workflow_id="t1"))
+        rl.log(_result(workflow_name="team_flow", workflow_id="t2"))
+        rl.log(_result(workflow_name="team/flow", workflow_id="t3"))
+        # Non-run JSON artifact should be ignored.
+        (tmp_path / "20260502T181725Z_team_flow_artifact.json").write_text(
+            json.dumps({"not_a_run": True}), encoding="utf-8"
+        )
+
+        assert rl.list_run_summaries(limit=0) == []
+        filtered = rl.list_run_summaries(workflow_name="team/flow", limit=10)
+        assert {item["run_id"] for item in filtered} == {"t1", "t3"}
+        limited = rl.list_run_summaries(limit=2)
+        assert len(limited) == 2
+
+    def test_metadata_cache_concurrent_access(self, tmp_path):
+        from concurrent.futures import ThreadPoolExecutor
+
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+        for idx in range(10):
+            rl.log(_result(workflow_id=f"wf-conc-{idx}"))
+
+        def _worker(worker_id: int) -> bool:
+            tenant_rl = RunLogger(runs_dir=tmp_path)
+            s = tenant_rl.summary()
+            items = tenant_rl.list_run_summaries(limit=20)
+            found = tenant_rl.resolve_run_path(f"wf-conc-{worker_id % 10}")
+            return s["total_runs"] >= 10 and len(items) >= 10 and found is not None
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(_worker, range(32)))
+
+        assert all(results)
