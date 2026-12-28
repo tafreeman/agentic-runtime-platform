@@ -523,7 +523,7 @@ describe("ModelPacksPanel", () => {
     expect(screen.queryByText("Unsaved changes")).toBeNull();
   });
 
-  it("discards builder edits when another pack is selected", async () => {
+  it("prompts before discarding builder edits when another pack is selected", async () => {
     api.listModelPacks.mockResolvedValue({ ...RESPONSE, packs: [PACK, OTHER_PACK] });
     renderPanel();
     await screen.findByLabelText("Active");
@@ -531,15 +531,49 @@ describe("ModelPacksPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove openai:gpt-4o from tier 2" }));
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
 
+    // Clicking the already-selected pack does not prompt or discard edits.
+    fireEvent.click(screen.getByRole("button", { name: /Review stable/ }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    // Clicking another pack opens confirmation; canceling preserves edits.
     fireEvent.click(screen.getByRole("button", { name: /Fast local/ }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Pack name")).toHaveValue("Review stable");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    // Confirming discards edits and switches to the chosen pack.
+    fireEvent.click(screen.getByRole("button", { name: /Fast local/ }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and switch" }));
     expect(chainList("1")).toHaveTextContent("ollama:llama3");
     expect(screen.getByLabelText("Pack name")).toHaveValue("Fast local");
     expect(screen.getByLabelText("Judge model")).toHaveValue("");
     expect(screen.queryByText("Unsaved changes")).toBeNull();
 
+    // Switching back while clean does not prompt.
     fireEvent.click(screen.getByRole("button", { name: /Review stable/ }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(chainList("2")).toHaveTextContent("openai:gpt-4o");
     expect(screen.queryByText("Unsaved changes")).toBeNull();
+  });
+
+  it("registers a beforeunload prompt while a pack has unsaved edits", async () => {
+    renderPanel();
+    await screen.findByLabelText("Active");
+
+    const cleanEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(cleanEvent);
+    expect(cleanEvent.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Pack description"), {
+      target: { value: "Edited description" },
+    });
+
+    const dirtyEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(dirtyEvent);
+    expect(dirtyEvent.defaultPrevented).toBe(true);
   });
 
   it("keeps the pack's own models editable when tier settings fail to load", async () => {

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
 import Scoreline from "../components/common/Scoreline";
+import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import { apiErrorText } from "../components/common/apiErrorText";
 import ChatPlaygroundPanel from "../components/models/ChatPlaygroundPanel";
 import HardwareOverrideForm from "../components/models/HardwareOverrideForm";
@@ -155,8 +156,10 @@ export default function ModelFinderPage() {
   const [category, setCategory] = useState<ModelTaskCategory | "all">("all");
   const [sortBy, setSortBy] = useState<ModelSortField>("downloads");
   const [specsOpen, setSpecsOpen] = useState(false);
+  const [packsDirty, setPacksDirty] = useState(false);
+  const [pendingTab, setPendingTab] = useState<ModelRouterTab | null>(null);
 
-  const openTab = (next: ModelRouterTab) => {
+  const commitOpenTab = (next: ModelRouterTab) => {
     setSearchParams((prev) => {
       const params = new URLSearchParams(prev);
       if (next === "finder") {
@@ -168,6 +171,15 @@ export default function ModelFinderPage() {
       }
       return params;
     });
+  };
+
+  const openTab = (next: ModelRouterTab) => {
+    if (next === tab) return;
+    if (tab === "packs" && packsDirty) {
+      setPendingTab(next);
+      return;
+    }
+    commitOpenTab(next);
   };
 
   const openModelInPlayground = (modelId: string) => {
@@ -315,7 +327,7 @@ export default function ModelFinderPage() {
           <TierBoard />
         </TabsContent>
         <TabsContent value="packs" className={MODEL_TAB_CONTENT_CLASS}>
-          <ModelPacksPanel />
+          <ModelPacksPanel onDirtyChange={setPacksDirty} />
         </TabsContent>
         <TabsContent value="playground" className={MODEL_TAB_CONTENT_CLASS}>
           <ChatPlaygroundPanel
@@ -567,6 +579,22 @@ export default function ModelFinderPage() {
         </div>
         </TabsContent>
       </Tabs>
+
+      <UnsavedChangesDialog
+        open={pendingTab !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingTab(null);
+        }}
+        description="You have unsaved changes to this model pack. Leaving the Packs tab will discard them."
+        confirmLabel="Discard and leave"
+        onConfirm={() => {
+          if (pendingTab) {
+            commitOpenTab(pendingTab);
+            setPendingTab(null);
+            setPacksDirty(false);
+          }
+        }}
+      />
     </div>
   );
 }

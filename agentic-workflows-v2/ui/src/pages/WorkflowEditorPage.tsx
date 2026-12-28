@@ -1,7 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { TriangleAlert } from "lucide-react";
-import { useParams } from "react-router-dom";
+import { RefreshCw, TriangleAlert } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   deriveGraph,
   documentsEqual,
@@ -15,8 +15,11 @@ import {
   listTools,
   probeModels,
 } from "../api/client";
+import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import { LiveStatus } from "../components/el/LiveStatus";
+import { Button } from "../components/ui/button";
 import { useApiAvailability } from "../hooks/useApiAvailability";
+import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard";
 import { useWorkflowEditor } from "../hooks/useWorkflows";
 import { formatApiError } from "../lib/apiErrors";
 import WorkflowEditorCanvas from "./workflow-editor/WorkflowEditorCanvas";
@@ -25,8 +28,13 @@ import WorkflowEditorInspector from "./workflow-editor/WorkflowEditorInspector";
 import WorkflowEditorValidation from "./workflow-editor/WorkflowEditorValidation";
 import { getValidationBadge } from "./workflow-editor/styles";
 import { useEditorStepActions } from "./workflow-editor/useEditorStepActions";
+import type { EditorMode } from "./workflowEditor/editorState";
 import { useWorkflowEditorMutations } from "./workflowEditor/useWorkflowEditorMutations";
 import { useWorkflowEditorState } from "./workflowEditor/useWorkflowEditorState";
+
+type PendingConfirmation =
+  | { kind: "navigate"; to: string }
+  | { kind: "switchMode"; nextMode: EditorMode };
 
 function useEditorCatalogs() {
   const personasQuery = useQuery({
@@ -108,10 +116,13 @@ function EditorStatusNotice({
 
 export default function WorkflowEditorPage() {
   const { name } = useParams<{ name: string }>();
+  const navigate = useNavigate();
   const { data, isLoading, isError, error } = useWorkflowEditor(name, true);
   const { apiDown, reason: apiReason } = useApiAvailability();
 
   const [state, dispatch] = useWorkflowEditorState(data);
+  const [pendingConfirmation, setPendingConfirmation] =
+    useState<PendingConfirmation | null>(null);
   const {
     mode,
     selection,
@@ -121,6 +132,7 @@ export default function WorkflowEditorPage() {
     savedSource,
     issues,
     lastSavedAt,
+    hasRemoteUpdate,
   } = state;
 
   const catalogs = useEditorCatalogs();
@@ -160,6 +172,8 @@ export default function WorkflowEditorPage() {
   const isReadOnly = Boolean(data?.read_only);
   const badge = getValidationBadge(issues);
 
+  useUnsavedChangesGuard(isDirty);
+
   const actions = useEditorStepActions({
     draftDocument,
     mode,
@@ -168,7 +182,19 @@ export default function WorkflowEditorPage() {
     isReadOnly,
     selectedEdge,
     dispatch,
+    onRequestDirtyModeSwitch: (nextMode) =>
+      setPendingConfirmation({ kind: "switchMode", nextMode }),
   });
+
+  const handleConfirmPending = () => {
+    if (!pendingConfirmation) return;
+    if (pendingConfirmation.kind === "navigate") {
+      navigate(pendingConfirmation.to);
+    } else {
+      actions.confirmModeSwitch(pendingConfirmation.nextMode);
+    }
+    setPendingConfirmation(null);
+  };
 
   const showNotice = isLoading || isError || !data;
 
@@ -190,7 +216,33 @@ export default function WorkflowEditorPage() {
         onModeSwitch={actions.handleModeSwitch}
         onValidate={() => validateMutation.mutate()}
         onSave={() => saveMutation.mutate()}
+        onRequestLeave={(to) =>
+          setPendingConfirmation({ kind: "navigate", to })
+        }
       />
+
+      {hasRemoteUpdate && !showNotice && (
+        <div className="px-4 pt-3">
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-el-info/40 bg-el-info-soft px-4 py-2.5 text-sm text-el-ink"
+          >
+            <span>
+              A newer version of this workflow is available on the server. Your
+              unsaved edits have been kept.
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => dispatch({ type: "adoptRemote" })}
+            >
+              <RefreshCw aria-hidden="true" />
+              Load latest version
+            </Button>
+          </div>
+        </div>
+      )}
 
       {showNotice ? (
         <EditorStatusNotice
@@ -238,6 +290,24 @@ export default function WorkflowEditorPage() {
           />
         </div>
       )}
+
+      <UnsavedChangesDialog
+        open={pendingConfirmation !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingConfirmation(null);
+        }}
+        description={
+          pendingConfirmation?.kind === "switchMode"
+            ? "You have unsaved changes in this mode. Switching modes will discard them."
+            : "You have unsaved changes to this workflow. Leaving this page will discard them."
+        }
+        confirmLabel={
+          pendingConfirmation?.kind === "switchMode"
+            ? "Discard and switch"
+            : "Discard changes"
+        }
+        onConfirm={handleConfirmPending}
+      />
     </div>
   );
 }

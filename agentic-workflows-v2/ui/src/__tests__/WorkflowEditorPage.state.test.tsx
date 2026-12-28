@@ -119,7 +119,7 @@ function renderPage() {
     },
   });
 
-  return render(
+  const renderTree = () => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/workflows/review/edit"]}>
         <Routes>
@@ -128,6 +128,8 @@ function renderPage() {
       </MemoryRouter>
     </QueryClientProvider>
   );
+
+  return { ...render(renderTree()), renderTree };
 }
 
 function makeDocument(): Record<string, unknown> {
@@ -265,21 +267,22 @@ describe("WorkflowEditorPage state characterization", () => {
     expect(screen.getByText("1 steps · 0 edges")).toBeInTheDocument();
   });
 
-  it("resets drafts to the saved document when a mode switch is confirmed", () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+  it("resets drafts to the saved document when a mode switch is confirmed", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /add step/i }));
     expect(screen.getByText(/^3 steps · \d+ edges$/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "yaml" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and switch" }));
     fireEvent.click(screen.getByRole("button", { name: "visual" }));
     expect(screen.getByText("2 steps · 1 edges")).toBeInTheDocument();
     expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
   });
 
-  it("keeps the current selection and reloads drafts when fresh data arrives", () => {
+  it("keeps the current selection and preserves dirty drafts when fresh data arrives", () => {
     const first = makeEditorData();
     mockUseWorkflowEditor.mockReturnValue({ data: first, isLoading: false, isError: false, error: null });
-    const { rerender } = renderPage();
+    const { rerender, renderTree } = renderPage();
     fireEvent.click(screen.getByRole("button", { name: /add step/i }));
     expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument();
     mockUseWorkflowEditor.mockReturnValue({
@@ -288,8 +291,9 @@ describe("WorkflowEditorPage state characterization", () => {
       isError: false,
       error: null,
     });
-    rerender(<div />);
-    expect(screen.queryByText(/unsaved changes/i)).toBeNull();
+    rerender(renderTree());
+    expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "step_3" })).toBeInTheDocument();
   });
 
   it("shows loading, error and empty states", () => {
