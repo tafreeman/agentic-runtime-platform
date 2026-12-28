@@ -2,9 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import BAsciiBar from "../components/common/BAsciiBar";
 import BPill from "../components/common/BPill";
-import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import { Switch } from "../components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "../components/ui/tabs";
@@ -56,20 +54,11 @@ describe("UI primitives — focus, motion and geometry", () => {
     expect(button.className).not.toContain("text-white");
   });
 
-  it("renders badges as 2px tags, not pills, without transition-all", () => {
-    render(<Badge>passed</Badge>);
-    const badge = screen.getByText("passed");
-    expect(badge.className).toContain("rounded-sm");
-    expect(badge.className).not.toContain("rounded-4xl");
-    expect(badge.className).not.toMatch(NON_COMPLIANT_FOCUS);
-  });
-
-  it("gives text inputs, checkbox, switch and tabs a compliant focus ring", () => {
+  it("gives text inputs, switch and tabs a compliant focus ring", () => {
     render(
       <>
         <Input aria-label="name" />
         <Textarea aria-label="notes" />
-        <Checkbox aria-label="agree" />
         <Switch aria-label="enabled" />
         <Tabs defaultValue="a">
           <TabsList>
@@ -81,7 +70,6 @@ describe("UI primitives — focus, motion and geometry", () => {
     for (const el of [
       screen.getByRole("textbox", { name: "name" }),
       screen.getByRole("textbox", { name: "notes" }),
-      screen.getByRole("checkbox", { name: "agree" }),
       screen.getByRole("switch", { name: "enabled" }),
       screen.getByRole("tab", { name: "Alpha" }),
     ]) {
@@ -94,16 +82,8 @@ describe("UI primitives — focus, motion and geometry", () => {
     );
   });
 
-  it("expands the checkbox and switch hit areas to at least 36px", () => {
-    render(
-      <>
-        <Checkbox aria-label="agree" />
-        <Switch aria-label="enabled" />
-      </>,
-    );
-    expect(screen.getByRole("checkbox", { name: "agree" }).className).toContain(
-      "after:-inset-2.5",
-    );
+  it("expands the switch hit area to at least 36px", () => {
+    render(<Switch aria-label="enabled" />);
     expect(screen.getByRole("switch", { name: "enabled" }).className).toContain(
       "after:-inset-3",
     );

@@ -1,21 +1,16 @@
 # Node configuration overlay status
 
-The repository contains an unfinished UI prototype for changing a step's model
-and generation settings during a live run. It is not an active runtime
-feature, so use one of the [supported alternatives](#supported-alternatives) to
-change a step's model today.
+Live per-step model and generation-parameter editing during a running workflow
+is not an active runtime feature. Use one of the
+[supported alternatives](#supported-alternatives) to change a step's model
+today.
 
-## What exists
+## Status
 
-Two frontend files define the prototype:
-
-- `ui/src/components/live/NodeConfigOverlay.tsx`
-- `ui/src/hooks/useNodeConfigUpdate.ts`
-
-The component contains fields for model, system prompt, temperature, token
-limit, top-p, and tool names, and the hook can send a `node_config_update` JSON
-message to the execution WebSocket. Neither file is imported by the live page or DAG
-components, so the overlay is not reachable in the current UI.
+An earlier unfinished frontend prototype (`NodeConfigOverlay` and
+`useNodeConfigUpdate`) that attempted to send `node_config_update` JSON
+messages over the execution WebSocket was never wired into the live page or DAG
+components and has been removed from the UI codebase.
 
 ## What is missing
 

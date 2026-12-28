@@ -63,9 +63,6 @@ async function renderAppAt(path: string, workflowBuilderEnabled: boolean) {
       return <div>Model Finder Page {pathname + search}</div>;
     },
   }));
-  vi.doMock("../pages/SettingsPage", () => ({
-    default: () => <div>Settings Page</div>,
-  }));
   vi.doMock("../pages/RunsPage", () => ({
     default: () => <div>Runs Page</div>,
   }));
