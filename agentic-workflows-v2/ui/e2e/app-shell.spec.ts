@@ -19,7 +19,7 @@ test.describe('app shell', () => {
     // Nav labels are sentence-case names beside an icon ("Overview"); match
     // case-insensitively and scope to the navigation landmark to stay
     // unambiguous against content links on the dashboard.
-    await expect(page.getByRole('link', { name: 'console home' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Evidence Ledger/i })).toBeVisible();
     const nav = page.getByRole('navigation');
     for (const label of [/overview/i, /runs/i, /model router/i, /workflow builder/i]) {
       await expect(nav.getByRole('link', { name: label })).toBeVisible();

@@ -9,6 +9,7 @@ vi.mock("../hooks/useDatasets", () => ({
 }));
 
 import SampleIndexGrid from "../components/datasets/SampleIndexGrid";
+import { expectLabelInName } from "./a11yLabelInName";
 
 /** Minimal sample summary with the server's generic "Sample N" title. */
 function makeSample(
@@ -40,7 +41,7 @@ function withSamples(samples: DatasetSampleSummary[]) {
 }
 
 function renderGrid(onSelect = vi.fn()) {
-  render(
+  const result = render(
     <SampleIndexGrid
       datasetSource="repository"
       datasetId="swe/bench"
@@ -48,7 +49,7 @@ function renderGrid(onSelect = vi.fn()) {
       onSelect={onSelect}
     />
   );
-  return onSelect;
+  return { onSelect, container: result.container };
 }
 
 describe("SampleIndexGrid", () => {
@@ -109,9 +110,10 @@ describe("SampleIndexGrid", () => {
       withSamples([makeSample({ sample_index: 0, task_id: "swe-001" })])
     );
 
-    const onSelect = renderGrid();
+    const { onSelect, container } = renderGrid();
+    expectLabelInName(container);
 
-    const row = screen.getByRole("button", { name: "Select sample 0" });
+    const row = screen.getByRole("button", { name: /0.*swe-001/i });
     expect(row).toHaveAttribute("type", "button");
     fireEvent.click(row);
     expect(onSelect).toHaveBeenCalledWith(0, row);

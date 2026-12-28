@@ -204,7 +204,6 @@ export default function DatasetDetailPane({
         <CollapsibleTrigger asChild>
           <button
             type="button"
-            aria-label="Toggle dataset metadata"
             className="focus-ring inline-flex min-h-9 items-center rounded-md px-1 text-xs text-el-muted transition-colors hover:text-el-ink"
           >
             {metaOpen ? "Hide dataset metadata" : "Show dataset metadata"}

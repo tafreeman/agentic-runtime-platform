@@ -696,7 +696,7 @@ describe("ModelFinderPage", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Open anthropic:claude-sonnet-4-6 in playground",
+        name: "Chat with anthropic:claude-sonnet-4-6 in playground",
       }),
     );
 

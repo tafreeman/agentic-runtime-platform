@@ -15,7 +15,7 @@ test.describe('modal accessibility', () => {
     await page.goto('/');
 
     const headerTrigger = page.getByRole('button', {
-      name: /Jump to page \(search runs, workflows, actions\)/i,
+      name: /^Search pages and actions/i,
     });
     await expect(headerTrigger).toBeVisible();
 

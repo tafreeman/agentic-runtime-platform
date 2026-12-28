@@ -6,6 +6,7 @@ import ConsoleHeader from "../components/layout/ConsoleHeader";
 import { CliProvider } from "../hooks/useCli";
 import { GO_TARGETS, useGoNav } from "../hooks/useGoNav";
 import { NAV_ITEMS } from "../components/layout/navigation";
+import { expectLabelInName } from "./a11yLabelInName";
 
 const mockHealthCheck = vi.fn();
 
@@ -34,20 +35,20 @@ describe("ConsoleHeader", () => {
       no_llm_mode: true,
     });
 
-    renderWithClient(
+    const { container } = renderWithClient(
       <MemoryRouter>
         <ConsoleHeader />
       </MemoryRouter>
     );
 
-    expect(screen.getByRole("link", { name: /console home/i })).toHaveAttribute(
-      "href",
-      "/"
-    );
+    expect(
+      screen.getByRole("link", { name: /^Evidence Ledger/i })
+    ).toHaveAttribute("href", "/");
     expect(screen.getByText("/ agentic runtime")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /search runs, workflows, actions/i })
+      screen.getByRole("button", { name: /^Search pages and actions/i })
     ).toBeInTheDocument();
+    expectLabelInName(container);
     // no-LLM mode is server-reported (GET /api/health), fetched async — the
     // badge appears once the query resolves.
     expect(
@@ -83,7 +84,7 @@ describe("ConsoleHeader", () => {
     );
 
     // Let the failed health check settle, then confirm no green badge.
-    await screen.findByRole("link", { name: /console home/i });
+    await screen.findByRole("link", { name: /^Evidence Ledger/i });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByText("live providers")).not.toBeInTheDocument();
     expect(screen.queryByText("no-llm · deterministic")).not.toBeInTheDocument();
@@ -157,7 +158,7 @@ describe("ConsoleHeader", () => {
       </MemoryRouter>
     );
 
-    const home = screen.getByRole("link", { name: /console home/i });
+    const home = screen.getByRole("link", { name: /^Evidence Ledger/i });
     expect(screen.getAllByText(/Evidence Ledger/)).toHaveLength(1);
     expect(home.className).toContain("focus-ring");
     expect(home.className).not.toMatch(/outline-hidden|outline-none/);
@@ -177,7 +178,7 @@ describe("ConsoleHeader", () => {
     );
 
     fireEvent.click(
-      screen.getByRole("button", { name: /search runs, workflows, actions/i })
+      screen.getByRole("button", { name: /^Search pages and actions/i })
     );
 
     expect(dispatched).toHaveBeenCalledWith(
