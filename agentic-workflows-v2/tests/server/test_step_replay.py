@@ -123,8 +123,8 @@ def replay_env(
     monkeypatch.setattr(runs_route, "run_logger", isolated_logger)
     monkeypatch.setattr(execution_module, "run_logger", isolated_logger)
     app = create_app()
-    client = TestClient(app)
-    yield client, isolated_logger
+    with TestClient(app) as client:
+        yield client, isolated_logger
     clear_metadata_cache()
 
 
