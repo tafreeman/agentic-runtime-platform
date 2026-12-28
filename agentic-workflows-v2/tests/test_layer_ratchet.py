@@ -97,6 +97,8 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("engine", "utils"),
         ("governance", "settings"),
         ("integrations", "core"),
+        # MCP tools ask the approval gate before a server is used (ADR-066).
+        ("integrations", "governance"),
         # Two-way: integrations/langchain.py wraps models.client and
         # models.router, and models/smart_router.py reports integrations.metrics.
         ("integrations", "models"),

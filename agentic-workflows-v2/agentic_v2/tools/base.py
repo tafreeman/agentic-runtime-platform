@@ -137,6 +137,15 @@ class BaseTool(ABC):
         ...
 
     @property
+    def input_schema(self) -> dict[str, Any] | None:
+        """Return a complete JSON Schema for the arguments, if the tool has one.
+
+        The model then sees this schema unchanged. Most tools return ``None``
+        and have their schema built from :attr:`parameters`.
+        """
+        return None
+
+    @property
     def returns(self) -> str:
         """Return a description of what the tool returns."""
         return "ToolResult with success status and data"

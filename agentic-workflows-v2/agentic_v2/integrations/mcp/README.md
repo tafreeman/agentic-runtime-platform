@@ -5,8 +5,9 @@ runtime package, so your code can call tools that a separate server provides. It
 load server configuration, connect over stdio, streamable HTTP or WebSocket, discover
 capabilities, call tools, and control output size.
 
-It is not wired into the default CLI or server startup path, so import and manage
-it explicitly when you build an MCP-enabled integration.
+Workflow steps use this client when they name an MCP tool, as
+[Workflow authoring](../../../../docs/WORKFLOW_AUTHORING.md#mcp-tools) explains. The rest
+of this page is for Python code that uses the client directly, without the approval gate.
 
 Install the `mcp` extra first, because the connection manager imports the WebSocket
 transport and needs `websockets` even if you never use one. From the
@@ -206,6 +207,7 @@ controls and an explicit retention policy.
 | `adapters/` | Model-facing capability wrappers |
 | `results/` | Context limits and disk-backed output |
 | `config.py` | `.mcp.json` parsing and variable expansion |
+| `workflow_tools.py` | MCP tools for workflow steps, behind the approval gate |
 | `error_envelope.py` | Structured tool-result failures |
 
 ## Test

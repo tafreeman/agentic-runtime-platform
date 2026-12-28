@@ -48,7 +48,7 @@ you use:
 | `tracing` | OpenTelemetry exporters and metrics support |
 | `claude` | Claude SDK adapters |
 | `devex` | Process and port-management helpers |
-| `mcp` | MCP client library, which needs `websockets` even for stdio servers |
+| `mcp` | MCP client, which workflow steps need to call MCP tools |
 | `redis` | Redis replay store and shared circuit-breaker state |
 | `sqlite` | SQLite replay store |
 | `postgres` | PostgreSQL LangGraph checkpoints |
