@@ -86,17 +86,14 @@ scorelines, empty, loading, and error states, code and JSON evidence, and
 compact route headers. New generic interaction behavior should use an owned
 primitive instead of another helper.
 
-## Unrouted components (`components/el/`)
+## Shared accessibility and keyboard helpers (`components/el/`)
 
-`components/el/` holds a second set of Evidence Ledger building blocks:
-`ApprovalGate`, `Button`, `DataTable`, `EventLog`, `Evidence`, `FilterBar`,
-`LiveSteps`, `Meter`, `ModelChain`, `PageIntro`, `ReRunSheet`, `StatusPill`,
-`TierLanes`, `ViewSwitch`, and `Waterfall`. They have unit tests
-(`__tests__/ElPrimitives.test.tsx`, `ElDataTable.test.tsx`), but no routed page
-or production component imports them. Only the helper `components/el/status`
-is used elsewhere, by `runSentence.ts`, so treat the rest as available rather
-than shipped. `ApprovalGate` is presentational and has no backend pause or resume
-contract (see
+`components/el/` holds shared utilities retained from the Evidence Ledger
+migration: `LiveStatus.tsx` (accessible live-region announcements, tested by
+`__tests__/LiveStatusA11y.test.tsx`) and `keyboardGuards.ts` (shared keyboard
+shortcut guards, tested by `__tests__/useShortcutMode.test.tsx`). The unrouted
+Evidence Ledger prototype components previously in this directory have been
+removed. Human approval gates remain programmatic-only (see
 [Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet)).
 
 ## Primitives, icons, and styling
