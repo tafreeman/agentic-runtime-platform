@@ -99,25 +99,11 @@ The `tab` query parameter selects which stable workspace you see:
 | `tab` | Surface |
 |---|---|
 | `finder` (default) | Catalog discovery, availability, search, filters |
-| `providers` | Provider endpoints and safe operational probes |
 | `tiers` | Ordered fallbacks, capability metadata, dry-run route |
 | `packs` | Immutable named routing policy lifecycle |
-| `playground` | Streaming text/image chat |
-| `hardware` | Hardware fit and operator override |
 
-The default finder keeps a responsive summary card for every provider that the
-backend reports, including providers with zero models or a missing key. Detailed
-model groups remain collapsed and searchable below the cards, so large live
-catalogs such as OpenRouter stay navigable without hiding any supported backend.
-
-### Providers
-
-You can create or edit a provider with a stable identifier, a provider type, an
-HTTP(S) base URL, and an optional environment-variable **name**. Secret values
-are never accepted or returned. You can probe, disable, re-enable, and
-delete a provider with explicit confirmation. Probe results include the
-classified outcome, latency, timestamp, and model count without leaking
-credentials.
+The finder ranks local models by how well they fit this machine, and one line
+shows the detected hardware with a link to change it in Settings.
 
 ### Tiers
 
@@ -135,19 +121,39 @@ unbound from a workflow. Archiving requires dependency disclosure and
 confirmation, and archived versions remain available to historical run
 provenance.
 
-### Playground and multimodal behavior
+## Playground — `/playground`
 
-The playground uses the real `POST /api/chat` SSE endpoint, and a message can
-contain ordered text and local image parts. You can preview and remove up to four
-images before sending, and image output renders alongside text when the backend
+`?model=<id>` selects the model to test. The playground uses the real
+`POST /api/chat` SSE endpoint, and a message can contain ordered text and local
+image parts. You can preview and remove up to four images before sending, and image output renders alongside text when the backend
 validates it. Stop aborts the current request, while Clear resets only the
 conversation. The image limits and the wire format are in
 [UI API integration](api-integration.md#chat-and-multimodal-wire-format).
 
-## Settings compatibility — `/settings`
+## Settings — `/settings`
 
-This path redirects to `/models?tab=providers`. There is no separate settings
-information architecture.
+Settings holds setup that you do once per environment, in two tabs. The old
+`/models?tab=providers`, `?tab=hardware`, and `?tab=playground` links redirect to
+the matching page.
+
+### Providers
+
+You can create or edit a provider with a stable identifier, a provider type, an
+HTTP(S) base URL, and an optional environment-variable **name**. Secret values
+are never accepted or returned. You can probe, disable, re-enable, and
+delete a provider with explicit confirmation. Probe results include the
+classified outcome, latency, timestamp, and model count without leaking
+credentials.
+
+The tab also shows a card for every provider that the backend reports, including
+providers with zero models or a missing key. Model groups stay collapsed and
+searchable below the cards, so a large live catalog such as OpenRouter stays easy
+to browse. Open any model in the playground from its row.
+
+### Hardware
+
+This tab shows the detected memory, CPU, and accelerators. An override changes
+only how the finder ranks local models, not routing.
 
 ## Responsive behavior
 

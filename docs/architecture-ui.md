@@ -55,8 +55,9 @@ preference that you select with `data-theme`.
 | `/workflows/:name/edit` | Feature-gated visual and YAML editor |
 | `/datasets` | Dataset and sample evidence |
 | `/evaluations` | Evaluated runs, rubric layers, comparison |
-| `/models?tab=...` | Model Router: models, providers, tiers, packs, playground, hardware |
-| `/settings` | Redirect to `/models?tab=providers` |
+| `/models?tab=...` | Model Router: models, tiers, packs |
+| `/playground?model=...` | Chat test for one model |
+| `/settings?tab=...` | Settings: providers, hardware |
 
 `src/pages/PrototypeLabPage.tsx` and `src/styles/prototype-lab.css` are tracked
 as a design lab, but `App.tsx` does not route either of them and no production
@@ -85,9 +86,9 @@ history.
 
 ## Model Router and execution provenance
 
-The Model Router covers provider creation and editing, safe enable and disable,
-classified probes, tier chains with dry-run routing, immutable model packs,
-model discovery, hardware fit, and the chat playground.
+Settings covers provider creation and editing, safe enable and disable,
+classified probes, and hardware fit. The Model Router covers tier chains with
+dry-run routing, immutable model packs, and model discovery.
 
 A model pack is a saved routing configuration, referenced by an exact
 `{id, version}` pair. Direct and environment pins take priority, and after those
