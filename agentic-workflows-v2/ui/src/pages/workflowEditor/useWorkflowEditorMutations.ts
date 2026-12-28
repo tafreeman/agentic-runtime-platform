@@ -30,6 +30,8 @@ export function useWorkflowEditorMutations(
       const workflow = response.workflow;
       dispatch({ type: "saved", workflow, now: new Date().toISOString() });
       queryClient.setQueryData(["workflow-editor", name], workflow);
+      void queryClient.invalidateQueries({ queryKey: ["workflow-dag", name] });
+      void queryClient.invalidateQueries({ queryKey: ["workflows"] });
     },
   });
 

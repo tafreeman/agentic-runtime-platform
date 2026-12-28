@@ -3,13 +3,13 @@
 The canonical changelog is maintained at the repository root — see
 [`CHANGELOG.md` on GitHub](https://github.com/tafreeman/agentic-runtime-platform/blob/main/CHANGELOG.md)
 for the complete history of releases, epics, sprints, and security entries.
-The most recent release and post-release highlights are summarized below. The
-next planned release is the `0.4.0-rc.1` platform bundle
-(`release-manifest.toml`); no tag newer than `v0.3.0` exists yet.
+The most recent release is the `0.4.0-rc.1` platform bundle
+(`release-manifest.toml`), a preview tagged on 2026-12-28. Its highlights are
+summarized below.
 
 ---
 
-## 0.4.0-rc.1 highlights (not tagged yet)
+## 0.4.0-rc.1 highlights (2026-12-28)
 
 Work landed since v0.3.0 (full detail under `0.4.0-rc.1` in the root changelog), newest first:
 
