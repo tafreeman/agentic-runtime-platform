@@ -31,10 +31,16 @@ import logging
 import os
 from typing import Any
 
+from ..models.model_utils import claude_accepts_sampling
+
 logger = logging.getLogger(__name__)
 
 # GitHub Models base URL — used by build_github_model
 _GH_BASE_URL = "https://models.inference.ai.azure.com"
+
+# Output limit for a Claude model the installed langchain-anthropic has no
+# profile for. Matches the native engine's tier-5 ceiling.
+_UNPROFILED_CLAUDE_MAX_TOKENS = 32_768
 
 # Non-secret placeholder for self-hosted NVIDIA NIM, which does not validate the
 # API key. A non-empty value is still required by the OpenAI client.
@@ -671,7 +677,9 @@ def build_anthropic_model(model_name: str, temperature: float) -> Any:
     model_name:
         Bare model name after the ``anthropic:`` / ``claude:`` prefix.
     temperature:
-        Sampling temperature.
+        Sampling temperature. Left out of the request for Claude 4.7 and later,
+        which reject it (see
+        :func:`agentic_v2.models.model_utils.claude_accepts_sampling`).
 
     Returns
     -------
@@ -698,12 +706,17 @@ def build_anthropic_model(model_name: str, temperature: float) -> Any:
             "ANTHROPIC_API_KEY environment variable is required for Anthropic models."
         )
 
+    kwargs: dict[str, Any] = {"model": model_name, "api_key": api_key}
+    if claude_accepts_sampling(model_name):
+        kwargs["temperature"] = temperature
+
     logger.debug("Using Anthropic model: %s", model_name)
-    return ChatAnthropic(
-        model=model_name,
-        api_key=api_key,
-        temperature=temperature,
-    )
+    model = ChatAnthropic(**kwargs)
+    if not model.profile:
+        # The installed langchain-anthropic predates this model and would cap
+        # its output at 4,096 tokens, which thinking alone can use up.
+        model.max_tokens = _UNPROFILED_CLAUDE_MAX_TOKENS
+    return model
 
 
 def build_gemini_model(model_name: str, temperature: float) -> Any:
