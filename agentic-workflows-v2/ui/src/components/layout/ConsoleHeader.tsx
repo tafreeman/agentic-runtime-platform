@@ -12,11 +12,42 @@ import PaletteShortcut from "./PaletteShortcut";
  */
 export default function ConsoleHeader() {
   // Shared ["backend-health"] query (see useBackendHealth). ConsoleHeader is
-  // the single polling owner (always mounted in the shell); Sidebar and
-  // ConsoleStatus read the same cache without their own interval. The badge
-  // reflects the server's own reported mode, not a client build-time flag.
+  // the single polling owner (always mounted in the shell) and the single
+  // surface that displays backend connection status, server version tooltip,
+  // and provider / No-LLM mode.
   const health = useBackendHealth({ poll: true });
   const noLlmMode = health.data?.no_llm_mode ?? false;
+  const serverVersion = health.data?.version;
+  const versionSuffix = serverVersion ? ` · server v${serverVersion}` : "";
+
+  let statusDotClass: string;
+  let statusTextClass: string;
+  let statusLabel: string;
+  let statusTitle: string;
+
+  if (health.data) {
+    if (noLlmMode) {
+      statusDotClass = "bg-el-warning";
+      statusTextClass = "text-el-warning";
+      statusLabel = "no-llm · deterministic";
+      statusTitle = `connected${versionSuffix} · deterministic placeholder mode — no provider calls`;
+    } else {
+      statusDotClass = "bg-el-success";
+      statusTextClass = "text-el-success";
+      statusLabel = "live providers";
+      statusTitle = `connected${versionSuffix} · live providers`;
+    }
+  } else if (health.isError) {
+    statusDotClass = "bg-el-danger";
+    statusTextClass = "text-el-danger";
+    statusLabel = "engine offline";
+    statusTitle = "API unreachable";
+  } else {
+    statusDotClass = "bg-el-warning motion-safe:animate-pulse";
+    statusTextClass = "text-el-warning";
+    statusLabel = "checking…";
+    statusTitle = "Checking API connection";
+  }
 
   const openPalette = () => {
     globalThis.dispatchEvent(new CustomEvent("open-command-palette"));
@@ -68,23 +99,19 @@ export default function ConsoleHeader() {
         <PaletteShortcut />
       </button>
 
-      {/* Only once the server has reported its mode: while the health check
-          is pending or failing the mode is unknown, and the shell's offline
-          banner carries the outage, so no (green) guess is shown. */}
-      {health.data ? (
+      {/* Consolidated backend status indicator: connection state, server
+          version tooltip, and live vs No-LLM provider mode in one place. */}
+      <span
+        data-testid="header-backend-status"
+        className={`ml-auto hidden flex-none items-center gap-2 text-xs md:inline-flex ${statusTextClass}`}
+        title={statusTitle}
+      >
         <span
-          className={`ml-auto hidden flex-none text-xs md:inline ${
-            noLlmMode ? "text-el-warning" : "text-el-success"
-          }`}
-          title={
-            noLlmMode
-              ? "deterministic placeholder mode — no provider calls"
-              : "live providers"
-          }
-        >
-          {noLlmMode ? "no-llm · deterministic" : "live providers"}
-        </span>
-      ) : null}
+          aria-hidden="true"
+          className={`h-2 w-2 flex-none rounded-full ${statusDotClass}`}
+        />
+        <span>{statusLabel}</span>
+      </span>
     </header>
   );
 }

@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { compareRuns } from "../../api/client";
 import type {
@@ -13,9 +14,7 @@ import NoData from "../states/NoData";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { describeApiError } from "../../lib/apiErrors";
 import { gradeColorClass, gradeLetter, scoreToPercent } from "../../lib/grades";
-
-/** How many recent runs each candidate picker offers. */
-const PICKER_LIMIT = 8;
+import SearchableRunPicker from "./SearchableRunPicker";
 
 /** Null-safe fixed-point score for the delta table ("—" when absent). */
 function formatScore(score: number | null): string {
@@ -42,62 +41,37 @@ function sideColorClass(delta: number | null, side: "a" | "b"): string {
   return side === better ? "text-el-success" : "text-el-danger";
 }
 
-
-/** One candidate picker column (A or B) fed from the recent-runs list. */
+/** One candidate picker column (A or B) backed by the shared searchable picker. */
 function RunPickerColumn({
   slot,
   runs,
+  query,
   selected,
   blockedFilename,
   onSelect,
 }: Readonly<{
   slot: "A" | "B";
   runs: RunSummary[];
+  query: string;
   selected: string | null;
   blockedFilename: string | null;
   onSelect: (filename: string | null) => void;
 }>) {
   return (
-    // min-w-0: a grid item defaults to its min-content width, so long run
-    // filenames would push column B past the card edge instead of truncating.
     <div className="min-w-0">
       <span className="mb-1.5 block text-xs font-medium text-el-secondary">
         Candidate {slot}
       </span>
-      <div className="flex max-h-32 flex-col gap-1.5 overflow-y-auto">
-        {runs.length === 0 ? (
-          <span className="text-xs text-el-muted">No runs yet</span>
-        ) : (
-          runs.map((r) => {
-            const isSelected = selected === r.filename;
-            // The same run cannot occupy both slots — a self-comparison is
-            // always a tie, so the other slot's pick is blocked here.
-            const isBlocked = r.filename === blockedFilename;
-            return (
-              <button
-                key={r.filename}
-                type="button"
-                aria-pressed={isSelected}
-                aria-label={`pick ${r.filename} for candidate ${slot}`}
-                disabled={isBlocked}
-                onClick={() => onSelect(isSelected ? null : r.filename)}
-                className={`focus-ring flex min-h-9 items-center gap-2 rounded-md border px-2 py-1.5 font-mono text-micro transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                  isSelected
-                    ? "border-el-accent-strong bg-el-accent-soft text-el-ink"
-                    : "border-el-divider bg-el-subtle text-el-secondary hover:border-el-ink/40 hover:text-el-ink"
-                }`}
-              >
-                <span className="min-w-0 flex-1 truncate text-left">
-                  {r.filename}
-                </span>
-                <span className="max-w-[40%] flex-none truncate text-micro text-el-muted">
-                  {r.workflow_name ?? "—"}
-                </span>
-                <StatusBadge status={r.status} className="flex-none" />
-              </button>
-            );
-          })
-        )}
+      <div className="overflow-hidden rounded-md border border-el-divider bg-el-canvas">
+        <SearchableRunPicker
+          runs={runs}
+          query={query}
+          selectedFilename={selected}
+          blockedFilename={blockedFilename}
+          candidateSlot={slot}
+          emptyText="No runs yet"
+          onSelect={onSelect}
+        />
       </div>
     </div>
   );
@@ -227,31 +201,37 @@ function ComparisonResult({
 }
 
 /**
- * "Compare runs" band for the Evaluations page: pick two completed runs,
- * score both head-to-head under one rubric (POST /api/eval/compare), and
- * render the winner strip plus a per-criterion delta table.
+ * "Compare runs" panel for the Evaluations page: pick two recorded runs from
+ * the full loaded list, score both head-to-head under one rubric
+ * (POST /api/eval/compare), and render the winner strip plus a per-criterion
+ * delta table.
  */
 export default function RunComparePanel({
   runs,
-}: Readonly<{ runs: RunSummary[] }>) {
+  embedded = false,
+  searchQuery,
+}: Readonly<{
+  runs: RunSummary[];
+  embedded?: boolean;
+  searchQuery?: string;
+}>) {
   const [runA, setRunA] = useState<string | null>(null);
   const [runB, setRunB] = useState<string | null>(null);
   const [rubricId, setRubricId] = useState("");
+  const [localQuery, setLocalQuery] = useState("");
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const apiDownReasonId = useId();
 
   const compareMutation = useMutation({ mutationFn: compareRuns });
+  const activeQuery = searchQuery ?? localQuery;
 
-  // Recent runs, grouped by workflow so same-workflow candidates sit together
-  // (cross-workflow comparisons are allowed but rarely meaningful). sort() is
-  // stable, so recency order from the API is preserved within each group.
+  // All loaded runs, grouped by workflow so same-workflow candidates sit
+  // together (stable sort preserves API recency within each workflow group).
   const pickerRuns = useMemo(
     () =>
-      runs
-        .slice(0, PICKER_LIMIT)
-        .toSorted((x, y) =>
-          (x.workflow_name ?? "~").localeCompare(y.workflow_name ?? "~"),
-        ),
+      runs.toSorted((x, y) =>
+        (x.workflow_name ?? "~").localeCompare(y.workflow_name ?? "~"),
+      ),
     [runs],
   );
 
@@ -270,22 +250,43 @@ export default function RunComparePanel({
     });
   };
 
-  return (
-    <section
-      className="relative overflow-hidden rounded-lg border border-el-divider bg-el-surface px-5 py-[18px]"
-      aria-label="compare runs"
-    >
-      <div className="mb-3.5">
-        <h2 className="m-0 font-sans text-[15px] font-semibold text-el-ink">Compare runs</h2>
-        <p className="mt-0.5 text-xs text-el-muted">
-          Scores two recorded runs head-to-head under one rubric.
-        </p>
-      </div>
+  const body = (
+    <>
+      {!embedded && (
+        <div className="mb-3.5 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="m-0 font-sans text-[15px] font-semibold text-el-ink">
+              Compare runs
+            </h2>
+            <p className="mt-0.5 text-xs text-el-muted">
+              Scores two recorded runs head-to-head under one rubric.
+            </p>
+          </div>
+          {searchQuery === undefined && (
+            <div className="relative w-full sm:w-64">
+              <Search
+                size={14}
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-el-muted"
+              />
+              <input
+                type="text"
+                value={localQuery}
+                onChange={(event) => setLocalQuery(event.target.value)}
+                placeholder="Search runs by workflow or ID…"
+                aria-label="Search runs by workflow or ID"
+                className="focus-ring h-8 min-h-0 w-full rounded-md border border-el-control-border bg-el-canvas pr-2.5 pl-8 text-xs text-el-ink placeholder:text-el-muted"
+              />
+            </div>
+          )}
+        </div>
+      )}
 
-      <div className="grid grid-cols-1 gap-[18px] sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_220px]">
         <RunPickerColumn
           slot="A"
           runs={pickerRuns}
+          query={activeQuery}
           selected={runA}
           blockedFilename={runB}
           onSelect={setRunA}
@@ -293,6 +294,7 @@ export default function RunComparePanel({
         <RunPickerColumn
           slot="B"
           runs={pickerRuns}
+          query={activeQuery}
           selected={runB}
           blockedFilename={runA}
           onSelect={setRunB}
@@ -343,6 +345,19 @@ export default function RunComparePanel({
       </div>
 
       {compareMutation.data && <ComparisonResult result={compareMutation.data} />}
+    </>
+  );
+
+  if (embedded) {
+    return <div className="p-4 sm:p-5">{body}</div>;
+  }
+
+  return (
+    <section
+      className="relative overflow-hidden rounded-lg border border-el-divider bg-el-surface px-5 py-[18px]"
+      aria-label="compare runs"
+    >
+      {body}
     </section>
   );
 }

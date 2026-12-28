@@ -85,10 +85,10 @@ const COMPARISON: EvalComparisonResponse = {
 /** Select run A + run B and click compare. */
 function pickAndCompare() {
   fireEvent.click(
-    screen.getByRole("button", { name: "pick run-1.json for candidate A" })
+    screen.getByRole("button", { name: /review_flow.*run-1.*for candidate A/i })
   );
   fireEvent.click(
-    screen.getByRole("button", { name: "pick run-2.json for candidate B" })
+    screen.getByRole("button", { name: /review_flow.*run-2.*for candidate B/i })
   );
   fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
 }
@@ -173,13 +173,33 @@ describe("RunComparePanel", () => {
     renderPanel([RUN_A, RUN_B]);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "pick run-1.json for candidate A" })
+      screen.getByRole("button", { name: /review_flow.*run-1.*for candidate A/i })
     );
     expect(
-      screen.getByRole("button", { name: "pick run-1.json for candidate B" })
+      screen.getByRole("button", { name: /review_flow.*run-1.*for candidate B/i })
     ).toBeDisabled();
     // The compare action stays disabled until both slots are filled.
     expect(screen.getByRole("button", { name: "Compare runs" })).toBeDisabled();
+  });
+
+  it("allows searching runs beyond the old 8-run cap and hides raw filenames as primary labels", () => {
+    const manyRuns = Array.from({ length: 12 }, (_, idx) =>
+      makeRun({
+        filename: `raw-run-file-${idx}.json`,
+        run_id: `id00${idx}`,
+        workflow_name: idx === 10 ? "legacy_eval_flow" : "review_flow",
+      })
+    );
+    renderPanel(manyRuns);
+
+    const search = screen.getByLabelText("Search runs by workflow or ID");
+    fireEvent.change(search, { target: { value: "legacy_eval_flow" } });
+
+    const candidateABtn = screen.getByRole("button", {
+      name: /legacy_eval_flow.*id0010.*for candidate A/i,
+    });
+    expect(candidateABtn).toBeInTheDocument();
+    expect(candidateABtn).not.toHaveTextContent("raw-run-file-10.json");
   });
 
   it("renders the server detail with a remedy instead of the raw status line", async () => {
@@ -224,10 +244,10 @@ describe("RunComparePanel", () => {
     renderPanel([RUN_A, RUN_B]);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "pick run-1.json for candidate A" })
+      screen.getByRole("button", { name: /review_flow.*run-1.*for candidate A/i })
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "pick run-2.json for candidate B" })
+      screen.getByRole("button", { name: /review_flow.*run-2.*for candidate B/i })
     );
 
     const compare = screen.getByRole("button", { name: "Compare runs" });

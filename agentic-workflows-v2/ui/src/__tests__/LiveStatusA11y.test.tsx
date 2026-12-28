@@ -450,10 +450,10 @@ describe("EvaluationsPage and RunComparePanel live status regions", () => {
     expect(status).toHaveTextContent("");
 
     fireEvent.click(
-      screen.getByRole("button", { name: "pick run-a.json for candidate A" }),
+      screen.getByRole("button", { name: /code_review.*run-a.*for candidate A/i }),
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "pick run-b.json for candidate B" }),
+      screen.getByRole("button", { name: /code_review.*run-b.*for candidate B/i }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
 
