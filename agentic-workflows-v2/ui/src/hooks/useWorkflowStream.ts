@@ -131,15 +131,15 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
   const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorKind, setErrorKind] = useState<StreamErrorKind | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
+  const [maxReconnectAttempts, setMaxReconnectAttempts] = useState(5);
   const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
   const [resolvedApproval, setResolvedApproval] =
     useState<ResolvedApprovalNotice | null>(null);
   const [submittingApprovalId, setSubmittingApprovalId] = useState<string | null>(
     null
   );
-  const [reconnecting, setReconnecting] = useState(false);
-  const [reconnectAttempt, setReconnectAttempt] = useState(0);
-  const [maxReconnectAttempts, setMaxReconnectAttempts] = useState(5);
   // Bumped by reconnect() to re-run the connect effect without resetting the
   // run's accumulated state (the server replays its buffer; duplicates are
   // dropped by seenEventsRef below).
@@ -315,9 +315,9 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
         }
 
         case "workflow_end": {
+          const terminal = normaliseWorkflowTerminalStatus(event.status);
           setPendingApprovals([]);
           setStepStates((prev) => syncNeedsApprovalFlags(prev, []));
-          const terminal = normaliseWorkflowTerminalStatus(event.status);
           workflowStatusRef.current = terminal;
           setWorkflowStatus(terminal);
           setReconnecting(false);
@@ -359,11 +359,11 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
 
         case "error":
           workflowStatusRef.current = "error";
+          setReconnecting(false);
+          setReconnectAttempt(0);
           setError(event.error);
           setErrorKind("server");
           setWorkflowStatus("error");
-          setReconnecting(false);
-          setReconnectAttempt(0);
           break;
       }
     },
@@ -440,11 +440,11 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
     setWorkflowStatus("connecting");
     setError(null);
     setErrorKind(null);
+    setReconnecting(false);
+    setReconnectAttempt(0);
     setPendingApprovals([]);
     setResolvedApproval(null);
     setSubmittingApprovalId(null);
-    setReconnecting(false);
-    setReconnectAttempt(0);
     void refreshApprovals();
   }, [runId, refreshApprovals]);
 

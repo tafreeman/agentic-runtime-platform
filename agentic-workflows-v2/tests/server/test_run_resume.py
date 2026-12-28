@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agentic_v2.contracts import StepResult, StepStatus, WorkflowResult
+from agentic_v2.governance.approval import get_approval_context
 from agentic_v2.server import execution as server_execution
 from agentic_v2.server import websocket as server_websocket
 from agentic_v2.server.routes import runs as runs_routes
@@ -762,7 +763,11 @@ def test_a_resumed_run_can_be_stopped(monkeypatch, tmp_path, live_client):
     let_step_end = threading.Event()
     call_model = graph_wiring._invoke_with_failover
 
+    approval_run_ids: list[str | None] = []
+
     def wait_in_step(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        context = get_approval_context()
+        approval_run_ids.append(context.run_id if context else None)
         step_started.set()
         let_step_end.wait(timeout=5)
         return call_model(*args, **kwargs)
@@ -775,6 +780,8 @@ def test_a_resumed_run_can_be_stopped(monkeypatch, tmp_path, live_client):
     _wait_until_idle()
 
     assert response.status_code == 202
+    # Its tool approvals show on its own page, not on the original run's.
+    assert approval_run_ids == [run_id]
     path = logger.for_tenant("default").resolve_run_path(run_id)
     assert path is not None
     record = json.loads(path.read_text(encoding="utf-8"))

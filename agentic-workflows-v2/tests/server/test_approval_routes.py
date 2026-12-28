@@ -21,6 +21,7 @@ from agentic_v2.server import websocket
 from agentic_v2.server.app import create_app
 from agentic_v2.server.approval_queue import ApprovalQueue
 from agentic_v2.server.audit_log import AuditLogger
+from agentic_v2.server.run_registry import run_registry
 from agentic_v2.settings import get_settings
 
 
@@ -175,7 +176,9 @@ def test_approval_routes_list_decide_conflict_tenant_and_audit(
 
             # Audit log recorded the approval decision.
             approval_audits = [
-                r for r in audit_store.records if r.get("event_type") == "approval.decided"
+                r
+                for r in audit_store.records
+                if r.get("event_type") == "approval.decided"
             ]
             assert len(approval_audits) == 1
             rec = approval_audits[0]
@@ -227,3 +230,45 @@ def test_approval_routes_do_not_use_shared_worker_thread_pool(
                 )
                 assert r_post.status_code == 200
             assert fut.result(timeout=2.0) is ApprovalDecision.DENIED
+
+
+def test_stopping_a_run_denies_its_waiting_approvals(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The waiting LangGraph thread is released, and nobody can approve later."""
+    monkeypatch.setenv("AGENTIC_APPROVAL_QUEUE", "1")
+    get_settings.cache_clear()
+    app = create_app()
+
+    async def start_run(request: ApprovalRequest) -> None:
+        async def run() -> None:
+            await asyncio.to_thread(
+                asyncio.run, app.state.approval_queue.request_approval(request)
+            )
+
+        run_registry.submit("stopped-run", "tenant-a", run())
+
+    with TestClient(app) as client:
+        websocket.manager.bind_run_tenant("stopped-run", "tenant-a")
+        headers = {"X-Tenant-ID": "tenant-a"}
+        request = ApprovalRequest(
+            tool_name="shell", tool_args={}, call_id="c1", run_id="stopped-run"
+        )
+        client.portal.call(start_run, request)
+        queue: ApprovalQueue = app.state.approval_queue
+        for _ in range(100):
+            if queue.pending_count:
+                break
+            time.sleep(0.01)
+        assert queue.pending_count == 1
+
+        stopped = client.post("/api/runs/stopped-run/cancel", headers=headers)
+        late = client.post(
+            f"/api/runs/stopped-run/approvals/{request.approval_id}",
+            json={"decision": "approved"},
+            headers=headers,
+        )
+
+        assert stopped.status_code == 202
+        assert queue.pending_count == 0
+        assert late.status_code == 409

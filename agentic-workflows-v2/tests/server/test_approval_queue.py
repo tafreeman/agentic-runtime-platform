@@ -69,7 +69,9 @@ async def test_approval_queue_approve_and_events_omit_raw_args() -> None:
     set_approval_provider(queue)
 
     async def _run_gate() -> Any:
-        with approval_context(run_id="run-approve-1", step_name="implement", tenant_id="t1"):
+        with approval_context(
+            run_id="run-approve-1", step_name="implement", tenant_id="t1"
+        ):
             return await evaluate_tool_approval(
                 tool=_DummyGatedTool(),
                 tool_name="file_write",
@@ -179,7 +181,9 @@ async def test_approval_queue_max_pending_denies_excess() -> None:
     assert await task1 is ApprovalDecision.APPROVED
 
 
-async def test_approval_queue_timeout_marks_conflict(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_approval_queue_timeout_marks_conflict(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("AGENTIC_APPROVAL_TIMEOUT_SECONDS", "0.05")
     get_settings.cache_clear()
 
@@ -225,3 +229,29 @@ async def test_approval_queue_shutdown_denies_open_requests() -> None:
     assert denied_count == 1
     assert await asyncio.wait_for(task, timeout=1.0) is ApprovalDecision.DENIED
     assert queue.pending_count == 0
+
+
+async def test_deny_run_closes_only_that_runs_requests() -> None:
+    queue = ApprovalQueue(broadcast_fn=_ignore_event)
+    stopped, other = (
+        ApprovalRequest(tool_name="shell", tool_args={}, call_id=run, run_id=run)
+        for run in ("stopped", "other")
+    )
+    waits = [
+        asyncio.create_task(queue.request_approval(request))
+        for request in (stopped, other)
+    ]
+    await asyncio.sleep(0)
+
+    assert queue.deny_run("stopped") == 1
+    assert await waits[0] is ApprovalDecision.DENIED
+    late = queue.decide("stopped", stopped.approval_id, ApprovalDecision.APPROVED)
+    assert late.status == "conflict"
+    assert [item["run_id"] for item in queue.list_pending("other")] == ["other"]
+
+    queue.shutdown()
+    assert await waits[1] is ApprovalDecision.DENIED
+
+
+async def _ignore_event(_run_id: str, _event: dict[str, Any]) -> None:
+    return None

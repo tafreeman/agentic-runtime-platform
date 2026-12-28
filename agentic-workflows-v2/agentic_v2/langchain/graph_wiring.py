@@ -582,8 +582,9 @@ def _build_llm_node(
             else None
         )
 
-        with recording_step(step.name), approval_context(
-            run_id=run_id or None, step_name=step.name
+        with (
+            recording_step(step.name),
+            approval_context(run_id=run_id or None, step_name=step.name),
         ):
             outcome = _invoke_with_failover(
                 step,

@@ -52,8 +52,12 @@ def _reset_approval_provider() -> Any:
 
 
 def test_approval_request_generates_unique_approval_ids() -> None:
-    req_a = ApprovalRequest(tool_name="file_write", tool_args={"path": "a.py"}, call_id="c1")
-    req_b = ApprovalRequest(tool_name="file_write", tool_args={"path": "a.py"}, call_id="c1")
+    req_a = ApprovalRequest(
+        tool_name="file_write", tool_args={"path": "a.py"}, call_id="c1"
+    )
+    req_b = ApprovalRequest(
+        tool_name="file_write", tool_args={"path": "a.py"}, call_id="c1"
+    )
 
     assert req_a.approval_id
     assert req_b.approval_id
@@ -150,7 +154,9 @@ async def test_langchain_sync_bridge_propagates_approval_context() -> None:
     set_approval_provider(CallbackApprovalProvider(_capture))
     gate = _ApprovalGated("file_write", requires_approval=True)
 
-    with approval_context(run_id="run-lg-99", step_name="implement", tenant_id="tenant-lg"):
+    with approval_context(
+        run_id="run-lg-99", step_name="implement", tenant_id="tenant-lg"
+    ):
         # Running inside an active asyncio event loop exercises sync_bridge's
         # ThreadPoolExecutor path, verifying contextvars.copy_context().
         error = _check_tool_approval(gate, {"path": "src/app.py"})

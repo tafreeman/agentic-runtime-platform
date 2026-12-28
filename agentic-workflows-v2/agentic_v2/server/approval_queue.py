@@ -64,7 +64,9 @@ def _mask_and_truncate_value(
         masked, _findings = _secret_detector.scan_and_mask_sync(value)
         if len(masked) > max_chars:
             truncated_keys.append(key_path)
-            return masked[:max_chars] + f"...[truncated {len(masked) - max_chars} chars]"
+            return (
+                masked[:max_chars] + f"...[truncated {len(masked) - max_chars} chars]"
+            )
         return masked
     if isinstance(value, dict):
         return {
@@ -162,7 +164,9 @@ class ApprovalQueue:
     ) -> None:
         self._loop = loop
         self._max_pending = (
-            max_pending if max_pending is not None and max_pending > 0 else default_max_pending()
+            max_pending
+            if max_pending is not None and max_pending > 0
+            else default_max_pending()
         )
         self._broadcast_fn = broadcast_fn or websocket.manager.broadcast
         self._lock = threading.Lock()
@@ -359,9 +363,7 @@ class ApprovalQueue:
         """Return open approval requests for *run_id* with masked arguments."""
         with self._lock:
             items = [
-                entry
-                for entry in self._pending.values()
-                if entry.run_id == run_id
+                entry for entry in self._pending.values() if entry.run_id == run_id
             ]
 
         result: list[dict[str, Any]] = []
@@ -453,6 +455,14 @@ class ApprovalQueue:
             decision=decision.value,
         )
 
+    def deny_run(self, run_id: str) -> int:
+        """Deny the open requests of a stopped run, and return how many."""
+        with self._lock:
+            entries = [e for e in self._pending.values() if e.run_id == run_id]
+            self._close_locked(entries, status="denied")
+        self._answer_denied(entries, provider="ApprovalQueue (run stopped)")
+        return len(entries)
+
     def shutdown(self) -> int:
         """Deny all open approval requests cleanly on server shutdown.
 
@@ -460,39 +470,43 @@ class ApprovalQueue:
         """
         with self._lock:
             self._closed = True
-            open_entries = list(self._pending.values())
-            self._pending.clear()
-            for entry in open_entries:
-                self._record_resolved_locked(
-                    entry.approval_id,
-                    run_id=entry.run_id,
-                    tool_name=entry.tool_name,
-                    step_name=entry.step_name,
-                    status="shutdown",
-                )
+            entries = list(self._pending.values())
+            self._close_locked(entries, status="shutdown")
+        self._answer_denied(entries, provider="ApprovalQueue (shutdown)")
+        if entries:
+            logger.info(
+                "ApprovalQueue shutdown denied %d pending approval request(s)",
+                len(entries),
+            )
+        return len(entries)
 
+    def _close_locked(self, entries: list[PendingApproval], *, status: str) -> None:
+        for entry in entries:
+            del self._pending[entry.approval_id]
+            self._record_resolved_locked(
+                entry.approval_id,
+                run_id=entry.run_id,
+                tool_name=entry.tool_name,
+                step_name=entry.step_name,
+                status=status,
+            )
+
+    def _answer_denied(self, entries: list[PendingApproval], *, provider: str) -> None:
         now_iso = datetime.now(UTC).isoformat()
-        for entry in open_entries:
+        for entry in entries:
             if not entry.future.done():
                 entry.future.set_result(ApprovalDecision.DENIED)
-            shutdown_event = ApprovalDecisionEvent(
+            event = ApprovalDecisionEvent(
                 run_id=entry.run_id,
                 tool_name=entry.tool_name,
                 call_id=entry.call_id,
                 decision=ApprovalDecision.DENIED.value,
-                provider="ApprovalQueue (shutdown)",
+                provider=provider,
                 agent_or_step=entry.step_name,
                 approval_id=entry.approval_id,
                 timestamp=now_iso,
             ).model_dump(mode="json")
-            self._emit_event(entry.run_id, shutdown_event)
-
-        if open_entries:
-            logger.info(
-                "ApprovalQueue shutdown denied %d pending approval request(s)",
-                len(open_entries),
-            )
-        return len(open_entries)
+            self._emit_event(entry.run_id, event)
 
 
 def _log_broadcast_error(task: asyncio.Task[Any]) -> None:
