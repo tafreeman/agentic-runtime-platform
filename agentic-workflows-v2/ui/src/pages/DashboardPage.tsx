@@ -18,7 +18,6 @@ import {
 } from "../hooks/useShortcutMode";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import { listAgents } from "../api/client";
-import ConsoleStatus from "../components/common/ConsoleStatus";
 import Scoreline from "../components/common/Scoreline";
 import StatusBadge from "../components/common/StatusBadge";
 import TierMark from "../components/common/TierMark";
@@ -124,14 +123,17 @@ export default function DashboardPage() {
   useHotkeys({ new: goWorkflows, filter: focusFilter, escape: clearFilter });
 
   const recent: RunSummary[] = useMemo(() => {
-    const all = (runs ?? []).slice(0, 7);
-    if (!filter.trim()) return all;
+    const all = runs ?? [];
     const q = filter.trim().toLowerCase();
-    return all.filter(
-      (r) =>
-        (r.workflow_name ?? "").toLowerCase().includes(q) ||
-        (r.run_id ?? r.filename ?? "").toLowerCase().includes(q),
-    );
+    if (!q) return all.slice(0, 7);
+    return all
+      .filter(
+        (r) =>
+          (r.workflow_name ?? "").toLowerCase().includes(q) ||
+          (r.run_id ?? "").toLowerCase().includes(q) ||
+          (r.filename ?? "").toLowerCase().includes(q),
+      )
+      .slice(0, 7);
   }, [runs, filter]);
 
   // KPIs render "—" (NoData) whenever there is no underlying data — the
@@ -240,12 +242,11 @@ export default function DashboardPage() {
                 </p>
               ) : null}
             </div>
-            <div className="flex items-center gap-3">
-              {showGettingStarted ? (
+            {showGettingStarted ? (
+              <div className="flex items-center gap-3">
                 <GettingStartedCard showQuickStartWhenDismissed />
-              ) : null}
-              <ConsoleStatus />
-            </div>
+              </div>
+            ) : null}
           </div>
 
           {showLoadError ? (

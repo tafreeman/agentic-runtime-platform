@@ -41,12 +41,12 @@ function renderSidebar(initialEntry: string) {
 
 // Sentence-case navigation labels (design system §6.3), no ordinal prefixes.
 const ALL_DESTINATIONS = [
-  ["Overview", "/"],
+  ["Dashboard", "/"],
   ["Live execution", "/live/latest"],
   ["Runs", "/runs"],
   ["Model router", "/models"],
   ["Evaluations", "/evaluations"],
-  ["Workflow builder", "/workflows"],
+  ["Workflows", "/workflows"],
   ["Datasets", "/datasets"],
 ] as const;
 
@@ -164,27 +164,7 @@ describe("Sidebar", () => {
     );
   });
 
-  it("reflects the live engine-status from the backend health probe", async () => {
-    mockHealthCheck.mockResolvedValueOnce({ status: "ok", version: "0.1.0" });
-    renderSidebar("/");
-
-    await waitFor(() => {
-      expect(screen.getByText("engine: ready")).toBeInTheDocument();
-    });
-    // The real server-reported version replaces the old hard-coded one.
-    expect(screen.getByText("v0.1.0")).toBeInTheDocument();
-  });
-
-  it("reports the engine offline when the health probe fails", async () => {
-    mockHealthCheck.mockRejectedValueOnce(new Error("down"));
-    renderSidebar("/");
-
-    expect(await screen.findByText("engine: offline")).toBeInTheDocument();
-    // Mode and the live mark are unknown while the API is down — no guesses.
-    expect(screen.getByTitle("No-LLM mode unknown")).toHaveTextContent("No-LLM mode —");
-  });
-
-  it("reflects the server-reported no-LLM mode, not a build-time flag", async () => {
+  it("does not duplicate backend engine or no-LLM status rows in the sidebar footer", async () => {
     mockHealthCheck.mockResolvedValueOnce({
       status: "ok",
       version: "0.1.0",
@@ -193,24 +173,10 @@ describe("Sidebar", () => {
     renderSidebar("/");
 
     await waitFor(() => {
-      expect(screen.getByTitle("No-LLM mode active")).toBeInTheDocument();
+      expect(mockHealthCheck).toHaveBeenCalled();
     });
-    // State is spelled out, not carried by the dot colour alone.
-    expect(screen.getByTitle("No-LLM mode active")).toHaveTextContent("No-LLM mode on");
-  });
-
-  it("shows no-LLM mode off when the server reports it disabled", async () => {
-    mockHealthCheck.mockResolvedValueOnce({
-      status: "ok",
-      version: "0.1.0",
-      no_llm_mode: false,
-    });
-    renderSidebar("/");
-
-    await waitFor(() => {
-      expect(screen.getByTitle("No-LLM mode off")).toBeInTheDocument();
-    });
-    expect(screen.getByTitle("No-LLM mode off")).toHaveTextContent("No-LLM mode off");
+    expect(screen.queryByText(/engine:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No-LLM mode/i)).not.toBeInTheDocument();
   });
 
   it("shows the palette shortcut as Ctrl K off Apple platforms", () => {

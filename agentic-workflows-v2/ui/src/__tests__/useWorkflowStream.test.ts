@@ -388,4 +388,173 @@ describe("useWorkflowStream", () => {
       state: "denied",
     });
   });
+
+  it("reports reconnecting status and attempt count during backoff, then clears on reconnect without duplicating events", () => {
+    class FlakySocket {
+      static readonly instances: FlakySocket[] = [];
+      onopen: (() => void) | null = null;
+      onmessage: ((evt: { data: string }) => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(_url: string) {
+        FlakySocket.instances.push(this);
+      }
+      close() {}
+    }
+    vi.stubGlobal("WebSocket", FlakySocket);
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useWorkflowStream("run-1"));
+      const startEvent = {
+        type: "workflow_start",
+        run_id: "run-1",
+        workflow_name: "test",
+        timestamp: "2025-01-01T00:00:00Z",
+      };
+      const stepEvent = {
+        type: "step_start",
+        run_id: "run-1",
+        step: "analyze",
+        timestamp: "2025-01-01T00:00:01Z",
+      };
+
+      act(() => {
+        FlakySocket.instances[0]!.onopen?.();
+        FlakySocket.instances[0]!.onmessage?.({ data: JSON.stringify(startEvent) });
+        FlakySocket.instances[0]!.onmessage?.({ data: JSON.stringify(stepEvent) });
+      });
+
+      expect(result.current.reconnecting).toBe(false);
+      expect(result.current.reconnectAttempt).toBe(0);
+      expect(result.current.events).toHaveLength(2);
+
+      // First disconnect -> immediately reports attempt 1 of 5 (1s backoff)
+      act(() => {
+        FlakySocket.instances[0]!.onclose?.();
+      });
+      expect(result.current.reconnecting).toBe(true);
+      expect(result.current.reconnectAttempt).toBe(1);
+      expect(result.current.maxReconnectAttempts).toBe(5);
+      expect(result.current.workflowStatus).toBe("running");
+
+      // Advance 1s to trigger attempt 1 socket creation, then fail it -> attempt 2 (2s backoff)
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(FlakySocket.instances).toHaveLength(2);
+
+      act(() => {
+        FlakySocket.instances[1]!.onclose?.();
+      });
+      expect(result.current.reconnecting).toBe(true);
+      expect(result.current.reconnectAttempt).toBe(2);
+
+      // Advance 2s to trigger attempt 2 socket creation, then open successfully
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(FlakySocket.instances).toHaveLength(3);
+
+      act(() => {
+        FlakySocket.instances[2]!.onopen?.();
+      });
+      expect(result.current.reconnecting).toBe(false);
+      expect(result.current.reconnectAttempt).toBe(0);
+
+      // Server replays buffered events plus a new step_end -> no duplicates
+      act(() => {
+        FlakySocket.instances[2]!.onmessage?.({ data: JSON.stringify(startEvent) });
+        FlakySocket.instances[2]!.onmessage?.({ data: JSON.stringify(stepEvent) });
+        FlakySocket.instances[2]!.onmessage?.({
+          data: JSON.stringify({
+            type: "step_end",
+            run_id: "run-1",
+            step: "analyze",
+            status: "success",
+            timestamp: "2025-01-01T00:00:02Z",
+          }),
+        });
+      });
+
+      expect(result.current.events).toHaveLength(3);
+      expect(result.current.stepStates.get("analyze")?.status).toBe("success");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not enter reconnecting state or overwrite terminal status when a finished run closes its socket", () => {
+    class ClosingSocket {
+      static readonly instances: ClosingSocket[] = [];
+      onopen: (() => void) | null = null;
+      onmessage: ((evt: { data: string }) => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(_url: string) {
+        ClosingSocket.instances.push(this);
+      }
+      close() {}
+    }
+    vi.stubGlobal("WebSocket", ClosingSocket);
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useWorkflowStream("run-1"));
+
+      act(() => {
+        ClosingSocket.instances[0]!.onmessage?.({
+          data: JSON.stringify({
+            type: "workflow_end",
+            run_id: "run-1",
+            status: "success",
+            timestamp: "2025-01-01T00:00:03Z",
+          }),
+        });
+        // Immediate socket close right after terminal event
+        ClosingSocket.instances[0]!.onclose?.();
+      });
+
+      expect(result.current.workflowStatus).toBe("completed");
+      expect(result.current.reconnecting).toBe(false);
+      expect(result.current.reconnectAttempt).toBe(0);
+      expect(result.current.error).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cancels any pending retry timer when unmounted", () => {
+    class PendingSocket {
+      static readonly instances: PendingSocket[] = [];
+      onopen: (() => void) | null = null;
+      onmessage: ((evt: { data: string }) => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(_url: string) {
+        PendingSocket.instances.push(this);
+      }
+      close() {}
+    }
+    vi.stubGlobal("WebSocket", PendingSocket);
+    vi.useFakeTimers();
+    try {
+      const { unmount } = renderHook(() => useWorkflowStream("run-1"));
+      expect(PendingSocket.instances).toHaveLength(1);
+
+      // Schedule a retry timer (1s)
+      act(() => {
+        PendingSocket.instances[0]!.onclose?.();
+      });
+
+      // Unmount before the timer fires -> close() must cancel the timer
+      unmount();
+
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+
+      expect(PendingSocket.instances).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

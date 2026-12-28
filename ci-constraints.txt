@@ -280,13 +280,9 @@ mypy-extensions==1.1.0
 nodeenv==1.11.0
     # via pre-commit
 numpy==2.4.6 ; python_full_version < '3.12'
-    # via
-    #   agentic-runtime-tools
-    #   pandas
+    # via pandas
 numpy==2.5.2 ; python_full_version >= '3.12'
-    # via
-    #   agentic-runtime-tools
-    #   pandas
+    # via pandas
 ollama==0.6.3
     # via
     #   agentic-workflows-v2
