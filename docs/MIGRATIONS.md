@@ -12,14 +12,22 @@ Modules that nothing in the platform imports were removed, along with the `media
 
 - `tools.core.local_media`, `tools.core.cache`, `tools.core.response_cache` and `tools.core.prompt_db`
 - `tools.llm.langchain_adapter` and `tools.llm.list_gemini`
+- `agentic_v2.scoring.multidimensional_scoring` and `agentic_v2.integrations.langchain`
+
+These unused names went with them:
+
+- `AgentAdapter`, `ToolAdapter` and `WorkflowAdapter` in `agentic_v2.integrations.base`
+- `LangSmithTraceAdapter` in `agentic_v2.integrations.tracing`
+- `get_server_signatures` in `agentic_v2.integrations.mcp.config`
+- `set_circuit_breaker_state` in `agentic_v2.integrations.metrics`
 
 ### What breaks
 
-Code that imports one of these modules raises `ModuleNotFoundError`. Installing with `[media]` prints a warning and no longer adds `numpy`. `PROMPTS_CACHE_ENABLED` has no effect, although in a normal install the response cache never loaded, so replies were not cached before either.
+Code that imports one of these modules raises `ModuleNotFoundError`, and code that imports one of the names raises `ImportError`. Installing with `[media]` prints a warning and no longer adds `numpy`. `PROMPTS_CACHE_ENABLED` has no effect, although in a normal install the response cache never loaded, so replies were not cached before either.
 
 ### Replacement
 
-Call `LLMClient.generate_text()` in place of `LangChainAdapter`, and `LLMClient.list_gemini_models()` in place of `list_gemini`. The others have no replacement, so copy the module from v0.3.0 if you depend on it.
+Call `LLMClient.generate_text()` in place of `LangChainAdapter`, and `LLMClient.list_gemini_models()` in place of `list_gemini`. For traces, use the OpenTelemetry adapter from `create_trace_adapter()` in place of `LangSmithTraceAdapter`. The others have no replacement, so copy the module from v0.3.0 if you depend on it.
 
 ---
 

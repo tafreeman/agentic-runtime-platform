@@ -9,12 +9,17 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   CornerDownLeft,
+  Cpu,
   Database,
   Gauge,
   Keyboard,
+  Layers,
   LayoutDashboard,
   List,
+  Package,
   Radio,
+  Settings,
+  Terminal,
   Trophy,
   Workflow,
   X,
@@ -54,7 +59,7 @@ export default function CommandPalette() {
   const navigatedRef = useRef(false);
   const triggerRef = useRef<HTMLElement | null>(null);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [shortcutMode, setShortcutMode] = useShortcutMode();
 
   const captureTrigger = useCallback(() => {
@@ -75,13 +80,13 @@ export default function CommandPalette() {
 
   const goTo = useCallback(
     (path: string) => {
-      if (path !== pathname) {
+      if (path !== pathname + search) {
         navigatedRef.current = true;
       }
       navigate(path);
       close();
     },
-    [navigate, pathname, close]
+    [navigate, pathname, search, close]
   );
 
   const chooseShortcutMode = useCallback(
@@ -139,9 +144,44 @@ export default function CommandPalette() {
       {
         id: "models",
         label: "Model router",
-        hint: "tiers & routing rules",
+        hint: "local model fit & catalog",
         icon: Gauge,
         run: () => goTo("/models"),
+      },
+      {
+        id: "tiers",
+        label: "Tiers",
+        hint: "routing order & capabilities",
+        icon: Layers,
+        run: () => goTo("/models?tab=tiers"),
+      },
+      {
+        id: "packs",
+        label: "Packs",
+        hint: "versioned model packs",
+        icon: Package,
+        run: () => goTo("/models?tab=packs"),
+      },
+      {
+        id: "playground",
+        label: "Playground",
+        hint: "chat test a model",
+        icon: Terminal,
+        run: () => goTo("/playground"),
+      },
+      {
+        id: "settings-providers",
+        label: "Settings: Providers",
+        hint: "API keys & live probe",
+        icon: Settings,
+        run: () => goTo("/settings?tab=providers"),
+      },
+      {
+        id: "settings-hardware",
+        label: "Settings: Hardware",
+        hint: "memory & CPU overrides",
+        icon: Cpu,
+        run: () => goTo("/settings?tab=hardware"),
       },
       {
         id: "shortcuts-single",

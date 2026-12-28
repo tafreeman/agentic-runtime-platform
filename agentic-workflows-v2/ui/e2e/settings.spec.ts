@@ -1,19 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * Settings compatibility route — /settings redirects into the consolidated
- * Model Router at /models?tab=providers. Provider and tier controls remain
- * first-class tab panels instead of a second settings shell.
+ * Settings route (`/settings`) and Model Router tiers (`/models?tab=tiers`).
  *
- * The Model Router hosts ProviderPanel
- * (GET/PUT /api/settings/providers) lists the configured provider endpoints as
- * cards — each with an on/off switch (role=switch) — above an always-present
- * "add provider" type picker built from a static preset list. TierBoard
- * (GET/PUT /api/settings/tiers) renders one card per model tier ("T<n>") with
- * its routing order and capability tags. This spec is READ-ONLY: it loads the
- * page and asserts the structure renders, and probes the two backing endpoints
- * for their shape. It never saves, toggles, reranks, or edits capabilities — no
- * mutation of persisted settings.
+ * Settings hosts ProviderPanel (GET/PUT /api/settings/providers) alongside
+ * ProviderProbeList on the Providers tab, plus Hardware overrides on the
+ * Hardware tab. TierBoard (GET/PUT /api/settings/tiers) lives on the Model
+ * Router's Tiers tab (`/models?tab=tiers`).
  *
  * Neither panel exposes `data-testid`s, so the anchors here are the tablist,
  * section landmarks (`<section aria-label>` → role=region), headings, and the
@@ -32,15 +25,15 @@ test.describe('settings', () => {
   test('renders the provider-endpoint and tier controls', async ({ page }) => {
     await page.goto('/settings');
 
-    // Legacy deep links land on the canonical Model Router provider tab.
-    await expect(page).toHaveURL(/\/models\?tab=providers$/);
+    // Dedicated Settings route stays on /settings with Providers active.
+    await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByRole('heading', { level: 1, name: /^providers$/i })).toBeVisible();
 
-    // The sidebar marks the consolidated Model Router surface active.
-    const modelRouterLink = page
+    // The sidebar marks Settings active.
+    const settingsLink = page
       .getByRole('navigation')
-      .getByRole('link', { name: /model router/i });
-    await expect(modelRouterLink).toHaveAttribute('aria-current', 'page');
+      .getByRole('link', { name: /settings/i });
+    await expect(settingsLink).toHaveAttribute('aria-current', 'page');
 
     // ── Provider endpoints panel ── (static chrome, independent of the fetch)
     const providerRegion = page.getByRole('region', { name: 'provider endpoints' });
@@ -55,8 +48,8 @@ test.describe('settings', () => {
       providerRegion.getByRole('button', { name: 'Add Custom endpoint provider' }),
     ).toBeVisible();
 
-    // ── Tier routing panel ── switch tabs, preserving URL-addressable state.
-    await page.getByRole('tab', { name: 'Tiers' }).click();
+    // ── Tier routing panel ── lives under Model Router → Tiers.
+    await page.goto('/models?tab=tiers');
     await expect(page).toHaveURL(/\/models\?tab=tiers$/);
     const tierRegion = page.getByRole('region', { name: 'tier routing' });
     await expect(tierRegion).toBeVisible();
@@ -71,8 +64,7 @@ test.describe('settings', () => {
   }) => {
     await page.goto('/settings');
 
-    // Compatibility redirect and provider header render independently of data.
-    await expect(page).toHaveURL(/\/models\?tab=providers$/);
+    await expect(page).toHaveURL(/\/settings$/);
     await expect(
       page.getByRole('heading', { level: 1, name: /^providers$/i }),
     ).toBeVisible();
@@ -147,7 +139,7 @@ test.describe('settings', () => {
       effectiveRows += tier.effective.length;
     }
 
-    await page.getByRole('tab', { name: 'Tiers' }).click();
+    await page.goto('/models?tab=tiers');
     const tierRegion = page.getByRole('region', { name: 'tier routing' });
     if (tiers.tiers.length > 0) {
       // Populated: one card per tier, each showing a "T<n>" label. Count tracks

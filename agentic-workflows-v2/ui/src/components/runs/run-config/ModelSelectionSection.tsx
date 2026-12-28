@@ -44,7 +44,7 @@ export function ModelSelectionSection({
     <>
       <div
         data-testid="model-pack-config"
-        className={`p-3 md:col-span-3 ${CARD_CLASS}`}
+        className={`p-3 ${CARD_CLASS}`}
       >
         <label className="block text-xs font-semibold text-el-secondary">
           Model pack
@@ -83,10 +83,10 @@ export function ModelSelectionSection({
 
       <div
         data-testid="model-override-config"
-        className={`p-3 md:col-span-3 ${CARD_CLASS}`}
+        className={`p-3 ${CARD_CLASS}`}
       >
         <label className={`block ${FIELD_LABEL_CLASS}`}>
-          model override
+          Model override
           <select
             aria-label="Model override"
             data-testid="model-override-select"
@@ -104,34 +104,36 @@ export function ModelSelectionSection({
         </label>
       </div>
 
-      <div data-testid="runtime-config" className={`p-3 ${CARD_CLASS}`}>
-        <label className={`block ${FIELD_LABEL_CLASS}`}>
-          runtime
-          <select
-            value={runtime}
-            onChange={(event) =>
-              onRuntimeChange(
-                event.target.value as ExecutionProfileRequest["runtime"]
-              )
-            }
-            className={`mt-1 w-full normal-case tracking-normal ${CONTROL_CLASS}`}
-          >
-            <option value="subprocess">subprocess</option>
-            <option value="docker">docker</option>
-          </select>
-        </label>
-      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div data-testid="runtime-config" className={`min-w-0 p-3 ${CARD_CLASS}`}>
+          <label className={`block ${FIELD_LABEL_CLASS}`}>
+            Runtime
+            <select
+              value={runtime}
+              onChange={(event) =>
+                onRuntimeChange(
+                  event.target.value as ExecutionProfileRequest["runtime"]
+                )
+              }
+              className={`mt-1 w-full min-w-0 normal-case tracking-normal ${CONTROL_CLASS}`}
+            >
+              <option value="subprocess">subprocess</option>
+              <option value="docker">docker</option>
+            </select>
+          </label>
+        </div>
 
-      <div data-testid="rubric-config" className={`p-3 ${CARD_CLASS}`}>
-        <label className={`block ${FIELD_LABEL_CLASS}`}>
-          rubric id
-          <input
-            value={rubricId}
-            onChange={(event) => onRubricIdChange(event.target.value)}
-            placeholder={`${workflowName}_default`}
-            className={`mt-1 w-full normal-case tracking-normal ${CONTROL_CLASS}`}
-          />
-        </label>
+        <div data-testid="rubric-config" className={`min-w-0 p-3 ${CARD_CLASS}`}>
+          <label className={`block ${FIELD_LABEL_CLASS}`}>
+            Rubric ID
+            <input
+              value={rubricId}
+              onChange={(event) => onRubricIdChange(event.target.value)}
+              placeholder={`${workflowName}_default`}
+              className={`mt-1 w-full min-w-0 normal-case tracking-normal ${CONTROL_CLASS}`}
+            />
+          </label>
+        </div>
       </div>
     </>
   );

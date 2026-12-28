@@ -17,7 +17,7 @@ fidelity, accessibility, or performance. For the stack and the routes, see
 | `AppErrorBoundary` | Last-resort render failure with safe recovery |
 | `Sidebar` | Desktop evidence index and mobile bottom navigation |
 | `ConsoleHeader` | Current section and path, health and search affordances |
-| `CliStrip` | Intentionally dark command and status strip |
+| `CliStrip` | Copyable `agentic` command for the current view, hidden where none exists |
 | `BTopBar` | Compact breadcrumb and action band kept as a specialized route header |
 
 `BTopBar`, CLI text, and identifiers stay monospace because they show machine
@@ -38,17 +38,18 @@ separate theme.
 | `DatasetsPage` | Source, dataset, and sample browsing; run deep link |
 | `EvaluationsPage` | Scores, rubrics, judge and gate results, replay comparison |
 | `ModelFinderPage` | URL-backed Model Router workspace |
+| `PlaygroundPage` | Chat test for one model |
+| `SettingsPage` | Provider endpoints, live probe, and hardware override |
 | `NotFoundPage` | Unknown-route recovery |
 
-`SettingsPage` is a direct-component wrapper kept for tests and embedding, since
-production `/settings` redirects to the Providers tab. `PrototypeLabPage` is not
-imported by production code.
+`PrototypeLabPage` is not imported by production code.
 
-## Model Router
+## Model Router, Playground, and Settings
 
 | Component | Behavior |
 |---|---|
-| `ModelFinderPage` | Models, Providers, Tiers, Packs, Playground, and Hardware tabs |
+| `ModelFinderPage` | Models, Tiers, and Packs tabs |
+| `SettingsPage` | Providers and Hardware tabs |
 | `ProviderPanel` | Create and edit, env-name credential reference, toggle, probe, guarded delete |
 | `TierBoard` | Reorder and reset chains, model capability metadata, dry-run explanation |
 | `ModelPacksPanel` | Create, version, validate, activate, duplicate, import, export, archive, bind |

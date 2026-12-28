@@ -1,9 +1,7 @@
-"""Confidence-index helpers for multidimensional research scoring.
+"""Confidence-index helpers for research quality scoring.
 
 Source of truth for the research dimension names, default weights, and
-recency logic shared across the workflow runtime. ``scoring.multidimensional_scoring``
-delegates its CI tiebreaker computation here while keeping its own
-tier-classification and gate-evaluation responsibilities.
+recency logic shared across the workflow runtime.
 
 This module is pure computation: it imports nothing from ``server`` or
 ``scoring`` (no FastAPI, no async server state) so it can be safely imported by

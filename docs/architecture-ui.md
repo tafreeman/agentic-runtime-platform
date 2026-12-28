@@ -36,7 +36,8 @@ The application starts in `main.tsx`, which creates one query client and renders
 `StrictMode > QueryClientProvider > BrowserRouter > AppErrorBoundary > App`.
 The `App` component holds the skip link, the sidebar (a five-item bottom
 navigation below the `md` breakpoint), the
-`ConsoleHeader`, the lazy route boundary, the CLI status strip, and the toaster.
+`ConsoleHeader`, the lazy route boundary, the CLI strip (only on views
+with a real `agentic` command), and the toaster.
 Every routed page has a Suspense fallback, and the main landmark is focusable.
 The light theme is the default, and a near-black dark theme is an operator
 preference that you select with `data-theme`.
@@ -47,15 +48,16 @@ preference that you select with `data-theme`.
 
 | Route | Product area |
 |---|---|
-| `/` | Overview |
+| `/` | Dashboard |
 | `/runs`, `/runs/:filename` | Run ledger and permanent evidence |
 | `/live/:runId`, `/live/latest` (`/live` redirects to `/live/latest`) | Live execution |
 | `/workflows`, `/workflows/:name` | Workflow registry and launch |
 | `/workflows/:name/edit` | Feature-gated visual and YAML editor |
 | `/datasets` | Dataset and sample evidence |
 | `/evaluations` | Evaluated runs, rubric layers, comparison |
-| `/models?tab=...` | Model Router: models, providers, tiers, packs, playground, hardware |
-| `/settings` | Redirect to `/models?tab=providers` |
+| `/models?tab=...` | Model Router: models, tiers, packs |
+| `/playground?model=...` | Chat test for one model |
+| `/settings?tab=...` | Settings: providers, hardware |
 
 `src/pages/PrototypeLabPage.tsx` and `src/styles/prototype-lab.css` are tracked
 as a design lab, but `App.tsx` does not route either of them and no production
@@ -84,9 +86,9 @@ history.
 
 ## Model Router and execution provenance
 
-The Model Router covers provider creation and editing, safe enable and disable,
-classified probes, tier chains with dry-run routing, immutable model packs,
-model discovery, hardware fit, and the chat playground.
+Settings covers provider creation and editing, safe enable and disable,
+classified probes, and hardware fit. The Model Router covers tier chains with
+dry-run routing, immutable model packs, and model discovery.
 
 A model pack is a saved routing configuration, referenced by an exact
 `{id, version}` pair. Direct and environment pins take priority, and after those

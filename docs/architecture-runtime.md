@@ -298,7 +298,6 @@ The scoring and judging code has no dependency on the FastAPI layer, because
 | `eval_config.py` | Evaluation configuration loader (ADR-033) |
 | `evaluation_scoring.py` | Aggregation and grading: weighted criterion scores, A-F grade bands |
 | `judge.py` | LLM-as-judge with an anchored 1-5 rubric and positional-bias mitigation |
-| `multidimensional_scoring.py` | Multi-axis scoring: correctness, quality, efficiency, documentation |
 | `scoring_criteria.py` | Per-criterion 0-100 scores from execution signals |
 | `scoring_profiles.py` | Named profiles (default, strict, lenient) with weight maps |
 | `step_scoring.py` | Per-step scores from `StepResult` objects |

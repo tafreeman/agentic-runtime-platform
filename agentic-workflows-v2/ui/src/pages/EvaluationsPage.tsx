@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { evaluateRun } from "../api/client";
 import { useRuns } from "../hooks/useRuns";
@@ -15,6 +15,8 @@ import NoData from "../components/states/NoData";
 import InlineError from "../components/states/InlineError";
 import EvaluationRubricAccordion from "../components/evaluations/EvaluationRubricAccordion";
 import RunComparePanel from "../components/evaluations/RunComparePanel";
+import SearchableRunPicker from "../components/evaluations/SearchableRunPicker";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import {
   gradeColorClass,
   gradeLetter,
@@ -55,21 +57,10 @@ function rateBarColor(ratio: number): BarColor {
   return "danger";
 }
 
-/** Relative "Nh ago" label for the run picker. */
-function relativeWhen(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const time = new Date(iso).getTime();
-  if (Number.isNaN(time)) return "—";
-  // Clamp server clock skew: a slightly-future start reads "now", not "-12s".
-  const s = Math.max(0, Math.floor((Date.now() - time) / 1000));
-  if (s < 5) return "now";
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h`;
-  return `${Math.floor(h / 24)}d`;
-}
+type ActionTab = "evaluate" | "compare";
+
+const ACTION_TAB_CLASS =
+  "h-auto flex-none rounded-md border border-transparent px-3 py-1.5 text-xs font-normal text-el-muted hover:text-el-ink data-[state=active]:border-el-divider data-[state=active]:bg-el-surface data-[state=active]:font-medium data-[state=active]:text-el-ink";
 
 export default function EvaluationsPage() {
   const { data: runs, isLoading, isError, error, refetch } = useRuns();
@@ -77,6 +68,8 @@ export default function EvaluationsPage() {
   const [selectedRunFilename, setSelectedRunFilename] = useState<string | null>(
     null,
   );
+  const [actionTab, setActionTab] = useState<ActionTab>("evaluate");
+  const [pickerQuery, setPickerQuery] = useState("");
   const queryClient = useQueryClient();
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const apiDownReasonId = useId();
@@ -88,10 +81,6 @@ export default function EvaluationsPage() {
     () => (runs ?? []).filter((r) => r.evaluation_score != null),
     [runs],
   );
-
-  // Any recent run can be (re-)scored from its captured log — not just runs
-  // that already carry a score.
-  const recentRuns = useMemo(() => (runs ?? []).slice(0, 6), [runs]);
 
   const evalMutation = useMutation({
     mutationFn: (filename: string) => evaluateRun(filename),
@@ -277,7 +266,7 @@ export default function EvaluationsPage() {
               <div
                 role="img"
                 aria-label={histogramMeta.summary}
-                className="flex h-[120px] items-end gap-[3px]"
+                className="flex h-20 items-end gap-[3px]"
               >
                 {histogram.map((c, i) => {
                   const h = (c / maxBucket) * 100;
@@ -296,7 +285,7 @@ export default function EvaluationsPage() {
                     <div
                       key={`histogram-${i}-${c}`}
                       aria-hidden="true"
-                      className="flex flex-1 flex-col justify-end"
+                      className="flex h-full flex-1 flex-col justify-end"
                       title={`${i * 5}–${i * 5 + 5}: ${c} run${c === 1 ? "" : "s"}`}
                     >
                       {c > 0 ? (
@@ -515,137 +504,6 @@ export default function EvaluationsPage() {
             </p>
           </div>
 
-          {/* Evaluate a previous run — the accent-rail primary band */}
-          <section
-            className={`relative overflow-hidden ${BAND_CLASS} px-5 py-[18px]`}
-            aria-label="evaluate a previous run"
-          >
-            {/* The page's single accent emphasis: a rail on the primary band. */}
-            <div
-              className="absolute inset-x-0 top-0 h-[3px] bg-el-accent"
-              aria-hidden="true"
-            />
-            <div className="mb-3.5">
-              <h2 className="m-0 font-sans text-[15px] font-semibold text-el-ink">
-                Evaluate a previous run
-              </h2>
-              <p className="mt-0.5 text-xs text-el-muted">
-                Replays a run's captured log through the judge and scores it.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 gap-[18px] sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-              <div>
-                <span className="mb-1.5 block text-xs font-medium text-el-secondary">
-                  Run
-                </span>
-                <div className="flex max-h-32 flex-col gap-1.5 overflow-y-auto">
-                  {recentRuns.length === 0 ? (
-                    <span className="text-xs text-el-muted">
-                      {pickerEmptyText}
-                    </span>
-                  ) : (
-                    recentRuns.map((r) => {
-                      const isSelected = selectedRunFilename === r.filename;
-                      return (
-                        <button
-                          key={r.filename}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() =>
-                            setSelectedRunFilename(
-                              isSelected ? null : r.filename,
-                            )
-                          }
-                          className={`focus-ring flex min-h-9 items-center gap-2 rounded-md border px-2 py-1.5 text-micro transition-colors hover:text-el-ink ${
-                            isSelected
-                              ? "border-el-accent-strong bg-el-accent-soft text-el-ink"
-                              : "border-el-divider bg-el-subtle text-el-secondary hover:border-el-ink/40"
-                          }`}
-                        >
-                          <span className="flex-none font-mono text-micro text-el-muted">
-                            {(r.run_id ?? r.filename).slice(0, 6)}
-                          </span>
-                          <span className="min-w-0 flex-1 truncate text-left font-mono">
-                            {r.workflow_name ?? "—"}
-                          </span>
-                          <span className="flex-none text-micro text-el-muted">
-                            {relativeWhen(r.start_time)}
-                          </span>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-
-              {/* The re-score endpoint takes no methodology/depth/judge
-                  choices (POST /runs/{file}/evaluate with an empty body), so
-                  none are offered — the line says what it will use instead. */}
-              <div>
-                <span className="mb-1.5 block text-xs font-medium text-el-secondary">
-                  Scoring
-                </span>
-                <p className="text-xs leading-5 text-el-muted">
-                  Uses the workflow's default rubric and the judge model
-                  configured on the server.
-                </p>
-                <button
-                  type="button"
-                  disabled={
-                    !selectedRunFilename || evalMutation.isPending || apiDown
-                  }
-                  onClick={() =>
-                    selectedRunFilename &&
-                    evalMutation.mutate(selectedRunFilename)
-                  }
-                  aria-describedby={apiDown ? apiDownReasonId : undefined}
-                  className="focus-ring mt-3 flex min-h-10 w-full items-center justify-center rounded-md bg-el-action px-2 py-2 text-xs font-semibold text-el-action-ink transition-colors hover:bg-el-action/90 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  {evalMutation.isPending ? "Scoring…" : "Evaluate run"}
-                </button>
-                {apiDown && (
-                  <p
-                    id={apiDownReasonId}
-                    className="mt-2 text-micro text-el-muted"
-                  >
-                    {apiDownReason}
-                  </p>
-                )}
-                {!apiDown && !selectedRunFilename && !evalMutation.isPending && (
-                  <p className="mt-2 text-micro text-el-muted">
-                    Pick a run to score it.
-                  </p>
-                )}
-                <LiveStatus tone="status">
-                  {evalMutation.isSuccess && (
-                    <div className="mt-2 text-micro text-el-success">
-                      {evalMutation.data?.evaluation
-                        ? `Scored ${evalMutation.data.evaluation.weighted_score.toFixed(1)} · ${evalMutation.data.evaluation.grade}`
-                        : "Scored — refresh to see details"}
-                    </div>
-                  )}
-                </LiveStatus>
-                {evalMutation.isError && (
-                  <div
-                    role="alert"
-                    className="mt-2 text-micro text-el-danger"
-                  >
-                    <span className="block">
-                      Evaluation failed:{" "}
-                      {describeApiError(evalMutation.error).summary}
-                    </span>
-                    <span className="block text-el-secondary">
-                      {describeApiError(evalMutation.error).remedy}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* Compare runs — head-to-head scoring under one rubric */}
-          <RunComparePanel runs={runs ?? []} />
-
           {loadFailure && runs && (
             <p className="text-xs text-el-muted" role="status">
               Showing the last loaded evaluations — refresh failed:{" "}
@@ -656,6 +514,131 @@ export default function EvaluationsPage() {
           )}
 
           {mainContent}
+
+          {/* Compact tabbed actions band: Evaluate run / Compare runs */}
+          <section
+            className={`relative overflow-hidden ${BAND_CLASS}`}
+            aria-label="evaluation actions"
+          >
+            {/* The page's single accent emphasis: a rail on the actions band. */}
+            <div
+              className="absolute inset-x-0 top-0 h-[3px] bg-el-accent"
+              aria-hidden="true"
+            />
+            <Tabs
+              value={actionTab}
+              onValueChange={(value) => setActionTab(value as ActionTab)}
+              className="gap-0"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-el-divider bg-el-subtle/50 px-5 py-2.5">
+                <TabsList
+                  aria-label="Evaluation actions"
+                  className="gap-1 border-b-0"
+                >
+                  <TabsTrigger value="evaluate" className={ACTION_TAB_CLASS}>
+                    Evaluate run
+                  </TabsTrigger>
+                  <TabsTrigger value="compare" className={ACTION_TAB_CLASS}>
+                    Compare runs
+                  </TabsTrigger>
+                </TabsList>
+                <div className="relative w-full sm:w-72">
+                  <Search
+                    size={14}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-el-muted"
+                  />
+                  <input
+                    type="text"
+                    value={pickerQuery}
+                    onChange={(e) => setPickerQuery(e.target.value)}
+                    placeholder="Search runs by workflow or ID…"
+                    aria-label="Search runs by workflow or ID"
+                    className="focus-ring h-8 min-h-0 w-full rounded-md border border-el-control-border bg-el-surface pr-2.5 pl-8 text-xs text-el-ink placeholder:text-el-muted"
+                  />
+                </div>
+              </div>
+
+              <TabsContent value="evaluate">
+                <SearchableRunPicker
+                  runs={runs ?? []}
+                  query={pickerQuery}
+                  selectedFilename={selectedRunFilename}
+                  emptyText={pickerEmptyText}
+                  onSelect={setSelectedRunFilename}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-el-divider-soft bg-el-subtle/30 px-5 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs text-el-muted">
+                      Uses the workflow&apos;s default rubric and the judge
+                      model configured on the server.
+                    </p>
+                    {apiDown && (
+                      <p
+                        id={apiDownReasonId}
+                        className="mt-1 text-micro text-el-muted"
+                      >
+                        {apiDownReason}
+                      </p>
+                    )}
+                    {!apiDown &&
+                      !selectedRunFilename &&
+                      !evalMutation.isPending && (
+                        <p className="mt-1 text-micro text-el-muted">
+                          Pick a run to score it.
+                        </p>
+                      )}
+                    <LiveStatus tone="status">
+                      {evalMutation.isSuccess && (
+                        <div className="mt-1 text-micro text-el-success">
+                          {evalMutation.data?.evaluation
+                            ? `Scored ${evalMutation.data.evaluation.weighted_score.toFixed(1)} · ${evalMutation.data.evaluation.grade}`
+                            : "Scored — refresh to see details"}
+                        </div>
+                      )}
+                    </LiveStatus>
+                    {evalMutation.isError && (
+                      <div
+                        role="alert"
+                        className="mt-1 text-micro text-el-danger"
+                      >
+                        <span className="block">
+                          Evaluation failed:{" "}
+                          {describeApiError(evalMutation.error).summary}
+                        </span>
+                        <span className="block text-el-secondary">
+                          {describeApiError(evalMutation.error).remedy}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={
+                      !selectedRunFilename || evalMutation.isPending || apiDown
+                    }
+                    onClick={() =>
+                      selectedRunFilename &&
+                      evalMutation.mutate(selectedRunFilename)
+                    }
+                    aria-describedby={apiDown ? apiDownReasonId : undefined}
+                    className="focus-ring flex min-h-9 flex-none items-center justify-center rounded-md bg-el-action px-4 py-2 text-xs font-semibold text-el-action-ink transition-colors hover:bg-el-action/90 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {evalMutation.isPending ? "Scoring…" : "Evaluate run"}
+                  </button>
+                </div>
+              </TabsContent>
+              {/* Stays mounted, so the picks and the comparison survive a look
+                  at the other tab. */}
+              <TabsContent
+                value="compare"
+                forceMount
+                hidden={actionTab !== "compare"}
+              >
+                <RunComparePanel runs={runs ?? []} query={pickerQuery} />
+              </TabsContent>
+            </Tabs>
+          </section>
         </div>
       </div>
     </div>
