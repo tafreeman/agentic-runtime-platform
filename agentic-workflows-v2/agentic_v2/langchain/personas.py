@@ -11,14 +11,13 @@ from __future__ import annotations
 
 import functools
 import logging
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 
 from ..prompts import PROMPTS_DIR
-from ..utils.path_safety import ensure_within_base
+from ..utils.path_safety import resolve_prompt_path
 
 logger = logging.getLogger(__name__)
 
@@ -95,27 +94,6 @@ def get_persona(persona_id: str) -> Persona | None:
     return None
 
 
-def _resolve_prompt_path(candidate: str, base_dir: Path) -> Path:
-    """Resolve a relative prompt path strictly inside *base_dir*."""
-    if not candidate.strip():
-        raise ValueError("Prompt path must not be empty or whitespace-only.")
-    if "\0" in candidate:
-        raise ValueError("Prompt path must not contain null bytes.")
-    candidate_path = Path(candidate)
-    if candidate_path.is_absolute():
-        raise ValueError(f"Prompt path must be relative: {candidate!r}")
-    if ".." in candidate_path.parts:
-        raise ValueError(
-            f"Prompt path must not contain parent traversal: {candidate!r}"
-        )
-    resolved: Path = ensure_within_base(base_dir / candidate_path, base_dir)
-    if resolved == Path(os.path.realpath(base_dir)):
-        raise ValueError(
-            f"Prompt path must reference a file inside prompts directory: {candidate!r}"
-        )
-    return resolved
-
-
 def resolve_persona_prompt(persona_id: str) -> str | None:
     """Return the system prompt text for a persona id, or None when unresolvable.
 
@@ -130,7 +108,7 @@ def resolve_persona_prompt(persona_id: str) -> str | None:
     if persona.prompt:
         return persona.prompt
     if persona.prompt_file is not None:
-        prompt_path = _resolve_prompt_path(persona.prompt_file, _PROMPTS_DIR)
+        prompt_path: Path = resolve_prompt_path(persona.prompt_file, _PROMPTS_DIR)
         if prompt_path.is_file():
             return prompt_path.read_text(encoding="utf-8")
         logger.warning(

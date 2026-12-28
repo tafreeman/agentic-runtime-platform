@@ -20,14 +20,13 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from ..artifact_contracts import ArtifactContract, output_key_instructions
 from ..prompts.registry import PROMPTS_DIR, default_registry
-from ..utils.path_safety import ensure_within_base
+from ..utils.path_safety import resolve_prompt_path
 from .tool_execution import parameter_spec_to_json_schema
 
 logger = logging.getLogger(__name__)
@@ -86,27 +85,6 @@ ARTIFACT_NAME_RULE = (
 # ---------------------------------------------------------------------------
 
 
-def _resolve_prompt_path(candidate: str, base_dir: Path) -> Path:
-    """Resolve a relative prompt path strictly inside *base_dir*."""
-    if not candidate.strip():
-        raise ValueError("Prompt path must not be empty or whitespace-only.")
-    if "\0" in candidate:
-        raise ValueError("Prompt path must not contain null bytes.")
-    candidate_path = Path(candidate)
-    if candidate_path.is_absolute():
-        raise ValueError(f"Prompt path must be relative: {candidate!r}")
-    if ".." in candidate_path.parts:
-        raise ValueError(
-            f"Prompt path must not contain parent traversal: {candidate!r}"
-        )
-    resolved: Path = ensure_within_base(base_dir / candidate_path, base_dir)
-    if resolved == Path(os.path.realpath(base_dir)):
-        raise ValueError(
-            f"Prompt path must reference a file inside prompts directory: {candidate!r}"
-        )
-    return resolved
-
-
 def load_agent_system_prompt(
     agent_name: str,
     prompt_file_override: str | None = None,
@@ -129,7 +107,7 @@ def load_agent_system_prompt(
     """
     # 1. Explicit override
     if prompt_file_override is not None:
-        override_path = _resolve_prompt_path(prompt_file_override, _PROMPTS_DIR)
+        override_path: Path = resolve_prompt_path(prompt_file_override, _PROMPTS_DIR)
         if override_path.is_file():
             return override_path.read_text(encoding="utf-8")
         logger.warning(
@@ -157,7 +135,7 @@ def load_agent_system_prompt(
             # declared return type at the boundary.
             content: str = record.content
             return content
-        role_path = _resolve_prompt_path(f"{role}.md", _PROMPTS_DIR)
+        role_path: Path = resolve_prompt_path(f"{role}.md", _PROMPTS_DIR)
         if role_path.is_file():
             return role_path.read_text(encoding="utf-8")
 
