@@ -3566,15 +3566,24 @@ default approval timeout is 1,800 seconds, and a value of <code>0</code> or less
 with no limit:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>AGENTIC_APPROVAL_TIMEOUT_SECONDS=1800
 </span></code></pre></div>
-<p>The gate is programmatic today, and the dashboard has no full pause, approve
-and resume flow. Register an <code>ApprovalProvider</code> at application startup, and
-test how it handles a denial, a timeout, a provider failure and a duplicate
-request.</p>
+<p>To let a person decide in the dashboard, turn on the approval queue. The live run
+page then shows each waiting call with its arguments and deadline, and the run
+waits for the answer:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>AGENTIC_APPROVAL_QUEUE=1
+</span></code></pre></div>
+<p>Turn on <code>AGENTIC_API_KEY</code> or OIDC with it. The server has no separate approver
+role, so anyone who can open a run can approve its calls, and with neither
+setting that is anyone who can reach the server. Keep one server process,
+because the queue lives in its memory. A restart denies every waiting call.
+<code>AGENTIC_APPROVAL_MAX_PENDING</code> limits how many calls can wait at once.</p>
+<p>For unattended runs, register your own <code>ApprovalProvider</code> at application startup
+instead, and test how it handles a denial, a timeout, a provider failure and a
+duplicate request.</p>
 <p>Do not use <code>AutoApproveProvider</code> as a substitute for reviewing whether a tool
 needs a gate.</p>
 <h2 id="cors-and-browser-access">CORS and browser access<a class="headerlink" href="#cors-and-browser-access" title="Permanent link">&para;</a></h2>
 <p>Set only the deployed browser origins:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>AGENTIC_CORS_ORIGINS=https://app.example.com
+<div class="language-text highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>AGENTIC_CORS_ORIGINS=https://app.example.com
 </span></code></pre></div>
 <p>Separate several origins with commas. The defaults allow <code>localhost</code> and
 <code>127.0.0.1</code> on ports 5173, 8000 and 8010 for the development servers, so
@@ -3584,9 +3593,9 @@ authentication and it does not restrict clients outside a browser, such as a
 script or another server.</p>
 <h2 id="audit-tracing-and-metrics">Audit, tracing, and metrics<a class="headerlink" href="#audit-tracing-and-metrics" title="Permanent link">&para;</a></h2>
 <p>Audit logging is off by default:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>AUDIT_LOG_ENABLED=1
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>AUDIT_LOG_BACKEND=file
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>AUDIT_LOG_FILE_PATH=C:\agentic-data\audit.jsonl
+<div class="language-text highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>AUDIT_LOG_ENABLED=1
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>AUDIT_LOG_BACKEND=file
+</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>AUDIT_LOG_FILE_PATH=C:\agentic-data\audit.jsonl
 </span></code></pre></div>
 <p>The supported backends are <code>file</code> and <code>redis</code>. Without a path, the file
 backend writes <code>.agentic_audit.jsonl</code> in the working directory. The application
@@ -3594,9 +3603,9 @@ only appends to that file, but anyone with filesystem access can still change
 or delete it, so protect, ship, retain and verify audit records outside the
 process.</p>
 <p>Tracing and metrics are also opt-in:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>AGENTIC_TRACING=1
-</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>AGENTIC_TRACE_SENSITIVE=0
-</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>AGENTIC_METRICS=1
+<div class="language-text highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>AGENTIC_TRACING=1
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>AGENTIC_TRACE_SENSITIVE=0
+</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>AGENTIC_METRICS=1
 </span></code></pre></div>
 <p><code>/metrics</code> is public so that a scraper can reach it without credentials, so
 protect it at the network layer if metric names or labels are sensitive. Keep
@@ -3654,7 +3663,7 @@ configuration:</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 00:05:02 UTC">December 28, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 18:31:01 UTC">December 28, 2026</span>
   </span>
 
     

@@ -2932,15 +2932,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#decision-proposed" class="md-nav__link">
+  <a href="#decision" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Decision (proposed)
+        Decision
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Decision (proposed)">
+    <nav class="md-nav" aria-label="Decision">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -3070,7 +3070,7 @@
 
 
 <h1 id="adr-067-approve-or-deny-a-waiting-tool-call-in-the-dashboard">ADR-067: Approve or Deny a Waiting Tool Call in the Dashboard<a class="headerlink" href="#adr-067-approve-or-deny-a-waiting-tool-call-in-the-dashboard" title="Permanent link">&para;</a></h1>
-<p><strong>Status:</strong> Proposed</p>
+<p><strong>Status:</strong> Accepted</p>
 <ul>
 <li><strong>Date:</strong> 2026-12-27</li>
 <li><strong>Related:</strong> ADR-014 (event wire format), ADR-022 (tenant isolation),
@@ -3116,7 +3116,7 @@ scripts run against main on 2026-12-27.</p>
 <li><strong>A run lives only in memory.</strong> The server saves the run record at the end, so
    a restart already loses any run in progress.</li>
 </ol>
-<h2 id="decision-proposed">Decision (proposed)<a class="headerlink" href="#decision-proposed" title="Permanent link">&para;</a></h2>
+<h2 id="decision">Decision<a class="headerlink" href="#decision" title="Permanent link">&para;</a></h2>
 <p><strong>The waiting tool call holds its place in memory, and a decision from the
 dashboard releases it.</strong> The run is not saved to disk and restarted.</p>
 <h3 id="the-queue">The queue<a class="headerlink" href="#the-queue" title="Permanent link">&para;</a></h3>
@@ -3145,7 +3145,7 @@ dashboard releases it.</strong> The run is not saved to disk and restarted.</p>
   default), the call is denied. The time spent waiting still counts toward a
   step's own timeout, as in ADR-041. The page shows the approval deadline.</li>
 <li>When the server stops, open requests are denied. The run is lost, as it is
-  today.</li>
+  today. When a person stops a run, its open requests are denied too.</li>
 </ul>
 <h3 id="routes">Routes<a class="headerlink" href="#routes" title="Permanent link">&para;</a></h3>
 <table>
@@ -3216,9 +3216,7 @@ worked out from the events, so there is no new step status.</p>
   call would wait up to 30 minutes instead.</li>
 </ul>
 <h2 id="delivery">Delivery<a class="headerlink" href="#delivery" title="Permanent link">&para;</a></h2>
-<p>One concern per pull request, each with tests that fail first. Steps 1 and
-2 change no behavior, step 3 adds the opt-in queue, and the dashboard changes in
-step 5.</p>
+<p>The six steps below shipped together in pull request #650.</p>
 <table>
 <thead>
 <tr>
@@ -3294,7 +3292,7 @@ out. Each can follow later without changing these routes.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 04:23:53 UTC">December 28, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 18:31:01 UTC">December 28, 2026</span>
   </span>
 
     
