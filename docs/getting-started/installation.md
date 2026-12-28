@@ -128,7 +128,7 @@ Extras are optional groups of dependencies, declared in
 | `eval` | The `agentic-evalkit` scoring bridge ([ADR-042](../adr/ADR-042-agentic-evalkit-adoption.md)) |
 | `swe-ab` | `pandas`, used to build SWE-bench cases for `agentic-workflows-v2/evals/swe_ab` |
 | `devex` | Process inspection used by development commands |
-| `mcp` | WebSocket transport for the MCP client |
+| `mcp` | The MCP client, which workflow steps need to call MCP tools |
 | `redis` | Redis-backed shared state and replay storage |
 | `sqlite` | Async SQLite support |
 | `postgres` | PostgreSQL LangGraph checkpointer |
