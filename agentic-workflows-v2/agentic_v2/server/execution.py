@@ -844,6 +844,24 @@ async def _run_and_evaluate(
         )
 
 
+# Runs with a resume in progress. A resume writes to its parent's checkpoint
+# thread, so two at once would overwrite each other's state.
+_active_resumes: set[str] = set()
+
+
+def claim_resume(parent_run_id: str) -> bool:
+    """Reserve *parent_run_id* for one resume; False when one is in progress."""
+    if parent_run_id in _active_resumes:
+        return False
+    _active_resumes.add(parent_run_id)
+    return True
+
+
+def release_resume(parent_run_id: str) -> None:
+    """Let *parent_run_id* be resumed again."""
+    _active_resumes.discard(parent_run_id)
+
+
 async def _run_native_resume_stream(
     adapter_name: str,
     workflow_name: str,
@@ -895,6 +913,7 @@ async def _stream_and_resume(
     tenant_id: str = DEFAULT_TENANT_ID,
     model_override: str | None = None,
     use_cache: bool = True,
+    resumed_from_step: str | None = None,
 ) -> WorkflowResult:
     """Stream resumed execution events from a checkpoint, then build a WorkflowResult."""
     if adapter_name != "langchain":
@@ -918,27 +937,18 @@ async def _stream_and_resume(
     }
 
     runner = _get_lc_runner()
-    try:
-        snapshot = await asyncio.to_thread(
-            runner.get_checkpoint_state,
-            workflow_name,
-            thread_id=parent_run_id,
-        )
-        if isinstance(snapshot, Mapping):
-            values = snapshot.get("values")
-            if isinstance(values, Mapping):
-                if isinstance(values.get("context"), Mapping):
-                    aggregated_state["context"] = dict(values["context"])
-                if isinstance(values.get("steps"), Mapping):
-                    aggregated_state["steps"] = dict(values["steps"])
-                if isinstance(values.get("outputs"), Mapping):
-                    aggregated_state["outputs"] = dict(values["outputs"])
-    except Exception:
-        logger.debug(
-            "Could not seed aggregated state from checkpoint for parent_run_id=%s",
-            parent_run_id,
-            exc_info=True,
-        )
+    resume_point = await asyncio.to_thread(
+        runner.get_resume_point,
+        workflow_name,
+        thread_id=parent_run_id,
+        failed_step=resumed_from_step,
+    )
+    if resume_point is None:
+        raise RuntimeError(f"No checkpoint is available for run {parent_run_id!r}")
+    for key in ("context", "steps", "outputs"):
+        value = resume_point["values"].get(key)
+        if isinstance(value, Mapping):
+            aggregated_state[key] = dict(value)
 
     step_observers: dict[str, list[str] | None] | None = None
     try:
@@ -953,6 +963,7 @@ async def _stream_and_resume(
         async for node_update in runner.astream_resume(
             workflow_name,
             thread_id=parent_run_id,
+            checkpoint_id=resume_point["checkpoint_id"],
             model_override=model_override,
             use_cache=use_cache,
         ):
@@ -1059,6 +1070,7 @@ async def _resume_and_log(
                 tenant_id=tenant_id,
                 model_override=model_override,
                 use_cache=model_pack is None,
+                resumed_from_step=resumed_from_step,
             )
 
         degraded = mark_degraded(result)
@@ -1137,3 +1149,5 @@ async def _resume_and_log(
                 "timestamp": datetime.now(UTC).isoformat(),
             },
         )
+    finally:
+        release_resume(parent_run_id)

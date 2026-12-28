@@ -33,6 +33,11 @@ provenance section shows:
 - exact model-pack identity/version and immutable snapshot;
 - resolved step model and provider.
 
+A failed run also offers **Re-run from** the failed step. A sheet first lists the
+output that is kept, the steps that run again, and their models. The button is
+disabled, with the reason beside it, when the server holds no checkpoint for the
+run, for example after a restart.
+
 The page displays recorded evidence as untrusted text, and the evidence is never
 editable.
 
@@ -41,8 +46,8 @@ editable.
 The live page connects to the run WebSocket, reduces duplicate and out-of-order
 events, bounds the event history, and distinguishes transport state from
 workflow state. A terminal run links to its permanent detail page. The interface
-does not present pause, resume, or cancel controls, because the backend has no
-such contract.
+does not present pause or cancel controls, because the backend has no such
+contract. A failed run resumes from its detail page.
 
 ## Workflows — `/workflows`
 

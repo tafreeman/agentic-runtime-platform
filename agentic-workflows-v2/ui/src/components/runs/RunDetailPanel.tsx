@@ -516,10 +516,7 @@ export default function RunDetailPanel({
             setResumeSheetOpen(open);
             if (!open) resume.reset();
           }}
-          onConfirm={() => {
-            setCli(`agentic resume ${run.run_id}`);
-            resume.mutate();
-          }}
+          onConfirm={() => resume.mutate()}
           fromStep={resumeStepLabel}
           reason={resumeSheetReason}
           fix={

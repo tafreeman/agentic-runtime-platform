@@ -908,6 +908,48 @@ class WorkflowRunner:
             "created_at": getattr(snapshot, "created_at", None),
         }
 
+    def get_resume_point(
+        self,
+        workflow_name: str,
+        *,
+        thread_id: str,
+        failed_step: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Return the checkpoint that a failed run can continue from.
+
+        A step that fails records its failure and the graph still runs to the
+        end, so the latest checkpoint usually has nothing left to do. The run
+        then continues from the newest checkpoint taken just before
+        *failed_step*. When a step raised instead, the latest checkpoint still
+        has it pending, and ``checkpoint_id`` is ``None`` so that sibling steps
+        that already finished aren't run again.
+        """
+        config = load_workflow_config(workflow_name, self._definitions_dir)
+        graph = self._get_or_compile(config, True)
+        langgraph_config = self._build_langgraph_config(thread_id, None)
+
+        try:
+            history = graph.get_state_history(config=langgraph_config)
+        except (AttributeError, TypeError):
+            return None
+
+        for index, snapshot in enumerate(history):
+            is_latest = index == 0
+            pending = list(snapshot.next or ())
+            if failed_step in pending or (failed_step is None and pending):
+                checkpoint_id = (
+                    (snapshot.config or {}).get("configurable", {}).get("checkpoint_id")
+                )
+                return {
+                    "values": snapshot.values,
+                    "next": pending,
+                    "checkpoint_id": None if is_latest else checkpoint_id,
+                }
+            if failed_step is None:
+                # Without a failed step, only unfinished work can be resumed.
+                return None
+        return None
+
     def get_checkpoint_history(
         self,
         workflow_name: str,
@@ -1016,6 +1058,7 @@ class WorkflowRunner:
         workflow_name: str | Path | WorkflowConfig,
         *,
         thread_id: str,
+        checkpoint_id: str | None = None,
         use_cache: bool = True,
         run_config: dict[str, Any] | None = None,
         model_override: str | None = None,
@@ -1028,6 +1071,9 @@ class WorkflowRunner:
             YAML name/path or a loaded LangChain WorkflowConfig.
         thread_id:
             Existing checkpoint thread identifier (the failed run's ``run_id``).
+        checkpoint_id:
+            Checkpoint in the thread to continue from, as returned by
+            :meth:`get_resume_point`. The latest one when omitted.
         use_cache:
             Whether to read/populate the compiled-graph cache. Bypassed when
             *model_override* is supplied so the shared graph is never mutated.
@@ -1042,6 +1088,8 @@ class WorkflowRunner:
             config = _apply_model_override(config, model_override)
         graph = self._get_or_compile(config, use_cache and model_override is None)
         langgraph_config = self._build_langgraph_config(thread_id, run_config)
+        if checkpoint_id is not None:
+            langgraph_config["configurable"]["checkpoint_id"] = checkpoint_id
 
         self._trace_adapter.emit_workflow_start(
             workflow_name,

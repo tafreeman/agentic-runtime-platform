@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -96,8 +97,8 @@ class _FakeLangGraphRunner:
         self.stream_events = stream_events or []
         self.resume_calls: list[dict[str, Any]] = []
 
-    def get_checkpoint_state(
-        self, workflow_name: str, *, thread_id: str, **kwargs: Any
+    def get_resume_point(
+        self, workflow_name: str, *, thread_id: str, failed_step: str | None = None
     ) -> dict[str, Any] | None:
         return self.snapshot
 
@@ -106,6 +107,7 @@ class _FakeLangGraphRunner:
         workflow_name: str,
         *,
         thread_id: str,
+        checkpoint_id: str | None = None,
         use_cache: bool = True,
         run_config: dict[str, Any] | None = None,
         model_override: str | None = None,
@@ -286,7 +288,7 @@ def test_resume_plan_langchain_checkpoint_available(monkeypatch, tmp_path):
                 }
             },
             "next": ["synthesize_report"],
-            "created_at": "2026-12-28T12:00:12Z",
+            "checkpoint_id": None,
         }
     )
     monkeypatch.setattr(server_execution, "_get_lc_runner", lambda: fake_runner)
@@ -325,7 +327,7 @@ def test_resume_plan_native_checkpoint_available(monkeypatch, tmp_path):
     monkeypatch.setattr(
         server_execution,
         "_get_lc_runner",
-        lambda: _FakeLangGraphRunner(snapshot={"values": {}, "next": []}),
+        lambda: _FakeLangGraphRunner(snapshot=None),
     )
     native_engine = _FakeNativeEngine(
         checkpoint_state={
@@ -362,7 +364,7 @@ def test_resume_plan_missing_checkpoint_returns_disabled_reason(monkeypatch, tmp
     monkeypatch.setattr(
         server_execution,
         "_get_lc_runner",
-        lambda: _FakeLangGraphRunner(snapshot={"values": {}, "next": []}),
+        lambda: _FakeLangGraphRunner(snapshot=None),
     )
     _patch_fake_registry(monkeypatch, _FakeNativeEngine(None))
 
@@ -406,7 +408,7 @@ def test_resume_langchain_streams_only_remaining_steps_and_preserves_original_lo
                 "outputs": {},
             },
             "next": ["synthesize_report"],
-            "created_at": "2026-12-28T12:00:12Z",
+            "checkpoint_id": None,
         },
         stream_events=[
             {
@@ -499,7 +501,7 @@ def test_resume_native_checkpoint_executes_and_saves_parent_run_id(
     monkeypatch.setattr(
         server_execution,
         "_get_lc_runner",
-        lambda: _FakeLangGraphRunner(snapshot={"values": {}, "next": []}),
+        lambda: _FakeLangGraphRunner(snapshot=None),
     )
     native_engine = _FakeNativeEngine(
         checkpoint_state={
@@ -543,7 +545,7 @@ def test_resume_missing_checkpoint_returns_409(monkeypatch, tmp_path):
     monkeypatch.setattr(
         server_execution,
         "_get_lc_runner",
-        lambda: _FakeLangGraphRunner(snapshot={"values": {}, "next": []}),
+        lambda: _FakeLangGraphRunner(snapshot=None),
     )
     _patch_fake_registry(monkeypatch, _FakeNativeEngine(None))
 
@@ -601,3 +603,125 @@ def test_resume_enforces_input_sanitization(monkeypatch, tmp_path):
     resp_400 = client.post("/api/runs/code_review-7f2a19c4/resume", json={})
     assert resp_400.status_code == 400
     assert "prompt_injection" in resp_400.json()["detail"]
+
+
+_TWO_AGENT_WORKFLOW = """
+name: resume_after_failure
+description: the second step fails once
+version: "1.0"
+inputs:
+  input_text: {type: string, description: text, required: true}
+outputs:
+  count:
+    from: ${steps.count.outputs.count}
+steps:
+  - name: prepare
+    agent: tier0_process
+    description: prepare
+    inputs: {text: "${inputs.input_text}"}
+    outputs: {result: processed_text}
+  - name: review
+    agent: tier2_reviewer
+    description: review
+    depends_on: [prepare]
+    inputs: {text: "${steps.prepare.outputs.result}"}
+    outputs: {review: review}
+  - name: count
+    agent: tier0_counter
+    description: count
+    depends_on: [review]
+    inputs: {text: "${steps.review.outputs.review}"}
+    outputs: {count: count_value}
+"""
+
+
+def _failing_once(monkeypatch: Any) -> dict[str, int]:
+    """Make the first model call fail as it does when every attempt is refused."""
+    from agentic_v2.langchain import graph_wiring
+
+    call_model = graph_wiring._invoke_with_failover
+    calls = {"model": 0}
+
+    def fail_first(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        calls["model"] += 1
+        if calls["model"] == 1:
+            return {
+                "agent_result": None,
+                "attempt_errors": [{"model": "openai:gpt-4o", "error": "429"}],
+                "attempted_models": ["openai:gpt-4o"],
+                "lane_crossings": [],
+                "response_text": "",
+                "metadata": {},
+            }
+        return call_model(*args, **kwargs)
+
+    monkeypatch.setattr(graph_wiring, "_invoke_with_failover", fail_first)
+    return calls
+
+
+def test_failed_run_resumes_from_the_failed_step_with_the_real_runner(
+    monkeypatch, tmp_path
+):
+    """A failed step doesn't stop the graph, so resume must go back to it."""
+    from agentic_v2.langchain.runner import WorkflowRunner
+
+    definitions = tmp_path / "definitions"
+    definitions.mkdir()
+    (definitions / "resume_after_failure.yaml").write_text(
+        _TWO_AGENT_WORKFLOW, encoding="utf-8"
+    )
+    monkeypatch.setenv("AGENTIC_NO_LLM", "1")
+    calls = _failing_once(monkeypatch)
+    runner = WorkflowRunner(definitions_dir=definitions)
+    logger = RunLogger(runs_dir=tmp_path / "runs")
+    monkeypatch.setattr(runs_routes, "run_logger", logger)
+    monkeypatch.setattr(server_execution, "run_logger", logger)
+    monkeypatch.setattr(server_execution, "_get_lc_runner", lambda: runner)
+    load = server_execution.load_workflow_config
+    monkeypatch.setattr(
+        server_execution, "load_workflow_config", lambda name: load(name, definitions)
+    )
+
+    asyncio.run(
+        server_execution._run_and_evaluate(
+            "resume_after_failure",
+            "failed-run",
+            {"input_text": "hi"},
+            None,
+            None,
+            None,
+            None,
+            model_override="openai:gpt-4o",
+        )
+    )
+    client = TestClient(make_configured_app())
+    plan = client.get("/api/runs/failed-run/resume-plan").json()
+
+    assert plan["available"] is True
+    assert plan["failed_step"] == "review"
+    assert "review" not in plan["reused_artifacts"]
+    assert [step["step_name"] for step in plan["downstream_steps"]] == [
+        "review",
+        "count",
+    ]
+
+    calls_before = calls["model"]
+    response = client.post("/api/runs/failed-run/resume", json={})
+    assert response.status_code == 200
+    assert calls["model"] == calls_before + 1
+
+    path = logger.for_tenant("default").resolve_run_path(response.json()["run_id"])
+    assert path is not None
+    record = json.loads(path.read_text(encoding="utf-8"))
+    statuses = {step["step_name"]: step["status"] for step in record["steps"]}
+    assert statuses == {"prepare": "success", "review": "success", "count": "success"}
+    # The original run's model choice carries over.
+    routing = record["extra"]["routing"]
+    assert routing["requested_model_override"] == "openai:gpt-4o"
+
+    # The claim on the original run is released, so it can be resumed again.
+    assert server_execution.claim_resume("failed-run") is True
+    second = client.post("/api/runs/failed-run/resume", json={})
+    server_execution.release_resume("failed-run")
+    assert second.status_code == 409
+    assert "already being resumed" in second.json()["detail"]
