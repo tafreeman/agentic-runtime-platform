@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * Model-probe surface — "probing models" (/models → ModelFinderPage).
+ * Model-probe surface — "probing models" (/settings → SettingsPage Providers tab).
  *
  * On mount the page fires a live provider probe (GET /api/models/probe) that
  * loads the known model catalog with per-provider availability, and re-runs it
@@ -32,7 +32,7 @@ test.describe('model probe', () => {
         r.request().method() === 'GET',
       { timeout: 30_000 },
     );
-    await page.goto('/models');
+    await page.goto('/settings');
     const probeResponse = await firstProbe;
     expect(
       probeResponse.ok(),
@@ -47,7 +47,7 @@ test.describe('model probe', () => {
     const expectedMode = probeBody.no_llm_mode ? 'no-LLM mode' : 'LLM mode';
 
     await expect(
-      page.getByRole('heading', { name: /model catalog/i }),
+      page.getByRole('heading', { level: 1, name: /^providers$/i }),
     ).toBeVisible();
 
     // Probe resolved: the mode badge only renders once probe data lands, and

@@ -4,7 +4,34 @@ Check this page before you upgrade, because it lists the breaking changes since 
 
 ---
 
-## 1. Pre-1.0 compatibility shims and deprecated aliases removed (2026-12-28)
+## 1. Unused modules removed (2026-12-28)
+
+### What changed
+
+Modules that nothing in the platform imports were removed, along with the `media` extra of `agentic-runtime-tools`, which existed only for one of them:
+
+- `tools.core.local_media`, `tools.core.cache`, `tools.core.response_cache` and `tools.core.prompt_db`
+- `tools.llm.langchain_adapter` and `tools.llm.list_gemini`
+- `agentic_v2.scoring.multidimensional_scoring` and `agentic_v2.integrations.langchain`
+
+These unused names went with them:
+
+- `AgentAdapter`, `ToolAdapter` and `WorkflowAdapter` in `agentic_v2.integrations.base`
+- `LangSmithTraceAdapter` in `agentic_v2.integrations.tracing`
+- `get_server_signatures` in `agentic_v2.integrations.mcp.config`
+- `set_circuit_breaker_state` in `agentic_v2.integrations.metrics`
+
+### What breaks
+
+Code that imports one of these modules raises `ModuleNotFoundError`, and code that imports one of the names raises `ImportError`. Installing with `[media]` prints a warning and no longer adds `numpy`. `PROMPTS_CACHE_ENABLED` has no effect, although in a normal install the response cache never loaded, so replies were not cached before either.
+
+### Replacement
+
+Call `LLMClient.generate_text()` in place of `LangChainAdapter`, and `LLMClient.list_gemini_models()` in place of `list_gemini`. For traces, use the OpenTelemetry adapter from `create_trace_adapter()` in place of `LangSmithTraceAdapter`. The others have no replacement, so copy the module from v0.3.0 if you depend on it.
+
+---
+
+## 2. Pre-1.0 compatibility shims and deprecated aliases removed (2026-12-28)
 
 ### What changed
 
@@ -29,7 +56,7 @@ Update imports to the canonical module or symbol listed in the table above.
 
 ---
 
-## 2. The shell tools take a bare command name (2026-12-28)
+## 3. The shell tools take a bare command name (2026-12-28)
 
 ### What changed
 
@@ -46,7 +73,7 @@ Use the bare name, such as `git`, and keep the program in a folder that is on `P
 
 ---
 
-## 3. The eval package's judges have no default model (2026-12-27)
+## 4. The eval package's judges have no default model (2026-12-27)
 
 ### What changed
 
@@ -62,12 +89,12 @@ Pass `model=` (or `model_override=` for `QualityEvaluator`), or set the judge on
 
 ---
 
-## 4. The root package is `agentic-runtime-tools`, and its clients are extras (2026-12-26)
+## 5. The root package is `agentic-runtime-tools`, and its clients are extras (2026-12-26)
 
 ### What changed
 
 - The distribution that the repository root installs was called `agentic-tools`. It is now `agentic-runtime-tools`, because another project owns the old name on PyPI. The import package is still `tools`, so no import changes. Neither this package nor the two that depend on it are published on PyPI.
-- Since 2026-12-21, `anthropic` and `openai` (the `llm` extra), `langchain-core` (`langchain`) and `numpy` (`media`) are no longer installed with the base package.
+- Since 2026-12-21, `anthropic` and `openai` (the `llm` extra) and `langchain-core` (`langchain`) are no longer installed with the base package.
 
 ### What breaks
 
@@ -76,16 +103,16 @@ Pass `model=` (or `model_override=` for `QualityEvaluator`), or set the judge on
 
 ### Replacement
 
-Install by path from the repository root, and name the extras you use. The `dev` extra of `agentic-workflows-v2` already asks for all three:
+Install by path from the repository root, and name the extras you use. The `dev` extra of `agentic-workflows-v2` already asks for both:
 
 ```powershell
 python -m pip uninstall agentic-tools
-python -m pip install -e ".[llm,langchain,media]"
+python -m pip install -e ".[llm,langchain]"
 ```
 
 ---
 
-## 5. Workflow steps must meet a contract, and file access is held to the base folder (2026-12-21)
+## 6. Workflow steps must meet a contract, and file access is held to the base folder (2026-12-21)
 
 ### What changed
 
@@ -109,7 +136,7 @@ Set `AGENTIC_FILE_BASE_DIR` to the smallest folder that holds the files you revi
 
 ---
 
-## 6. Environment references can no longer read server secrets (2026-12-14)
+## 7. Environment references can no longer read server secrets (2026-12-14)
 
 ### What changed
 
@@ -133,7 +160,7 @@ Put a model id in a variable named for a model (for example `REVIEW_MODEL`) and 
 
 ---
 
-## 7. Step inputs that read an unknown step are rejected at load time (2026-12-08)
+## 8. Step inputs that read an unknown step are rejected at load time (2026-12-08)
 
 ### What changed
 
@@ -151,7 +178,7 @@ Correct the step name in the reference, or to keep an optional value, wrap the r
 
 ---
 
-## 8. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
+## 9. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
 
 ### What changed
 
@@ -168,7 +195,7 @@ Remove the keyword argument and the import, since the tier's local tail is alway
 
 ---
 
-## 9. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
+## 10. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
 
 ### What changed
 
@@ -184,7 +211,7 @@ Treat those fields as nullable in your consumer code and branch on `status` / `r
 
 ---
 
-## 10. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
+## 11. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
 
 ### What changed
 
@@ -201,7 +228,7 @@ Use groundkit for retrieval and call it from a tool or a workflow step. Remove `
 
 ---
 
-## 11. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
+## 12. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
 
 ### What changed
 
@@ -220,7 +247,7 @@ describes the switch.
 
 ---
 
-## 12. `presentation/` system extracted to standalone repo (2026-04-22)
+## 13. `presentation/` system extracted to standalone repo (2026-04-22)
 
 ### What changed
 
@@ -259,7 +286,7 @@ Reversing the extraction would take significant rework, so do not try to re-impo
 
 ---
 
-## 13. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
+## 14. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
 
 ### What changed
 
@@ -298,7 +325,7 @@ If you need to narrow the type of `input_data` inside your implementation, use `
 
 ---
 
-## 14. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
+## 15. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
 
 ### What changed
 

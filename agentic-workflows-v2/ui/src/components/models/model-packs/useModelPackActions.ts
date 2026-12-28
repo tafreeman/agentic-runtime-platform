@@ -32,6 +32,11 @@ export type PackAction =
   | "archive"
   | "export";
 
+export interface DuplicatePackInput {
+  newId: string;
+  name?: string;
+}
+
 interface UseModelPackActionsOptions {
   selected: ModelPack | null;
   editor: EditorState;
@@ -40,6 +45,7 @@ interface UseModelPackActionsOptions {
   importRef: RefObject<HTMLInputElement | null>;
   onSelectPack: (pack: ModelPack) => void;
   onCreateSuccess: () => void;
+  onDuplicateSuccess?: () => void;
   onWorkflowBound: () => void;
   onValidation: (result: ModelPackValidationResponse) => void;
   onFormError: (error: string | null) => void;
@@ -84,6 +90,7 @@ export function useModelPackActions({
   importRef,
   onSelectPack,
   onCreateSuccess,
+  onDuplicateSuccess,
   onWorkflowBound,
   onValidation,
   onFormError,
@@ -194,24 +201,22 @@ export function useModelPackActions({
   });
 
   const duplicateMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ newId, name }: DuplicatePackInput) => {
       if (!selected) throw new Error("Select a model pack.");
-      const id = globalThis
-        .prompt("New pack ID", `${selected.id}-copy`)
-        ?.trim();
-      if (!id) throw new Error("Duplicate cancelled.");
+      const id = newId.trim();
+      if (!id) throw new Error("Pack ID is required.");
+      const resolvedName = name?.trim() || `${selected.name} copy`;
       return duplicateModelPack(
         { id: selected.id, version: selected.version },
-        { new_id: id, name: `${selected.name} copy` },
+        { new_id: id, name: resolvedName },
       );
     },
     onSuccess: async (pack) => {
       toast.success(`Duplicated as ${pack.id}`);
+      onDuplicateSuccess?.();
       await selectAfterRefresh(pack);
     },
-    onError: (error) => {
-      if (error.message !== "Duplicate cancelled.") toastFailure(error);
-    },
+    onError: toastFailure,
   });
 
   const handleImport = async (file: File | undefined) => {

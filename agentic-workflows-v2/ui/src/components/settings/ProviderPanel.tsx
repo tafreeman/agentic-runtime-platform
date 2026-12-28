@@ -10,6 +10,7 @@ import type {
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import BPill from "../common/BPill";
 import { apiErrorText } from "../common/apiErrorText";
+import { toastFailure } from "../common/toastError";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 
@@ -138,6 +139,8 @@ export default function ProviderPanel() {
   const [draft, setDraft] = useState<DraftProvider | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [probeResults, setProbeResults] = useState<Record<string, ProviderProbeResponse>>({});
+  const [probeErrors, setProbeErrors] = useState<Record<string, string>>({});
+  const [probingIds, setProbingIds] = useState<ReadonlySet<string>>(new Set());
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -164,8 +167,44 @@ export default function ProviderPanel() {
 
   const probeMutation = useMutation({
     mutationFn: probeProvider,
-    onSuccess: (result) =>
-      setProbeResults((current) => ({ ...current, [result.provider_id]: result })),
+    onMutate: (providerId: string) => {
+      setProbingIds((current) => new Set(current).add(providerId));
+      setProbeErrors((current) => {
+        if (!(providerId in current)) return current;
+        const next = { ...current };
+        delete next[providerId];
+        return next;
+      });
+    },
+    onSuccess: (result) => {
+      setProbeResults((current) => ({ ...current, [result.provider_id]: result }));
+      setProbeErrors((current) => {
+        if (!(result.provider_id in current)) return current;
+        const next = { ...current };
+        delete next[result.provider_id];
+        return next;
+      });
+    },
+    onError: (err, providerId) => {
+      setProbeResults((current) => {
+        if (!(providerId in current)) return current;
+        const next = { ...current };
+        delete next[providerId];
+        return next;
+      });
+      setProbeErrors((current) => ({
+        ...current,
+        [providerId]: apiErrorText(err),
+      }));
+      toastFailure(err);
+    },
+    onSettled: (_result, _err, providerId) => {
+      setProbingIds((current) => {
+        const next = new Set(current);
+        next.delete(providerId);
+        return next;
+      });
+    },
   });
 
   const providers = data?.providers ?? [];
@@ -268,7 +307,9 @@ export default function ProviderPanel() {
               no provider endpoints configured — add one below
             </div>
           )}
-          {providers.map((p) => (
+          {providers.map((p) => {
+            const isProbingThis = probingIds.has(p.id);
+            return (
             <div key={p.id} className={`${CARD_CLASS} px-4 py-3.5`}>
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="font-display text-[13px] font-semibold text-el-ink">
@@ -282,12 +323,13 @@ export default function ProviderPanel() {
                     variant="outline"
                     size="xs"
                     aria-label={`Probe provider ${p.id}`}
+                    aria-busy={isProbingThis || undefined}
                     aria-describedby={apiDown ? listHintId : undefined}
-                    disabled={probeMutation.isPending || !p.enabled || apiDown}
+                    disabled={isProbingThis || !p.enabled || apiDown}
                     onClick={() => probeMutation.mutate(p.id)}
                     className={`${CARD_ACTION_CLASS} text-el-secondary`}
                   >
-                    probe
+                    {isProbingThis ? "Probing..." : "probe"}
                   </Button>
                   <Button
                     type="button"
@@ -378,6 +420,28 @@ export default function ProviderPanel() {
                   <span className="mt-1 block text-el-muted">{probeResults[p.id]!.detail}</span>
                 </div>
               )}
+              {probeErrors[p.id] && (
+                <div
+                  role="alert"
+                  className="mt-3 flex flex-wrap items-center gap-2 border-l-2 border-el-danger bg-el-surface px-3 py-2 text-xs text-el-danger"
+                >
+                  <span className="min-w-0 flex-1 wrap-break-word">
+                    Probe failed: {probeErrors[p.id]}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    aria-label={`Retry probe for ${p.id}`}
+                    aria-describedby={apiDown ? listHintId : undefined}
+                    disabled={isProbingThis || !p.enabled || apiDown}
+                    onClick={() => probeMutation.mutate(p.id)}
+                    className={CARD_ACTION_CLASS}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              )}
               {pendingDeleteId === p.id && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-l-2 border-el-danger bg-el-surface px-3 py-2 text-xs text-el-danger" role="alert">
                   <span className="mr-auto">Remove this saved endpoint? Environment variables are unaffected.</span>
@@ -395,7 +459,8 @@ export default function ProviderPanel() {
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

@@ -225,7 +225,7 @@ export function WorkflowInputsSection({
   return (
     <div
       data-testid="workflow-inputs"
-      className="grid grid-cols-1 gap-2 md:grid-cols-2"
+      className="grid grid-cols-1 gap-2"
     >
       {inputs.map((input) => {
         const id = `workflow-input-${input.name}`;

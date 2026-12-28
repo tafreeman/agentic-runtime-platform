@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -76,7 +76,7 @@ def age_days(iso: str) -> int | None:
     if not iso:
         return None
     then = datetime.fromisoformat(iso)
-    return (datetime.now(timezone.utc) - then).days
+    return (datetime.now(UTC) - then).days
 
 
 def write_json(name: str, data: Any) -> Path:

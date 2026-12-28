@@ -1,20 +1,15 @@
 import { useMemo, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { Cpu, SlidersHorizontal } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
-import Scoreline from "../components/common/Scoreline";
 import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import InlineError from "../components/states/InlineError";
-import ChatPlaygroundPanel from "../components/models/ChatPlaygroundPanel";
-import HardwareOverrideForm from "../components/models/HardwareOverrideForm";
-import ProviderProbeList from "../components/models/ProviderProbeList";
 import ModelPacksPanel from "../components/models/ModelPacksPanel";
-import ProviderPanel from "../components/settings/ProviderPanel";
 import TierBoard from "../components/settings/TierBoard";
 import { Button } from "../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { getModelRecommendations, probeModels } from "../api/client";
+import { getModelRecommendations } from "../api/client";
 import type {
   ModelCandidate,
   ModelSortField,
@@ -38,13 +33,6 @@ const SORTS: ModelSortField[] = [
   "forks",
   "fit",
 ];
-
-function compactNumber(value: number): string {
-  return new Intl.NumberFormat("en", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(value);
-}
 
 // ---------------------------------------------------------------------------
 // Capability tiers — derived purely from each candidate's fit score so the
@@ -110,32 +98,10 @@ const SELECT_CLASS =
 const HIT_AREA =
   "relative after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-9 after:min-w-9 after:-translate-x-1/2 after:-translate-y-1/2";
 
-/** Pulse placeholder for a scoreline value while the profile loads. */
-function ValueSkeleton() {
-  return (
-    <span className="block h-7 w-20 animate-pulse rounded-sm bg-el-hover motion-reduce:animate-none">
-      <span className="sr-only">Loading</span>
-    </span>
-  );
-}
-
 /** Sub-views of the model router page. */
-type ModelRouterTab =
-  | "finder"
-  | "providers"
-  | "tiers"
-  | "packs"
-  | "playground"
-  | "hardware";
+type ModelRouterTab = "finder" | "tiers" | "packs";
 
-const MODEL_TABS: readonly ModelRouterTab[] = [
-  "finder",
-  "providers",
-  "tiers",
-  "packs",
-  "playground",
-  "hardware",
-];
+const MODEL_TABS: readonly ModelRouterTab[] = ["finder", "tiers", "packs"];
 
 const MODEL_TAB_TRIGGER_CLASS =
   "-mb-px h-auto flex-none px-1 pb-3 pt-4 text-[13px] font-semibold text-el-muted hover:text-el-ink data-[state=active]:border-el-accent-strong data-[state=active]:text-el-ink";
@@ -144,17 +110,35 @@ const MODEL_TAB_CONTENT_CLASS =
   "min-h-0 flex-1 overflow-y-auto p-5 sm:p-8 lg:p-10 focus-ring-inset data-[state=inactive]:hidden";
 
 export default function ModelFinderPage() {
-  // URL-driven tab state (contract: /models?tab=playground&model=<id>) so the
-  // playground is deep-linkable from anywhere in the console.
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+
+  // Backward-compatible redirects for legacy `/models?tab=*` bookmarks.
+  if (requestedTab === "providers") {
+    return <Navigate to="/settings?tab=providers" replace />;
+  }
+  if (requestedTab === "hardware") {
+    return <Navigate to="/settings?tab=hardware" replace />;
+  }
+  if (requestedTab === "playground") {
+    const model = searchParams.get("model");
+    const target = model
+      ? `/playground?model=${encodeURIComponent(model)}`
+      : "/playground";
+    return <Navigate to={target} replace />;
+  }
+
+  return <ModelFinderContent />;
+}
+
+function ModelFinderContent() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab") as ModelRouterTab | null;
   const tab: ModelRouterTab =
     requestedTab && MODEL_TABS.includes(requestedTab) ? requestedTab : "finder";
-  const initialPlaygroundModel = searchParams.get("model") ?? "";
 
   const [category, setCategory] = useState<ModelTaskCategory | "all">("all");
   const [sortBy, setSortBy] = useState<ModelSortField>("downloads");
-  const [specsOpen, setSpecsOpen] = useState(false);
   const [packsDirty, setPacksDirty] = useState(false);
   const [pendingTab, setPendingTab] = useState<ModelRouterTab | null>(null);
 
@@ -163,10 +147,8 @@ export default function ModelFinderPage() {
       const params = new URLSearchParams(prev);
       if (next === "finder") {
         params.delete("tab");
-        params.delete("model");
       } else {
         params.set("tab", next);
-        if (next !== "playground") params.delete("model");
       }
       return params;
     });
@@ -180,16 +162,6 @@ export default function ModelFinderPage() {
     }
     commitOpenTab(next);
   };
-
-  const openModelInPlayground = (modelId: string) => {
-    setSearchParams((prev) => {
-      const params = new URLSearchParams(prev);
-      params.set("tab", "playground");
-      params.set("model", modelId);
-      return params;
-    });
-  };
-
   const {
     data,
     isLoading,
@@ -201,37 +173,23 @@ export default function ModelFinderPage() {
     queryFn: () => getModelRecommendations(category, sortBy),
   });
 
-  // Live provider probe — re-runs the same availability check as server startup
-  // and loads the full known model catalog. Driven by "rescan".
-  const {
-    data: probe,
-    isFetching: probing,
-    error: probeError,
-    refetch: refetchProbe,
-  } = useQuery({
-    queryKey: ["model-probe"],
-    queryFn: probeModels,
-  });
-
   // No profile (still loading, or the API is down) renders "—", never a
   // fabricated "0 GB" / "0 threads" / "CPU only" reading.
   const profile = data?.profile;
-  const ramText = profile ? `${profile.ram_gb} GB` : "—";
+  const ramText = profile ? `${profile.ram_gb} GB usable memory` : "—";
   const threadsText = profile ? `${profile.cpu_cores_logical} threads` : "—";
-  const cpuLabel = profile?.cpu_name ?? (isLoading ? "detecting CPU" : "CPU");
-  const cinebenchText = profile
-    ? compactNumber(profile.estimated_cinebench_r23_multi)
-    : "—";
+  const cpuLabel = profile?.cpu_name ?? (isLoading ? "detecting CPU" : "—");
 
   const acceleratorText = useMemo(() => {
-    if (!data?.profile) return "—";
+    if (!data?.profile) return null;
     const accelerators = data.profile.accelerators;
-    if (accelerators.length === 0) return "CPU only";
+    if (accelerators.length === 0) return null;
     return accelerators
-      .map((item) =>
-        `${item.kind.toUpperCase()} ${item.name}${
-          item.memory_gb ? ` · ${item.memory_gb}GB` : ""
-        }`,
+      .map(
+        (item) =>
+          `${item.kind.toUpperCase()} ${item.name}${
+            item.memory_gb ? ` · ${item.memory_gb}GB` : ""
+          }`,
       )
       .join(" / ");
   }, [data]);
@@ -257,10 +215,8 @@ export default function ModelFinderPage() {
   const allFitWithHeadroom =
     !isLoading && runnableCount > 0 && headroomCount === runnableCount;
 
-  // Rescan refreshes both the local hardware fit and the live provider probe.
   const rescan = () => {
     void refetch();
-    void refetchProbe();
   };
 
   return (
@@ -273,14 +229,14 @@ export default function ModelFinderPage() {
           variant="ghost"
           size="xs"
           onClick={rescan}
-          disabled={probing || refreshing}
-          aria-busy={probing || refreshing}
-          aria-label="Rescan providers"
+          disabled={refreshing}
+          aria-busy={refreshing}
+          aria-label="Rescan model recommendations"
           className="text-xs font-normal text-el-secondary"
         >
           <SlidersHorizontal
             aria-hidden="true"
-            className={probing || refreshing ? "animate-spin" : ""}
+            className={refreshing ? "animate-spin" : ""}
           />
           rescan
         </Button>
@@ -298,277 +254,207 @@ export default function ModelFinderPage() {
           <TabsTrigger value="finder" className={MODEL_TAB_TRIGGER_CLASS}>
             Models
           </TabsTrigger>
-          <TabsTrigger value="providers" className={MODEL_TAB_TRIGGER_CLASS}>
-            Providers
-          </TabsTrigger>
           <TabsTrigger value="tiers" className={MODEL_TAB_TRIGGER_CLASS}>
             Tiers
           </TabsTrigger>
           <TabsTrigger value="packs" className={MODEL_TAB_TRIGGER_CLASS}>
             Packs
           </TabsTrigger>
-          <TabsTrigger
-            value="playground"
-            data-testid="chat-playground-tab"
-            className={MODEL_TAB_TRIGGER_CLASS}
-          >
-            Playground
-          </TabsTrigger>
-          <TabsTrigger value="hardware" className={MODEL_TAB_TRIGGER_CLASS}>
-            Hardware
-          </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="providers" className={MODEL_TAB_CONTENT_CLASS}>
-          <ProviderPanel />
-        </TabsContent>
         <TabsContent value="tiers" className={MODEL_TAB_CONTENT_CLASS}>
           <TierBoard />
         </TabsContent>
         <TabsContent value="packs" className={MODEL_TAB_CONTENT_CLASS}>
           <ModelPacksPanel onDirtyChange={setPacksDirty} />
         </TabsContent>
-        <TabsContent value="playground" className={MODEL_TAB_CONTENT_CLASS}>
-          <ChatPlaygroundPanel
-            probe={probe}
-            probeLoading={probing}
-            probeError={probeError ?? null}
-            onRetryProbe={() => void refetchProbe()}
-            initialModel={initialPlaygroundModel}
-          />
-        </TabsContent>
-        <TabsContent value="hardware" className={MODEL_TAB_CONTENT_CLASS}>
-          <div className="mx-auto max-w-5xl space-y-8">
-            <div className="max-w-3xl">
-              <h1 className="font-display text-[36px] font-medium leading-tight text-el-ink">Hardware</h1>
-              {/* Scope line (§8.2): what this tab controls, in product terms. */}
-              <p className="mt-3 max-w-[70ch] text-[14px] leading-6 text-el-muted">
-                The memory and compute used to rank local models on the Models
-                tab. Overrides change those recommendations only, not routing.
-              </p>
-            </div>
-            {/* Detected profile as a ruled scoreline (§11.1), not icon cards. */}
-            <Scoreline
-              label="detected hardware"
-              items={[
-                { label: "Usable memory", value: isLoading ? <ValueSkeleton /> : ramText },
-                { label: cpuLabel, value: isLoading ? <ValueSkeleton /> : threadsText },
-                { label: "Estimated CPU score", value: isLoading ? <ValueSkeleton /> : cinebenchText },
-                {
-                  label: "Accelerators",
-                  value: isLoading ? (
-                    <ValueSkeleton />
-                  ) : (
-                    <span className="block font-sans text-sm font-medium leading-snug tracking-normal">
-                      {acceleratorText}
-                    </span>
-                  ),
-                },
-              ]}
-            />
-            <HardwareOverrideForm onClose={() => openTab("finder")} />
-          </div>
-        </TabsContent>
         <TabsContent value="finder" className={MODEL_TAB_CONTENT_CLASS}>
-        <div className="flex flex-col gap-5">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="font-display text-[36px] font-medium leading-tight text-el-ink">
-                Model catalog
-              </h1>
-              {/* Scope line (§8.2): what this tab controls, in product terms. */}
-              <p className="mt-3 max-w-[70ch] text-[14px] leading-6 text-el-muted">
-                Ranks local models by how well they fit this machine's
-                hardware. Browsing here doesn't change routing; tiers and packs
-                do.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <select
-                value={category}
-                onChange={(event) =>
-                  setCategory(event.target.value as ModelTaskCategory | "all")
-                }
-                className={SELECT_CLASS}
-                aria-label="Model category"
-              >
-                {CATEGORIES.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={sortBy}
-                onChange={(event) => setSortBy(event.target.value as ModelSortField)}
-                className={SELECT_CLASS}
-                aria-label="Sort models by"
-              >
-                {SORTS.map((item) => (
-                  <option key={item} value={item}>
-                    sort: {item.replace("_", " ")}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {error && (
-            <InlineError
-              message="Couldn't load model recommendations."
-              error={error}
-              onRetry={() => void refetch()}
-            />
-          )}
-
-          {/* ─── SYSTEM PROFILE ─── */}
-          <div>
-            <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="m-0 font-sans text-[15px] font-semibold text-el-ink">
-                System profile
-              </h2>
-              <span className="text-xs text-el-muted">
-                Hardware class: {data?.profile.performance_tier ?? "—"}
-              </span>
-              <button
-                type="button"
-                data-testid="edit-specs"
-                aria-label="Edit hardware specs"
-                aria-expanded={specsOpen}
-                onClick={() => setSpecsOpen((open) => !open)}
-                className={`${HIT_AREA} rounded-sm text-xs font-medium text-el-secondary underline underline-offset-2 transition-colors hover:text-el-ink focus-ring`}
-              >
-                Edit hardware specs
-              </button>
-            </div>
-            {specsOpen && (
-              <div className="mb-3.5">
-                <HardwareOverrideForm onClose={() => setSpecsOpen(false)} />
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h1 className="font-display text-[36px] font-medium leading-tight text-el-ink">
+                  Model catalog
+                </h1>
+                {/* Scope line (§8.2): what this tab controls, in product terms. */}
+                <p className="mt-3 max-w-[70ch] text-[14px] leading-6 text-el-muted">
+                  Ranks local models by how well they fit this machine's
+                  hardware. Browsing here doesn't change routing; tiers and
+                  packs do.
+                </p>
               </div>
+              <div className="flex flex-wrap gap-2">
+                <select
+                  value={category}
+                  onChange={(event) =>
+                    setCategory(event.target.value as ModelTaskCategory | "all")
+                  }
+                  className={SELECT_CLASS}
+                  aria-label="Model category"
+                >
+                  {CATEGORIES.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={sortBy}
+                  onChange={(event) =>
+                    setSortBy(event.target.value as ModelSortField)
+                  }
+                  className={SELECT_CLASS}
+                  aria-label="Sort models by"
+                >
+                  {SORTS.map((item) => (
+                    <option key={item} value={item}>
+                      sort: {item.replace("_", " ")}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {error && (
+              <InlineError
+                message="Couldn't load model recommendations."
+                error={error}
+                onRetry={() => void refetch()}
+              />
             )}
-            {/* Detected profile as a ruled scoreline (§11.1), not icon cards. */}
-            <Scoreline
-              label="system profile"
-              items={[
-                { label: "Usable memory budget", value: isLoading ? <ValueSkeleton /> : ramText },
-                { label: cpuLabel, value: isLoading ? <ValueSkeleton /> : threadsText },
-                {
-                  label: "Est. Cinebench R23 multi",
-                  value: isLoading ? <ValueSkeleton /> : cinebenchText,
-                },
-                {
-                  label: "Accelerators",
-                  value: isLoading ? (
-                    <ValueSkeleton />
-                  ) : (
-                    <span className="block font-sans text-sm font-medium leading-snug tracking-normal">
-                      {acceleratorText}
+
+            {/* Single-line detected hardware summary linking directly to Settings → Hardware */}
+            <div
+              data-testid="hardware-summary-strip"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-el-divider bg-el-surface px-4 py-2.5"
+            >
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-el-ink">
+                <Cpu
+                  aria-hidden="true"
+                  className="size-4 flex-none text-el-muted"
+                />
+                <span>Detected hardware</span>
+                <span aria-hidden="true" className="text-el-muted">
+                  ·
+                </span>
+                <span>{ramText}</span>
+                <span aria-hidden="true" className="text-el-muted">
+                  ·
+                </span>
+                <span>{threadsText}</span>
+                <span aria-hidden="true" className="text-el-muted">
+                  ·
+                </span>
+                <span>{cpuLabel}</span>
+                {acceleratorText && (
+                  <>
+                    <span aria-hidden="true" className="text-el-muted">
+                      ·
                     </span>
-                  ),
-                },
-              ]}
-            />
-          </div>
-
-          {/* ─── FIT GROUPS ─── (memory-fit buckets — not the router's T0–T5
-              capability tiers, so they are not called "tiers" here) */}
-          <div>
-            <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="m-0 font-sans text-[15px] font-semibold text-el-ink">
-                Fit for this machine
-              </h2>
-              <span className="text-xs text-el-muted">
-                Grouped by memory headroom, ranked by fit
-              </span>
+                    <span>{acceleratorText}</span>
+                  </>
+                )}
+              </div>
+              <Link
+                to="/settings?tab=hardware"
+                className={`${HIT_AREA} rounded-sm text-xs font-medium text-el-secondary underline underline-offset-4 transition-colors hover:text-el-ink focus-ring`}
+              >
+                Edit hardware in Settings
+              </Link>
             </div>
-            {isLoading && (
-              <div className="grid gap-3.5 md:grid-cols-2">
-                {CAPABILITY_TIERS.map((tier) => (
-                  <div key={tier.key} className={`${CARD_CLASS} px-4 py-3.5`}>
-                    <div className="h-5 w-40 animate-pulse rounded-sm bg-el-hover" />
-                  </div>
-                ))}
+
+            {/* ─── FIT GROUPS ─── (memory-fit buckets — not the router's T0–T5
+                capability tiers, so they are not called "tiers" here) */}
+            <div>
+              <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h2 className="m-0 font-sans text-[15px] font-semibold text-el-ink">
+                  Fit for this machine
+                </h2>
+                <span className="text-xs text-el-muted">
+                  Grouped by memory headroom, ranked by fit
+                </span>
               </div>
-            )}
-            {!isLoading && populatedBuckets.length > 0 && (
-              <div className="grid gap-3.5 md:grid-cols-2">
-                {populatedBuckets.map(({ tier, tierModels }) => (
-                  <div key={tier.key} className={`${CARD_CLASS} px-4 py-3.5`}>
-                    <div className="flex items-baseline gap-2.5">
-                      <span className={`font-display text-[14px] font-semibold ${tier.textClass}`}>
-                        {tier.letter}
-                      </span>
-                      <span className="text-xs text-el-secondary">
-                        {tier.label}
-                      </span>
-                      <span className="ml-auto text-xs text-el-muted">
-                        {tier.desc}
-                      </span>
+              {isLoading && (
+                <div className="grid gap-3.5 md:grid-cols-2">
+                  {CAPABILITY_TIERS.map((tier) => (
+                    <div key={tier.key} className={`${CARD_CLASS} px-4 py-3.5`}>
+                      <div className="h-5 w-40 animate-pulse rounded-sm bg-el-hover" />
                     </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                      {tierModels.map((model) => (
-                        <a
-                          key={model.id}
-                          href={model.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={`${model.name} · ${model.fit_score}% fit`}
-                          className={`${HIT_AREA} inline-flex min-h-8 max-w-[200px] items-center gap-1.5 rounded-sm border bg-el-subtle px-2 py-1 text-xs text-el-secondary underline-offset-2 transition-colors hover:text-el-ink hover:underline focus-ring ${tier.borderClass}`}
+                  ))}
+                </div>
+              )}
+              {!isLoading && populatedBuckets.length > 0 && (
+                <div className="grid gap-3.5 md:grid-cols-2">
+                  {populatedBuckets.map(({ tier, tierModels }) => (
+                    <div key={tier.key} className={`${CARD_CLASS} px-4 py-3.5`}>
+                      <div className="flex items-baseline gap-2.5">
+                        <span
+                          className={`font-display text-[14px] font-semibold ${tier.textClass}`}
                         >
-                          <span className="truncate">{model.name}</span>
-                          <span className="flex-none text-el-muted">
-                            {model.fit_score}%
-                          </span>
-                        </a>
-                      ))}
+                          {tier.letter}
+                        </span>
+                        <span className="text-xs text-el-secondary">
+                          {tier.label}
+                        </span>
+                        <span className="ml-auto text-xs text-el-muted">
+                          {tier.desc}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                        {tierModels.map((model) => (
+                          <a
+                            key={model.id}
+                            href={model.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={`${model.name} · ${model.fit_score}% fit`}
+                            className={`${HIT_AREA} inline-flex min-h-8 max-w-[200px] items-center gap-1.5 rounded-sm border bg-el-subtle px-2 py-1 text-xs text-el-secondary underline-offset-2 transition-colors hover:text-el-ink hover:underline focus-ring ${tier.borderClass}`}
+                          >
+                            <span className="truncate">{model.name}</span>
+                            <span className="flex-none text-el-muted">
+                              {model.fit_score}%
+                            </span>
+                          </a>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            {/* Empty bands collapse to one compact line each — no empty boxes. */}
-            {!isLoading && emptyBuckets.length > 0 && (
-              <div
-                className={`${
-                  populatedBuckets.length > 0 ? "mt-2 " : ""
-                }flex flex-wrap gap-x-5 gap-y-1`}
-              >
-                {emptyBuckets.map(({ tier }) => (
-                  <span
-                    key={tier.key}
-                    data-testid={`fit-band-empty-${tier.key}`}
-                    className="text-xs text-el-muted"
-                  >
-                    <span className={tier.textClass}>{tier.letter}</span>{" "}
-                    {tier.label} — none
-                  </span>
-                ))}
-              </div>
-            )}
-            {allFitWithHeadroom && (
-              <p
-                data-testid="fit-headroom-caption"
-                className="mt-2 text-xs text-el-muted"
-              >
-                all matches fit with headroom on this machine
+                  ))}
+                </div>
+              )}
+              {/* Empty bands collapse to one compact line each — no empty boxes. */}
+              {!isLoading && emptyBuckets.length > 0 && (
+                <div
+                  className={`${
+                    populatedBuckets.length > 0 ? "mt-2 " : ""
+                  }flex flex-wrap gap-x-5 gap-y-1`}
+                >
+                  {emptyBuckets.map(({ tier }) => (
+                    <span
+                      key={tier.key}
+                      data-testid={`fit-band-empty-${tier.key}`}
+                      className="text-xs text-el-muted"
+                    >
+                      <span className={tier.textClass}>{tier.letter}</span>{" "}
+                      {tier.label} — none
+                    </span>
+                  ))}
+                </div>
+              )}
+              {allFitWithHeadroom && (
+                <p
+                  data-testid="fit-headroom-caption"
+                  className="mt-2 text-xs text-el-muted"
+                >
+                  all matches fit with headroom on this machine
+                </p>
+              )}
+            </div>
+
+            {data?.profile?.notes?.map((note) => (
+              <p key={note} className="text-xs text-el-muted">
+                note: {note}
               </p>
-            )}
+            ))}
           </div>
-
-          {/* ─── PROVIDER BACKENDS · live probe ─── */}
-          <ProviderProbeList
-            probe={probe}
-            probing={probing}
-            probeError={probeError ?? null}
-            onOpenInPlayground={openModelInPlayground}
-          />
-
-          {data?.profile.notes.map((note) => (
-            <p key={note} className="text-xs text-el-muted">
-              note: {note}
-            </p>
-          ))}
-        </div>
         </TabsContent>
       </Tabs>
 

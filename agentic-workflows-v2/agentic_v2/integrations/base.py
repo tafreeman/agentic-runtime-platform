@@ -45,67 +45,6 @@ class CanonicalEvent:
         )
 
 
-class AgentAdapter(ABC):
-    """Abstract base class for agent framework adapters."""
-
-    @abstractmethod
-    async def invoke(self, prompt: str, context: dict[str, Any]) -> dict[str, Any]:
-        """Invoke the agent with a prompt and context.
-
-        Args:
-            prompt: The prompt/instruction for the agent
-            context: Contextual information and parameters
-
-        Returns:
-            Agent response as a dictionary with at minimum:
-            - "output": The agent's response text
-            - "metadata": Optional metadata about the invocation
-        """
-        pass
-
-
-class ToolAdapter(ABC):
-    """Abstract base class for tool execution adapters."""
-
-    @abstractmethod
-    async def execute(self, tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
-        """Execute a tool with the given arguments.
-
-        Args:
-            tool_name: Name of the tool to execute
-            args: Tool arguments
-
-        Returns:
-            Tool result as a dictionary with at minimum:
-            - "output": The tool's output
-            - "success": Boolean indicating success/failure
-            - "error": Optional error message if success=False
-        """
-        pass
-
-
-class WorkflowAdapter(ABC):
-    """Abstract base class for workflow execution adapters."""
-
-    @abstractmethod
-    async def run(
-        self, workflow_def: dict[str, Any], inputs: dict[str, Any]
-    ) -> dict[str, Any]:
-        """Run a workflow with the given inputs.
-
-        Args:
-            workflow_def: Workflow definition
-            inputs: Workflow input parameters
-
-        Returns:
-            Workflow result as a dictionary with at minimum:
-            - "status": Execution status
-            - "outputs": Workflow outputs
-            - "metadata": Execution metadata
-        """
-        pass
-
-
 class TraceAdapter(ABC):
     """Abstract base class for execution tracing adapters.
 

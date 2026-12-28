@@ -76,30 +76,34 @@ function Nav() {
 }
 
 describe("CliStrip", () => {
-  it("says there is no CLI equivalent instead of inventing one, and keeps its height", () => {
-    render(<Harness initial="/runs" />);
-    const strip = screen.getByTestId("cli-strip");
-    expect(strip).toHaveTextContent("CLI equivalent");
-    expect(strip).toHaveTextContent("None for this view");
-    expect(strip.className).toContain("h-9");
-    expect(screen.queryByRole("button", { name: "Copy CLI command" })).toBeNull();
-    expect(strip).not.toHaveTextContent(/every UI action has a CLI twin/i);
-  });
+  it.each(["/", "/runs", "/models", "/evaluations", "/datasets"])(
+    "collapses completely on %s with zero 'None for this view' text",
+    (route) => {
+      render(<Harness initial={route} />);
+      expect(screen.queryByTestId("cli-strip")).toBeNull();
+      expect(screen.queryByText(/None for this view/i)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Copy CLI command" })).toBeNull();
+    },
+  );
 
-  it("follows the route and copies a real command", () => {
+  it("follows the route, shows the 36px bar on CLI routes, and copies a real command", () => {
     const writeText = vi.fn();
     Object.assign(navigator, { clipboard: { writeText } });
     render(<Harness initial="/runs" />);
+    expect(screen.queryByTestId("cli-strip")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "to workflows" }));
-    expect(screen.getByTestId("cli-strip")).toHaveTextContent("agentic list workflows");
+    const strip = screen.getByTestId("cli-strip");
+    expect(strip.className).toContain("h-9");
+    expect(strip).toHaveTextContent("agentic list workflows");
 
     fireEvent.click(screen.getByRole("button", { name: "Copy CLI command" }));
     expect(writeText).toHaveBeenCalledWith("agentic list workflows");
     expect(screen.getByRole("status")).toHaveTextContent("CLI command copied");
 
     fireEvent.click(screen.getByRole("button", { name: "to runs" }));
-    expect(screen.getByTestId("cli-strip")).toHaveTextContent("None for this view");
+    expect(screen.queryByTestId("cli-strip")).toBeNull();
+    expect(screen.queryByText(/None for this view/i)).toBeNull();
   });
 
   it("keeps the run command while watching the run it started", () => {

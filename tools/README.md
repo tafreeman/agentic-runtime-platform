@@ -11,14 +11,14 @@ python -m pip install -e .
 ```
 
 The base install is small. Add extras for the parts that need more: `llm` for
-the Anthropic and OpenAI clients, `langchain` for the repository analyzer, and
-`media` for local image and audio work, as in `pip install -e ".[llm,media]"`.
+the Anthropic and OpenAI clients and `langchain` for the repository analyzer, as
+in `pip install -e ".[llm,langchain]"`.
 
 ## Package areas
 
 | Directory | Purpose |
 | --- | --- |
-| `core/` | Shared configuration, errors, caching, and encoding |
+| `core/` | Shared configuration, errors, and encoding |
 | `llm/` | Provider clients, local-model discovery, probing, and comparisons |
 | `agents/benchmarks/` | Benchmark registry, loaders, runner, and evaluators |
 | `agents/repo_analyzer/` | LangChain agent and tools that analyze a repository |

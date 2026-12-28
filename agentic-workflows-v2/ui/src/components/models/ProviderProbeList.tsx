@@ -25,7 +25,7 @@ interface ProviderProbeListProps {
   probe: ModelProbeResponse | undefined;
   probing: boolean;
   probeError: Error | null;
-  /** Deep-link a model into the playground tab (?tab=playground&model=…). */
+  /** Deep-link a model into the playground (/playground?model=…). */
   onOpenInPlayground: (modelId: string) => void;
 }
 

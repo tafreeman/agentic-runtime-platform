@@ -9,6 +9,15 @@ import { UnsavedChangesDialog } from "../common/UnsavedChangesDialog";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
+import { Input } from "../ui/input";
+import {
   draftFromPack,
   draftReducer,
   isDraftDirty,
@@ -48,6 +57,9 @@ export default function ModelPacksPanel({
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const apiHintId = useId();
   const saveHintId = useId();
+  const duplicateIdInputId = useId();
+  const duplicateNameInputId = useId();
+  const duplicateErrorId = useId();
   const describedBy = apiDown ? apiHintId : undefined;
   const importRef = useRef<HTMLInputElement | null>(null);
 
@@ -56,6 +68,10 @@ export default function ModelPacksPanel({
   const [draft, dispatchDraft] = useReducer(draftReducer, EMPTY_DRAFT);
   const [createOpen, setCreateOpen] = useState(false);
   const [createDraft, setCreateDraft] = useState<CreatePackDraft>(INITIAL_CREATE_DRAFT);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
+  const [duplicateId, setDuplicateId] = useState("");
+  const [duplicateName, setDuplicateName] = useState("");
+  const [duplicateError, setDuplicateError] = useState<string | null>(null);
   const [workflow, setWorkflow] = useState("");
   const [validation, setValidation] = useState<ModelPackValidationResponse | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -172,6 +188,10 @@ export default function ModelPacksPanel({
       setCreateOpen(false);
       setCreateDraft(INITIAL_CREATE_DRAFT);
     },
+    onDuplicateSuccess: () => {
+      setDuplicateOpen(false);
+      setDuplicateError(null);
+    },
     onWorkflowBound: () => setWorkflow(""),
     onValidation: setValidation,
     onFormError: setFormError,
@@ -183,6 +203,30 @@ export default function ModelPacksPanel({
     setValidation(null);
     setFormError(null);
     setArchiveConfirm(false);
+    setDuplicateOpen(false);
+    setDuplicateError(null);
+  };
+
+  const openDuplicateDialog = () => {
+    if (!selected) return;
+    setDuplicateId(`${selected.id}-copy`);
+    setDuplicateName(`${selected.name} copy`);
+    setDuplicateError(null);
+    setDuplicateOpen(true);
+  };
+
+  const handleDuplicateSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmedId = duplicateId.trim();
+    if (!trimmedId) {
+      setDuplicateError("Pack ID is required.");
+      return;
+    }
+    setDuplicateError(null);
+    actions.duplicateMutation.mutate({
+      newId: trimmedId,
+      name: duplicateName.trim() || undefined,
+    });
   };
 
   const handleSelectFromList = (pack: ModelPack) => {
@@ -301,7 +345,7 @@ export default function ModelPacksPanel({
                 actionPending={actions.actionMutation.isPending}
                 versionPending={actions.versionMutation.isPending}
                 onAction={(action) => actions.actionMutation.mutate(action)}
-                onDuplicate={() => actions.duplicateMutation.mutate()}
+                onDuplicate={openDuplicateDialog}
                 onSaveNewVersion={actions.saveNewVersion}
               />
 
@@ -320,6 +364,88 @@ export default function ModelPacksPanel({
           )}
         </section>
       </div>
+
+      <Dialog
+        open={duplicateOpen}
+        onOpenChange={(open) => {
+          setDuplicateOpen(open);
+          if (!open) setDuplicateError(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Duplicate model pack</DialogTitle>
+            <DialogDescription>
+              Create a new model pack from{" "}
+              {selected ? `${selected.name} v${selected.version}` : "the selected pack"}.
+            </DialogDescription>
+          </DialogHeader>
+          <form noValidate className="space-y-4" onSubmit={handleDuplicateSubmit}>
+            <div className="space-y-1.5">
+              <label
+                htmlFor={duplicateIdInputId}
+                className="block text-xs font-semibold text-el-secondary"
+              >
+                New pack ID
+              </label>
+              <Input
+                id={duplicateIdInputId}
+                value={duplicateId}
+                onChange={(event) => {
+                  setDuplicateId(event.target.value);
+                  if (duplicateError) setDuplicateError(null);
+                }}
+                aria-invalid={duplicateError ? "true" : undefined}
+                aria-describedby={duplicateError ? duplicateErrorId : undefined}
+              />
+              {duplicateError && (
+                <p
+                  id={duplicateErrorId}
+                  role="alert"
+                  className="text-xs text-el-danger"
+                >
+                  {duplicateError}
+                </p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor={duplicateNameInputId}
+                className="block text-xs font-semibold text-el-secondary"
+              >
+                Pack name (optional)
+              </label>
+              <Input
+                id={duplicateNameInputId}
+                value={duplicateName}
+                placeholder={selected ? `${selected.name} copy` : ""}
+                onChange={(event) => setDuplicateName(event.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setDuplicateOpen(false);
+                  setDuplicateError(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={actions.duplicateMutation.isPending || apiDown}
+                aria-describedby={describedBy}
+              >
+                {actions.duplicateMutation.isPending
+                  ? "Duplicating…"
+                  : "Duplicate pack"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <UnsavedChangesDialog
         open={pendingPack !== null}

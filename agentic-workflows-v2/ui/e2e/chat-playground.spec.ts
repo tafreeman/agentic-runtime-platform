@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * Chat playground surface — "chat playground" tab on /models
- * (ModelFinderPage → ChatPlayground).
+ * Chat playground surface — standalone `/playground` route
+ * (PlaygroundPage → ChatPlaygroundPanel).
  *
  * Wire contract (agentic_v2/contracts/chat.py,
  * agentic_v2/server/routes/chat.py): POST /api/chat routes DIRECTLY to the
@@ -25,8 +25,7 @@ import { expect, test } from '@playwright/test';
  */
 test.describe('chat playground', () => {
   test('streams a placeholder reply for a picked model', async ({ page }) => {
-    await page.goto('/models');
-    await page.getByTestId('chat-playground-tab').click();
+    await page.goto('/playground');
 
     // The model picker only populates once the provider probe (fanned out
     // across every configured provider) resolves. A placeholder
@@ -103,8 +102,7 @@ test.describe('chat playground', () => {
       });
     });
 
-    await page.goto('/models');
-    await page.getByTestId('chat-playground-tab').click();
+    await page.goto('/playground');
 
     const modelPicker = page.getByTestId('chat-model-picker');
     await expect(modelPicker).toBeVisible({ timeout: 30_000 });

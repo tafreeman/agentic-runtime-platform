@@ -26,9 +26,10 @@ import asyncio
 import hashlib
 import logging
 import time
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, AsyncIterator, Callable
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from executionkit.provider import LLMResponse
@@ -41,9 +42,6 @@ from .cache_budget import CachedResponse, ProcessWideTokenBudget, TokenBudget
 from .fallback_selector import run_with_fallback
 from .retry_utils import retry_with_jitter
 from .router import ModelTier
-from .sanitization_dispatch import (
-    sanitize_content_blocks as _sd_content_blocks,
-)
 from .sanitization_dispatch import (
     sanitize_messages as _sd_messages,
 )
@@ -196,14 +194,6 @@ class LLMClientWrapper:
         """Inbound chat-message sanitizer — no-op when no sanitizer is attached."""
         return await _sd_messages(
             messages, source=source, tier=tier, sanitization=self.sanitization
-        )
-
-    async def _sanitize_content_blocks(
-        self, blocks: list[Any], source: str, tier: ModelTier
-    ) -> tuple[list[Any], bool]:
-        """Inbound list-of-blocks sanitizer — no-op when no sanitizer is attached."""
-        return await _sd_content_blocks(
-            blocks, source=source, tier=tier, sanitization=self.sanitization
         )
 
     async def _sanitize_response_text(self, response: str) -> str:

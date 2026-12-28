@@ -115,3 +115,9 @@ Implementation notes:
   idempotency mechanism (a `call_id` decision cache has a replay edge; a
   one-shot baton touches every site anyway) to avoid double-prompting, which
   `approval.py` explicitly steers away from.
+
+## Update, 2026-12-28
+
+`integrations/langchain.py` was removed because nothing in the runtime called it,
+so `AgenticLangChainTool._arun` is no longer a dispatch site. The engine, agent and
+EK paths keep the gate described above, and the decision does not change.

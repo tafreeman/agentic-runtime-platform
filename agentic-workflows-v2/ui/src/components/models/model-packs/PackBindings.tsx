@@ -1,7 +1,14 @@
 import { GitBranch } from "lucide-react";
 import type { ModelPackRef } from "../../../api/types";
+import { useWorkflows } from "../../../hooks/useWorkflows";
 import { Button } from "../../ui/button";
-import { Input } from "../../ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../ui/select";
 
 interface PackBindingsProps {
   workflow: string;
@@ -26,6 +33,24 @@ export function PackBindings({
   onBind,
   onClearBinding,
 }: PackBindingsProps) {
+  const workflowsQuery = useWorkflows();
+  const workflows = workflowsQuery.data ?? [];
+  const isLoading = workflowsQuery.isLoading;
+  const isUnavailable = apiDown || workflowsQuery.isError;
+  const isEmpty = !isLoading && !isUnavailable && workflows.length === 0;
+  const hasValidSelection = workflow.length > 0 && workflows.includes(workflow);
+  const selectorDisabled =
+    isLoading || isUnavailable || isEmpty || selectedArchived || apiDown;
+
+  let placeholder = "Select a workflow";
+  if (isLoading) {
+    placeholder = "Loading workflows…";
+  } else if (isUnavailable) {
+    placeholder = "Workflows unavailable";
+  } else if (isEmpty) {
+    placeholder = "No workflows available";
+  }
+
   const entries = bindings ? Object.entries(bindings) : [];
 
   return (
@@ -44,21 +69,64 @@ export function PackBindings({
         override it.
       </p>
       <div className="mt-3 flex max-w-xl gap-2">
-        <Input
-          aria-label="Workflow name"
-          placeholder="code-review"
-          value={workflow}
-          onChange={(event) => onWorkflowChange(event.target.value)}
-        />
+        <Select
+          value={hasValidSelection ? workflow : ""}
+          onValueChange={onWorkflowChange}
+          disabled={selectorDisabled}
+        >
+          <SelectTrigger
+            aria-label="Workflow name"
+            className="w-full"
+            aria-describedby={describedBy}
+          >
+            <SelectValue placeholder={placeholder} />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            {workflows.map((name) => (
+              <SelectItem key={name} value={name}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Button
           variant="outline"
           onClick={onBind}
-          disabled={!workflow.trim() || selectedArchived || apiDown}
+          disabled={
+            !hasValidSelection ||
+            selectedArchived ||
+            apiDown ||
+            isLoading ||
+            isUnavailable
+          }
           aria-describedby={describedBy}
         >
           Bind
         </Button>
       </div>
+      {isLoading && (
+        <p className="mt-2 text-xs text-el-muted" role="status">
+          Loading workflow catalog…
+        </p>
+      )}
+      {workflowsQuery.isError && !apiDown && (
+        <div className="mt-2 flex items-center gap-2 text-xs text-el-muted" role="status">
+          <span>Couldn&apos;t load workflows from the catalog.</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => void workflowsQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+      {isEmpty && (
+        <p className="mt-2 text-xs text-el-muted" role="status">
+          No workflows available in the catalog yet.
+        </p>
+      )}
       {entries.length > 0 && (
         <dl className="mt-4 grid gap-2 text-xs sm:grid-cols-2">
           {entries.map(([name, ref]) => (

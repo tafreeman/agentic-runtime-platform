@@ -10,13 +10,11 @@ docs/adr/ADR-008-testing-approach-overhaul.md)
 import json
 import logging
 import os
-from datetime import datetime
 
 import pytest
 
 from agentic_v2.contracts import StepStatus
-from agentic_v2.integrations.base import CanonicalEvent, TraceAdapter
-from agentic_v2.integrations.tracing import LangSmithTraceAdapter
+from agentic_v2.integrations.base import TraceAdapter
 from agentic_v2.langchain.config import (
     StepConfig,
     WorkflowConfig,
@@ -643,62 +641,6 @@ class TestWorkflowRunner:
         assert graph.invoked_with is None
         assert graph.config is not None
         assert graph.config.get("configurable", {}).get("thread_id") == "thread-resume"
-
-
-class TestLangSmithTracing:
-    """LangSmith adapter behavior tests (without network)."""
-
-    def test_langsmith_adapter_wires_parent_child_runs(self):
-        class _FakeClient:
-            def __init__(self):
-                self.created = []
-                self.updated = []
-
-            def create_run(self, **kwargs):
-                self.created.append(kwargs)
-
-            def update_run(self, run_id, **kwargs):
-                self.updated.append((run_id, kwargs))
-
-        client = _FakeClient()
-        adapter = LangSmithTraceAdapter(client=client, project_name="test-project")
-
-        adapter.emit(
-            CanonicalEvent(
-                type="workflow_start",
-                timestamp=datetime.now(),
-                data={"workflow_name": "wf", "run_id": "run-1", "inputs": {"a": 1}},
-            )
-        )
-        adapter.emit(
-            CanonicalEvent(
-                type="step_start",
-                timestamp=datetime.now(),
-                step_name="step-a",
-                data={"run_id": "run-1", "inputs": {"x": 1}},
-            )
-        )
-        adapter.emit(
-            CanonicalEvent(
-                type="workflow_end",
-                timestamp=datetime.now(),
-                data={
-                    "workflow_name": "wf",
-                    "run_id": "run-1",
-                    "status": "success",
-                    "outputs": {"ok": True},
-                },
-            )
-        )
-
-        assert len(client.created) >= 2
-        # Root workflow run + child step run
-        root_run = client.created[0]
-        child_run = client.created[1]
-        assert root_run["run_type"] == "chain"
-        assert child_run["run_type"] == "tool"
-        assert "parent_run_id" in child_run
-        assert len(client.updated) == 1
 
 
 # ---------------------------------------------------------------------------

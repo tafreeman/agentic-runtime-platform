@@ -24,7 +24,6 @@ llm = [
     "openai>=3.58.0,<4",
 ]
 langchain = ["langchain-core>=1.8.4,<2"]
-media = ["numpy>=2.4.6,<3"]
 dev = [
     "pytest>=9.2.0",
 ]
@@ -34,7 +33,7 @@ packages = ["tools"]
 
 [dependency-groups]
 dev = [
-    "agentic-runtime-tools[langchain,llm,media]",
+    "agentic-runtime-tools[langchain,llm]",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=4.0",
@@ -74,7 +73,6 @@ ignore = [
     "S101", "S105", "S603", "S607",  # Security: reviewed manually
     "S110", "S112",                   # Try-except-pass/continue: graceful degradation patterns
     "S310", "S311", "S324",           # URL open, pseudo-random, hash: non-security-critical usage
-    "UP007", "UP045", "UP017", "UP035", "UP037",  # PEP 604 migration deferred
     "E501",   # Line length: long strings/URLs
     "E402",   # Module-level import ordering: deferred (conditional imports)
     "I001",   # Unsorted imports: deferred

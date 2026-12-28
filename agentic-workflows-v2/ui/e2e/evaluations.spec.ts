@@ -55,13 +55,15 @@ test.describe('evaluations', () => {
       ).toBe(true);
     }
 
-    // The two action bands render regardless of eval data (they sit above the
-    // data-gated main content).
+    // The compact tabbed actions band renders below the data-gated main content
+    // with Evaluate run and Compare runs tabs.
+    const actionsBand = page.getByRole('region', { name: 'evaluation actions' });
+    await expect(actionsBand).toBeVisible();
     await expect(
-      page.getByRole('region', { name: 'evaluate a previous run' }),
+      actionsBand.getByRole('tab', { name: 'Evaluate run' }),
     ).toBeVisible();
     await expect(
-      page.getByRole('region', { name: 'compare runs' }),
+      actionsBand.getByRole('tab', { name: 'Compare runs' }),
     ).toBeVisible();
 
     // Main content settles into exactly one structural state. Wait for either
