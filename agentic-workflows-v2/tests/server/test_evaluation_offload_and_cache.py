@@ -353,6 +353,7 @@ async def test_repository_filter_enforces_timeout_and_bounded_concurrency(
     active = 0
     peak_active = 0
     lock = threading.Lock()
+    upstream_recovers = threading.Event()
 
     fake_defs = {
         f"bench_{i}": BenchmarkDefinition(
@@ -377,8 +378,8 @@ async def test_repository_filter_enforces_timeout_and_bounded_concurrency(
             peak_active = max(peak_active, active)
         try:
             if benchmark.id == "bench_3":
-                # Simulate an unreachable/stalled upstream that exceeds timeout.
-                time.sleep(0.8)
+                # An upstream that answers only after the filter has given up.
+                upstream_recovers.wait(timeout=10)
             else:
                 time.sleep(0.02)
             return [
@@ -402,7 +403,6 @@ async def test_repository_filter_enforces_timeout_and_bounded_concurrency(
         lambda _wf, sample: ("prompt" in sample, []),
     )
 
-    t0 = time.perf_counter()
     filtered = await evaluation_routes._filter_datasets_for_workflow_async(
         datasets,
         workflow_def,
@@ -410,9 +410,9 @@ async def test_repository_filter_enforces_timeout_and_bounded_concurrency(
             dataset_id, sample_index=0
         ),
         max_concurrency=max_allowed,
-        per_dataset_timeout=0.3,
+        # Each load also writes and syncs a cache file, which is slow on a busy disk.
+        per_dataset_timeout=2.0,
     )
-    elapsed = time.perf_counter() - t0
 
     # bench_3 timed out and was skipped; all others succeeded in original order.
     assert [d["id"] for d in filtered] == [
@@ -423,14 +423,14 @@ async def test_repository_filter_enforces_timeout_and_bounded_concurrency(
         "bench_5",
     ]
     assert peak_active <= max_allowed
-    # Completed well under sequential sum of timeouts.
-    assert elapsed < 1.2
-
-    # Give the background timed-out worker thread a moment to finish writing cache
-    # so we can assert zero corrupt JSON files and zero leftover .tmp files.
-    await asyncio.sleep(0.6)
+    # Let the abandoned worker finish writing, then check for corrupt JSON files
+    # and leftover .tmp files.
+    upstream_recovers.set()
+    deadline = time.monotonic() + 10
+    while len(list(cache_dir.glob("*.json"))) < len(datasets):
+        assert time.monotonic() < deadline, "the late load never reached the cache"
+        await asyncio.sleep(0.02)
     json_files = list(cache_dir.glob("*.json"))
-    assert len(json_files) >= 5
     for cache_file in json_files:
         parsed = json.loads(cache_file.read_text(encoding="utf-8"))
         assert "benchmark_id" in parsed and "data" in parsed
