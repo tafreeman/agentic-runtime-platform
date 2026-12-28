@@ -67,7 +67,7 @@ Pass `model=` (or `model_override=` for `QualityEvaluator`), or set the judge on
 ### What changed
 
 - The distribution that the repository root installs was called `agentic-tools`. It is now `agentic-runtime-tools`, because another project owns the old name on PyPI. The import package is still `tools`, so no import changes. Neither this package nor the two that depend on it are published on PyPI.
-- Since 2026-12-21, `anthropic` and `openai` (the `llm` extra), `langchain-core` (`langchain`) and `numpy` (`media`) are no longer installed with the base package.
+- Since 2026-12-21, `anthropic` and `openai` (the `llm` extra) and `langchain-core` (`langchain`) are no longer installed with the base package.
 
 ### What breaks
 
@@ -76,11 +76,11 @@ Pass `model=` (or `model_override=` for `QualityEvaluator`), or set the judge on
 
 ### Replacement
 
-Install by path from the repository root, and name the extras you use. The `dev` extra of `agentic-workflows-v2` already asks for all three:
+Install by path from the repository root, and name the extras you use. The `dev` extra of `agentic-workflows-v2` already asks for both:
 
 ```powershell
 python -m pip uninstall agentic-tools
-python -m pip install -e ".[llm,langchain,media]"
+python -m pip install -e ".[llm,langchain]"
 ```
 
 ---

@@ -131,7 +131,7 @@ What gets installed:
 - `ci-constraints.txt` pins the package versions CI uses, so your environment
   matches the one the tests run in.
 - The `dev` extra adds the test and lint tools, plus the optional `openai`,
-  `anthropic`, `langchain-core` and `numpy` packages that `tools/` uses.
+  `anthropic`, and `langchain-core` packages that `tools/` uses.
 - The `langchain` extra adds LangGraph and the provider packages the default
   engine needs. If you leave it out, the CLI prints an install hint, and you
   can add it from the repository root with:

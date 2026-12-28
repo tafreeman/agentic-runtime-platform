@@ -1,4 +1,4 @@
-"""Core utilities: configuration, error handling, encoding, and caching.
+"""Core utilities: configuration, error handling, and encoding.
 
 Import the shared names from this package entry: ``ErrorCode``,
 ``classify_error`` and ``setup_encoding``. They load on first access, so
@@ -8,7 +8,6 @@ importing ``tools.core`` or ``tools.core.config`` does not pull in
 Modules:
     config: Dataclass-based model and path configuration.
     errors: Canonical ``ErrorCode`` enum and heuristic classifier.
-    cache: Disk-backed response cache for LLM calls.
     _encoding: Internal. Windows console UTF-8 encoding fix, reached through
         ``setup_encoding`` on this package.
 """
