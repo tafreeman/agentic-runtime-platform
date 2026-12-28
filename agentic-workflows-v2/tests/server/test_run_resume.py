@@ -220,12 +220,10 @@ class _FakeRegistry:
 
 def _patch_fake_registry(monkeypatch: Any, native_engine: _FakeNativeEngine) -> None:
     fake_registry = _FakeRegistry(native_engine)
-    monkeypatch.setattr(
-        "agentic_v2.adapters.registry.get_registry", lambda: fake_registry
-    )
-    monkeypatch.setattr(
-        "agentic_v2.adapters.workflows.get_registry", lambda: fake_registry
-    )
+    # Patch the importer first: importing it after the registry is patched would
+    # bind the fake for the rest of the test session.
+    for target in ("adapters.workflows", "adapters.registry"):
+        monkeypatch.setattr(f"agentic_v2.{target}.get_registry", lambda: fake_registry)
 
 
 def _patch_fake_workflow_config(monkeypatch: Any) -> None:
