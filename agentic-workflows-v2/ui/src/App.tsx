@@ -90,8 +90,11 @@ export default function App() {
         className="min-w-0 flex-1 overflow-hidden pb-14 focus:outline-hidden md:pb-0"
         tabIndex={-1}
       >
-        <RouteErrorBoundary key={location.pathname}>
+        {/* The keyed boundary stays inside Suspense: a key around Suspense
+            remounts it, and every navigation then shows the fallback instead
+            of holding the current page until the next one is ready. */}
         <Suspense fallback={<RouteFallback />}>
+        <RouteErrorBoundary key={location.pathname}>
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/workflows" element={<WorkflowsPage />} />
@@ -112,8 +115,8 @@ export default function App() {
           <Route path="/live/:runId" element={<LivePage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
-        </Suspense>
         </RouteErrorBoundary>
+        </Suspense>
       </main>
       </div>
       <CommandPalette />

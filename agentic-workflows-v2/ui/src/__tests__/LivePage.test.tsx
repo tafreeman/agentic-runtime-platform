@@ -321,6 +321,129 @@ describe("LivePage", () => {
       expect(screen.getByText(/resolving the latest run/i)).toBeInTheDocument();
       expect(mockUseWorkflowStream).not.toHaveBeenCalled();
     });
+
+    it("renders InlineError with a working Retry button when useRuns() fails", () => {
+      const refetch = vi.fn();
+      mockUseRuns.mockReturnValue({
+        data: undefined,
+        isLoading: false,
+        isError: true,
+        error: new Error("API 500: database unavailable"),
+        refetch,
+      });
+
+      renderPage("/live/latest");
+
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveTextContent("Couldn't load runs.");
+      expect(alert).toHaveTextContent(/database unavailable/i);
+      expect(screen.queryByText(/no active run/i)).not.toBeInTheDocument();
+
+      fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(mockUseWorkflowStream).not.toHaveBeenCalled();
+    });
+  });
+
+  it("renders InlineError with a working Retry button when useWorkflowDAG fails", () => {
+    const refetchDag = vi.fn();
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map(),
+      events: [],
+      evaluation: null,
+    });
+    mockUseWorkflowDAG.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error("API 500: graph service failed"),
+      refetch: refetchDag,
+    });
+
+    renderPage();
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load the workflow graph.");
+    expect(alert).toHaveTextContent(/graph service failed/i);
+    expect(
+      screen.queryByText("Waiting for the workflow graph…")
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(refetchDag).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a non-blocking warning banner while reconnecting and clears when connected", () => {
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      reconnecting: true,
+      reconnectAttempt: 2,
+      maxReconnectAttempts: 5,
+      stepStates: new Map(),
+      events: [],
+      evaluation: null,
+    });
+
+    const view = renderPage();
+
+    const banner = screen.getByTestId("stream-reconnecting-banner");
+    expect(banner).toHaveAttribute("role", "status");
+    expect(banner).toHaveTextContent(/reconnecting.*attempt 2 of 5/i);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      reconnecting: false,
+      reconnectAttempt: 0,
+      maxReconnectAttempts: 5,
+      stepStates: new Map(),
+      events: [],
+      evaluation: null,
+    });
+
+    view.rerender(
+      <MemoryRouter initialEntries={["/live/review_flow-1234abcd"]}>
+        <Routes>
+          <Route path="/live/:runId" element={<LivePage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(
+      screen.queryByTestId("stream-reconnecting-banner")
+    ).not.toBeInTheDocument();
+  });
+
+  it("bounds ActiveStepCard output height with vertical scrolling for large JSON payloads", () => {
+    const largeOutput = Object.fromEntries(
+      Array.from({ length: 120 }, (_, i) => [
+        `field_${i}`,
+        `value_${i}_${"x".repeat(40)}`,
+      ])
+    );
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map([
+        ["review", { status: "running", output: largeOutput }],
+      ]),
+      events: [],
+      evaluation: null,
+    });
+
+    renderPage();
+
+    const outputBox = screen.getByTestId("active-step-output");
+    expect(outputBox.className).toContain("max-h-[320px]");
+    expect(outputBox.className).toContain("overflow-y-auto");
+    expect(outputBox).toHaveTextContent("field_0");
+    expect(outputBox).toHaveTextContent("field_119");
   });
 
   it("renders failed workflow status directly", () => {

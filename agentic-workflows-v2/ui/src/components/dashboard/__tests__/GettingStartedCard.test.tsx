@@ -48,6 +48,12 @@ describe("GettingStartedCard", () => {
       "/workflows/test_deterministic"
     );
 
+    // Step 2: Link to Providers tab
+    const providerLink = screen.getByRole("link", {
+      name: /configure an llm provider/i,
+    });
+    expect(providerLink).toHaveAttribute("href", "/models?tab=providers");
+
     // Step 3: Link to workflows library
     const libraryLink = screen.getByRole("link", {
       name: /explore the workflow library/i,
@@ -166,15 +172,12 @@ describe("GettingStartedCard", () => {
       </MemoryRouter>
     );
 
-    // Should have either a link or inline instructions for LLM setup
-    const llmStep = screen.getByText(/configure an LLM provider/i);
-    expect(llmStep).toBeInTheDocument();
-    
-    // Should have helpful text or link
-    expect(
-      screen.getByText(/provider key to \.env/i) ||
-        screen.getByRole("link", { name: /docs/i })
-    ).toBeInTheDocument();
+    const providerLink = screen.getByRole("link", {
+      name: /configure an llm provider/i,
+    });
+    expect(providerLink).toHaveAttribute("href", "/models?tab=providers");
+    expect(screen.getByText(/providers tab/i)).toBeInTheDocument();
+    expect(screen.getByText(/\.env file/i)).toBeInTheDocument();
   });
 
   it("marks the provider guidance with an icon instead of the [i] glyph", () => {

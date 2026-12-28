@@ -311,61 +311,15 @@ class LLMClient:
           - gemini* -> Google Gemini API
           - claude* -> Anthropic Claude API
           - gpt* -> OpenAI API
-
-        Caching:
-          - Set PROMPTS_CACHE_ENABLED=0 to disable response caching
-          - Use tools/cache.py to manage cache manually
         """
-        # Check cache first (if enabled)
-        # Check env var at runtime to allow tests to disable caching
-        cache_enabled = os.environ.get("PROMPTS_CACHE_ENABLED", "1").lower() in (
-            "1",
-            "true",
-            "yes",
-        )
-        cache_response_func = None
-        try:
-            from cache import cache_response as cache_response_func
-            from cache import get_cached_response
-
-            if cache_enabled:
-                cached = get_cached_response(
-                    model_name,
-                    prompt,
-                    system_instruction,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                )
-                if cached is not None:
-                    logger.debug(f"[{model_name}] Cache hit")
-                    return cached
-        except ImportError:
-            cache_enabled = False
-
         LLMClient._enforce_remote_gate(model_name)
 
         logger.debug(f"[{model_name}] Processing request...")
 
         try:
-            result = LLMClient._dispatch_provider(
+            return LLMClient._dispatch_provider(
                 model_name, prompt, system_instruction, temperature, max_tokens
             )
-
-            # Cache successful response
-            if result and cache_enabled and cache_response_func:
-                try:
-                    cache_response_func(
-                        model_name,
-                        prompt,
-                        result,
-                        system_instruction,
-                        temperature=temperature,
-                        max_tokens=max_tokens,
-                    )
-                except Exception:
-                    pass  # Don't fail on cache errors
-
-            return result
         except LLMClientError:
             raise
         except Exception as e:

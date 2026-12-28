@@ -19,7 +19,7 @@ agentic-runtime-tools = { workspace = true }
 
 [project.optional-dependencies]
 dev = [
-    "agentic-runtime-tools[langchain,llm,media]",
+    "agentic-runtime-tools[langchain,llm]",
     "pytest>=7.0",
     "pytest-cov>=4.0",
     "pytest-asyncio>=0.21.0",

@@ -17,12 +17,12 @@ fidelity, accessibility, or performance. For the stack and the routes, see
 | `AppErrorBoundary` | Last-resort render failure with safe recovery |
 | `Sidebar` | Desktop evidence index and mobile bottom navigation |
 | `ConsoleHeader` | Current section and path, health and search affordances |
-| `CliStrip` | Intentionally dark command and status strip |
+| `CliStrip` | Copyable `agentic` command for the current view, hidden where none exists |
 | `BTopBar` | Compact breadcrumb and action band kept as a specialized route header |
 
 `BTopBar`, CLI text, and identifiers stay monospace because they show machine
-paths or commands. They use the canonical colors and spacing through the `b-*`
-compatibility aliases, and they define no separate theme.
+paths or commands. They use the canonical colors and spacing, and they define no
+separate theme.
 
 ## Routed pages
 
@@ -86,17 +86,18 @@ scorelines, empty, loading, and error states, code and JSON evidence, and
 compact route headers. New generic interaction behavior should use an owned
 primitive instead of another helper.
 
-## Unrouted components (`components/el/`)
+## Shared Evidence Ledger pieces (`components/el/`)
 
-`components/el/` holds a second set of Evidence Ledger building blocks:
-`ApprovalGate`, `Button`, `DataTable`, `EventLog`, `Evidence`, `FilterBar`,
-`LiveSteps`, `Meter`, `ModelChain`, `PageIntro`, `ReRunSheet`, `StatusPill`,
-`TierLanes`, `ViewSwitch`, and `Waterfall`. They have unit tests
-(`__tests__/ElPrimitives.test.tsx`, `ElDataTable.test.tsx`), but no routed page
-or production component imports them. Only the helper `components/el/status`
-is used elsewhere, by `runSentence.ts`, so treat the rest as available rather
-than shipped. `ApprovalGate` is presentational and has no backend pause or resume
-contract (see
+| File | Responsibility |
+|---|---|
+| `LiveStatus.tsx` | Announces status changes to screen readers |
+| `keyboardGuards.ts` | Stops shortcuts from firing while someone types in a field |
+| `ReRunSheet.tsx` | Confirms a re-run from one step |
+| `ApprovalGate.tsx` | Shows a pending approval with approve and deny buttons |
+| `Button.tsx`, `status.ts` | Button and status words that the two components above use |
+
+No page uses `ReRunSheet` or `ApprovalGate` yet. Approval gates run only through
+code today (see
 [Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet)).
 
 ## Primitives, icons, and styling
@@ -110,11 +111,11 @@ contract (see
   text for primary actions, and icon-only controls have accessible names. Sonner
   is the one policy for transient mutation notices, and persistent errors stay in
   the page near their cause.
-- **Styling.** `styles/tokens.css` holds the semantic values and the temporary
-  aliases. `styles/globals.css` holds typography, the page canvas, focus, and
-  base behavior, and its `@theme` block bridges the tokens to Tailwind v4
+- **Styling.** `styles/tokens.css` holds the semantic values.
+  `styles/globals.css` holds typography, the page canvas, focus, and base
+  behavior, and its `@theme` block bridges the tokens to Tailwind v4
   utilities. Route and component CSS is for graph and layout mechanics only, and
-  new code should use `el-*` or shadcn semantic classes, not `b-*`.
+  new code should use `el-*` or shadcn semantic classes.
 
 Component tests live in `ui/src/__tests__/`, and the browser tests that cover
 flows across several routes live in `ui/e2e/`.

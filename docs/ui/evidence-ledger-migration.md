@@ -24,8 +24,8 @@ ADR-054); the UI has since moved to Tailwind 4 (`ui/package.json`).
 Route-level lazy loading replaced the single application chunk. Server state
 stays in TanStack Query, and local interaction state stays local or URL-backed.
 React Flow remains the DAG implementation and gained Evidence Ledger styling
-and a semantic list equivalent. The `b-*` legacy aliases go away only after
-their last consumer migrates.
+and a semantic list equivalent. Every consumer uses `el-*`
+tokens, so the legacy `b-*` aliases are gone.
 
 ## Route and capability matrix
 

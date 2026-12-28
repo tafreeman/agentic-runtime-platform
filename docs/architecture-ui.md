@@ -21,7 +21,7 @@ defines the colors, type, and components.
 | Server state | TanStack Query 5 | No second application-wide server cache |
 | UI primitives | Owned shadcn/ui source + Radix, in `src/components/ui/` | Customized to Evidence Ledger, not a stock theme |
 | Workflow graph | React Flow 12 (`@xyflow/react`) | Specialized canvas with semantic list equivalents |
-| Styling | Tailwind 4 (`@tailwindcss/postcss`) + semantic CSS variables | Canonical `el-*` tokens; temporary `b-*` aliases |
+| Styling | Tailwind 4 (`@tailwindcss/postcss`) + semantic CSS variables | Canonical `el-*` tokens |
 | Live execution | WebSocket reducer | Bounded retry and history; terminal-state handoff |
 | Playground | Fetch streaming over SSE | Abortable text and image input and output |
 | Verification | Vitest + Playwright | Contract tests live with the Python API |
@@ -36,7 +36,8 @@ The application starts in `main.tsx`, which creates one query client and renders
 `StrictMode > QueryClientProvider > BrowserRouter > AppErrorBoundary > App`.
 The `App` component holds the skip link, the sidebar (a five-item bottom
 navigation below the `md` breakpoint), the
-`ConsoleHeader`, the lazy route boundary, the CLI status strip, and the toaster.
+`ConsoleHeader`, the lazy route boundary, the CLI strip (only on views
+with a real `agentic` command), and the toaster.
 Every routed page has a Suspense fallback, and the main landmark is focusable.
 The light theme is the default, and a near-black dark theme is an operator
 preference that you select with `data-theme`.
@@ -47,7 +48,7 @@ preference that you select with `data-theme`.
 
 | Route | Product area |
 |---|---|
-| `/` | Overview |
+| `/` | Dashboard |
 | `/runs`, `/runs/:filename` | Run ledger and permanent evidence |
 | `/live/:runId`, `/live/latest` (`/live` redirects to `/live/latest`) | Live execution |
 | `/workflows`, `/workflows/:name` | Workflow registry and launch |
@@ -64,10 +65,8 @@ module imports them.
 ## Design tokens
 
 `src/styles/tokens.css` is the canonical semantic layer, and the `el-*` tokens
-carry the Evidence Ledger values. The `b-*` names are temporary aliases that
-resolve to them, and they get removed once the last consumer moves to `el-*` or
-an owned primitive, so they must not receive new visual semantics. Status is
-never encoded by color alone. The values are in [DESIGN.md](https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md)
+carry the Evidence Ledger values. Status is never encoded by color alone. The
+values are in [DESIGN.md](https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md)
 and the [design-system specification](ui/evidence-ledger-design-system.md), and
 the [migration record](ui/evidence-ledger-migration.md) has the route-by-route
 history.

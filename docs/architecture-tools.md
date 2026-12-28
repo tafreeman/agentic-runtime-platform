@@ -1,9 +1,9 @@
 # Architecture: agentic-runtime-tools
 
 `agentic-runtime-tools` is the shared utility layer of the monorepo. It provides
-a multi-provider LLM client, a disk-backed response cache, model probing and
-discovery, a model bakeoff runner, a benchmark and LLM-as-judge framework, an
-error taxonomy, and script bootstrap helpers.
+a multi-provider LLM client, model probing and discovery, a model bakeoff
+runner, a benchmark and LLM-as-judge framework, an error taxonomy, and script
+bootstrap helpers.
 
 The repo-root `pyproject.toml` defines the package (`agentic-runtime-tools`) and is
 also the `uv` workspace root, and there is no `tools/pyproject.toml`. The members
@@ -14,8 +14,8 @@ workspace dependency, while the dependency ranges live in the root
 This page explains how its parts fit together, so to learn how to use the
 package, start with the [tools guides](tools/index.md) instead.
 
-The central design combines a **static facade, provider adapters, and a shared
-disk cache**. Callers never build a client object, and instead call
+The central design combines a **static facade and provider adapters**. Callers
+never build a client object, and instead call
 `LLMClient.generate_text(model_name, prompt)`, which picks a backend from the
 prefix of the model name.
 
@@ -26,7 +26,7 @@ prefix of the model name.
 ```mermaid
 graph TD
     subgraph workspace["agentic-runtime-tools (tools/, defined by the repo-root pyproject.toml)"]
-        core["tools/core\nconfig · errors · cache\nresponse_cache · prompt_db"]
+        core["tools/core\nconfig · errors · _encoding\ntool_init · model_availability"]
         llm["tools/llm\nLLMClient · provider_adapters\nModelProbe · model_inventory\nbakeoff · rank_models"]
         bench["tools/agents/benchmarks\nBenchmarkRunner · llm_evaluator\nevaluation_pipeline · registry"]
         core --> llm
@@ -64,20 +64,16 @@ response = LLMClient.generate_text(
 )
 ```
 
-`LLMClient` is a pure static-method facade with no instance state, so thread
-safety belongs to the `ResponseCache`, which holds a `threading.Lock` on every
-read and write.
+`LLMClient` is a pure static-method facade with no instance state.
 
 ### Call flow
 
 ```text
 LLMClient.generate_text(model_name, prompt, ...)
-  1. ResponseCache.get(sha256_key)  -> hit: return the cached string
-  2. miss: apply the remote-provider gate
-  3. dispatch on the model-name prefix (provider_adapters.py)
+  1. apply the remote-provider gate
+  2. dispatch on the model-name prefix (provider_adapters.py)
        local:* · ollama:* · windows-ai:* · azure-foundry:* · azure-openai:*
        gh:* · openai:* · gemini:* · claude:*   (bare gpt*, gemini*, claude* are inferred)
-  4. ResponseCache.set(sha256_key, response)
 ```
 
 [Shared LLM client](tools/llm-client.md#model-names) has the prefix table, the
@@ -95,29 +91,6 @@ on 2026-07-30, so `gh:` calls now fail
 ([ADR-016](adr/ADR-016-github-token-as-default-e2e-llm.md)). The gate is not
 authorization, budget control, or network isolation, as
 [Remote-provider gate](tools/llm-client.md#remote-provider-gate) explains.
-
----
-
-## Response cache
-
-| Property | Value |
-|----------|-------|
-| Key | SHA-256 of the model, system prompt, and prompt content (callers fold temperature and `max_tokens` into the prompt content) |
-| TTL | 24 hours (configurable) |
-| Storage | `~/.cache/prompts-eval/responses/<first-2-hex>/<sha256_hex>.json` plus `cache_index.json` |
-| Size limit | `MAX_CACHE_SIZE_MB = 500` is defined but not enforced; entries expire by TTL only (`cleanup_expired()`) |
-| Switch | `PROMPTS_CACHE_ENABLED` (default `1`; `0` disables); re-read on every call |
-
-When the cache is enabled, `generate_text()` checks it first and stores every
-successful response.
-
-!!! warning "Known defect"
-    `llm_client.py` imports the cache as top-level modules (`from cache import ...`),
-    and `core/cache.py` does `from response_cache import ...`. Those names resolve
-    only when `tools/core` is itself on `sys.path`. In a normal editable install
-    the import raises `ImportError`. `generate_text()` catches it and treats it as
-    "caching unavailable", so the cache is silently skipped even though
-    `PROMPTS_CACHE_ENABLED` defaults to on.
 
 ---
 

@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDot,
+  RotateCw,
   Square,
   TriangleAlert,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import StatusBadge from "../components/common/StatusBadge";
 import Scoreline from "../components/common/Scoreline";
 import TierMark from "../components/common/TierMark";
 import BTopBar from "../components/layout/BTopBar";
+import InlineError from "../components/states/InlineError";
 import NoData from "../components/states/NoData";
 import { describeApiError, describeStreamError } from "../lib/apiErrors";
 import type { EvaluationResult } from "../api/types";
@@ -81,7 +83,7 @@ export default function LivePage() {
  */
 function LatestRunGate() {
   const navigate = useNavigate();
-  const { data: runs, isLoading } = useRuns();
+  const { data: runs, isLoading, isError, error, refetch } = useRuns();
 
   const activeRun = useMemo(
     () =>
@@ -103,30 +105,39 @@ function LatestRunGate() {
     <div className="flex h-full flex-col">
       <BTopBar path="live/latest" />
       <div className="flex flex-1 items-center justify-center bg-el-canvas p-[18px]">
-        <div
-          className={`${CARD_CLASS} px-[28px] py-[24px] text-center`}
-          data-testid="live-idle-card"
-        >
-          {resolving ? (
-            <div className="text-xs text-el-muted">
-              Resolving the latest run…
-            </div>
-          ) : (
-            <>
+        {!resolving && isError ? (
+          <InlineError
+            message="Couldn't load runs."
+            error={error}
+            onRetry={() => void refetch?.()}
+            className="max-w-lg"
+          />
+        ) : (
+          <div
+            className={`${CARD_CLASS} px-[28px] py-[24px] text-center`}
+            data-testid="live-idle-card"
+          >
+            {resolving ? (
               <div className="text-xs text-el-muted">
-                No active run — start one from a workflow.
+                Resolving the latest run…
               </div>
-              <Link
-                to="/workflows"
-                aria-label="Go to workflows"
-                data-testid="live-idle-workflows-link"
-                className="focus-ring mt-3 inline-flex min-h-9 items-center rounded-md px-2 text-xs font-semibold text-el-ink underline underline-offset-2 hover:text-el-accent-strong"
-              >
-                Go to workflows →
-              </Link>
-            </>
-          )}
-        </div>
+            ) : (
+              <>
+                <div className="text-xs text-el-muted">
+                  No active run — start one from a workflow.
+                </div>
+                <Link
+                  to="/workflows"
+                  aria-label="Go to workflows"
+                  data-testid="live-idle-workflows-link"
+                  className="focus-ring mt-3 inline-flex min-h-9 items-center rounded-md px-2 text-xs font-semibold text-el-ink underline underline-offset-2 hover:text-el-accent-strong"
+                >
+                  Go to workflows →
+                </Link>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -141,6 +152,9 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
     evaluation,
     error,
     errorKind,
+    reconnecting,
+    reconnectAttempt,
+    maxReconnectAttempts,
     reconnect,
   } = useWorkflowStream(
     runId ?? null
@@ -152,7 +166,13 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
     workflowName?.type === "workflow_start"
       ? workflowName.workflow_name
       : inferredName;
-  const { data: dag, isLoading: dagLoading } = useWorkflowDAG(wfName);
+  const {
+    data: dag,
+    isLoading: dagLoading,
+    isError: dagIsError,
+    error: dagError,
+    refetch: refetchDag,
+  } = useWorkflowDAG(wfName);
 
   const edgeCounts = useMemo(() => liveEdgeCounts(dag, events), [dag, events]);
 
@@ -269,6 +289,23 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
           Scoring the workflow output…
         </div>
       )}
+      {reconnecting && !streamError && isActive && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="stream-reconnecting-banner"
+          className="flex items-center gap-2 border-b border-el-warning bg-el-warning-soft px-4 py-2 text-xs text-el-warning"
+        >
+          <RotateCw
+            aria-hidden="true"
+            className="size-3.5 flex-none animate-spin motion-reduce:animate-none"
+          />
+          <span>
+            Live stream disconnected — reconnecting (attempt {reconnectAttempt ?? 1} of{" "}
+            {maxReconnectAttempts ?? 5})…
+          </span>
+        </div>
+      )}
       {streamError && (
         <StreamErrorBanner
           streamError={streamError}
@@ -353,6 +390,15 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
                 ) : dagLoading && wfName ? (
                   <div className="flex h-full items-center justify-center">
                     <div className="h-32 w-full max-w-sm animate-pulse rounded-none bg-el-subtle motion-reduce:animate-none" />
+                  </div>
+                ) : dagIsError ? (
+                  <div className="flex h-full items-center justify-center px-4">
+                    <InlineError
+                      message="Couldn't load the workflow graph."
+                      error={dagError}
+                      onRetry={() => void refetchDag?.()}
+                      className="max-w-lg"
+                    />
                   </div>
                 ) : (
                   <div className="flex h-full items-center justify-center text-xs text-el-muted">
@@ -474,7 +520,8 @@ function ActiveStepCard({
       </div>
 
       <div
-        className="mt-[14px] min-h-[96px] whitespace-pre-wrap wrap-break-word rounded-md border border-el-divider-soft bg-el-canvas p-[12px_13px] font-mono text-micro leading-[1.6] text-el-secondary"
+        data-testid="active-step-output"
+        className="mt-[14px] max-h-[320px] min-h-[96px] overflow-y-auto whitespace-pre-wrap wrap-break-word rounded-md border border-el-divider-soft bg-el-canvas p-[12px_13px] font-mono text-micro leading-[1.6] text-el-secondary"
       >
         {streamingText}
         {isRunning && (
