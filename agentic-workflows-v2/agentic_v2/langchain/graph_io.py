@@ -178,6 +178,10 @@ def build_task_description(step: StepConfig, resolved_inputs: dict[str, Any]) ->
     return task_description
 
 
+# Claude content blocks that carry reasoning or its signature, never an answer.
+_THINKING_BLOCK_TYPES = frozenset({"thinking", "redacted_thinking"})
+
+
 def _reasoning_fallback_text(message: AIMessage) -> str:
     """Recover a blank-content message's chain-of-thought, if it carried one."""
     extras = getattr(message, "additional_kwargs", None) or {}
@@ -241,6 +245,8 @@ def coerce_message_content_to_text(content: Any) -> str:
         parts = [coerce_message_content_to_text(item) for item in content]
         return "\n".join(part for part in parts if part and part.strip())
     if isinstance(content, dict):
+        if content.get("type") in _THINKING_BLOCK_TYPES:
+            return ""
         return _coerce_dict_content_to_text(content)
     return str(content)
 

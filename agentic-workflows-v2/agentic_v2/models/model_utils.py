@@ -15,6 +15,9 @@ is_provider_available(provider)
 is_retryable_model_error(exc)
     Heuristic: return True for transient provider / network errors.
 
+claude_accepts_sampling(model_name)
+    Return False for the Claude models that reject ``temperature``.
+
 dedupe_keep_order(items)
     Deduplicate a list of strings while preserving first-seen order.
 
@@ -32,6 +35,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -127,6 +131,32 @@ def is_provider_available(provider: str) -> bool:
 def probe_available_providers() -> dict[str, bool]:
     """Probe which LLM providers have credentials configured."""
     return {prov: is_provider_available(prov) for prov in PROVIDER_ENV_KEYS}
+
+
+# ---------------------------------------------------------------------------
+# Claude request settings
+# ---------------------------------------------------------------------------
+
+SAMPLING_PARAMS: tuple[str, ...] = ("temperature", "top_p", "top_k")
+
+# Matches both id styles: claude-3-5-haiku-20241022 and claude-haiku-4-5-20251001.
+_CLAUDE_VERSION = re.compile(r"claude-(?:[a-z]+-)?(\d+)(?:[.-](\d{1,2}))?(?=[-@:]|$)")
+_FIRST_CLAUDE_WITHOUT_SAMPLING = (4, 7)
+
+
+def claude_accepts_sampling(model_name: str) -> bool:
+    """Whether a Claude model accepts ``temperature``, ``top_p`` and ``top_k``.
+
+    Claude 4.7 and later return HTTP 400 for a non-default value:
+    https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration
+    An id with no readable version is treated as newer, because leaving these
+    settings out is valid on every Claude model.
+    """
+    match = _CLAUDE_VERSION.match(model_name)
+    if match is None:
+        return False
+    version = (int(match.group(1)), int(match.group(2) or 0))
+    return version < _FIRST_CLAUDE_WITHOUT_SAMPLING
 
 
 # ---------------------------------------------------------------------------
