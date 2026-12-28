@@ -1448,10 +1448,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#model-router" class="md-nav__link">
+  <a href="#model-router-playground-and-settings" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Model Router
+        Model Router, Playground, and Settings
       
     </span>
   </a>
@@ -3078,10 +3078,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#model-router" class="md-nav__link">
+  <a href="#model-router-playground-and-settings" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Model Router
+        Model Router, Playground, and Settings
       
     </span>
   </a>
@@ -3261,15 +3261,21 @@ separate theme.</p>
 <td>URL-backed Model Router workspace</td>
 </tr>
 <tr>
+<td><code>PlaygroundPage</code></td>
+<td>Chat test for one model</td>
+</tr>
+<tr>
+<td><code>SettingsPage</code></td>
+<td>Provider endpoints, live probe, and hardware override</td>
+</tr>
+<tr>
 <td><code>NotFoundPage</code></td>
 <td>Unknown-route recovery</td>
 </tr>
 </tbody>
 </table>
-<p><code>SettingsPage</code> is a direct-component wrapper kept for tests and embedding, since
-production <code>/settings</code> redirects to the Providers tab. <code>PrototypeLabPage</code> is not
-imported by production code.</p>
-<h2 id="model-router">Model Router<a class="headerlink" href="#model-router" title="Permanent link">&para;</a></h2>
+<p><code>PrototypeLabPage</code> is not imported by production code.</p>
+<h2 id="model-router-playground-and-settings">Model Router, Playground, and Settings<a class="headerlink" href="#model-router-playground-and-settings" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
@@ -3280,7 +3286,11 @@ imported by production code.</p>
 <tbody>
 <tr>
 <td><code>ModelFinderPage</code></td>
-<td>Models, Providers, Tiers, Packs, Playground, and Hardware tabs</td>
+<td>Models, Tiers, and Packs tabs</td>
+</tr>
+<tr>
+<td><code>SettingsPage</code></td>
+<td>Providers and Hardware tabs</td>
 </tr>
 <tr>
 <td><code>ProviderPanel</code></td>
@@ -3432,7 +3442,7 @@ flows across several routes live in <code>ui/e2e/</code>.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 17:24:19 UTC">December 28, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 17:35:22 UTC">December 28, 2026</span>
   </span>
 
     

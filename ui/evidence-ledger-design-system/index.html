@@ -4247,7 +4247,7 @@
 <li><strong>Observe:</strong> Dashboard, Runs, Live execution;</li>
 <li><strong>Build:</strong> Workflows, Datasets;</li>
 <li><strong>Evaluate:</strong> Evaluations;</li>
-<li><strong>Configure:</strong> Model Router.</li>
+<li><strong>Configure:</strong> Model Router, Playground, Settings.</li>
 </ul>
 <p>The shell should be quiet, light, and persistent without framing the application in dark chrome.</p>
 <p>Desktop shell targets:</p>
@@ -4258,8 +4258,8 @@
 <li>active state: ink or orange rule, not a large colored capsule;</li>
 <li>each destination is an icon plus a sentence-case label; no decorative section numbers (01, 02, …).</li>
 </ul>
-<p>Mobile uses a compact header and a Sheet/Drawer navigation. Do not compress the full desktop navigation into unreadable icons. The implemented shell shows four primary destinations in a bottom bar plus a labeled <strong>More</strong> item that opens a Sheet listing all seven destinations (44 px rows); every destination must be reachable on mobile.</p>
-<p>Navigation has exactly seven destinations: Dashboard, Live execution, Runs, Model router, Evaluations, Workflows, Datasets. <code>/live</code> redirects to <code>/live/latest</code>; <code>/settings</code> is a legacy deep-link alias for <code>/models?tab=providers</code> and is not a separate navigation item. The palette shortcut hint is platform-aware (<code>⌘K</code> on Apple platforms, <code>Ctrl K</code> elsewhere).</p>
+<p>Mobile uses a compact header and a Sheet/Drawer navigation. Do not compress the full desktop navigation into unreadable icons. The implemented shell shows four primary destinations in a bottom bar plus a labeled <strong>More</strong> item that opens a Sheet listing all nine destinations (44 px rows); every destination must be reachable on mobile.</p>
+<p>Navigation has nine destinations: Dashboard, Live execution, Runs, Workflows, Evaluations, Datasets, Model router, Playground, Settings. <code>/live</code> redirects to <code>/live/latest</code>. Settings holds one-time setup (providers and hardware), Model router holds routing (models, tiers, packs), and Playground holds chat tests. <code>/models?tab=providers</code>, <code>?tab=hardware</code>, and <code>?tab=playground</code> redirect to those pages so saved links keep working. The palette shortcut hint is platform-aware (<code>⌘K</code> on Apple platforms, <code>Ctrl K</code> elsewhere).</p>
 <h3 id="82-page-header">8.2 Page header<a class="headerlink" href="#82-page-header" title="Permanent link">&para;</a></h3>
 <p>A page header contains:</p>
 <ol>
@@ -4736,7 +4736,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 17:24:19 UTC">December 28, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 17:35:22 UTC">December 28, 2026</span>
   </span>
 
     

@@ -1565,17 +1565,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#providers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Providers
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#tiers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1597,11 +1586,50 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#playground-and-multimodal-behavior" class="md-nav__link">
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#playground-playground" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Playground and multimodal behavior
+        Playground — /playground
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings — /settings
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Settings — /settings">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#providers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Providers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hardware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hardware
       
     </span>
   </a>
@@ -1610,17 +1638,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#settings-compatibility-settings" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Settings compatibility — /settings
-      
-    </span>
-  </a>
   
 </li>
       
@@ -3283,17 +3300,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#providers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Providers
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#tiers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3315,11 +3321,50 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#playground-and-multimodal-behavior" class="md-nav__link">
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#playground-playground" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Playground and multimodal behavior
+        Playground — /playground
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings — /settings
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Settings — /settings">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#providers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Providers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hardware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hardware
       
     </span>
   </a>
@@ -3328,17 +3373,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#settings-compatibility-settings" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Settings compatibility — /settings
-      
-    </span>
-  </a>
   
 </li>
       
@@ -3486,10 +3520,6 @@ because no persistence contract exists for it.</p>
 <td>Catalog discovery, availability, search, filters</td>
 </tr>
 <tr>
-<td><code>providers</code></td>
-<td>Provider endpoints and safe operational probes</td>
-</tr>
-<tr>
 <td><code>tiers</code></td>
 <td>Ordered fallbacks, capability metadata, dry-run route</td>
 </tr>
@@ -3497,27 +3527,10 @@ because no persistence contract exists for it.</p>
 <td><code>packs</code></td>
 <td>Immutable named routing policy lifecycle</td>
 </tr>
-<tr>
-<td><code>playground</code></td>
-<td>Streaming text/image chat</td>
-</tr>
-<tr>
-<td><code>hardware</code></td>
-<td>Hardware fit and operator override</td>
-</tr>
 </tbody>
 </table>
-<p>The default finder keeps a responsive summary card for every provider that the
-backend reports, including providers with zero models or a missing key. Detailed
-model groups remain collapsed and searchable below the cards, so large live
-catalogs such as OpenRouter stay navigable without hiding any supported backend.</p>
-<h3 id="providers">Providers<a class="headerlink" href="#providers" title="Permanent link">&para;</a></h3>
-<p>You can create or edit a provider with a stable identifier, a provider type, an
-HTTP(S) base URL, and an optional environment-variable <strong>name</strong>. Secret values
-are never accepted or returned. You can probe, disable, re-enable, and
-delete a provider with explicit confirmation. Probe results include the
-classified outcome, latency, timestamp, and model count without leaking
-credentials.</p>
+<p>The finder ranks local models by how well they fit this machine, and one line
+shows the detected hardware with a link to change it in Settings.</p>
 <h3 id="tiers">Tiers<a class="headerlink" href="#tiers" title="Permanent link">&para;</a></h3>
 <p>You can reorder models with pointer or keyboard controls, reset them to the
 defaults, and edit the known capability metadata. A dry run selects a tier or
@@ -3530,16 +3543,31 @@ validated, activated globally, duplicated, exported or imported, and bound to or
 unbound from a workflow. Archiving requires dependency disclosure and
 confirmation, and archived versions remain available to historical run
 provenance.</p>
-<h3 id="playground-and-multimodal-behavior">Playground and multimodal behavior<a class="headerlink" href="#playground-and-multimodal-behavior" title="Permanent link">&para;</a></h3>
-<p>The playground uses the real <code>POST /api/chat</code> SSE endpoint, and a message can
-contain ordered text and local image parts. You can preview and remove up to four
-images before sending, and image output renders alongside text when the backend
+<h2 id="playground-playground">Playground — <code>/playground</code><a class="headerlink" href="#playground-playground" title="Permanent link">&para;</a></h2>
+<p><code>?model=&lt;id&gt;</code> selects the model to test. The playground uses the real
+<code>POST /api/chat</code> SSE endpoint, and a message can contain ordered text and local
+image parts. You can preview and remove up to four images before sending, and image output renders alongside text when the backend
 validates it. Stop aborts the current request, while Clear resets only the
 conversation. The image limits and the wire format are in
 <a href="../api-integration/#chat-and-multimodal-wire-format">UI API integration</a>.</p>
-<h2 id="settings-compatibility-settings">Settings compatibility — <code>/settings</code><a class="headerlink" href="#settings-compatibility-settings" title="Permanent link">&para;</a></h2>
-<p>This path redirects to <code>/models?tab=providers</code>. There is no separate settings
-information architecture.</p>
+<h2 id="settings-settings">Settings — <code>/settings</code><a class="headerlink" href="#settings-settings" title="Permanent link">&para;</a></h2>
+<p>Settings holds setup that you do once per environment, in two tabs. The old
+<code>/models?tab=providers</code>, <code>?tab=hardware</code>, and <code>?tab=playground</code> links redirect to
+the matching page.</p>
+<h3 id="providers">Providers<a class="headerlink" href="#providers" title="Permanent link">&para;</a></h3>
+<p>You can create or edit a provider with a stable identifier, a provider type, an
+HTTP(S) base URL, and an optional environment-variable <strong>name</strong>. Secret values
+are never accepted or returned. You can probe, disable, re-enable, and
+delete a provider with explicit confirmation. Probe results include the
+classified outcome, latency, timestamp, and model count without leaking
+credentials.</p>
+<p>The tab also shows a card for every provider that the backend reports, including
+providers with zero models or a missing key. Model groups stay collapsed and
+searchable below the cards, so a large live catalog such as OpenRouter stays easy
+to browse. Open any model in the playground from its row.</p>
+<h3 id="hardware">Hardware<a class="headerlink" href="#hardware" title="Permanent link">&para;</a></h3>
+<p>This tab shows the detected memory, CPU, and accelerators. An override changes
+only how the finder ranks local models, not routing.</p>
 <h2 id="responsive-behavior">Responsive behavior<a class="headerlink" href="#responsive-behavior" title="Permanent link">&para;</a></h2>
 <p>At desktop widths, the left evidence index remains visible. On smaller screens it
 becomes a five-item bottom navigation bar, and wide tables and canvases keep
@@ -3574,7 +3602,7 @@ in
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 17:24:19 UTC">December 28, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 17:35:22 UTC">December 28, 2026</span>
   </span>
 
     
