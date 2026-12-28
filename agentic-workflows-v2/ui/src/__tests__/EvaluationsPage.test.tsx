@@ -246,7 +246,50 @@ describe("EvaluationsPage", () => {
     );
   });
 
-  it("compares two picked runs head-to-head from the compare band", async () => {
+  it("renders Scorecard and Recent evaluations above the tabbed actions band", () => {
+    mockUseRuns.mockReturnValue({
+      isLoading: false,
+      data: [SCORED_RUN, UNSCORED_RUN],
+    });
+
+    renderPage();
+
+    const scorecard = screen.getByRole("region", { name: "scorecard" });
+    const recent = screen.getByRole("region", { name: "recent evaluations" });
+    const actions = screen.getByRole("region", { name: "evaluation actions" });
+
+    expect(
+      scorecard.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      recent.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it("filters runs past index 8 by workflow name or run ID without showing raw filenames", () => {
+    const manyRuns = Array.from({ length: 12 }, (_, idx) => ({
+      filename: `raw_log_file_${idx}.json`,
+      run_id: `abcdef${idx}`,
+      workflow_name: idx === 10 ? "deep_audit_flow" : "standard_flow",
+      status: "success",
+      evaluation_score: null,
+      evaluation_grade: null,
+      step_count: 2,
+      start_time: "2026-04-11T12:00:00Z",
+    }));
+    mockUseRuns.mockReturnValue({ isLoading: false, data: manyRuns });
+
+    renderPage();
+
+    const search = screen.getByLabelText("Search runs by workflow or ID");
+    fireEvent.change(search, { target: { value: "deep_audit" } });
+
+    const matchButton = screen.getByRole("button", { name: /deep_audit_flow/i });
+    expect(matchButton).toBeInTheDocument();
+    expect(matchButton).not.toHaveTextContent("raw_log_file_10.json");
+  });
+
+  it("compares two picked runs head-to-head from the Compare runs tab", async () => {
     mockUseRuns.mockReturnValue({
       isLoading: false,
       data: [SCORED_RUN, UNSCORED_RUN],
@@ -280,19 +323,19 @@ describe("EvaluationsPage", () => {
 
     renderPage();
 
-    // The compare band renders alongside the evaluate band.
-    expect(
-      screen.getByRole("region", { name: "compare runs" })
-    ).toBeInTheDocument();
+    // Switch to the Compare runs tab in the compact actions band.
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Compare runs" }), {
+      button: 0,
+    });
 
     const compareButton = screen.getByRole("button", { name: "Compare runs" });
     expect(compareButton).toBeDisabled();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "pick run-1.json for candidate A" })
+      screen.getByRole("button", { name: /review_flow.*run-1.*for candidate A/i })
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "pick run-2.json for candidate B" })
+      screen.getByRole("button", { name: /draft_flow.*run-2.*for candidate B/i })
     );
     expect(compareButton).toBeEnabled();
     fireEvent.click(compareButton);

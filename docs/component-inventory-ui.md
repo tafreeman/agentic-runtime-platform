@@ -17,7 +17,7 @@ fidelity, accessibility, or performance. For the stack and the routes, see
 | `AppErrorBoundary` | Last-resort render failure with safe recovery |
 | `Sidebar` | Desktop evidence index and mobile bottom navigation |
 | `ConsoleHeader` | Current section and path, health and search affordances |
-| `CliStrip` | Intentionally dark command and status strip |
+| `CliStrip` | Copyable `agentic` command for the current view, hidden where none exists |
 | `BTopBar` | Compact breadcrumb and action band kept as a specialized route header |
 
 `BTopBar`, CLI text, and identifiers stay monospace because they show machine
