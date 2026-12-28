@@ -3026,8 +3026,7 @@ function per provider, aggregated by <code>discover_cloud_models()</code> and me
 <code>enumerate_known_models()</code> via <code>_merge_cloud_models()</code>. Each provider is probed
 <strong>only when its key env var is set</strong> (no key → no network call):</p>
 <ul>
-<li><strong>OpenAI</strong> (<code>openai:</code>) — <code>GET {base}/models</code>, <code>Authorization: Bearer
-  $OPENAI_API_KEY</code>. <code>OPENAI_BASE_URL</code> / <code>OPENAI_API_BASE</code> honored for
+<li><strong>OpenAI</strong> (<code>openai:</code>) — <code>GET {base}/models</code>, <code>Authorization: Bearer $OPENAI_API_KEY</code>. <code>OPENAI_BASE_URL</code> / <code>OPENAI_API_BASE</code> honored for
   proxies/Azure; <code>OPENAI_ORG_ID</code> forwarded.</li>
 <li><strong>Anthropic</strong> (<code>anthropic:</code>) — <code>GET https://api.anthropic.com/v1/models</code>,
   <code>x-api-key</code> + <code>anthropic-version</code> headers.</li>

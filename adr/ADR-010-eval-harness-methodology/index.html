@@ -3416,8 +3416,7 @@ adaptive test log parsing.</p>
 </span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>Diff (truncated to {max_tokens} tokens):
 </span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>{diff}
 </span></code></pre></div>
-<p>Supports both local paths and GitHub URLs. For URLs: <code>git clone --bare &lt;url&gt;
-/tmp/eval-repo-{uuid}</code> then proceeds as local.</p>
+<p>Supports both local paths and GitHub URLs. For URLs: <code>git clone --bare &lt;url&gt; /tmp/eval-repo-{uuid}</code> then proceeds as local.</p>
 <h3 id="42-sandbox-isolation-via-git-worktree-not-docker">4.2 Sandbox Isolation via git worktree (not Docker)<a class="headerlink" href="#42-sandbox-isolation-via-git-worktree-not-docker" title="Permanent link">&para;</a></h3>
 <p><strong><code>SandboxManager</code></strong> creates one git worktree at the pre-commit state:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>git worktree add /tmp/eval-{uuid} &lt;sha&gt;~1   # isolate at pre-task state

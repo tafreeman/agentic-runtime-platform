@@ -3394,8 +3394,7 @@ that do not exist):</p>
   <code>InMemoryVectorStore</code>.</li>
 <li><strong>No CI job installs the <code>rag</code> extra.</strong> <code>ci.yml</code> installs
   <code>[dev,server,mcp,langchain,tracing]</code> (plus <code>ek</code> in one job) and
-  <code>windows-workflows-ci.yml</code> runs <code>uv sync --frozen --extra dev --extra server
-  --extra langchain</code>. <code>litellm</code> and <code>lancedb</code> are therefore absent everywhere in
+  <code>windows-workflows-ci.yml</code> runs <code>uv sync --frozen --extra dev --extra server --extra langchain</code>. <code>litellm</code> and <code>lancedb</code> are therefore absent everywhere in
   CI, so <code>LiteLLMEmbedder</code> and <code>LanceDBVectorStore</code> are exercised <strong>only against
   fakes</strong>. No automated test anywhere makes a live embedding call. See
   <a href="../../KNOWN_LIMITATIONS/"><code>KNOWN_LIMITATIONS.md</code> §4.6</a>.</li>

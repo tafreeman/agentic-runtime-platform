@@ -3030,8 +3030,7 @@ UI-managed settings.</p>
    entries (base URL + <strong>the name of</strong> the credential env var, never the
    secret), tier rerank overrides, and model capability tags. Routing
    consumes tier overrides between the env-var pin and the probed default:
-   <code>model_override &gt; AGENTIC_MODEL_TIER_{n} &gt; UI override &gt; probed default &gt;
-   registry chain</code>. Rationale: a UI edit should never silently beat an
+   <code>model_override &gt; AGENTIC_MODEL_TIER_{n} &gt; UI override &gt; probed default &gt; registry chain</code>. Rationale: a UI edit should never silently beat an
    explicit deployment pin.</p>
 </li>
 <li>

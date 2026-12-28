@@ -3017,8 +3017,7 @@ surfaced two problems with that transport:</p>
    guessing from a <code>:cloud</code> / <code>-cloud</code> name suffix.</li>
 </ol>
 <p>Cloud access has two documented forms: <code>ollama signin</code> (local server proxies to
-ollama.com transparently) or an API key (<code>OLLAMA_API_KEY</code>, <code>Authorization:
-Bearer</code>, against <code>https://ollama.com/api</code>). An Ollama Pro plan raises cloud rate
+ollama.com transparently) or an API key (<code>OLLAMA_API_KEY</code>, <code>Authorization: Bearer</code>, against <code>https://ollama.com/api</code>). An Ollama Pro plan raises cloud rate
 limits but does not, by itself, expose the catalog to a headless probe.</p>
 <h2 id="decision">Decision<a class="headerlink" href="#decision" title="Permanent link">&para;</a></h2>
 <p>Add a dedicated best-effort discovery module, <code>agentic_v2/models/ollama_discovery.py</code>,
@@ -3030,8 +3029,7 @@ that reads the <strong>raw</strong> Ollama REST API over <code>httpx</code> (not
 <li><code>GET https://ollama.com/api/tags</code> with a bearer token — the hosted cloud
   catalog, <strong>only when <code>OLLAMA_API_KEY</code> is set</strong> (no key → no network call).</li>
 </ul>
-<p>It returns <code>OllamaModelInfo(id, name, cloud, capabilities, running, size,
-remote_host)</code> records, de-duplicated local-first. Cloud is classified by
+<p>It returns <code>OllamaModelInfo(id, name, cloud, capabilities, running, size, remote_host)</code> records, de-duplicated local-first. Cloud is classified by
 <code>remote_host</code> / <code>remote_model</code> first, falling back to the <code>:cloud</code> / <code>-cloud</code>
 suffix; models from the hosted endpoint are always <code>cloud=True</code>.</p>
 <p><code>enumerate_known_models()</code> merges these records into the probe output: catalog

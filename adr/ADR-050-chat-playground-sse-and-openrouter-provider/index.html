@@ -3001,8 +3001,7 @@
 <p><strong>Status:</strong> Accepted
 <strong>Date:</strong> 2026-07-12
 <strong>Related:</strong> <code>agentic_v2/contracts/chat.py</code> (new — <code>ChatRequest</code>,
-<code>ChatStreamEvent</code>), <code>agentic_v2/server/routes/chat.py</code> (new — <code>POST
-/api/chat</code>), <code>agentic_v2/langchain/model_builders.py</code>
+<code>ChatStreamEvent</code>), <code>agentic_v2/server/routes/chat.py</code> (new — <code>POST /api/chat</code>), <code>agentic_v2/langchain/model_builders.py</code>
 (<code>build_openrouter_model</code>), <code>agentic_v2/models/backends_cloud.py</code>
 (<code>OpenRouterBackend</code>), <code>agentic_v2/models/cloud_discovery.py</code> (OpenRouter
 discovery), <code>ui/src/pages/ModelFinderPage.tsx</code> (playground tab). ADR-014
@@ -3029,8 +3028,7 @@ and building it against OpenRouter gives it real breadth from day one.</p>
 <h2 id="decision">Decision<a class="headerlink" href="#decision" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Wire contract.</strong> Add <code>POST /api/chat</code> backed by
-  <code>agentic_v2/contracts/chat.py</code>: <code>ChatRequest {model: &lt;full prefixed id&gt;,
-  messages: [{role, content}], temperature=0.2}</code> and a streamed
+  <code>agentic_v2/contracts/chat.py</code>: <code>ChatRequest {model: &lt;full prefixed id&gt;, messages: [{role, content}], temperature=0.2}</code> and a streamed
   discriminated-union <code>ChatStreamEvent</code>: <code>token {delta}</code> | <code>done {model}</code>
   | <code>error {message, category}</code>. Both join the ADR-014 drift pipeline as
   a fourth generated pair — <code>scripts/generate_ts_types.py</code> and

@@ -3192,9 +3192,7 @@ of LLM execution that share no contracts.</p>
 </table>
 <p>So each layer independently reimplements provider abstraction, retry/backoff, token
 budgeting, and JSON/structured extraction. Crucially, the runtime's <em>real</em> call primitive
-is <code>complete_chat(messages, tools) -&gt; dict</code> — whose payload (<code>content, tool_calls,
-finish_reason, usage</code>) is structurally ExecutionKit's <code>LLMResponse</code>. The <code>model, prompt -&gt;
-str</code> form is a thin convenience wrapper, and backend-level streaming and token-counting are
+is <code>complete_chat(messages, tools) -&gt; dict</code> — whose payload (<code>content, tool_calls, finish_reason, usage</code>) is structurally ExecutionKit's <code>LLMResponse</code>. The <code>model, prompt -&gt; str</code> form is a thin convenience wrapper, and backend-level streaming and token-counting are
 non-functional fallbacks (single-chunk yield; <code>len//4</code> estimate). The two contracts are
 therefore <strong>much closer than the prompt-based path suggests</strong> — the seam is essentially a
 field map, not a redesign. Two further wrinkles compound the duplication: <code>LLMClientWrapper</code>

@@ -3365,8 +3365,7 @@ package index entry), so:</p>
   rubric/criterion scoring and workflow execution wrapping only, not dataset
   loading.</li>
 <li><strong><code>LLMClientProtocol</code> does not move.</strong> <code>agentic_v2_eval.interfaces.LLMClientProtocol</code>
-  is a small, ARP-consumed structural protocol (<code>generate_text(model_name,
-  prompt, temperature, max_tokens, **kwargs) -&gt; str</code>) that predates and is
+  is a small, ARP-consumed structural protocol (<code>generate_text(model_name, prompt, temperature, max_tokens, **kwargs) -&gt; str</code>) that predates and is
   independent of evalkit's typed contracts (<code>EvalSample</code>,
   <code>NormalizedExecutionResult</code>, etc.) — it is a synchronous, string-in/string-out
   LLM-call shape, not an evaluation contract. It is <strong>not</strong> an ARP-internal
@@ -3385,8 +3384,7 @@ package index entry), so:</p>
   path changes behavior. The bridge is exercised only by its own tests until
   Slice C.</li>
 <li><strong>Score parity is exact, not approximate, for the ported aggregation.</strong>
-  <code>evalkit_bridge.score_criteria</code> reproduces <code>agentic_v2_eval.scorer.Scorer.score(...)
-  .weighted_score</code> bit-for-bit (verified against the legacy <code>Scorer</code> across
+  <code>evalkit_bridge.score_criteria</code> reproduces <code>agentic_v2_eval.scorer.Scorer.score(...) .weighted_score</code> bit-for-bit (verified against the legacy <code>Scorer</code> across
   every ARP rubric YAML that defines <code>criteria</code>, including missing-criterion,
   zero-weight-criterion, and out-of-range-value edge cases). This required
   computing the weighted mean directly from the converted <code>Rubric</code>'s
@@ -3415,8 +3413,7 @@ package index entry), so:</p>
   approach for the same reason; this repo's own history favors slices over
   big-bang migrations.</li>
 <li><strong>Wire <code>step_scoring.py</code> directly to evalkit in this slice (skip the
-  bridge)</strong> — rejected: <code>step_scoring.py</code>'s <code>Scorer(rubric_data).score(scores)
-  .weighted_score</code> call site is small and stable; rewriting it to speak
+  bridge)</strong> — rejected: <code>step_scoring.py</code>'s <code>Scorer(rubric_data).score(scores) .weighted_score</code> call site is small and stable; rewriting it to speak
   evalkit's richer, execution-result-shaped grading API directly (rather than
   through an adapter) would spread evalkit-specific object construction
   through scoring call sites instead of concentrating it in one bridge

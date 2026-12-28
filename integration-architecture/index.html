@@ -3417,8 +3417,7 @@ two modules.</p>
 </tbody>
 </table>
 <h2 id="eval-imports-from-tools">Eval imports from Tools<a class="headerlink" href="#eval-imports-from-tools" title="Permanent link">&para;</a></h2>
-<p><code>agentic-v2-eval</code> declares <code>agentic-runtime-tools</code> as a dependency (<code>dependencies =
-["pyyaml&gt;=6.0", "agentic-runtime-tools"]</code>) but imports it lazily, so you can
+<p><code>agentic-v2-eval</code> declares <code>agentic-runtime-tools</code> as a dependency (<code>dependencies = ["pyyaml&gt;=6.0", "agentic-runtime-tools"]</code>) but imports it lazily, so you can
 import the evaluation package even where the tools package is not on <code>sys.path</code>.</p>
 <ul>
 <li><code>agentic_v2_eval/adapters/llm_client.py</code>: <code>LLMClientAdapter</code> imports

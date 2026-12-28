@@ -3435,8 +3435,7 @@ determines what happens to the request:</p>
   <code>{"detail": "Internal sanitization error"}</code>. <code>AGENTIC_SANITIZER_FAIL_OPEN=1</code>
   restores legacy pass-through; do not use it in production.</li>
 <li><strong>Not initialized.</strong> If <code>app.state.sanitization</code> is missing, the middleware
-  returns <code>503</code> <code>{"detail": "Service unavailable: sanitization layer not
-  initialized"}</code> (or passes through when fail-open is set).</li>
+  returns <code>503</code> <code>{"detail": "Service unavailable: sanitization layer not initialized"}</code> (or passes through when fail-open is set).</li>
 <li><strong>Bad bodies.</strong> A <code>UnicodeDecodeError</code> or <code>json.JSONDecodeError</code> returns <code>400</code>
   <code>{"detail": "Malformed request body"}</code>.</li>
 <li><strong>Extra check on <code>/api/run</code>.</strong> The handler's <code>_sanitize_inputs()</code> re-runs

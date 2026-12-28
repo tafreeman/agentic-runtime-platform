@@ -3104,8 +3104,7 @@ migration window, and there are none to protect. (Contrast ADR-031, where
 the LangGraph adapter got a <code>DeprecationWarning</code> period because it had real
 import-time consumers to warn before removal.)</p>
 <p>This was executed on this branch (<code>rag_removal</code>) in a single commit,
-<code>9db6129f</code> (<code>refactor(rag): remove the agentic_v2.rag package, CLI, tests,
-and CI job</code>). Full removal scope:</p>
+<code>9db6129f</code> (<code>refactor(rag): remove the agentic_v2.rag package, CLI, tests, and CI job</code>). Full removal scope:</p>
 <ul>
 <li><strong>The <code>agentic_v2/rag/</code> package</strong> — seventeen modules: <code>__init__.py</code>,
   <code>chunking.py</code>, <code>config.py</code>, <code>context_assembly.py</code>, <code>contracts.py</code>,
@@ -3192,8 +3191,7 @@ ADR-016), and are updated to point here rather than rewritten.</p>
   choice remade here. ARP and groundkit are peers under the portfolio's
   composition rules, not a library-and-consumer pair.</li>
 <li><strong>Leave the <code>rag-extra-tests</code> CI job in place, pointing at a deleted
-  package.</strong> Rejected: it would fail immediately (<code>pip install -e
-  "agentic-workflows-v2/[dev,rag]"</code> has nothing to install) and, being
+  package.</strong> Rejected: it would fail immediately (<code>pip install -e "agentic-workflows-v2/[dev,rag]"</code> has nothing to install) and, being
   <code>continue-on-error</code>, would report green while proving nothing.</li>
 </ul>
 <hr />

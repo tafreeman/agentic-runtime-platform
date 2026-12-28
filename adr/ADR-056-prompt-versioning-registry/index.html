@@ -3010,8 +3010,7 @@
 <p><code>LLMJudge.__init__</code> carried <code>prompt_version: str = "judge-v1"</code> as a
 constructor default. That string flows into
 <code>JudgeEvaluationResult.prompt_version</code>, <code>to_payload()["prompt_version"]</code>,
-and the deterministic shuffle seed (<code>_stable_seed(candidate_output,
-expected_output, self.prompt_version)</code>). It never changed on its own: the
+and the deterministic shuffle seed (<code>_stable_seed(candidate_output, expected_output, self.prompt_version)</code>). It never changed on its own: the
 judge prompt is assembled by <code>_build_prompt</code> (an f-string in
 <code>agentic_v2/scoring/judge.py</code>, previously inline at roughly lines
 559-568), and nothing tied the literal <code>"judge-v1"</code> tag to that prompt's
@@ -3063,8 +3062,7 @@ prompt content:</p>
   UTF-8 bytes. A CRLF checkout of the exact same logical prompt produces
   an identical fingerprint to an LF checkout; an actual content edit
   always changes it.</li>
-<li><strong><code>PromptRegistry</code></strong> -- <code>register_inline(name, text, *,
-  declared_version)</code> and <code>register_file(name, path, *, declared_version)</code>
+<li><strong><code>PromptRegistry</code></strong> -- <code>register_inline(name, text, *, declared_version)</code> and <code>register_file(name, path, *, declared_version)</code>
   both normalize-then-hash and return the frozen record; <code>get</code>/<code>get_or_none</code>/
   <code>text</code>/<code>records</code>/<code>names</code> are the read surface. <code>records()</code> returns an
   immutable tuple snapshot.</li>
@@ -3094,8 +3092,7 @@ prompt content:</p>
     <code>declared_version="judge-v1"</code>) in a registry <strong>dedicated to the
     judge module</strong>, not the shared <code>default_registry()</code> -- keeping the
     default registry's name set exactly the 7 personas.
-    <code>LLMJudge.__init__</code>'s <code>prompt_version</code> parameter becomes <code>str | None
-    = None</code>; <code>None</code> resolves to the registered <code>qualified_version</code>
+    <code>LLMJudge.__init__</code>'s <code>prompt_version</code> parameter becomes <code>str | None = None</code>; <code>None</code> resolves to the registered <code>qualified_version</code>
     (<code>"judge-v1@&lt;8-hex&gt;"</code>). A caller that passes an explicit
     <code>prompt_version</code> still gets that literal back verbatim -- the three
     existing explicit-override test sites keep passing unchanged.</li>

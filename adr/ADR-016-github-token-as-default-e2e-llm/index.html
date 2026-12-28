@@ -3118,8 +3118,7 @@ in <code>model_registry.yaml</code> as <code>deprecated</code>, <code>tiers: []<
 <code>gh:</code> builder, discovery and <code>GITHUB_TOKEN</code> gate are still in place, so an
 explicit <code>gh:</code> id builds and then fails at the network.</p>
 <p><code>docs/adr/ADR-INDEX.md</code> reflects this status change. A separate,
-unrelated stale claim was also found while investigating this: <code>docs/
-architecture-runtime.md</code>'s environment-variable table still describes
+unrelated stale claim was also found while investigating this: <code>docs/ architecture-runtime.md</code>'s environment-variable table still describes
 <code>GITHUB_TOKEN</code> as the "default E2E LLM provider" — flagged for a follow-up
 fix, not corrected in this change. (Corrected 2026-10-12, with the update
 above.)</p>

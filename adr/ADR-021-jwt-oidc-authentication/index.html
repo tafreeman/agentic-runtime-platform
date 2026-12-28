@@ -3028,8 +3028,7 @@ verification as a controlled fallback. When OIDC is disabled, the existing
 </ul>
 <p>JWKS responses are cached in-process for a short TTL. If JWKS refresh fails and
 a cached key set exists, the verifier continues using the cached keys. If no
-JWKS is available, JWT authentication fails closed with <code>503 Authentication
-provider unavailable</code>; the legacy API-key fallback still works when configured.</p>
+JWKS is available, JWT authentication fails closed with <code>503 Authentication provider unavailable</code>; the legacy API-key fallback still works when configured.</p>
 <p>The middleware stores only safe actor metadata on <code>request.state.auth_actor</code>
 and logs path/IP/reason-class details without logging raw tokens or full claims.</p>
 <h2 id="alternatives-considered">Alternatives Considered<a class="headerlink" href="#alternatives-considered" title="Permanent link">&para;</a></h2>

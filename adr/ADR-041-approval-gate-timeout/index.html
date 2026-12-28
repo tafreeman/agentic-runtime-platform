@@ -3028,9 +3028,7 @@ timeout</strong> — the same posture as a missing provider.</p>
 <li><strong>Default <code>1800.0</code> (30 minutes).</strong> Generous for a human approver, but bounds a
   truly hung provider. A non-positive value (<code>&lt;= 0</code>) disables the bound and
   restores the prior wait-forever behavior for callers who deliberately want it.</li>
-<li>On <code>TimeoutError</code>, return <code>ApprovalOutcome(allowed=False,
-  decision=DENIED, error_message="… timed out after Ns waiting for &lt;provider&gt;
-  (fail-closed)")</code> and log at WARNING. The tool is never executed.</li>
+<li>On <code>TimeoutError</code>, return <code>ApprovalOutcome(allowed=False, decision=DENIED, error_message="… timed out after Ns waiting for &lt;provider&gt; (fail-closed)")</code> and log at WARNING. The tool is never executed.</li>
 </ul>
 <p><strong>Why a bounded default rather than opt-in (0):</strong> the whole point of the change
 is to remove an indefinite block, so an opt-in default would leave the hazard in

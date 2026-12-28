@@ -3067,8 +3067,7 @@ first use, none of this can break an existing caller.</p>
 accepted and ignored with one debug log per instance — raising would make the
 backend undispatchable through <code>MultiBackend</code>, which always passes one. Tool
 schemas raise instead: the Agent SDK executes its own tools rather than returning
-tool calls for the runtime's registry to run, and a response with <code>tool_calls:
-None</code> would read to a caller as "the model chose not to call a tool".</p>
+tool calls for the runtime's registry to run, and a response with <code>tool_calls: None</code> would read to a caller as "the model chose not to call a tool".</p>
 <p><strong>Keep the extra out of the default install and close the skip blind spot.</strong> CI
 installs <code>dev,server,mcp,langchain,tracing</code>, never <code>claude</code>, so the tests
 <code>importorskip</code> everywhere else — the exact failure mode that let an ADR-047
