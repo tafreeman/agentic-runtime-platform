@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -15,6 +16,7 @@ from agentic_v2.core.tenant import TenantContext, get_tenant_context
 from agentic_v2.engine.dag import DAG
 from agentic_v2.engine.dag_executor import DAGExecutor
 from agentic_v2.engine.step import StepDefinition
+from agentic_v2.governance.approval import evaluate_tool_approval
 from agentic_v2.server import execution
 from agentic_v2.server.app import create_app
 from agentic_v2.server.lifespan import lifespan
@@ -186,7 +188,9 @@ def test_cancel_route_active_idempotent_conflict_and_cross_tenant(
     async def capture_audit(_request: Any, event_type: str, **kwargs: Any) -> None:
         audit_events.append((event_type, kwargs))
 
-    monkeypatch.setattr("agentic_v2.server.audit_log.audit_request_event", capture_audit)
+    monkeypatch.setattr(
+        "agentic_v2.server.audit_log.audit_request_event", capture_audit
+    )
 
     # Pre-persist terminal runs for tenant-a and tenant-b.
     _persist_run(tenant_dirs["tenant-a"], run_id="done-run", status=StepStatus.SUCCESS)
@@ -194,7 +198,9 @@ def test_cancel_route_active_idempotent_conflict_and_cross_tenant(
     _persist_run(
         tenant_dirs["tenant-a"], run_id="already-cancelled", status=StepStatus.CANCELLED
     )
-    _persist_run(tenant_dirs["tenant-b"], run_id="other-tenant-run", status=StepStatus.SUCCESS)
+    _persist_run(
+        tenant_dirs["tenant-b"], run_id="other-tenant-run", status=StepStatus.SUCCESS
+    )
 
     active_tenant = {"id": "tenant-a"}
 
@@ -274,6 +280,112 @@ def test_cancel_route_active_idempotent_conflict_and_cross_tenant(
 # ---------------------------------------------------------------------------
 # Cooperative cancellation integration tests (LangChain + Native DAG)
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_stopped_run_denies_tool_calls_still_running_on_a_worker_thread() -> None:
+    """A LangGraph step keeps its thread after a stop, so the gate must block it."""
+    registry = RunRegistry()
+    stopped = threading.Event()
+    thread_running = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    allowed: list[bool] = []
+    denials: list[str | None] = []
+
+    def step_on_worker_thread() -> None:
+        async def ask() -> bool:
+            tool = SimpleNamespace(requires_approval=False)
+            outcome = await evaluate_tool_approval(tool, "file_read", {}, "c1", None)
+            denials.append(outcome.error_message)
+            return outcome.allowed
+
+        allowed.append(asyncio.run(ask()))
+        loop.call_soon_threadsafe(thread_running.set)
+        stopped.wait(timeout=5)
+        allowed.append(asyncio.run(ask()))
+
+    worker: list[asyncio.Future[None]] = []
+
+    async def run() -> None:
+        worker.append(asyncio.ensure_future(asyncio.to_thread(step_on_worker_thread)))
+        await asyncio.shield(worker[0])
+
+    task = registry.submit("run-1", "tenant-a", run())
+    await asyncio.wait_for(thread_running.wait(), timeout=2.0)
+    assert registry.cancel("run-1", "tenant-a") == "accepted"
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    stopped.set()
+    await asyncio.wait_for(worker[0], timeout=5.0)
+
+    assert allowed == [True, False]
+    assert "the run was stopped" in (denials[1] or "")
+
+
+@pytest.mark.asyncio
+async def test_stop_during_evaluation_keeps_the_finished_run_record(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """The workflow already finished, so stopping its evaluation must not lose it."""
+    evaluating = asyncio.Event()
+    events: list[dict[str, Any]] = []
+    now = datetime.now(UTC)
+    finished = WorkflowResult(
+        workflow_id="eval-stop",
+        workflow_name="one_step",
+        steps=[
+            StepResult(
+                step_name="step1",
+                status=StepStatus.SUCCESS,
+                start_time=now,
+                end_time=now,
+            )
+        ],
+        overall_status=StepStatus.SUCCESS,
+        start_time=now,
+        end_time=now,
+    )
+
+    async def execute_run(*_args: Any, **_kwargs: Any) -> tuple[WorkflowResult, list]:
+        return finished, []
+
+    async def hang_in_evaluation(*_args: Any, **_kwargs: Any) -> None:
+        evaluating.set()
+        await asyncio.Event().wait()
+
+    async def capture_broadcast(_run_id: str, event: dict[str, Any]) -> None:
+        events.append(event)
+
+    test_logger = RunLogger(runs_dir=tmp_path / "runs")
+    monkeypatch.setattr(execution, "_execute_run", execute_run)
+    monkeypatch.setattr(execution, "_evaluate_and_score", hang_in_evaluation)
+    monkeypatch.setattr(execution, "run_logger", test_logger)
+    monkeypatch.setattr(execution.websocket.manager, "broadcast", capture_broadcast)
+
+    task = run_registry.submit(
+        "eval-stop",
+        "tenant-a",
+        execution._run_and_evaluate(
+            "one_step",
+            "eval-stop",
+            {},
+            None,
+            SimpleNamespace(enabled=True),
+            None,
+            None,
+            tenant_id="tenant-a",
+        ),
+    )
+    await asyncio.wait_for(evaluating.wait(), timeout=2.0)
+    assert run_registry.cancel("eval-stop", "tenant-a") == "accepted"
+    await asyncio.wait_for(task, timeout=2.0)
+
+    tenant_logger = test_logger.for_tenant("tenant-a")
+    saved_path = tenant_logger.resolve_run_path("eval-stop")
+    assert saved_path is not None
+    saved = tenant_logger.load_run(saved_path)
+    assert saved["status"] == "success"
+    assert events[-1]["type"] == "error"
 
 
 @pytest.mark.asyncio

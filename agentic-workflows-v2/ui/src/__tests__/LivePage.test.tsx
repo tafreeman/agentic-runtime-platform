@@ -8,6 +8,9 @@ const mockUseWorkflowDAG = vi.fn();
 const mockUseRuns = vi.fn();
 const mockCancelRun = vi.fn();
 
+const { mockToastError } = vi.hoisted(() => ({ mockToastError: vi.fn() }));
+vi.mock("sonner", () => ({ toast: { error: mockToastError } }));
+
 vi.mock("../api/client", async () => {
   const actual = await vi.importActual<typeof import("../api/client")>("../api/client");
   return {
@@ -453,7 +456,9 @@ describe("LivePage", () => {
   });
 
   it("handles 409 conflict cleanly without showing an error alert when run already finished", async () => {
-    mockCancelRun.mockRejectedValueOnce({ status: 409, message: "already finished" });
+    mockCancelRun.mockRejectedValueOnce(
+      new Error('API 409: {"detail":"already finished"}')
+    );
     mockUseWorkflowStream.mockReturnValue({
       workflowStatus: "running",
       error: null,
@@ -472,6 +477,29 @@ describe("LivePage", () => {
       expect(stopBtn).toBeEnabled();
     });
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(mockToastError).not.toHaveBeenCalled();
+  });
+
+  it("says so when the stop request fails", async () => {
+    mockCancelRun.mockRejectedValueOnce(new Error("API 500: boom"));
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map([["review", { status: "running" }]]),
+      events: [{ type: "workflow_start", workflow_name: "review_flow" }],
+      evaluation: null,
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage();
+    fireEvent.click(screen.getByTestId("stop-run-button"));
+
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        expect.stringContaining("Couldn't stop the run.")
+      )
+    );
+    expect(screen.getByTestId("stop-run-button")).toBeEnabled();
   });
 
   it("hides Stop run button and renders Cancelled status badge + run link when cancelled", () => {

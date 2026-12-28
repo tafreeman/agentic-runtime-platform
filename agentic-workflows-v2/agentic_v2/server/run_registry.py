@@ -8,10 +8,14 @@ and cleanly drained during FastAPI server shutdown.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
+import threading
 from collections.abc import Coroutine
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
+
+from ..governance.approval import run_stop_event
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +32,21 @@ class ActiveRunEntry:
     run_id: str
     tenant_id: str
     task: asyncio.Task[Any]
-    cancel_requested: bool = False
+    stop_event: threading.Event = field(default_factory=threading.Event)
+
+    @property
+    def cancel_requested(self) -> bool:
+        """Whether this run was already asked to stop."""
+        return self.stop_event.is_set()
+
+    def request_stop(self) -> None:
+        """Block further tool calls, then cancel the task.
+
+        The event reaches worker threads, which ``task.cancel()`` cannot.
+        """
+        self.stop_event.set()
+        if not self.task.done():
+            self.task.cancel()
 
 
 class RunRegistry:
@@ -52,10 +70,15 @@ class RunRegistry:
             coro.close()
             raise ValueError(f"Run id already active: {run_id}")
 
+        stop_event = threading.Event()
+        context = contextvars.copy_context()
+        context.run(run_stop_event.set, stop_event)
         task: asyncio.Task[Any] = asyncio.create_task(
-            coro, name=f"workflow-run:{run_id}"
+            coro, name=f"workflow-run:{run_id}", context=context
         )
-        entry = ActiveRunEntry(run_id=run_id, tenant_id=tenant_id, task=task)
+        entry = ActiveRunEntry(
+            run_id=run_id, tenant_id=tenant_id, task=task, stop_event=stop_event
+        )
         self._active[run_id] = entry
 
         def _cleanup(finished_task: asyncio.Task[Any]) -> None:
@@ -94,9 +117,7 @@ class RunRegistry:
             return "not_found"
         if entry.cancel_requested:
             return "already_cancelled"
-        entry.cancel_requested = True
-        if not entry.task.done():
-            entry.task.cancel()
+        entry.request_stop()
         return "accepted"
 
     async def cancel_all(
@@ -116,9 +137,7 @@ class RunRegistry:
 
         tasks: list[asyncio.Task[Any]] = []
         for entry in entries:
-            entry.cancel_requested = True
-            if not entry.task.done():
-                entry.task.cancel()
+            entry.request_stop()
             tasks.append(entry.task)
 
         cleanup = asyncio.gather(*tasks, return_exceptions=True)
@@ -127,9 +146,7 @@ class RunRegistry:
         except TimeoutError:
             pass
 
-        abandoned = sorted(
-            entry.run_id for entry in entries if not entry.task.done()
-        )
+        abandoned = sorted(entry.run_id for entry in entries if not entry.task.done())
         if abandoned:
             logger.warning(
                 "RunRegistry shutdown abandoned %d task(s) after %.1fs: %s",

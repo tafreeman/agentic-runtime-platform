@@ -386,9 +386,7 @@ async def _run_native_stream(
                 input_data=as_dict(event.get("input")),
                 output_data=as_dict(event.get("output")),
                 error=(
-                    str(event.get("error"))
-                    if event.get("error") is not None
-                    else None
+                    str(event.get("error")) if event.get("error") is not None else None
                 ),
                 start_time=start_dt,
                 end_time=end_dt,
@@ -1013,15 +1011,29 @@ async def _run_and_evaluate(
         if result.overall_status == StepStatus.CANCELLED:
             scored_evaluation, evaluation_error = None, None
         else:
-            scored_evaluation, evaluation_error = await _evaluate_and_score(
-                result,
-                run_id,
-                workflow_def,
-                evaluation,
-                dataset_sample,
-                dataset_meta,
-                model_pack,
-            )
+            try:
+                scored_evaluation, evaluation_error = await _evaluate_and_score(
+                    result,
+                    run_id,
+                    workflow_def,
+                    evaluation,
+                    dataset_sample,
+                    dataset_meta,
+                    model_pack,
+                )
+            except asyncio.CancelledError:
+                # The workflow itself finished, so its record is still saved.
+                scored_evaluation = None
+                evaluation_error = "Evaluation stopped before it finished"
+                await websocket.manager.broadcast(
+                    run_id,
+                    {
+                        "type": "error",
+                        "run_id": run_id,
+                        "error": evaluation_error,
+                        "timestamp": datetime.now(UTC).isoformat(),
+                    },
+                )
         log_extra = _build_run_log_extra(
             result,
             evaluation=evaluation,
@@ -1040,6 +1052,21 @@ async def _run_and_evaluate(
         )
         logger.info("Completed background execution for run_id=%s", run_id)
     except asyncio.CancelledError:
+        # Stopped before the first step, so no partial result exists. The live
+        # page and SSE clients still need a terminal event.
+        await websocket.manager.broadcast(
+            run_id,
+            {
+                "type": "workflow_end",
+                "run_id": run_id,
+                "status": StepStatus.CANCELLED.value,
+                "outputs": {},
+                "elapsed_seconds": 0.0,
+                "errors": [],
+                "evaluation_enabled": False,
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+        )
         raise
     except Exception as e:
         logger.error(

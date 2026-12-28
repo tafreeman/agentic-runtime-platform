@@ -8,6 +8,7 @@ import {
   Square,
   TriangleAlert,
 } from "lucide-react";
+import { toast } from "sonner";
 import { cancelRun } from "../api/client";
 import { useWorkflowStream } from "../hooks/useWorkflowStream";
 import { useRuns } from "../hooks/useRuns";
@@ -22,7 +23,7 @@ import Scoreline from "../components/common/Scoreline";
 import TierMark from "../components/common/TierMark";
 import BTopBar from "../components/layout/BTopBar";
 import NoData from "../components/states/NoData";
-import { describeStreamError } from "../lib/apiErrors";
+import { describeApiError, describeStreamError } from "../lib/apiErrors";
 import type { EvaluationResult } from "../api/types";
 import { kickbackEdgeIds } from "../lib/dagEdges";
 import {
@@ -198,12 +199,11 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
     try {
       await cancelRun(runId);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      // 409 means the run already reached a terminal status right before the
-      // stop click landed; let the stream/recorded-run poll settle quietly.
-      if (!message.includes("API 409")) {
-        setIsCancelling(false);
-      }
+      const { status, summary } = describeApiError(err);
+      // 409 means the run finished just before the click landed; the stream or
+      // the recorded-run poll settles it.
+      setIsCancelling(false);
+      if (status !== 409) toast.error(`Couldn't stop the run. ${summary}`);
     }
   }, [runId, isCancelling, isActive]);
 

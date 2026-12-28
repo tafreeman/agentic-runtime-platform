@@ -63,7 +63,15 @@ def _check_tool_approval(gate: _ApprovalGated, tool_args: dict[str, Any]) -> str
     runs the async gate to completion from a sync caller.
     """
     from ..engine.tool_execution import call_id_for
-    from ..governance.approval import evaluate_tool_approval, tool_requires_approval
+    from ..governance.approval import (
+        RUN_STOPPED_MESSAGE,
+        evaluate_tool_approval,
+        is_run_stopped,
+        tool_requires_approval,
+    )
+
+    if is_run_stopped():
+        return f"ERROR: Tool '{gate.name}' was not run: {RUN_STOPPED_MESSAGE}."
 
     # Most calls need no approval; skip starting an event loop for them.
     if not tool_requires_approval(gate, gate.name):
