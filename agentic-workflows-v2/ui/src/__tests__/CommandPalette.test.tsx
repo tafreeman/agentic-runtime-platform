@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CommandPalette from "../components/common/CommandPalette";
 import { CliProvider } from "../hooks/useCli";
+import { getShortcutMode, setShortcutMode } from "../hooks/useShortcutMode";
 
 function renderPalette() {
   return render(
@@ -29,6 +30,8 @@ function renderPalette() {
 }
 
 afterEach(() => {
+  act(() => setShortcutMode("single"));
+  localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -174,5 +177,35 @@ describe("CommandPalette", () => {
     await waitFor(() => {
       expect(trigger).toHaveFocus();
     });
+  });
+
+  it("exposes shortcut mode commands and keeps Ctrl+K and Escape active when character shortcuts are off", () => {
+    renderPalette();
+    openPalette();
+
+    fireEvent.change(screen.getByLabelText("Search commands"), {
+      target: { value: "turn off character" },
+    });
+    fireEvent.click(
+      screen.getByRole("option", { name: /Shortcuts: Turn off character shortcuts/ })
+    );
+    expect(getShortcutMode()).toBe("off");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // Ctrl+K still opens the palette and Escape still closes it while shortcuts are off.
+    openPalette();
+    expect(screen.getByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // Switching to modifier mode via the palette works too.
+    openPalette();
+    fireEvent.change(screen.getByLabelText("Search commands"), {
+      target: { value: "Alt+Shift" },
+    });
+    fireEvent.click(
+      screen.getByRole("option", { name: /Shortcuts: Modifier mode \(Alt\+Shift\)/ })
+    );
+    expect(getShortcutMode()).toBe("modifier");
   });
 });

@@ -1,6 +1,7 @@
 import { renderHook } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useHotkeys } from "../hooks/useHotkeys";
+import { setShortcutMode } from "../hooks/useShortcutMode";
 
 function fireKey(key: string, options: Partial<KeyboardEventInit> = {}) {
   globalThis.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...options }));
@@ -8,8 +9,14 @@ function fireKey(key: string, options: Partial<KeyboardEventInit> = {}) {
 
 describe("useHotkeys", () => {
   beforeEach(() => {
+    setShortcutMode("single");
     // Ensure no active input between tests
     (document.activeElement as HTMLElement | null)?.blur?.();
+  });
+
+  afterEach(() => {
+    setShortcutMode("single");
+    localStorage.clear();
   });
 
   it("calls filter handler on 'f'", () => {
@@ -94,5 +101,57 @@ describe("useHotkeys", () => {
     unmount();
     fireKey("f");
     expect(filter).not.toHaveBeenCalled();
+  });
+
+  it("blocks n, f, /, j, k when shortcuts are off while keeping Escape active", () => {
+    setShortcutMode("off");
+    const newFn = vi.fn();
+    const filter = vi.fn();
+    const next = vi.fn();
+    const prev = vi.fn();
+    const escape = vi.fn();
+    renderHook(() => useHotkeys({ new: newFn, filter, next, prev, escape }));
+
+    for (const key of ["n", "f", "/", "j", "k"]) {
+      fireKey(key);
+    }
+    expect(newFn).not.toHaveBeenCalled();
+    expect(filter).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expect(prev).not.toHaveBeenCalled();
+
+    fireKey("Escape");
+    expect(escape).toHaveBeenCalledOnce();
+  });
+
+  it("requires Alt+Shift in modifier mode and ignores bare character keys", () => {
+    setShortcutMode("modifier");
+    const newFn = vi.fn();
+    const filter = vi.fn();
+    const next = vi.fn();
+    const prev = vi.fn();
+    const escape = vi.fn();
+    renderHook(() => useHotkeys({ new: newFn, filter, next, prev, escape }));
+
+    for (const key of ["n", "f", "/", "j", "k"]) {
+      fireKey(key);
+    }
+    expect(newFn).not.toHaveBeenCalled();
+    expect(filter).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expect(prev).not.toHaveBeenCalled();
+
+    fireKey("N", { code: "KeyN", altKey: true, shiftKey: true });
+    fireKey("F", { code: "KeyF", altKey: true, shiftKey: true });
+    fireKey("?", { code: "Slash", altKey: true, shiftKey: true });
+    fireKey("J", { code: "KeyJ", altKey: true, shiftKey: true });
+    fireKey("K", { code: "KeyK", altKey: true, shiftKey: true });
+    fireKey("Escape");
+
+    expect(newFn).toHaveBeenCalledOnce();
+    expect(filter).toHaveBeenCalledTimes(2);
+    expect(next).toHaveBeenCalledOnce();
+    expect(prev).toHaveBeenCalledOnce();
+    expect(escape).toHaveBeenCalledOnce();
   });
 });

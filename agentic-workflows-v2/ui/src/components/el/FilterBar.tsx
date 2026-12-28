@@ -2,12 +2,12 @@ import { useEffect, useRef, type ComponentProps } from "react";
 import { ChevronDown, Search } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-
 import {
-  hasCommandModifier,
-  isInOverlay,
-  isTypingTarget,
-} from "./keyboardGuards";
+  formatAriaKeyShortcuts,
+  useShortcutMode,
+} from "../../hooks/useShortcutMode";
+
+import { matchesCharacterShortcut } from "./keyboardGuards";
 
 /**
  * The filter bar: one search field, at most two selects and a status segment,
@@ -53,14 +53,13 @@ export function FilterSearch({
   ...inputProps
 }: Readonly<FilterSearchProps>) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [shortcutMode] = useShortcutMode();
 
   useEffect(() => {
     if (focusShortcut === false) return;
+    const shortcut = focusShortcut;
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.key !== focusShortcut || event.defaultPrevented) return;
-      if (hasCommandModifier(event)) return;
-      const focused = document.activeElement;
-      if (isTypingTarget(focused) || isInOverlay(focused)) return;
+      if (!matchesCharacterShortcut(event, shortcut)) return;
       event.preventDefault(); // "/" would otherwise open the browser's quick find
       inputRef.current?.focus();
     }
@@ -82,7 +81,11 @@ export function FilterSearch({
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        aria-keyshortcuts={focusShortcut === false ? undefined : focusShortcut}
+        aria-keyshortcuts={
+          focusShortcut === false
+            ? undefined
+            : formatAriaKeyShortcuts(focusShortcut, shortcutMode)
+        }
         autoComplete="off"
         spellCheck={false}
         className="min-w-0 flex-1 bg-transparent text-sm text-el-ink outline-hidden placeholder:text-el-muted [&::-webkit-search-cancel-button]:appearance-none"

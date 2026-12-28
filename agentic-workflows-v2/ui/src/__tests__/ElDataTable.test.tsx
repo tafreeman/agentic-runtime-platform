@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setShortcutMode } from "../hooks/useShortcutMode";
 
 import {
   DataTable,
@@ -426,6 +427,44 @@ describe("DataTable keyboard cursor", () => {
     fireEvent.keyDown(window, { key: "j" });
     fireEvent.keyDown(window, { key: "Enter" });
     expect(onRowActivate).not.toHaveBeenCalled();
+  });
+
+  describe("shortcut preference modes", () => {
+    afterEach(() => {
+      act(() => setShortcutMode("single"));
+      localStorage.clear();
+    });
+
+    it("blocks j and k when shortcuts are off while keeping Enter active", () => {
+      setShortcutMode("off");
+      const onRowActivate = vi.fn();
+      renderTable({ onRowActivate });
+
+      fireEvent.keyDown(window, { key: "j" });
+      fireEvent.keyDown(window, { key: "k" });
+      expect(dataRows()[0]).toHaveAttribute("data-cursor", "true");
+
+      fireEvent.keyDown(window, { key: "Enter" });
+      expect(onRowActivate).toHaveBeenCalledExactlyOnceWith(RUNS[0]);
+    });
+
+    it("requires Alt+Shift+j/k in modifier mode while keeping bare Enter active", () => {
+      setShortcutMode("modifier");
+      const onRowActivate = vi.fn();
+      renderTable({ onRowActivate });
+
+      fireEvent.keyDown(window, { key: "j" });
+      expect(dataRows()[0]).toHaveAttribute("data-cursor", "true");
+
+      fireEvent.keyDown(window, { key: "J", code: "KeyJ", altKey: true, shiftKey: true });
+      expect(dataRows()[1]).toHaveAttribute("data-cursor", "true");
+
+      fireEvent.keyDown(window, { key: "Enter" });
+      expect(onRowActivate).toHaveBeenCalledExactlyOnceWith(RUNS[1]);
+
+      fireEvent.keyDown(window, { key: "K", code: "KeyK", altKey: true, shiftKey: true });
+      expect(dataRows()[0]).toHaveAttribute("data-cursor", "true");
+    });
   });
 });
 

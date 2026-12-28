@@ -3,6 +3,10 @@ import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
 import { LiveStatus } from "../../components/el/LiveStatus";
 import { Button } from "../../components/ui/button";
+import {
+  formatAriaKeyShortcuts,
+  useShortcutMode,
+} from "../../hooks/useShortcutMode";
 import type { RunSummary } from "../../api/types";
 import {
   STATUS_FILTERS,
@@ -59,6 +63,7 @@ export default function RunsFilterBar({
 }: RunsFilterBarProps) {
   const triggerReasonId = useId();
 
+  const [shortcutMode] = useShortcutMode();
   return (
     <>
       {/* Filter row — status/workflow selects, live tail, trigger run */}
@@ -143,7 +148,7 @@ export default function RunsFilterBar({
           ref={inputRef}
           type="text"
           aria-label="Search runs by workflow name or run ID"
-          aria-keyshortcuts="/"
+          aria-keyshortcuts={formatAriaKeyShortcuts("/", shortcutMode)}
           placeholder="Search by workflow or run ID…"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+  getCharacterShortcutKey,
   hasCommandModifier,
   isControlTarget,
   isInOverlay,
-  isTypingTarget,
 } from "./keyboardGuards";
 
 export interface UseRowCursorOptions<Row> {
@@ -81,12 +81,18 @@ export function useRowCursor<Row>({
   useEffect(() => {
     if (!enabled) return;
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.defaultPrevented || hasCommandModifier(event)) return;
+      if (event.defaultPrevented) return;
       const focused = document.activeElement;
       if (isInOverlay(focused)) return;
-      if (event.key === "j" || event.key === "k") {
-        if (!isTypingTarget(focused)) latest.current.move(event.key === "j" ? 1 : -1);
-      } else if (event.key === "Enter" && !isControlTarget(focused)) {
+      const charKey = getCharacterShortcutKey(event);
+      if (charKey === "j" || charKey === "k") {
+        if (event.altKey && event.shiftKey) event.preventDefault();
+        latest.current.move(charKey === "j" ? 1 : -1);
+      } else if (
+        event.key === "Enter" &&
+        !hasCommandModifier(event) &&
+        !isControlTarget(focused)
+      ) {
         latest.current.activate();
       }
     }

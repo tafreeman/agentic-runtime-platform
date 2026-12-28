@@ -11,6 +11,7 @@ import {
   CornerDownLeft,
   Database,
   Gauge,
+  Keyboard,
   LayoutDashboard,
   List,
   Radio,
@@ -20,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import PaletteShortcut from "../layout/PaletteShortcut";
+import { useShortcutMode, type ShortcutMode } from "../../hooks/useShortcutMode";
 import {
   Command,
   CommandDialog,
@@ -53,6 +55,7 @@ export default function CommandPalette() {
   const triggerRef = useRef<HTMLElement | null>(null);
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const [shortcutMode, setShortcutMode] = useShortcutMode();
 
   const captureTrigger = useCallback(() => {
     const active = document.activeElement;
@@ -79,6 +82,14 @@ export default function CommandPalette() {
       close();
     },
     [navigate, pathname, close]
+  );
+
+  const chooseShortcutMode = useCallback(
+    (next: ShortcutMode) => {
+      setShortcutMode(next);
+      close();
+    },
+    [setShortcutMode, close]
   );
 
   const commands = useMemo<PaletteCommand[]>(
@@ -132,8 +143,29 @@ export default function CommandPalette() {
         icon: Gauge,
         run: () => goTo("/models"),
       },
+      {
+        id: "shortcuts-single",
+        label: "Shortcuts: Single-key mode",
+        hint: shortcutMode === "single" ? "active" : "single character keys",
+        icon: Keyboard,
+        run: () => chooseShortcutMode("single"),
+      },
+      {
+        id: "shortcuts-modifier",
+        label: "Shortcuts: Modifier mode (Alt+Shift)",
+        hint: shortcutMode === "modifier" ? "active" : "require Alt+Shift",
+        icon: Keyboard,
+        run: () => chooseShortcutMode("modifier"),
+      },
+      {
+        id: "shortcuts-off",
+        label: "Shortcuts: Turn off character shortcuts",
+        hint: shortcutMode === "off" ? "active" : "Esc & palette stay on",
+        icon: Keyboard,
+        run: () => chooseShortcutMode("off"),
+      },
     ],
-    [goTo]
+    [goTo, chooseShortcutMode, shortcutMode]
   );
 
   // Global ⌘K / Ctrl+K listener — toggles the palette from anywhere.
