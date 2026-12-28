@@ -1009,6 +1009,111 @@ class RunResumeResponse(BaseModel):
     status: StepStatus
 
 
+class CheckpointStepInfo(BaseModel):
+    """Unified forkability and state provenance metadata for a single step."""
+
+    step_name: str
+    status: str
+    tier: int | None = None
+    duration_ms: float | None = None
+    model_used: str | None = None
+    forkable: bool = True
+    non_forkable_reason: str | None = None
+    source: Literal["live_checkpoint", "native_checkpoint", "run_log"] = "run_log"
+    checkpoint_id: str | None = None
+    reused_artifacts: list[str] = Field(default_factory=list)
+    downstream_steps: list[ResumePlanStep] = Field(default_factory=list)
+    inputs_snapshot: dict[str, Any] = Field(default_factory=dict)
+
+
+class RunCheckpointsResponse(BaseModel):
+    """Response for ``GET /api/runs/{run_id}/checkpoints``."""
+
+    run_id: str
+    workflow_name: str
+    status: str | None = None
+    has_live_checkpoint: bool = False
+    default_source: Literal["live_checkpoint", "native_checkpoint", "run_log"] = (
+        "run_log"
+    )
+    changed_files: list[str] = Field(default_factory=list)
+    changed_files_notice: str = ""
+    steps: list[CheckpointStepInfo] = Field(default_factory=list)
+    tier_routes: list[ResumePlanRoute] = Field(default_factory=list)
+
+
+class RunForkRequest(BaseModel):
+    """Request body for ``POST /api/runs/{run_id}/fork``."""
+
+    from_step: str = Field(
+        ...,
+        min_length=1,
+        max_length=200,
+        description="Name of the workflow step to fork from.",
+    )
+    input_overrides: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional input overrides merged into the forked run.",
+    )
+    model_override: str | None = Field(
+        default=None,
+        max_length=200,
+        description=(
+            "Optional full prefixed model id applied to forked steps "
+            "(langchain adapter only)."
+        ),
+    )
+    use_live_checkpoint: bool = Field(
+        default=True,
+        description=(
+            "Prefer a live in-memory/external checkpoint when available; "
+            "falls back to persisted run-log state rehydration when False or expired."
+        ),
+    )
+    adapter: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Optional execution adapter override ('langchain' or 'native').",
+    )
+
+    @field_validator("from_step")
+    @classmethod
+    def _normalize_from_step(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("from_step must not be empty")
+        return stripped
+
+    @field_validator("model_override")
+    @classmethod
+    def _normalize_fork_model_override(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip()
+        return stripped or None
+
+    @field_validator("adapter")
+    @classmethod
+    def _normalize_fork_adapter(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip().lower()
+        return stripped or None
+
+
+class RunForkResponse(BaseModel):
+    """Response confirming a forked run was accepted."""
+
+    run_id: str
+    parent_run_id: str
+    forked_from_run: str
+    forked_from_step: str
+    rehydrated_from: Literal["live_checkpoint", "native_checkpoint", "run_log"]
+    status: StepStatus
+    changed_files: list[str] = Field(default_factory=list)
+    changed_files_notice: str = ""
+
+
 class PendingApprovalItem(BaseModel):
     """One waiting tool-call approval request returned by the approvals API."""
 

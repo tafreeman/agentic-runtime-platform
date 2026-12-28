@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { Play, RotateCcw, X } from "lucide-react";
+import { GitBranch, Play, RotateCcw, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRunDetail } from "../../hooks/useRuns";
@@ -7,12 +7,14 @@ import { useWorkflowDAG } from "../../hooks/useWorkflows";
 import { useCli } from "../../hooks/useCli";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import {
+  forkRun,
+  getRunCheckpoints,
   getRunResumePlan,
   getWorkflowEditor,
   resumeRun,
   runWorkflow,
 } from "../../api/client";
-import RunDetailSteps from "./RunDetail";
+import RunDetailSteps, { type StepForkabilityInfo } from "./RunDetail";
 import { ReRunSheet } from "../el/ReRunSheet";
 import DurationDisplay from "../common/DurationDisplay";
 import CopyId from "../common/CopyId";
@@ -92,6 +94,10 @@ export default function RunDetailPanel({
   const [activeTab, setActiveTab] = useState<"spans" | "yaml">("spans");
   const [resumeSheetOpen, setResumeSheetOpen] = useState(false);
   const [applyFix, setApplyFix] = useState(true);
+  const [forkSheetOpen, setForkSheetOpen] = useState(false);
+  const [forkFromStep, setForkFromStep] = useState<string>("");
+  const [inputOverridesText, setInputOverridesText] = useState("");
+  const [modelOverride, setModelOverride] = useState("");
   const navigate = useNavigate();
   const { setCli } = useCli();
   const { apiDown, reason: apiDownReason } = useApiAvailability();
@@ -116,6 +122,90 @@ export default function RunDetailPanel({
     retry: false,
   });
   const resumePlan = resumePlanQuery.data;
+
+  // Unified checkpoints & run-log forkability — fetched for any run so users
+  // can fork from any step even after a server restart or on succeeded runs.
+  const checkpointsQuery = useQuery({
+    queryKey: ["run-checkpoints", run?.run_id ?? filename],
+    queryFn: () => getRunCheckpoints(run?.run_id ?? filename),
+    enabled: Boolean(run) && !apiDown,
+    retry: false,
+  });
+  const checkpoints = checkpointsQuery.data;
+
+  const stepForkability = useMemo(() => {
+    const map = new Map<string, StepForkabilityInfo>();
+    for (const step of checkpoints?.steps ?? []) {
+      map.set(step.step_name, {
+        forkable: step.forkable,
+        reason: step.non_forkable_reason ?? null,
+        source: step.source,
+      });
+    }
+    return map;
+  }, [checkpoints]);
+
+  const parsedInputOverrides = useMemo<{
+    value: Record<string, unknown> | null;
+    error: string | null;
+  }>(() => {
+    const trimmed = inputOverridesText.trim();
+    if (!trimmed) return { value: null, error: null };
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        Array.isArray(parsed)
+      ) {
+        return {
+          value: null,
+          error: "Input overrides must be a JSON object (e.g. {\"key\": \"value\"}).",
+        };
+      }
+      return { value: parsed as Record<string, unknown>, error: null };
+    } catch (err) {
+      return {
+        value: null,
+        error:
+          err instanceof Error
+            ? `Invalid JSON: ${err.message}`
+            : "Invalid JSON in input overrides.",
+      };
+    }
+  }, [inputOverridesText]);
+
+  const forkModelOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const add = (m?: string | null) => {
+      if (m && !seen.has(m)) seen.add(m);
+    };
+    for (const route of checkpoints?.tier_routes ?? []) {
+      add(route.model);
+      for (const fb of route.fallback_models ?? []) {
+        add(fb);
+      }
+    }
+    for (const step of runSteps) {
+      add(step.model_used);
+    }
+    return Array.from(seen);
+  }, [checkpoints, runSteps]);
+
+  // "Fork from <step>" — forks from live checkpoint or persisted run log on a fresh run_id.
+  const fork = useMutation({
+    mutationFn: () =>
+      forkRun(run?.run_id ?? filename, {
+        from_step: forkFromStep,
+        input_overrides: parsedInputOverrides.value ?? undefined,
+        model_override: modelOverride.trim() || undefined,
+        use_live_checkpoint: true,
+      }),
+    onSuccess: (resp) => {
+      setForkSheetOpen(false);
+      navigate(`/live/${encodeURIComponent(resp.run_id)}`);
+    },
+  });
 
   // Reset the suggested-fix checkbox to pre-selected whenever a new plan arrives.
   useEffect(() => {
@@ -255,6 +345,46 @@ export default function RunDetailPanel({
     setResumeSheetOpen(true);
   };
 
+  const snapshotTextForStep = (stepName: string): string => {
+    const cpStep = checkpoints?.steps.find((s) => s.step_name === stepName);
+    const snapshot = cpStep?.inputs_snapshot;
+    if (snapshot && Object.keys(snapshot).length > 0) {
+      return JSON.stringify(snapshot, null, 2);
+    }
+    return "";
+  };
+
+  const openForkSheet = (stepName: string) => {
+    fork.reset();
+    setForkFromStep(stepName);
+    setInputOverridesText(snapshotTextForStep(stepName));
+    setModelOverride("");
+    setForkSheetOpen(true);
+  };
+
+  const handleForkStepChange = (stepName: string) => {
+    fork.reset();
+    setForkFromStep(stepName);
+    setInputOverridesText(snapshotTextForStep(stepName));
+  };
+
+  const forkedFromRun =
+    (typeof run.extra?.forked_from_run === "string" && run.extra.forked_from_run) ||
+    (typeof run.extra?.parent_run_id === "string" && run.extra.parent_run_id) ||
+    null;
+  const forkedFromStep =
+    typeof run.extra?.forked_from_step === "string"
+      ? run.extra.forked_from_step
+      : null;
+
+  const defaultForkStep =
+    selectedStep ??
+    checkpoints?.steps.find((s) => s.forkable)?.step_name ??
+    runSteps[0]?.step_name ??
+    null;
+  const activeForkStepInfo =
+    checkpoints?.steps.find((s) => s.step_name === forkFromStep) ?? null;
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* Header band (§11.4): identity, then state + key metrics on their own
@@ -268,13 +398,35 @@ export default function RunDetailPanel({
           >
             {run.workflow_name}
           </h1>
-          <div className="mt-0.5">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
             <CopyId
               text={run.run_id}
               // ::after grows the 16px id line to a 32px hit area, mostly
               // downward into the band's padding (not over the title).
               className="relative text-micro after:absolute after:inset-x-0 after:-top-1 after:-bottom-3"
             />
+            {forkedFromRun ? (
+              <button
+                type="button"
+                data-testid="fork-lineage-link"
+                onClick={() =>
+                  navigate(`/runs/${encodeURIComponent(forkedFromRun)}`)
+                }
+                className="focus-ring inline-flex items-center gap-1 rounded-full border border-el-divider bg-el-subtle px-2 py-0.5 text-micro text-el-secondary transition-colors hover:border-el-accent-strong hover:text-el-ink"
+              >
+                <GitBranch aria-hidden="true" className="size-3 text-el-accent" />
+                <span>
+                  Forked from{" "}
+                  <code className="font-mono text-el-ink">{forkedFromRun}</code>
+                  {forkedFromStep ? (
+                    <>
+                      {" "}
+                      at <code className="font-mono">{forkedFromStep}</code>
+                    </>
+                  ) : null}
+                </span>
+              </button>
+            ) : null}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-micro text-el-secondary">
             <StatusBadge status={run.status} />
@@ -357,6 +509,24 @@ export default function RunDetailPanel({
                 Re-run from{" "}
                 <code className="font-mono">{resumeStepLabel}</code>
               </span>
+            </Button>
+          ) : null}
+          {defaultForkStep ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={apiDown || fork.isPending}
+              title={
+                apiDown
+                  ? (apiDownReason ?? "Backend API is unavailable.")
+                  : `Fork a new run starting from ${defaultForkStep}`
+              }
+              onClick={() => openForkSheet(defaultForkStep)}
+              className="h-9"
+            >
+              <GitBranch aria-hidden="true" />
+              <span>Fork from step</span>
             </Button>
           ) : null}
           <AlertDialog>
@@ -502,6 +672,8 @@ export default function RunDetailPanel({
               }
               resumeAvailable={resumeAvailable}
               resumeDisabledReason={resumeDisabledReason}
+              onForkFromStep={!apiDown ? openForkSheet : undefined}
+              stepForkability={stepForkability}
             />
           </div>
         </DetailCard>
@@ -554,6 +726,74 @@ export default function RunDetailPanel({
               ? resume.error instanceof Error
                 ? resume.error.message
                 : "Failed to dispatch resumed run."
+              : null
+          }
+        />
+      ) : null}
+
+      {forkFromStep ? (
+        <ReRunSheet
+          mode="fork"
+          open={forkSheetOpen}
+          onOpenChange={(open) => {
+            setForkSheetOpen(open);
+            if (!open) fork.reset();
+          }}
+          onConfirm={() => fork.mutate()}
+          fromStep={forkFromStep}
+          sourceBadge={
+            activeForkStepInfo
+              ? {
+                  source: activeForkStepInfo.source,
+                  checkpointId: activeForkStepInfo.checkpoint_id ?? null,
+                }
+              : checkpoints
+                ? { source: checkpoints.default_source }
+                : { source: "run_log" }
+          }
+          stepOptions={
+            checkpoints?.steps.map((s) => ({
+              stepName: s.step_name,
+              status: s.status,
+              forkable: s.forkable,
+              nonForkableReason: s.non_forkable_reason ?? null,
+              source: s.source,
+            })) ??
+            runSteps.map((s) => ({
+              stepName: s.step_name,
+              status: s.status,
+              forkable: true,
+            }))
+          }
+          onFromStepChange={handleForkStepChange}
+          changedFiles={checkpoints?.changed_files ?? []}
+          changedFilesNotice={checkpoints?.changed_files_notice ?? null}
+          inputOverridesText={inputOverridesText}
+          onInputOverridesTextChange={setInputOverridesText}
+          inputOverridesError={parsedInputOverrides.error}
+          modelOverride={modelOverride}
+          onModelOverrideChange={setModelOverride}
+          modelOptions={forkModelOptions}
+          reuses={activeForkStepInfo ? activeForkStepInfo.reused_artifacts : null}
+          dispatches={
+            activeForkStepInfo
+              ? activeForkStepInfo.downstream_steps.map((step) => ({
+                  stepName: step.step_name,
+                  tier: step.tier ?? null,
+                }))
+              : null
+          }
+          routes={checkpoints?.tier_routes.map((route) => ({
+            tier: route.tier,
+            model: modelOverride.trim() || route.model,
+            note: route.note ?? null,
+          }))}
+          submitting={fork.isPending}
+          error={
+            fork.isError
+              ? fork.error instanceof Error
+                ? fork.error.message
+                : "Failed to dispatch forked run."
               : null
           }
         />

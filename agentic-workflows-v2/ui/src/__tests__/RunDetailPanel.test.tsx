@@ -10,6 +10,8 @@ const mockGetWorkflowEditor = vi.fn();
 const mockHealthCheck = vi.fn();
 const mockGetRunResumePlan = vi.fn();
 const mockResumeRun = vi.fn();
+const mockGetRunCheckpoints = vi.fn();
+const mockForkRun = vi.fn();
 const dagProps: Array<Record<string, unknown>> = [];
 
 vi.mock("../hooks/useRuns", () => ({
@@ -25,6 +27,8 @@ vi.mock("../api/client", () => ({
   healthCheck: () => mockHealthCheck(),
   getRunResumePlan: (...a: unknown[]) => mockGetRunResumePlan(...a),
   resumeRun: (...a: unknown[]) => mockResumeRun(...a),
+  getRunCheckpoints: (...a: unknown[]) => mockGetRunCheckpoints(...a),
+  forkRun: (...a: unknown[]) => mockForkRun(...a),
 }));
 vi.mock("../components/dag/WorkflowDAG", () => ({
   default: (props: Record<string, unknown> & { onNodeClick?: (s: string) => void }) => {
@@ -131,6 +135,59 @@ describe("RunDetailPanel characterization", () => {
       reused_artifacts: [],
       downstream_steps: [],
       tier_routes: [],
+    });
+    mockGetRunCheckpoints.mockResolvedValue({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      status: "success",
+      has_live_checkpoint: false,
+      default_source: "run_log",
+      changed_files: [],
+      changed_files_notice: null,
+      steps: [
+        {
+          step_name: "write",
+          status: "success",
+          tier: 1,
+          duration_ms: 100,
+          model_used: "m1",
+          forkable: true,
+          non_forkable_reason: null,
+          source: "run_log",
+          checkpoint_id: null,
+          reused_artifacts: [],
+          downstream_steps: [
+            { step_name: "write", tier: 1 },
+            { step_name: "review_code", tier: 2 },
+          ],
+          inputs_snapshot: { topic: "auth" },
+        },
+        {
+          step_name: "review_code",
+          status: "failed",
+          tier: 2,
+          duration_ms: 200,
+          model_used: "m1",
+          forkable: true,
+          non_forkable_reason: null,
+          source: "run_log",
+          checkpoint_id: null,
+          reused_artifacts: ["write.draft"],
+          downstream_steps: [
+            { step_name: "review_code", tier: 2 },
+            { step_name: "fix_issues", tier: 2 },
+          ],
+          inputs_snapshot: { draft: "hello" },
+        },
+      ],
+      tier_routes: [
+        {
+          tier: 2,
+          model: "anthropic:claude-sonnet",
+          fallback_models: ["openai:gpt-4o"],
+          note: null,
+        },
+      ],
     });
   });
 
@@ -415,5 +472,148 @@ describe("RunDetailPanel characterization", () => {
     expect(
       screen.getByRole("button", { name: /Replay with same inputs/i })
     ).toBeEnabled();
+  });
+
+  it("renders a clickable parent-run lineage link when viewing a forked run", () => {
+    setup(
+      makeRun({
+        run_id: "review_flow-fork-2",
+        extra: {
+          forked_from_run: "review_flow-parent-1",
+          forked_from_step: "review_code",
+          rehydrated_from: "run_log",
+        },
+      })
+    );
+
+    const lineageBtn = screen.getByTestId("fork-lineage-link");
+    expect(lineageBtn).toHaveTextContent("Forked from review_flow-parent-1 at review_code");
+    fireEvent.click(lineageBtn);
+    // Navigating to /runs/review_flow-parent-1 keeps the /runs/:filename route mounted.
+    expect(lineageBtn).toBeInTheDocument();
+  });
+
+  it("opens the Fork sheet with changed-files banner, validates JSON overrides, and dispatches forkRun", async () => {
+    mockGetRunCheckpoints.mockResolvedValueOnce({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      status: "failed",
+      has_live_checkpoint: false,
+      default_source: "run_log",
+      changed_files: ["prompts/review.yaml"],
+      changed_files_notice:
+        "[Resume notice] 1 tracked file(s) changed on disk: prompts/review.yaml",
+      steps: [
+        {
+          step_name: "write",
+          status: "success",
+          tier: 1,
+          duration_ms: 100,
+          model_used: "m1",
+          forkable: true,
+          non_forkable_reason: null,
+          source: "run_log",
+          checkpoint_id: null,
+          reused_artifacts: [],
+          downstream_steps: [
+            { step_name: "write", tier: 1 },
+            { step_name: "review_code", tier: 2 },
+          ],
+          inputs_snapshot: { topic: "auth" },
+        },
+        {
+          step_name: "review_code",
+          status: "failed",
+          tier: 2,
+          duration_ms: 200,
+          model_used: "m1",
+          forkable: true,
+          non_forkable_reason: null,
+          source: "run_log",
+          checkpoint_id: null,
+          reused_artifacts: ["write.draft"],
+          downstream_steps: [
+            { step_name: "review_code", tier: 2 },
+            { step_name: "fix_issues", tier: 2 },
+          ],
+          inputs_snapshot: { draft: "original" },
+        },
+      ],
+      tier_routes: [
+        {
+          tier: 2,
+          model: "anthropic:claude-sonnet",
+          fallback_models: ["openai:gpt-4o"],
+          note: null,
+        },
+      ],
+    });
+    mockForkRun.mockResolvedValueOnce({
+      run_id: "review_flow-fork-99",
+      forked_from_run: "run-1",
+      forked_from_step: "review_code",
+      rehydrated_from: "run_log",
+      status: "running",
+      changed_files: ["prompts/review.yaml"],
+      changed_files_notice: null,
+    });
+
+    setup(makeRun({ status: "failed" }));
+
+    // Wait for checkpoints query to resolve.
+    await waitFor(() => expect(mockGetRunCheckpoints).toHaveBeenCalledWith("run-1"));
+
+    // Open Fork sheet from the action bar.
+    fireEvent.click(screen.getByRole("button", { name: /Fork from step/i }));
+
+    expect(
+      await screen.findByRole("heading", { name: /Fork from write/i })
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("fork-source-badge")).toHaveTextContent(
+      "Rehydrated from run log"
+    );
+    expect(screen.getByTestId("changed-files-banner")).toHaveTextContent(
+      "prompts/review.yaml"
+    );
+
+    // Switch target step to review_code.
+    fireEvent.change(screen.getByLabelText("Start from step"), {
+      target: { value: "review_code" },
+    });
+    expect(
+      screen.getByRole("heading", { name: /Fork from review_code/i })
+    ).toBeInTheDocument();
+
+    // Enter invalid JSON -> confirm disabled and alert shown.
+    const overridesInput = screen.getByLabelText("Input overrides (JSON)");
+    fireEvent.change(overridesInput, { target: { value: "{bad json" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/Invalid JSON/i);
+    expect(
+      screen.getByRole("button", { name: "Fork & run 2 steps" })
+    ).toBeDisabled();
+
+    // Fix JSON and select model override.
+    fireEvent.change(overridesInput, {
+      target: { value: '{"draft": "updated"}' },
+    });
+    fireEvent.change(screen.getByLabelText("Model override"), {
+      target: { value: "openai:gpt-4o" },
+    });
+
+    const confirmBtn = screen.getByRole("button", {
+      name: "Fork & run 2 steps",
+    });
+    expect(confirmBtn).toBeEnabled();
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() =>
+      expect(mockForkRun).toHaveBeenCalledWith("run-1", {
+        from_step: "review_code",
+        input_overrides: { draft: "updated" },
+        model_override: "openai:gpt-4o",
+        use_live_checkpoint: true,
+      })
+    );
+    expect(await screen.findByText("Live resumed route")).toBeInTheDocument();
   });
 });

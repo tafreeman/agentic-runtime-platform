@@ -126,6 +126,11 @@ export interface RunDetail {
     evaluation_requested?: boolean;
     evaluation?: EvaluationResult | null;
     routing?: RunRoutingProvenance;
+    parent_run_id?: string | null;
+    forked_from_run?: string | null;
+    forked_from_step?: string | null;
+    rehydrated_from?: string | null;
+    changed_files?: string[];
     [key: string]: unknown;
   } | null;
 }
@@ -222,6 +227,61 @@ export interface RunResumeResponse {
   run_id: string;
   parent_run_id: string;
   status: StepStatus;
+}
+
+/** Source of state rehydration for a forkable step. */
+export type CheckpointSource =
+  | "live_checkpoint"
+  | "native_checkpoint"
+  | "run_log";
+
+/** Forkability & state metadata for a single step in GET /api/runs/{run_id}/checkpoints. */
+export interface CheckpointStepInfo {
+  step_name: string;
+  status: string;
+  tier?: number | null;
+  duration_ms?: number | null;
+  model_used?: string | null;
+  forkable: boolean;
+  non_forkable_reason?: string | null;
+  source: CheckpointSource;
+  checkpoint_id?: string | null;
+  reused_artifacts: string[];
+  downstream_steps: ResumePlanStep[];
+  inputs_snapshot: Record<string, unknown>;
+}
+
+/** GET /api/runs/{run_id}/checkpoints response. */
+export interface RunCheckpointsResponse {
+  run_id: string;
+  workflow_name: string;
+  status?: string | null;
+  has_live_checkpoint: boolean;
+  default_source: CheckpointSource;
+  changed_files: string[];
+  changed_files_notice?: string | null;
+  steps: CheckpointStepInfo[];
+  tier_routes: ResumePlanRoute[];
+}
+
+/** POST /api/runs/{run_id}/fork request. */
+export interface RunForkRequest {
+  from_step: string;
+  input_overrides?: Record<string, unknown> | null;
+  model_override?: string | null;
+  use_live_checkpoint?: boolean;
+  adapter?: string | null;
+}
+
+/** POST /api/runs/{run_id}/fork response. */
+export interface RunForkResponse {
+  run_id: string;
+  forked_from_run: string;
+  forked_from_step: string;
+  rehydrated_from: CheckpointSource;
+  status: StepStatus;
+  changed_files: string[];
+  changed_files_notice?: string | null;
 }
 
 /**

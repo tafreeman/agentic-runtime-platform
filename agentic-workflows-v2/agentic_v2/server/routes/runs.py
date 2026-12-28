@@ -15,10 +15,11 @@ import asyncio
 import json
 import logging
 import os
+import re
 import uuid
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -46,12 +47,16 @@ from ..models import (
     ApprovalDecisionRequest,
     ApprovalDecisionResponse,
     ApprovalListResponse,
+    CheckpointStepInfo,
     PendingApprovalItem,
     ResumePlanRoute,
     ResumePlanStep,
     RunCancelResponse,
+    RunCheckpointsResponse,
     RunEvaluationDetail,
     RunEvaluationDetailResponse,
+    RunForkRequest,
+    RunForkResponse,
     RunReEvaluationRequest,
     RunResumePlanResponse,
     RunResumeRequest,
@@ -1279,6 +1284,581 @@ async def resume_run(
         run_id=resumed_run_id,
         parent_run_id=plan.run_id,
         status=StepStatus.PENDING,
+    )
+
+
+_NON_SERIALIZABLE_REPR_RE = re.compile(
+    r"<(?:[A-Za-z_][\w.]*\s+object\s+at\s+0x[0-9a-fA-F]+|_io\.[\w.]+|function\s+[\w.<>]+|module\s+'[^']+')[^>]*>"
+)
+
+
+def _contains_non_serializable_sentinel(value: Any) -> str | None:
+    """Return a short marker if *value* contains a non-serializable runtime repr."""
+    if isinstance(value, str):
+        match = _NON_SERIALIZABLE_REPR_RE.search(value)
+        if match:
+            return match.group(0)[:80]
+        return None
+    if isinstance(value, Mapping):
+        if value.get("__non_serializable__") or (
+            value.get("__type__") == "non_serializable"
+        ):
+            return str(
+                value.get("__non_serializable__")
+                or value.get("type")
+                or "non_serializable"
+            )[:80]
+        for item in value.values():
+            found = _contains_non_serializable_sentinel(item)
+            if found is not None:
+                return found
+        return None
+    if isinstance(value, list):
+        for item in value:
+            found = _contains_non_serializable_sentinel(item)
+            if found is not None:
+                return found
+    return None
+
+
+def _collect_live_checkpoint_history(
+    workflow_name: str,
+    thread_id: str,
+) -> tuple[dict[str, dict[str, Any]], dict[str, Any] | None]:
+    """Query LangGraph checkpoint history and native CheckpointStore for *thread_id*.
+
+    Returns ``(lg_snapshots_by_next_step, native_checkpoint_state)``.
+    """
+    lg_by_step: dict[str, dict[str, Any]] = {}
+    if _LANGCHAIN_AVAILABLE and workflow_name:
+        try:
+            from ..execution import _get_lc_runner
+
+            history = _get_lc_runner().get_checkpoint_history(
+                workflow_name, thread_id=thread_id, limit=50
+            )
+            for snapshot in history or []:
+                if not isinstance(snapshot, Mapping):
+                    continue
+                next_steps = snapshot.get("next") or []
+                for next_step in next_steps:
+                    name = str(next_step)
+                    if name and name not in lg_by_step:
+                        lg_by_step[name] = dict(snapshot)
+        except Exception:
+            logger.debug(
+                "LangGraph checkpoint history unavailable for thread_id=%s",
+                thread_id,
+                exc_info=True,
+            )
+
+    native_state: dict[str, Any] | None = None
+    try:
+        from ...adapters.registry import get_registry
+
+        native_engine = get_registry().get_adapter("native")
+        getter = getattr(native_engine, "get_checkpoint_state", None)
+        raw_native = getter(None, thread_id=thread_id) if callable(getter) else None
+        if isinstance(raw_native, Mapping) and len(raw_native) > 0:
+            native_state = dict(raw_native)
+    except Exception:
+        logger.debug(
+            "Native checkpoint lookup unavailable for thread_id=%s",
+            thread_id,
+            exc_info=True,
+        )
+
+    return lg_by_step, native_state
+
+
+def _upstream_ancestors(
+    step_name: str,
+    run_steps: list[dict[str, Any]],
+    workflow_def: Any,
+) -> list[str]:
+    """Return ordered upstream dependency step names required before *step_name*."""
+    cfg_steps = (
+        list(workflow_def.steps)
+        if workflow_def is not None and getattr(workflow_def, "steps", None)
+        else []
+    )
+    if cfg_steps:
+        deps_map: dict[str, list[str]] = {
+            str(getattr(s, "name", "")): [
+                str(d) for d in (getattr(s, "depends_on", None) or [])
+            ]
+            for s in cfg_steps
+            if getattr(s, "name", None)
+        }
+        ancestors: set[str] = set()
+        stack = list(deps_map.get(step_name, []))
+        while stack:
+            dep = stack.pop()
+            if dep in ancestors:
+                continue
+            ancestors.add(dep)
+            stack.extend(deps_map.get(dep, []))
+        return [
+            str(getattr(s, "name", ""))
+            for s in cfg_steps
+            if str(getattr(s, "name", "")) in ancestors
+        ]
+
+    # Sequential fallback when workflow YAML is unavailable.
+    preceding: list[str] = []
+    for step in run_steps:
+        name = str(step.get("step_name") or "")
+        if name == step_name:
+            break
+        if name:
+            preceding.append(name)
+    return preceding
+
+
+def _evaluate_step_forkability(
+    step_name: str,
+    *,
+    ancestors: list[str],
+    step_by_name: dict[str, dict[str, Any]],
+    has_live_snapshot: bool,
+) -> tuple[bool, str | None]:
+    """Return ``(forkable, non_forkable_reason)`` for *step_name*."""
+    if has_live_snapshot:
+        return True, None
+
+    target_entry = step_by_name.get(step_name) or {}
+    target_meta = target_entry.get("metadata")
+    if isinstance(target_meta, Mapping) and target_meta.get("requires_live_runtime"):
+        return (
+            False,
+            f"Step '{step_name}' requires non-serializable live runtime objects "
+            "absent from the persisted run log.",
+        )
+
+    for dep in ancestors:
+        dep_entry = step_by_name.get(dep)
+        if dep_entry is None:
+            return (
+                False,
+                f"Upstream step '{dep}' has no recorded output in the run log.",
+            )
+        dep_status = str(dep_entry.get("status") or "unknown")
+        if dep_status != StepStatus.SUCCESS.value:
+            return (
+                False,
+                f"Upstream step '{dep}' did not complete successfully "
+                f"(status: {dep_status}); fork from '{dep}' or earlier instead.",
+            )
+        dep_meta = dep_entry.get("metadata")
+        if isinstance(dep_meta, Mapping) and (
+            dep_meta.get("non_serializable")
+            or dep_meta.get("requires_live_runtime")
+            or dep_meta.get("non_serializable_outputs")
+        ):
+            return (
+                False,
+                f"Upstream step '{dep}' depends on non-serializable runtime "
+                "objects absent from the persisted run log.",
+            )
+        sentinel = _contains_non_serializable_sentinel(dep_entry.get("output"))
+        if sentinel is not None:
+            return (
+                False,
+                f"Upstream step '{dep}' output contains non-serializable runtime "
+                f"object ({sentinel}) absent from the persisted run log.",
+            )
+
+    return True, None
+
+
+def _build_run_checkpoints(
+    run_id: str,
+    run_data: dict[str, Any],
+    run_log_path: Path | None,
+) -> tuple[RunCheckpointsResponse, dict[str, dict[str, Any]], dict[str, Any] | None]:
+    """Assemble unified checkpoint and forkability metadata for all steps of a run."""
+    from ..execution import compute_fork_step_partition, detect_run_changed_files
+
+    actual_run_id = (
+        str(run_data["run_id"])
+        if isinstance(run_data.get("run_id"), str) and run_data.get("run_id")
+        else run_id
+    )
+    workflow_name = str(run_data.get("workflow_name") or "")
+    raw_steps = run_data.get("steps")
+    run_steps: list[dict[str, Any]] = (
+        [s for s in raw_steps if isinstance(s, dict)]
+        if isinstance(raw_steps, list)
+        else []
+    )
+    step_by_name: dict[str, dict[str, Any]] = {
+        str(s.get("step_name")): s for s in run_steps if s.get("step_name")
+    }
+    captured_inputs = (
+        dict(run_data["inputs"]) if isinstance(run_data.get("inputs"), Mapping) else {}
+    )
+
+    workflow_def = _load_workflow_definition_optional(workflow_name)
+    lg_by_step, native_state = _collect_live_checkpoint_history(
+        workflow_name, actual_run_id
+    )
+
+    cfg_steps = (
+        list(workflow_def.steps)
+        if workflow_def is not None and getattr(workflow_def, "steps", None)
+        else []
+    )
+    cfg_step_by_name: dict[str, Any] = {
+        str(getattr(s, "name", "")): s for s in cfg_steps if getattr(s, "name", None)
+    }
+
+    ordered_step_names: list[str] = []
+    for s in cfg_steps:
+        name = str(getattr(s, "name", ""))
+        if name and name not in ordered_step_names:
+            ordered_step_names.append(name)
+    for s in run_steps:
+        name = str(s.get("step_name") or "")
+        if name and name not in ordered_step_names:
+            ordered_step_names.append(name)
+
+    checkpoint_steps: list[CheckpointStepInfo] = []
+    all_tiers: set[int] = set()
+    for idx, step_name in enumerate(ordered_step_names):
+        log_entry = step_by_name.get(step_name) or {}
+        cfg_step = cfg_step_by_name.get(step_name)
+
+        live_snapshot = lg_by_step.get(step_name)
+        ancestors = _upstream_ancestors(step_name, run_steps, workflow_def)
+        native_covers_ancestors = bool(
+            native_state is not None
+            and ancestors
+            and all(
+                isinstance(native_state.get(dep), Mapping)
+                and native_state[dep].get("status") == StepStatus.SUCCESS.value
+                for dep in ancestors
+            )
+        )
+
+        source: Literal["live_checkpoint", "native_checkpoint", "run_log"]
+        checkpoint_id: str | None = None
+        if live_snapshot is not None:
+            source = "live_checkpoint"
+            raw_cp_id = live_snapshot.get("checkpoint_id")
+            checkpoint_id = str(raw_cp_id) if raw_cp_id else None
+        elif native_covers_ancestors:
+            source = "native_checkpoint"
+        else:
+            source = "run_log"
+
+        forkable, reason = _evaluate_step_forkability(
+            step_name,
+            ancestors=ancestors,
+            step_by_name=step_by_name,
+            has_live_snapshot=live_snapshot is not None,
+        )
+
+        reused_names, downstream_names = compute_fork_step_partition(
+            run_steps, workflow_def, step_name
+        )
+        reused_set = set(reused_names)
+        reused_artifacts = _extract_reused_artifacts(
+            [s for s in run_steps if s.get("step_name") in reused_set],
+            None,
+            None,
+        )
+
+        downstream_plan: list[ResumePlanStep] = []
+        for ds_name in downstream_names:
+            ds_cfg = cfg_step_by_name.get(ds_name)
+            ds_log = step_by_name.get(ds_name) or {}
+            tier = _parse_step_tier(
+                getattr(ds_cfg, "tier", None) if ds_cfg is not None else None
+            )
+            if tier is None:
+                tier = _parse_step_tier(ds_log.get("tier"))
+            if tier is not None and tier > 0:
+                all_tiers.add(tier)
+            downstream_plan.append(ResumePlanStep(step_name=ds_name, tier=tier))
+
+        step_tier = _parse_step_tier(log_entry.get("tier"))
+        if step_tier is None and cfg_step is not None:
+            step_tier = _parse_step_tier(getattr(cfg_step, "tier", None))
+        if step_tier is not None and step_tier > 0:
+            all_tiers.add(step_tier)
+
+        raw_input = log_entry.get("input")
+        inputs_snapshot: dict[str, Any] = (
+            dict(raw_input) if isinstance(raw_input, Mapping) else {}
+        )
+        if not inputs_snapshot and idx == 0 and captured_inputs:
+            inputs_snapshot = dict(captured_inputs)
+
+        duration_raw = log_entry.get("duration_ms")
+        duration_ms = (
+            float(duration_raw)
+            if isinstance(duration_raw, (int, float))
+            and not isinstance(duration_raw, bool)
+            else None
+        )
+
+        checkpoint_steps.append(
+            CheckpointStepInfo(
+                step_name=step_name,
+                status=str(log_entry.get("status") or "pending"),
+                tier=step_tier,
+                duration_ms=duration_ms,
+                model_used=(
+                    str(log_entry.get("model_used"))
+                    if log_entry.get("model_used")
+                    else None
+                ),
+                forkable=forkable,
+                non_forkable_reason=reason,
+                source=source,
+                checkpoint_id=checkpoint_id,
+                reused_artifacts=reused_artifacts,
+                downstream_steps=downstream_plan,
+                inputs_snapshot=inputs_snapshot,
+            )
+        )
+
+    changed_files, changed_files_notice = detect_run_changed_files(
+        run_log_path, run_data
+    )
+    model_pack, _, _ = _recorded_routing(run_data)
+    tier_routes = _resolve_active_tier_routes(sorted(all_tiers), model_pack)
+    has_live = bool(lg_by_step or native_state)
+    default_source: Literal["live_checkpoint", "native_checkpoint", "run_log"] = (
+        "live_checkpoint"
+        if lg_by_step
+        else ("native_checkpoint" if native_state else "run_log")
+    )
+
+    response = RunCheckpointsResponse(
+        run_id=actual_run_id,
+        workflow_name=workflow_name,
+        status=str(run_data.get("status")) if run_data.get("status") else None,
+        has_live_checkpoint=has_live,
+        default_source=default_source,
+        changed_files=changed_files,
+        changed_files_notice=changed_files_notice,
+        steps=checkpoint_steps,
+        tier_routes=tier_routes,
+    )
+    return response, lg_by_step, native_state
+
+
+@router.get(
+    "/runs/{run_id}/checkpoints",
+    response_model=RunCheckpointsResponse,
+    responses={404: {"description": "Run not found"}},
+)
+async def get_run_checkpoints(
+    request: Request,
+    run_id: str,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> RunCheckpointsResponse:
+    """List every step of a run with live checkpoint and run-log forkability."""
+    tenant_logger = _tenant_run_logger(tenant)
+    path = _resolve_run_or_404(run_id, tenant)
+    run_data = tenant_logger.load_run(path)
+    checkpoints, _, _ = await asyncio.to_thread(
+        _build_run_checkpoints, run_id, run_data, path
+    )
+    await _audit_data_accessed(
+        request,
+        tenant,
+        "run.checkpoints",
+        run_id=checkpoints.run_id,
+        metadata={
+            "has_live_checkpoint": checkpoints.has_live_checkpoint,
+            "step_count": len(checkpoints.steps),
+            "changed_files_count": len(checkpoints.changed_files),
+        },
+    )
+    return checkpoints
+
+
+@router.post(
+    "/runs/{run_id}/fork",
+    response_model=RunForkResponse,
+    responses={
+        400: {"description": "Bad Request"},
+        404: {"description": "Run not found"},
+        409: {"description": "Run id conflict"},
+        422: {"description": "Invalid fork parameters or non-forkable step"},
+        503: {"description": "Service Unavailable"},
+    },
+)
+async def fork_run(
+    run_id: str,
+    body: RunForkRequest,
+    http_request: Request,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> RunForkResponse:
+    """Fork a historical run from an arbitrary step without mutating the parent.
+
+    Rehydrates upstream step outputs from a live checkpoint (when available and
+    ``use_live_checkpoint=True``) or directly from the persisted run JSON log,
+    merges optional ``input_overrides`` through the same sanitization and
+    schema validation as ``POST /api/run``, and streams execution on a fresh
+    ``run_id`` / WebSocket channel.
+    """
+    from ...workflow_contract import validate_workflow_inputs
+    from ..audit_log import audit_request_event
+    from ..execution import _fork_and_log, rehydrate_fork_state
+
+    tenant_logger = _tenant_run_logger(tenant)
+    path = _resolve_run_or_404(run_id, tenant)
+    run_data = tenant_logger.load_run(path)
+
+    captured_inputs = (
+        dict(run_data["inputs"]) if isinstance(run_data.get("inputs"), Mapping) else {}
+    )
+    overrides = dict(body.input_overrides or {})
+    merged_inputs = {**captured_inputs, **overrides}
+
+    await _sanitize_resume_payload(
+        {
+            "run_id": run_id,
+            "from_step": body.from_step,
+            "model_override": body.model_override,
+            "adapter": body.adapter,
+            "inputs": merged_inputs,
+            "input_overrides": overrides,
+        },
+        http_request.app.state,
+    )
+
+    checkpoints, lg_by_step, _native_state = await asyncio.to_thread(
+        _build_run_checkpoints, run_id, run_data, path
+    )
+    workflow_name = checkpoints.workflow_name
+    workflow_def = _load_workflow_definition_optional(workflow_name)
+
+    if workflow_def is not None:
+        try:
+            validated = validate_workflow_inputs(workflow_def, merged_inputs)
+            merged_inputs = {**merged_inputs, **validated}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    step_info = next(
+        (s for s in checkpoints.steps if s.step_name == body.from_step),
+        None,
+    )
+    if step_info is None:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unknown step '{body.from_step}' for workflow '{workflow_name}'",
+        )
+    if not step_info.forkable:
+        raise HTTPException(
+            status_code=422,
+            detail=step_info.non_forkable_reason
+            or f"Step '{body.from_step}' is not forkable.",
+        )
+
+    adapter_name = body.adapter or "langchain"
+    if adapter_name not in {"langchain", "native"}:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported adapter for fork: {adapter_name}",
+        )
+    if body.model_override is not None and adapter_name != "langchain":
+        raise HTTPException(
+            status_code=422,
+            detail="model_override requires the langchain adapter",
+        )
+
+    rehydrated_from: Literal["live_checkpoint", "native_checkpoint", "run_log"] = (
+        "run_log"
+    )
+    live_values: Mapping[str, Any] | None = None
+    if body.use_live_checkpoint and step_info.source == "live_checkpoint":
+        snapshot = lg_by_step.get(body.from_step)
+        if snapshot is not None and isinstance(snapshot.get("values"), Mapping):
+            rehydrated_from = "live_checkpoint"
+            live_values = snapshot["values"]
+    elif body.use_live_checkpoint and step_info.source == "native_checkpoint":
+        rehydrated_from = "native_checkpoint"
+
+    model_pack, model_pack_source, recorded_override = _recorded_routing(run_data)
+    model_override = body.model_override
+    if model_override is None and adapter_name == "langchain":
+        model_override = recorded_override
+
+    fork_run_id = f"{workflow_name}-{uuid.uuid4().hex[:8]}"
+    if not websocket.manager.bind_run_tenant(fork_run_id, tenant.tenant_id):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Run id already in use: {fork_run_id}",
+        )
+
+    rehydrated = await asyncio.to_thread(
+        rehydrate_fork_state,
+        run_data,
+        workflow_cfg=workflow_def,
+        from_step=body.from_step,
+        fork_run_id=fork_run_id,
+        run_log_path=path,
+        live_checkpoint_values=live_values,
+        rehydrated_from=rehydrated_from,
+        input_overrides=overrides,
+    )
+    rehydrated.merged_inputs = merged_inputs
+
+    run_registry.submit(
+        fork_run_id,
+        tenant.tenant_id,
+        _fork_and_log(
+            workflow_name,
+            fork_run_id,
+            checkpoints.run_id,
+            body.from_step,
+            rehydrated,
+            workflow_cfg=workflow_def,
+            adapter_name=adapter_name,
+            tenant_id=tenant.tenant_id,
+            model_override=model_override,
+            model_pack=model_pack,
+            model_pack_source=model_pack_source,
+        ),
+    )
+
+    await audit_request_event(
+        http_request,
+        "workflow.run_forked",
+        outcome="success",
+        target={
+            "workflow": workflow_name,
+            "forked_from_run": checkpoints.run_id,
+            "forked_from_step": body.from_step,
+        },
+        run_id=fork_run_id,
+        tenant_id=tenant.tenant_id,
+        metadata={
+            "adapter": adapter_name,
+            "forked_from_run": checkpoints.run_id,
+            "forked_from_step": body.from_step,
+            "rehydrated_from": rehydrated_from,
+            "model_override": model_override,
+            "has_input_overrides": bool(overrides),
+            "changed_files_count": len(rehydrated.changed_files),
+            "tenant_source": tenant.source,
+        },
+    )
+
+    return RunForkResponse(
+        run_id=fork_run_id,
+        parent_run_id=checkpoints.run_id,
+        forked_from_run=checkpoints.run_id,
+        forked_from_step=body.from_step,
+        rehydrated_from=rehydrated_from,
+        status=StepStatus.PENDING,
+        changed_files=rehydrated.changed_files,
+        changed_files_notice=rehydrated.changed_files_notice,
     )
 
 

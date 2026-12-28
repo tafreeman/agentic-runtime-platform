@@ -974,12 +974,19 @@ class WorkflowRunner:
         for idx, snapshot in enumerate(history_iter):
             if idx >= limit:
                 break
+            cfg = getattr(snapshot, "config", None) or {}
+            checkpoint_id = (
+                cfg.get("configurable", {}).get("checkpoint_id")
+                if isinstance(cfg, Mapping)
+                else None
+            )
             snapshots.append(
                 {
                     "values": getattr(snapshot, "values", None),
                     "next": list(getattr(snapshot, "next", ()) or ()),
                     "metadata": getattr(snapshot, "metadata", None),
                     "created_at": getattr(snapshot, "created_at", None),
+                    "checkpoint_id": checkpoint_id,
                 }
             )
         return snapshots
@@ -1115,6 +1122,78 @@ class WorkflowRunner:
         finally:
             self._trace_adapter.emit_workflow_end(
                 workflow_name,
+                thread_id,
+                "failed" if stream_failed else "success",
+                {"errors": [stream_error]} if stream_failed else {},
+            )
+
+    async def astream_fork(
+        self,
+        workflow_name: str | Path | WorkflowConfig,
+        *,
+        initial_state_override: Mapping[str, Any],
+        thread_id: str,
+        run_config: dict[str, Any] | None = None,
+        model_override: str | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Stream execution events for a forked workflow from rehydrated state.
+
+        Always compiles without mutating or reading the shared graph cache and
+        always binds a fresh *thread_id* so the parent run's checkpoint thread
+        is never touched.
+        """
+        config, _ = self._execution_config(workflow_name, False)
+        resolved_name = config.name
+        if model_override is not None:
+            config = _apply_model_override(config, model_override)
+        graph = self._get_or_compile(config, False)
+        langgraph_config = self._build_langgraph_config(
+            _checkpoint_thread_id(
+                self._checkpointer,
+                thread_id=thread_id,
+                run_id=thread_id,
+            ),
+            run_config,
+        )
+
+        base_state = initial_state(
+            workflow_inputs=dict(initial_state_override.get("inputs") or {})
+        )
+        state: dict[str, Any] = {
+            **base_state,
+            **{
+                k: v
+                for k, v in initial_state_override.items()
+                if k in base_state and v is not None
+            },
+        }
+        ctx_dict = dict(state.get("context") or {})
+        ctx_dict["workflow_run_id"] = thread_id
+        state["context"] = ctx_dict
+
+        self._trace_adapter.emit_workflow_start(
+            resolved_name,
+            thread_id,
+            {"fork": True, "inputs": state.get("inputs", {})},
+        )
+
+        stream_failed = False
+        stream_error = ""
+
+        try:
+            with _tool_recording_session(
+                thread_id, langgraph_config
+            ) as effective_config:
+                async for event in graph.astream(state, config=effective_config):
+                    if not _is_loop_exit_event(event):
+                        yield event
+        except Exception as e:
+            stream_failed = True
+            stream_error = str(e)
+            raise
+        finally:
+            self._trace_adapter.emit_workflow_end(
+                resolved_name,
                 thread_id,
                 "failed" if stream_failed else "success",
                 {"errors": [stream_error]} if stream_failed else {},

@@ -153,6 +153,16 @@ def resolve_inputs_into_context(
         if value is None:
             null_inputs[key] = expr
 
+    # Forked runs may supply explicit input overrides for the target step.
+    all_step_overrides = ctx.get("__step_input_overrides__")
+    if isinstance(all_step_overrides, dict):
+        step_overrides = all_step_overrides.get(step.name)
+        if isinstance(step_overrides, dict):
+            for key, value in step_overrides.items():
+                resolved_inputs[key] = value
+                ctx[key] = value
+                null_inputs.pop(key, None)
+
     resolved_inputs = validate_and_normalize_artifacts(
         resolved_inputs,
         enforced_contracts(step.input_contracts),
