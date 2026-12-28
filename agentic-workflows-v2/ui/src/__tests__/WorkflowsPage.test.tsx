@@ -39,12 +39,14 @@ describe("WorkflowsPage", () => {
     expect(container.querySelectorAll(".animate-pulse")).toHaveLength(3);
   });
 
-  it("shows an API error state when workflows fail to load", () => {
+  it("shows an API error state with a Retry button when workflows fail to load", () => {
+    const refetch = vi.fn();
     mockUseWorkflows.mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: true,
       error: new Error("catalog unavailable"),
+      refetch,
     });
 
     render(
@@ -56,6 +58,32 @@ describe("WorkflowsPage", () => {
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent(/catalog unavailable/i);
     expect(alert).not.toHaveTextContent("[!]");
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("collapses an unreachable API error to a quiet status note with Retry", () => {
+    const refetch = vi.fn();
+    mockUseWorkflows.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new TypeError("Failed to fetch"),
+      refetch,
+    });
+
+    render(
+      <MemoryRouter>
+        <WorkflowsPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Couldn't load workflows. The API server is unreachable.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it("shows an empty catalog state when no workflows exist", () => {

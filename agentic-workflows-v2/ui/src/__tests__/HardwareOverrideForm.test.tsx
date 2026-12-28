@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import HardwareOverrideForm from "../components/models/HardwareOverrideForm";
 import { expectLabelInName } from "./a11yLabelInName";
@@ -74,5 +74,49 @@ describe("HardwareOverrideForm", () => {
     );
 
     expectLabelInName(container);
+  });
+
+  it("renders InlineError with Retry on load failure and recovers on retry", async () => {
+    mockGetHardwareOverride
+      .mockRejectedValueOnce(new Error("API 500: override store error"))
+      .mockResolvedValueOnce({ override: null });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <HardwareOverrideForm onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Couldn't load hardware override\./);
+    expect(alert).toHaveTextContent(/override store error/);
+
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    await waitFor(() => {
+      expect(mockGetHardwareOverride).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByTestId("hardware-override-form")).toBeInTheDocument();
+  });
+
+  it("collapses an unreachable API load failure to a quiet status note with Retry", async () => {
+    mockGetHardwareOverride.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <HardwareOverrideForm onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Couldn't load hardware override. The API server is unreachable.",
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
 });

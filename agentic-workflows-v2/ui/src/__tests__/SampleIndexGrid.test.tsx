@@ -119,37 +119,45 @@ describe("SampleIndexGrid", () => {
     expect(onSelect).toHaveBeenCalledWith(0, row);
   });
 
-  it("surfaces the server detail with a remedy when samples fail to load", () => {
+  it("surfaces the server detail with a remedy and Retry when samples fail to load", () => {
+    const refetch = vi.fn();
     mockUseDatasetSamples.mockReturnValue({
       data: undefined,
       isLoading: false,
       error: new Error("API 422: dataset 'swe/bench' has no samples"),
+      refetch,
     });
 
     renderGrid();
 
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent(
-      /failed to load samples: dataset 'swe\/bench' has no samples/
+      /Couldn't load samples\. dataset 'swe\/bench' has no samples/
     );
     expect(alert).toHaveTextContent(/fix the input and try again/i);
     // The raw transport prefix is replaced by human-readable copy.
     expect(alert).not.toHaveTextContent(/API 422/);
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps an unreachable API to a quiet note (the shell banner owns it)", () => {
+  it("keeps an unreachable API to a quiet note with Retry (the shell banner owns it)", () => {
+    const refetch = vi.fn();
     mockUseDatasetSamples.mockReturnValue({
       data: undefined,
       isLoading: false,
       error: new Error("API 502: "),
+      refetch,
     });
 
     renderGrid();
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/samples unavailable while the API is unreachable/)
-    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Couldn't load samples. The API server is unreachable."
+    );
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it("pages forward and back with 36px pager controls", () => {
@@ -181,10 +189,11 @@ describe("SampleIndexGrid", () => {
       data: undefined,
       isLoading: false,
       error: "boom",
+      refetch: vi.fn(),
     });
 
     renderGrid();
 
-    expect(screen.getByText(/failed to load samples/)).toBeInTheDocument();
+    expect(screen.getByText(/Couldn't load samples\./)).toBeInTheDocument();
   });
 });

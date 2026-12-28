@@ -1,8 +1,8 @@
-import { ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useDatasetSamples } from "../../hooks/useDatasets";
 import type { DatasetSampleSummary } from "../../api/types";
-import { describeApiError } from "../../lib/apiErrors";
+import InlineError from "../states/InlineError";
 
 interface SampleIndexGridProps {
   datasetSource: string;
@@ -42,7 +42,7 @@ export default function SampleIndexGrid({
   const [offset, setOffset] = useState(() =>
     selectedIndex === null ? 0 : Math.floor(selectedIndex / limit) * limit,
   );
-  const { data, isLoading, error } = useDatasetSamples(datasetSource, datasetId, offset, limit);
+  const { data, isLoading, error, refetch } = useDatasetSamples(datasetSource, datasetId, offset, limit);
 
   if (isLoading) {
     return (
@@ -53,22 +53,13 @@ export default function SampleIndexGrid({
   }
 
   if (error && !data) {
-    const failure = describeApiError(error);
-    // An unreachable API is already announced by the shell's offline banner.
-    if (failure.unreachable) {
-      return (
-        <div className="p-4 text-sm text-el-muted">
-          samples unavailable while the API is unreachable
-        </div>
-      );
-    }
     return (
-      <div role="alert" className="p-4 text-sm text-el-danger">
-        <span className="flex items-start gap-1.5">
-          <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 flex-none" />
-          <span>failed to load samples: {failure.summary}</span>
-        </span>
-        <span className="block pl-5 text-el-secondary">{failure.remedy}</span>
+      <div className="p-4">
+        <InlineError
+          message="Couldn't load samples."
+          error={error}
+          onRetry={() => void refetch()}
+        />
       </div>
     );
   }

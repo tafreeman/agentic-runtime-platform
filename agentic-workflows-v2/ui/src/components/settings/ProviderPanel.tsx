@@ -8,9 +8,9 @@ import type {
   ProviderType,
 } from "../../api/types";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
-import { describeApiError } from "../../lib/apiErrors";
 import BPill from "../common/BPill";
 import { apiErrorText } from "../common/apiErrorText";
+import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 
 const CARD_CLASS = "rounded-lg border border-el-divider bg-el-surface";
@@ -140,7 +140,7 @@ export default function ProviderPanel() {
   const [probeResults, setProbeResults] = useState<Record<string, ProviderProbeResponse>>({});
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["provider-settings"],
     queryFn: getProviderSettings,
   });
@@ -149,7 +149,6 @@ export default function ProviderPanel() {
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const listHintId = useId();
   const formHintId = useId();
-  const loadErrorInfo = error ? describeApiError(error) : null;
 
   const saveMutation = useMutation({
     mutationFn: (providers: ProviderEndpointConfig[]) =>
@@ -242,19 +241,13 @@ export default function ProviderPanel() {
         </p>
       </div>
 
-      {error && loadErrorInfo?.unreachable && (
-        // The shell banner already reports the outage — a quiet note here.
-        <p className="mb-3 text-xs text-el-muted">
-          provider settings unavailable — {loadErrorInfo.summary}
-        </p>
-      )}
-      {error && !loadErrorInfo?.unreachable && (
-        <div
-          role="alert"
-          className="mb-3 rounded-lg border border-el-danger/40 bg-el-danger-soft p-4 text-sm text-el-danger"
-        >
-          failed to load provider settings: {apiErrorText(error)}
-        </div>
+      {error && (
+        <InlineError
+          message="Couldn't load provider settings."
+          error={error}
+          onRetry={() => void refetch()}
+          className="mb-3"
+        />
       )}
       {isLoading && (
         <div className="p-4 text-sm text-el-muted">

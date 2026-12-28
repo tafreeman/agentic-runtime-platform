@@ -20,6 +20,8 @@ interface InlineErrorProps {
   id?: string;
   /** Extra classes for the outer element (spacing in the caller's layout). */
   className?: string;
+  /** Optional test hook forwarded to the rendered status/alert container. */
+  "data-testid"?: string;
 }
 
 const RETRY_CLASS =
@@ -41,6 +43,7 @@ export default function InlineError({
   onRetry,
   id,
   className = "",
+  "data-testid": testId,
 }: Readonly<InlineErrorProps>) {
   const described = error === undefined ? null : describeApiError(error);
 
@@ -49,6 +52,7 @@ export default function InlineError({
       <div
         role="status"
         id={id}
+        data-testid={testId}
         className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-el-muted ${className}`}
       >
         <WifiOff aria-hidden="true" className="size-4 flex-none" />
@@ -72,6 +76,7 @@ export default function InlineError({
     <div
       role="alert"
       id={id}
+      data-testid={testId}
       className={`flex flex-wrap items-start gap-x-3 gap-y-2 rounded-md border border-el-danger/40 bg-el-danger-soft px-3 py-2 text-xs text-el-danger ${className}`}
     >
       <CircleAlert aria-hidden="true" className="mt-px size-4 flex-none" />

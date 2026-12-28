@@ -18,6 +18,7 @@ import {
   type ModelVerification,
 } from "../../lib/modelVerification";
 import { apiErrorText } from "../common/apiErrorText";
+import InlineError from "../states/InlineError";
 import { isSafeMediaUrl } from "../../lib/mediaUrl";
 
 // Chat playground — direct POST /api/chat probe for any model in the catalog.
@@ -277,6 +278,8 @@ interface ChatPlaygroundPanelProps {
   initialModel?: string;
   /** Probe query failure — surfaced inline so playground-tab failures are visible. */
   probeError?: Error | null;
+  /** Retry handler for the shared page-level probe query. */
+  onRetryProbe?: () => void;
 }
 
 /**
@@ -285,7 +288,7 @@ interface ChatPlaygroundPanelProps {
  * reply token-by-token into the transcript.
  */
 export default function ChatPlaygroundPanel({
-  probe, probeLoading, initialModel = "", probeError = null,
+  probe, probeLoading, initialModel = "", probeError = null, onRetryProbe,
 }: Readonly<ChatPlaygroundPanelProps>) {
   const [model, setModel] = useState(initialModel);
   const [temperature, setTemperature] = useState(String(DEFAULT_TEMPERATURE));
@@ -507,7 +510,6 @@ export default function ChatPlaygroundPanel({
           ? "probing providers…"
           : "no model selected"
         : null;
-  const probeErrorInfo = probeError ? describeApiError(probeError) : null;
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
@@ -525,22 +527,13 @@ export default function ChatPlaygroundPanel({
         </p>
       </div>
 
-      {/* Unreachable API: the shell banner already says so — quiet note. */}
-      {probeError && probeErrorInfo?.unreachable && (
-        <p
+      {probeError && (
+        <InlineError
           data-testid="playground-probe-error"
-          className="text-xs text-el-muted"
-        >
-          probe unavailable — {probeErrorInfo.summary}
-        </p>
-      )}
-      {probeError && !probeErrorInfo?.unreachable && (
-        <div
-          role="alert" data-testid="playground-probe-error"
-          className="rounded-lg border border-el-danger/40 bg-el-danger-soft p-3 text-sm text-el-danger"
-        >
-          probe failed: {apiErrorText(probeError)}
-        </div>
+          message="Couldn't probe models."
+          error={probeError}
+          onRetry={onRetryProbe}
+        />
       )}
 
       {probe?.no_llm_mode && (

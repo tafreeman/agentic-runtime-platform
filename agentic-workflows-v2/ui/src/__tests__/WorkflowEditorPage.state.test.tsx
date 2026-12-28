@@ -292,16 +292,29 @@ describe("WorkflowEditorPage state characterization", () => {
     expect(screen.queryByText(/unsaved changes/i)).toBeNull();
   });
 
-  it("shows loading, error and empty states", () => {
-    mockUseWorkflowEditor.mockReturnValue({ data: undefined, isLoading: true, isError: false, error: null });
+  it("shows loading, error with retry, unreachable status, and empty states", () => {
+    mockUseWorkflowEditor.mockReturnValue({ data: undefined, isLoading: true, isError: false, error: null, refetch: vi.fn() });
     const a = renderPage();
     expect(screen.getByText("Loading workflow editor...")).toBeInTheDocument();
     a.unmount();
-    mockUseWorkflowEditor.mockReturnValue({ data: undefined, isLoading: false, isError: true, error: new Error("boom") });
+    const refetch = vi.fn();
+    mockUseWorkflowEditor.mockReturnValue({ data: undefined, isLoading: false, isError: true, error: new Error("boom"), refetch });
     const b = renderPage();
     expect(screen.getByText("Unable to load workflow editor.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(refetch).toHaveBeenCalledTimes(1);
     b.unmount();
-    mockUseWorkflowEditor.mockReturnValue({ data: undefined, isLoading: false, isError: false, error: null });
+    const unreachableRefetch = vi.fn();
+    mockUseWorkflowEditor.mockReturnValue({ data: undefined, isLoading: false, isError: true, error: new TypeError("Failed to fetch"), refetch: unreachableRefetch });
+    const c = renderPage();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Unable to load workflow editor. The API server is unreachable.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(unreachableRefetch).toHaveBeenCalledTimes(1);
+    c.unmount();
+    mockUseWorkflowEditor.mockReturnValue({ data: undefined, isLoading: false, isError: false, error: null, refetch: vi.fn() });
     renderPage();
     expect(screen.getByText("No workflow editor data available.")).toBeInTheDocument();
   });
