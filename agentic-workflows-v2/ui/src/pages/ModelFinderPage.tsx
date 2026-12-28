@@ -3,6 +3,7 @@ import { Cpu, SlidersHorizontal } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
+import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import InlineError from "../components/states/InlineError";
 import ModelPacksPanel from "../components/models/ModelPacksPanel";
 import TierBoard from "../components/settings/TierBoard";
@@ -138,8 +139,10 @@ function ModelFinderContent() {
 
   const [category, setCategory] = useState<ModelTaskCategory | "all">("all");
   const [sortBy, setSortBy] = useState<ModelSortField>("downloads");
+  const [packsDirty, setPacksDirty] = useState(false);
+  const [pendingTab, setPendingTab] = useState<ModelRouterTab | null>(null);
 
-  const openTab = (next: ModelRouterTab) => {
+  const commitOpenTab = (next: ModelRouterTab) => {
     setSearchParams((prev) => {
       const params = new URLSearchParams(prev);
       if (next === "finder") {
@@ -151,6 +154,14 @@ function ModelFinderContent() {
     });
   };
 
+  const openTab = (next: ModelRouterTab) => {
+    if (next === tab) return;
+    if (tab === "packs" && packsDirty) {
+      setPendingTab(next);
+      return;
+    }
+    commitOpenTab(next);
+  };
   const {
     data,
     isLoading,
@@ -255,7 +266,7 @@ function ModelFinderContent() {
           <TierBoard />
         </TabsContent>
         <TabsContent value="packs" className={MODEL_TAB_CONTENT_CLASS}>
-          <ModelPacksPanel />
+          <ModelPacksPanel onDirtyChange={setPacksDirty} />
         </TabsContent>
         <TabsContent value="finder" className={MODEL_TAB_CONTENT_CLASS}>
           <div className="flex flex-col gap-5">
@@ -446,6 +457,22 @@ function ModelFinderContent() {
           </div>
         </TabsContent>
       </Tabs>
+
+      <UnsavedChangesDialog
+        open={pendingTab !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingTab(null);
+        }}
+        description="You have unsaved changes to this model pack. Leaving the Packs tab will discard them."
+        confirmLabel="Discard and leave"
+        onConfirm={() => {
+          if (pendingTab) {
+            commitOpenTab(pendingTab);
+            setPendingTab(null);
+            setPacksDirty(false);
+          }
+        }}
+      />
     </div>
   );
 }

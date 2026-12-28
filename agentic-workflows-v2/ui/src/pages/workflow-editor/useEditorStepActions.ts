@@ -24,6 +24,7 @@ export interface UseEditorStepActionsParams {
   isReadOnly: boolean;
   selectedEdge: EdgeInfo | null;
   dispatch: Dispatch<EditorAction>;
+  onRequestDirtyModeSwitch: (nextMode: EditorMode) => void;
 }
 
 export function useEditorStepActions({
@@ -34,6 +35,7 @@ export function useEditorStepActions({
   isReadOnly,
   selectedEdge,
   dispatch,
+  onRequestDirtyModeSwitch,
 }: UseEditorStepActionsParams) {
   const setSelection = (next: Selection) =>
     dispatch({ type: "select", selection: next });
@@ -45,12 +47,14 @@ export function useEditorStepActions({
   const handleModeSwitch = (nextMode: EditorMode) => {
     if (nextMode === mode) return;
     if (isDirty) {
-      const confirmed = window.confirm(
-        "You have unsaved changes in this mode. Switching discards them. Continue?"
-      );
-      if (!confirmed) return;
+      onRequestDirtyModeSwitch(nextMode);
+      return;
     }
-    dispatch({ type: "switchMode", next: nextMode, discard: isDirty });
+    dispatch({ type: "switchMode", next: nextMode, discard: false });
+  };
+
+  const confirmModeSwitch = (nextMode: EditorMode) => {
+    dispatch({ type: "switchMode", next: nextMode, discard: true });
   };
 
   const handleAddStep = () => {
@@ -123,6 +127,7 @@ export function useEditorStepActions({
   return {
     setSelection,
     handleModeSwitch,
+    confirmModeSwitch,
     handleAddStep,
     handleConnect,
     handlePatchMapping,

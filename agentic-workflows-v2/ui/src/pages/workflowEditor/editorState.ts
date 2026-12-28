@@ -1,5 +1,6 @@
 import {
   cloneDocument,
+  documentsEqual,
   type RawDocument,
 } from "../../components/editor/documentModel";
 import type {
@@ -23,11 +24,14 @@ export interface EditorState {
   savedSource: string;
   issues: WorkflowEditorValidationIssue[];
   lastSavedAt: string | null;
+  hasRemoteUpdate: boolean;
 }
 
 export type EditorAction =
-  /** Server data arrived (initial load or refetch): reset drafts to it. */
+  /** Server data arrived (initial load or refetch): preserve dirty drafts. */
   | { type: "loaded"; data: WorkflowEditorDocument }
+  /** User chose to adopt the latest server copy after a remote update. */
+  | { type: "adoptRemote" }
   /** A save succeeded: adopt the persisted workflow as draft and saved copy. */
   | { type: "saved"; workflow: WorkflowEditorDocument; now: string }
   | { type: "validated"; issues: WorkflowEditorValidationIssue[] }
@@ -46,7 +50,18 @@ export const initialEditorState: EditorState = {
   savedSource: "",
   issues: [],
   lastSavedAt: null,
+  hasRemoteUpdate: false,
 };
+
+export function isEditorDirty(state: EditorState): boolean {
+  if (state.mode === "visual") {
+    return (
+      state.draftDocument != null &&
+      !documentsEqual(state.draftDocument, state.savedDocument)
+    );
+  }
+  return state.draftSource !== state.savedSource;
+}
 
 function adoptWorkflow(
   state: EditorState,
@@ -62,6 +77,7 @@ function adoptWorkflow(
     savedSource: workflow.source ?? "",
     issues: [],
     lastSavedAt,
+    hasRemoteUpdate: false,
   };
 }
 
@@ -71,6 +87,22 @@ export function editorReducer(
 ): EditorState {
   switch (action.type) {
     case "loaded": {
+      if (isEditorDirty(state)) {
+        const nextSavedDocument = action.data.document
+          ? cloneDocument(action.data.document)
+          : null;
+        const nextSavedSource = action.data.source ?? "";
+        const remoteChanged =
+          !documentsEqual(nextSavedDocument, state.savedDocument) ||
+          nextSavedSource !== state.savedSource;
+        return {
+          ...state,
+          savedDocument: nextSavedDocument,
+          savedSource: nextSavedSource,
+          lastSavedAt: action.data.updated_at ?? state.lastSavedAt,
+          hasRemoteUpdate: state.hasRemoteUpdate || remoteChanged,
+        };
+      }
       const next = adoptWorkflow(
         state,
         action.data,
@@ -80,6 +112,16 @@ export function editorReducer(
       const first = action.data.nodes[0]?.id;
       return { ...next, selection: first ? { kind: "node", id: first } : null };
     }
+    case "adoptRemote":
+      return {
+        ...state,
+        draftDocument: state.savedDocument
+          ? cloneDocument(state.savedDocument)
+          : null,
+        draftSource: state.savedSource,
+        issues: [],
+        hasRemoteUpdate: false,
+      };
     case "saved":
       return adoptWorkflow(
         state,

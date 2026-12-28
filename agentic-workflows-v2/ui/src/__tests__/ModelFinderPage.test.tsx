@@ -10,6 +10,8 @@ import type {
 
 const mockGetModelRecommendations = vi.fn();
 const mockHealthCheck = vi.fn();
+const mockListModelPacks = vi.fn();
+const mockGetTierSettings = vi.fn();
 
 vi.mock("../api/client", async () => {
   const actual = await vi.importActual("../api/client");
@@ -17,6 +19,9 @@ vi.mock("../api/client", async () => {
     ...actual,
     getModelRecommendations: (...args: unknown[]) =>
       mockGetModelRecommendations(...args),
+    listModelPacks: (...args: unknown[]) => mockListModelPacks(...args),
+    getTierSettings: (...args: unknown[]) => mockGetTierSettings(...args),
+    // Mutating actions are gated on the shared backend-health cache.
     healthCheck: () => mockHealthCheck(),
   };
 });
@@ -129,6 +134,16 @@ describe("ModelFinderPage", () => {
     localStorage.clear();
     mockHealthCheck.mockResolvedValue({ status: "ok", version: "test" });
     mockGetModelRecommendations.mockResolvedValue(makeResponse());
+    mockListModelPacks.mockResolvedValue({
+      packs: [],
+      active: null,
+      workflow_bindings: {},
+    });
+    mockGetTierSettings.mockResolvedValue({
+      tiers: [],
+      models: [],
+      known_capabilities: [],
+    });
   });
 
   it("renders only the three focused tabs: Models, Tiers, and Packs", async () => {
@@ -330,5 +345,67 @@ describe("ModelFinderPage", () => {
     expect(await screen.findByTestId("redirect-target")).toHaveTextContent(
       "playground:/playground",
     );
+  });
+
+  it("prompts before leaving the Packs tab when pack edits are unsaved", async () => {
+    mockListModelPacks.mockResolvedValue({
+      packs: [
+        {
+          id: "review-stable",
+          name: "Review stable",
+          description: "Pinned review route",
+          version: 1,
+          created_at: "2026-07-14T00:00:00Z",
+          updated_at: "2026-07-14T00:00:00Z",
+          archived: false,
+          tier_chains: { "1": ["anthropic:claude-haiku-4-5"] },
+          allowed_providers: ["anthropic"],
+          capability_requirements: {},
+          model_capabilities: {},
+          judge_model: null,
+          source: "explicit",
+        },
+      ],
+      active: { id: "review-stable", version: 1 },
+      workflow_bindings: {},
+    });
+    mockGetTierSettings.mockResolvedValue({
+      tiers: [0, 1, 2, 3, 4, 5].map((tier) => ({
+        tier,
+        default_chain: [],
+        override: [],
+        effective: [],
+      })),
+      models: [],
+      known_capabilities: [],
+    });
+
+    renderPage("/models?tab=packs");
+
+    const descriptionInput = await screen.findByLabelText("Pack description");
+    fireEvent.change(descriptionInput, { target: { value: "Modified route" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    // Attempting to switch to Models tab opens the confirmation dialog.
+    const modelsTab = screen.getByRole("tab", { name: "Models" });
+    fireEvent.mouseDown(modelsTab, { button: 0 });
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+
+    // Canceling stays on the Packs tab with edits intact.
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Pack description")).toHaveValue("Modified route");
+    expect(screen.getByRole("tab", { name: "Packs" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    // Confirming discards edits and switches to the Models tab.
+    fireEvent.mouseDown(modelsTab, { button: 0 });
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and leave" }));
+    expect(
+      await screen.findByTestId("hardware-summary-strip"),
+    ).toBeInTheDocument();
+    expect(modelsTab).toHaveAttribute("aria-selected", "true");
   });
 });
