@@ -1,4 +1,4 @@
-import { useState, type Dispatch } from "react";
+import type { Dispatch } from "react";
 import {
   addDependency,
   addStep,
@@ -24,6 +24,7 @@ export interface UseEditorStepActionsParams {
   isReadOnly: boolean;
   selectedEdge: EdgeInfo | null;
   dispatch: Dispatch<EditorAction>;
+  onRequestDirtyModeSwitch: (nextMode: EditorMode) => void;
 }
 
 export function useEditorStepActions({
@@ -34,11 +35,8 @@ export function useEditorStepActions({
   isReadOnly,
   selectedEdge,
   dispatch,
+  onRequestDirtyModeSwitch,
 }: UseEditorStepActionsParams) {
-  const [pendingModeSwitch, setPendingModeSwitch] = useState<EditorMode | null>(
-    null
-  );
-
   const setSelection = (next: Selection) =>
     dispatch({ type: "select", selection: next });
 
@@ -49,21 +47,14 @@ export function useEditorStepActions({
   const handleModeSwitch = (nextMode: EditorMode) => {
     if (nextMode === mode) return;
     if (isDirty) {
-      setPendingModeSwitch(nextMode);
+      onRequestDirtyModeSwitch(nextMode);
       return;
     }
     dispatch({ type: "switchMode", next: nextMode, discard: false });
   };
 
-  const confirmModeSwitch = () => {
-    if (!pendingModeSwitch) return;
-    const nextMode = pendingModeSwitch;
-    setPendingModeSwitch(null);
+  const confirmModeSwitch = (nextMode: EditorMode) => {
     dispatch({ type: "switchMode", next: nextMode, discard: true });
-  };
-
-  const cancelModeSwitch = () => {
-    setPendingModeSwitch(null);
   };
 
   const handleAddStep = () => {
@@ -134,11 +125,9 @@ export function useEditorStepActions({
   };
 
   return {
-    pendingModeSwitch,
-    confirmModeSwitch,
-    cancelModeSwitch,
     setSelection,
     handleModeSwitch,
+    confirmModeSwitch,
     handleAddStep,
     handleConnect,
     handlePatchMapping,

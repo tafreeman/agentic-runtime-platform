@@ -108,15 +108,18 @@ function renderPage() {
     },
   });
 
-  return render(
+  const renderTree = () => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/workflows/review/edit"]}>
         <Routes>
           <Route path="/workflows/:name/edit" element={<WorkflowEditorPage />} />
+          <Route path="/workflows/:name" element={<div>Workflow detail route</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
   );
+
+  return { ...render(renderTree()), queryClient, renderTree };
 }
 
 function makeDocument(): Record<string, unknown> {
@@ -363,17 +366,18 @@ describe("WorkflowEditorPage", () => {
 
     // First attempt opens AlertDialog; declining keeps visual mode and edits intact.
     fireEvent.click(screen.getByRole("button", { name: "yaml" }));
-    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     expect(screen.getByText("Discard unsaved changes?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
     expect(screen.getByLabelText("Temperature")).toBeInTheDocument();
+    expect(screen.getByLabelText("Temperature")).toHaveValue(0.9);
 
     // Escape also cancels safely.
     fireEvent.click(screen.getByRole("button", { name: "yaml" }));
-    const dialog = screen.getByRole("alertdialog");
+    const dialog = await screen.findByRole("alertdialog");
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -382,7 +386,8 @@ describe("WorkflowEditorPage", () => {
 
     // Confirming switches to YAML and resets the visual draft.
     fireEvent.click(screen.getByRole("button", { name: "yaml" }));
-    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and switch" }));
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
@@ -394,13 +399,98 @@ describe("WorkflowEditorPage", () => {
   });
 
   it("switches modes without prompting when there are no unsaved changes", () => {
-    const confirmSpy = vi.spyOn(window, "confirm");
     renderPage();
 
     fireEvent.click(screen.getByRole("button", { name: "yaml" }));
     expect(screen.getByLabelText("Workflow source")).toBeInTheDocument();
-    expect(confirmSpy).not.toHaveBeenCalled();
-    confirmSpy.mockRestore();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("guards Back and run config links with AlertDialog when dirty", async () => {
+    renderPage();
+
+    fireEvent.change(screen.getByLabelText("Temperature"), {
+      target: { value: "0.8" },
+    });
+
+    // Clicking Back opens dialog; canceling keeps edits.
+    fireEvent.click(screen.getByRole("link", { name: "Back to workflow detail" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Temperature")).toHaveValue(0.8);
+    expect(screen.queryByText("Workflow detail route")).not.toBeInTheDocument();
+
+    // Clicking run config opens dialog; confirming navigates to workflow detail.
+    fireEvent.click(screen.getByRole("link", { name: /run config/i }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByText("Workflow detail route")).toBeInTheDocument();
+  });
+
+  it("registers a beforeunload prompt only while dirty", () => {
+    renderPage();
+
+    const cleanEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(cleanEvent);
+    expect(cleanEvent.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Temperature"), {
+      target: { value: "0.6" },
+    });
+
+    const dirtyEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(dirtyEvent);
+    expect(dirtyEvent.defaultPrevented).toBe(true);
+  });
+
+  it("preserves dirty edits on background refetch and offers loading the latest server version", () => {
+    const initial = makeEditorData();
+    mockUseWorkflowEditor.mockReturnValue({
+      data: initial,
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+    const { rerender, renderTree } = renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /add step/i }));
+    expect(screen.getByText("3 steps · 2 edges")).toBeInTheDocument();
+
+    const remoteDoc = makeDocument();
+    (remoteDoc.steps as Array<Record<string, unknown>>).push({
+      name: "remote_step",
+      agent: "tier2_reviewer",
+      description: "Added on server",
+      depends_on: [],
+      inputs: {},
+      outputs: {},
+    });
+    mockUseWorkflowEditor.mockReturnValue({
+      data: {
+        ...makeEditorData(),
+        source: "name: review\n# remote update\n",
+        document: remoteDoc,
+        updated_at: "2026-12-28T12:00:00Z",
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+    rerender(renderTree());
+
+    // Local draft is preserved and banner appears.
+    expect(screen.getByRole("button", { name: "step_3" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/A newer version of this workflow is available on the server/i)
+    ).toBeInTheDocument();
+
+    // Adopting the remote version loads server steps and clears the banner.
+    fireEvent.click(screen.getByRole("button", { name: /Load latest version/i }));
+    expect(screen.getByRole("button", { name: "remote_step" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "step_3" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/A newer version of this workflow is available on the server/i)
+    ).not.toBeInTheDocument();
   });
 
   it("locks editing actions when the workflow is read-only", () => {

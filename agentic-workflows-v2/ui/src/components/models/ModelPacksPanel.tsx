@@ -4,6 +4,8 @@ import { Plus, Upload } from "lucide-react";
 import { getTierSettings, listModelPacks, probeModels } from "../../api/client";
 import type { ModelPack, ModelPackValidationResponse } from "../../api/types";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
+import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
+import { UnsavedChangesDialog } from "../common/UnsavedChangesDialog";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 import {
@@ -43,7 +45,13 @@ const INITIAL_CREATE_DRAFT: CreatePackDraft = {
   source: "effective",
 };
 
-export default function ModelPacksPanel() {
+export interface ModelPacksPanelProps {
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+export default function ModelPacksPanel({
+  onDirtyChange,
+}: Readonly<ModelPacksPanelProps> = {}) {
   // Every pack action reads or writes the API; while it is unreachable they
   // are disabled and point at a visible reason (aria-describedby).
   const { apiDown, reason: apiDownReason } = useApiAvailability();
@@ -68,6 +76,7 @@ export default function ModelPacksPanel() {
   const [validation, setValidation] = useState<ModelPackValidationResponse | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [archiveConfirm, setArchiveConfirm] = useState(false);
+  const [pendingPack, setPendingPack] = useState<ModelPack | null>(null);
 
   // Loading a pack replaces both the metadata fields and the builder draft.
   const loadPack = useCallback((pack: ModelPack) => {
@@ -126,6 +135,18 @@ export default function ModelPacksPanel() {
       editor.name.trim() !== selected.name ||
       editor.description.trim() !== selected.description);
 
+  useUnsavedChangesGuard(dirty);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
+
   // Curated tier-settings models first, then everything the shared probe found.
   const models = useMemo(
     () =>
@@ -177,7 +198,7 @@ export default function ModelPacksPanel() {
     onArchiveDone: () => setArchiveConfirm(false),
   });
 
-  const handleSelectFromList = (pack: ModelPack) => {
+  const commitSelectPack = (pack: ModelPack) => {
     selectPack(pack);
     setValidation(null);
     setFormError(null);
@@ -206,6 +227,15 @@ export default function ModelPacksPanel() {
       newId: trimmedId,
       name: duplicateName.trim() || undefined,
     });
+  };
+
+  const handleSelectFromList = (pack: ModelPack) => {
+    if (refKey(pack) === selectedKey) return;
+    if (dirty) {
+      setPendingPack(pack);
+      return;
+    }
+    commitSelectPack(pack);
   };
 
   return (
@@ -416,6 +446,21 @@ export default function ModelPacksPanel() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <UnsavedChangesDialog
+        open={pendingPack !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingPack(null);
+        }}
+        description="You have unsaved changes to this model pack. Switching to another pack will discard them."
+        confirmLabel="Discard and switch"
+        onConfirm={() => {
+          if (pendingPack) {
+            commitSelectPack(pendingPack);
+            setPendingPack(null);
+          }
+        }}
+      />
     </div>
   );
 }
