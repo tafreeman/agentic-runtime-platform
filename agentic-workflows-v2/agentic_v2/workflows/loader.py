@@ -65,10 +65,10 @@ class WorkflowDefinition:
     version: str = "1.0"
     inputs: dict[str, WorkflowInput] = field(default_factory=dict)
     outputs: dict[str, WorkflowOutput] = field(default_factory=dict)
-    capabilities: "WorkflowCapabilities" = field(
+    capabilities: WorkflowCapabilities = field(
         default_factory=lambda: WorkflowCapabilities()
     )
-    evaluation: "WorkflowEvaluation | None" = None
+    evaluation: WorkflowEvaluation | None = None
     experimental: bool = False
     dag: DAG = field(default_factory=lambda: DAG(name="unnamed"))
 
@@ -88,7 +88,7 @@ class WorkflowEvaluation:
     rubric_id: str | None = None
     weights: dict[str, float] | None = None
     scoring_profile: str | None = None
-    criteria: list["WorkflowCriterion"] = field(default_factory=list)
+    criteria: list[WorkflowCriterion] = field(default_factory=list)
 
 
 @dataclass

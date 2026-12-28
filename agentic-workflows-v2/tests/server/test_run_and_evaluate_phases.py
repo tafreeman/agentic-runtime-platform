@@ -399,17 +399,18 @@ async def test_run_failure_broadcasts_error_and_skips_log(
     assert rec.logged == []
 
 
-async def test_cancellation_propagates_without_error_event(
+async def test_cancellation_before_a_result_ends_the_stream_and_propagates(
     monkeypatch: pytest.MonkeyPatch, rec: _Recorder
 ) -> None:
     _stream(monkeypatch, asyncio.CancelledError())
     with pytest.raises(asyncio.CancelledError):
         await _run()
-    assert _types(rec) == ["workflow_start"]
+    assert _types(rec) == ["workflow_start", "workflow_end"]
+    assert rec.events[-1]["status"] == "cancelled"
     assert rec.logged == []
 
 
-async def test_cancellation_during_evaluation_propagates(
+async def test_cancellation_during_evaluation_keeps_the_run_record(
     monkeypatch: pytest.MonkeyPatch, rec: _Recorder
 ) -> None:
     _stream(monkeypatch, _result())
@@ -419,10 +420,14 @@ async def test_cancellation_during_evaluation_propagates(
 
     monkeypatch.setattr(execution, "score_workflow_result", _score)
     monkeypatch.setattr(execution, "_resolve_judge_model", lambda _p: None)
-    with pytest.raises(asyncio.CancelledError):
-        await _run(_evaluation())
-    assert _types(rec) == ["workflow_start", "workflow_end", "evaluation_start"]
-    assert rec.logged == []
+    await _run(_evaluation())
+    assert _types(rec) == [
+        "workflow_start",
+        "workflow_end",
+        "evaluation_start",
+        "error",
+    ]
+    assert len(rec.logged) == 1
 
 
 async def test_bind_failure_is_reported_as_error_event(

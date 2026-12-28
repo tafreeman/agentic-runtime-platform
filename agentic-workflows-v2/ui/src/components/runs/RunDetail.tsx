@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, RotateCcw } from "lucide-react";
 import type { StepResult } from "../../api/types";
 import StatusBadge from "../common/StatusBadge";
 import TierMark from "../common/TierMark";
 import DurationDisplay from "../common/DurationDisplay";
 import JsonViewer from "../common/JsonViewer";
 import NoData from "../states/NoData";
+import { Button } from "../ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 
 type DetailTab = "output" | "input" | "metadata";
@@ -14,12 +15,21 @@ interface RunDetailStepsProps {
   steps: StepResult[];
   selectedStep: string | null;
   onSelectStep: (stepName: string) => void;
+  /** Opens the checkpoint-backed ReRunSheet for a failed step. */
+  onResumeFromStep?: (stepName: string) => void;
+  /** True when an active checkpoint exists for failed-step resume. */
+  resumeAvailable?: boolean;
+  /** Plain-text explanation when failed-step resume is unavailable. */
+  resumeDisabledReason?: string | null;
 }
 
 export default function RunDetailSteps({
   steps,
   selectedStep,
   onSelectStep,
+  onResumeFromStep,
+  resumeAvailable = false,
+  resumeDisabledReason,
 }: RunDetailStepsProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>("output");
   const selected = useMemo(() => {
@@ -89,7 +99,30 @@ export default function RunDetailSteps({
                 ) : null}
               </div>
             </div>
-            <StatusBadge status={selected.status} />
+            <div className="flex flex-none items-center gap-2">
+              {selected.status === "failed" && onResumeFromStep ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={resumeAvailable ? "default" : "outline"}
+                  disabled={!resumeAvailable}
+                  title={
+                    resumeAvailable
+                      ? `Re-run from ${selected.step_name} using saved checkpoint`
+                      : (resumeDisabledReason ?? "Checkpoint unavailable")
+                  }
+                  onClick={() => onResumeFromStep(selected.step_name)}
+                  className="h-8 gap-1.5 text-xs"
+                >
+                  <RotateCcw aria-hidden="true" className="size-3.5" />
+                  <span>
+                    Re-run from{" "}
+                    <code className="font-mono">{selected.step_name}</code>
+                  </span>
+                </Button>
+              ) : null}
+              <StatusBadge status={selected.status} />
+            </div>
           </div>
         </div>
 

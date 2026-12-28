@@ -38,17 +38,18 @@ separate theme.
 | `DatasetsPage` | Source, dataset, and sample browsing; run deep link |
 | `EvaluationsPage` | Scores, rubrics, judge and gate results, replay comparison |
 | `ModelFinderPage` | URL-backed Model Router workspace |
+| `PlaygroundPage` | Chat test for one model |
+| `SettingsPage` | Provider endpoints, live probe, and hardware override |
 | `NotFoundPage` | Unknown-route recovery |
 
-`SettingsPage` is a direct-component wrapper kept for tests and embedding, since
-production `/settings` redirects to the Providers tab. `PrototypeLabPage` is not
-imported by production code.
+`PrototypeLabPage` is not imported by production code.
 
-## Model Router
+## Model Router, Playground, and Settings
 
 | Component | Behavior |
 |---|---|
-| `ModelFinderPage` | Models, Providers, Tiers, Packs, Playground, and Hardware tabs |
+| `ModelFinderPage` | Models, Tiers, and Packs tabs |
+| `SettingsPage` | Providers and Hardware tabs |
 | `ProviderPanel` | Create and edit, env-name credential reference, toggle, probe, guarded delete |
 | `TierBoard` | Reorder and reset chains, model capability metadata, dry-run explanation |
 | `ModelPacksPanel` | Create, version, validate, activate, duplicate, import, export, archive, bind |
@@ -96,10 +97,9 @@ primitive instead of another helper.
 | `ApprovalGate.tsx` | Shows a pending approval with approve and deny buttons |
 | `Button.tsx`, `status.ts` | Button and status words that the two components above use |
 
-The live run page imports `ApprovalGate` to approve or deny a waiting tool call
-when the server's approval queue is on (see
+The run detail page uses `ReRunSheet`. The live run page uses `ApprovalGate` when
+the server's approval queue is on (see
 [Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-dashboard-approval-queue-is-opt-in-in-process-and-shares-run-level-authorization)).
-No routed page uses `ReRunSheet` yet.
 
 ## Primitives, icons, and styling
 

@@ -1,23 +1,224 @@
+import { useMemo } from "react";
+import { SlidersHorizontal } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import BTopBar from "../components/layout/BTopBar";
+import Scoreline from "../components/common/Scoreline";
+import InlineError from "../components/states/InlineError";
+import HardwareOverrideForm from "../components/models/HardwareOverrideForm";
+import ProviderProbeList from "../components/models/ProviderProbeList";
 import ProviderPanel from "../components/settings/ProviderPanel";
-import TierBoard from "../components/settings/TierBoard";
+import { Button } from "../components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { getModelRecommendations, probeModels } from "../api/client";
+
+type SettingsTab = "providers" | "hardware";
+
+const SETTINGS_TABS: readonly SettingsTab[] = ["providers", "hardware"];
+
+const SETTINGS_TAB_TRIGGER_CLASS =
+  "-mb-px h-auto flex-none px-1 pb-3 pt-4 text-[13px] font-semibold text-el-muted hover:text-el-ink data-[state=active]:border-el-accent-strong data-[state=active]:text-el-ink";
+
+const SETTINGS_TAB_CONTENT_CLASS =
+  "min-h-0 flex-1 overflow-y-auto p-5 sm:p-8 lg:p-10 focus-ring-inset data-[state=inactive]:hidden";
+
+function compactNumber(value: number): string {
+  return new Intl.NumberFormat("en", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(value);
+}
+
+/** Pulse placeholder for a scoreline value while the profile loads. */
+function ValueSkeleton() {
+  return (
+    <span className="block h-7 w-20 animate-pulse rounded-sm bg-el-hover motion-reduce:animate-none">
+      <span className="sr-only">Loading</span>
+    </span>
+  );
+}
 
 /**
- * Settings — provider endpoint management (which backends exist, how they
- * authenticate) and per-tier model routing order + capability tags.
+ * Settings (`/settings`) — one-time environment configuration split into two
+ * focused tabs:
+ * - `Providers`: endpoint credentials (`ProviderPanel`) + live catalog probe (`ProviderProbeList`).
+ * - `Hardware`: canonical detected hardware `Scoreline` + `HardwareOverrideForm`.
  */
 export default function SettingsPage() {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab") as SettingsTab | null;
+  const tab: SettingsTab =
+    requestedTab && SETTINGS_TABS.includes(requestedTab)
+      ? requestedTab
+      : "providers";
+
+  const openTab = (next: SettingsTab) => {
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev);
+      if (next === "providers") {
+        params.delete("tab");
+      } else {
+        params.set("tab", next);
+      }
+      return params;
+    });
+  };
+
+  const openModelInPlayground = (modelId: string) => {
+    navigate(`/playground?model=${encodeURIComponent(modelId)}`);
+  };
+
+  const {
+    data: probe,
+    isFetching: probing,
+    error: probeError,
+    refetch: refetchProbe,
+  } = useQuery({
+    queryKey: ["model-probe"],
+    queryFn: probeModels,
+  });
+
+  const {
+    data: recommendations,
+    isLoading: hardwareLoading,
+    isFetching: hardwareRefreshing,
+    error: hardwareError,
+    refetch: refetchHardware,
+  } = useQuery({
+    queryKey: ["model-recommendations", "all", "downloads"],
+    queryFn: () => getModelRecommendations("all", "downloads"),
+  });
+
+  const profile = recommendations?.profile;
+  const ramText = profile ? `${profile.ram_gb} GB` : "—";
+  const threadsText = profile ? `${profile.cpu_cores_logical} threads` : "—";
+  const cpuLabel = profile?.cpu_name ?? (hardwareLoading ? "detecting CPU" : "CPU");
+  const cinebenchText = profile
+    ? compactNumber(profile.estimated_cinebench_r23_multi)
+    : "—";
+
+  const acceleratorText = useMemo(() => {
+    if (!recommendations?.profile) return "—";
+    const accelerators = recommendations.profile.accelerators;
+    if (accelerators.length === 0) return "CPU only";
+    return accelerators
+      .map(
+        (item) =>
+          `${item.kind.toUpperCase()} ${item.name}${
+            item.memory_gb ? ` · ${item.memory_gb}GB` : ""
+          }`,
+      )
+      .join(" / ");
+  }, [recommendations]);
+
+  const rescan = () => {
+    void refetchProbe();
+    void refetchHardware();
+  };
+
+  const busy = probing || hardwareRefreshing;
+
   return (
     <div className="flex h-full flex-col">
-      <div className="h-full overflow-y-auto">
-        <div className="mx-auto max-w-6xl space-y-8 p-6">
-          <div>
-            <h1 className="font-display text-[36px] font-medium text-el-ink">Provider and tier settings</h1>
-            <p className="mt-2 text-[14px] text-el-muted">Compatibility surface; production navigation consolidates this work under Models.</p>
+      <BTopBar path="settings">
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={rescan}
+          disabled={busy}
+          aria-busy={busy}
+          aria-label="Rescan providers"
+          className="text-xs font-normal text-el-secondary"
+        >
+          <SlidersHorizontal
+            aria-hidden="true"
+            className={busy ? "animate-spin" : ""}
+          />
+          rescan
+        </Button>
+      </BTopBar>
+
+      <Tabs
+        value={tab}
+        onValueChange={(value) => openTab(value as SettingsTab)}
+        className="min-h-0 flex-1 gap-0"
+      >
+        <TabsList
+          aria-label="Settings sections"
+          className="flex h-auto w-full items-center justify-start gap-6 overflow-x-auto border-b border-el-divider px-5 sm:px-8 lg:px-10"
+        >
+          <TabsTrigger value="providers" className={SETTINGS_TAB_TRIGGER_CLASS}>
+            Providers
+          </TabsTrigger>
+          <TabsTrigger value="hardware" className={SETTINGS_TAB_TRIGGER_CLASS}>
+            Hardware
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="providers" className={SETTINGS_TAB_CONTENT_CLASS}>
+          <div className="mx-auto max-w-6xl space-y-10">
+            <ProviderPanel />
+            <ProviderProbeList
+              probe={probe}
+              probing={probing}
+              probeError={probeError ?? null}
+              onOpenInPlayground={openModelInPlayground}
+            />
           </div>
-          <ProviderPanel />
-          <TierBoard />
-        </div>
-      </div>
+        </TabsContent>
+
+        <TabsContent value="hardware" className={SETTINGS_TAB_CONTENT_CLASS}>
+          <div className="mx-auto max-w-5xl space-y-8">
+            <div className="max-w-3xl">
+              <h1 className="font-display text-[36px] font-medium leading-tight text-el-ink">
+                Hardware
+              </h1>
+              <p className="mt-3 max-w-[70ch] text-[14px] leading-6 text-el-muted">
+                The memory and compute used to rank local models on the Model
+                router. Overrides change those recommendations only, not
+                routing.
+              </p>
+            </div>
+            {hardwareError && (
+              <InlineError
+                message="Couldn't load detected hardware profile."
+                error={hardwareError}
+                onRetry={() => void refetchHardware()}
+              />
+            )}
+            <Scoreline
+              label="detected hardware"
+              items={[
+                {
+                  label: "Usable memory",
+                  value: hardwareLoading ? <ValueSkeleton /> : ramText,
+                },
+                {
+                  label: cpuLabel,
+                  value: hardwareLoading ? <ValueSkeleton /> : threadsText,
+                },
+                {
+                  label: "Estimated CPU score",
+                  value: hardwareLoading ? <ValueSkeleton /> : cinebenchText,
+                },
+                {
+                  label: "Accelerators",
+                  value: hardwareLoading ? (
+                    <ValueSkeleton />
+                  ) : (
+                    <span className="block font-sans text-sm font-medium leading-snug tracking-normal">
+                      {acceleratorText}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+            <HardwareOverrideForm onClose={() => navigate("/models")} />
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

@@ -8,8 +8,9 @@ presence of output.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any, Mapping
+from typing import Any
 
 from .messages import StepResult, StepStatus
 
@@ -34,6 +35,7 @@ def coerce_step_status(value: Any) -> StepStatus:
         "skip": StepStatus.SKIPPED,
         "queued": StepStatus.PENDING,
         "in_progress": StepStatus.RUNNING,
+        "canceled": StepStatus.CANCELLED,
     }
     if normalized in aliases:
         return aliases[normalized]
@@ -51,6 +53,8 @@ def workflow_status(
 ) -> StepStatus:
     """A workflow cannot succeed when its step evidence failed or is incomplete."""
     statuses = {step.status for step in steps}
+    if status is StepStatus.CANCELLED or StepStatus.CANCELLED in statuses:
+        return StepStatus.CANCELLED
     if has_errors or StepStatus.FAILED in statuses:
         return StepStatus.FAILED
     if status is not StepStatus.SUCCESS:

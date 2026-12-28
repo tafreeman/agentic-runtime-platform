@@ -6,6 +6,7 @@ Provides:
 * ``GET /api/runs/summary`` -- aggregate statistics across runs.
 * ``GET /api/runs/{filename}`` -- full run detail with step data.
 * ``GET /api/runs/{run_id}/stream`` -- SSE event stream for a running workflow.
+* ``POST /api/runs/{run_id}/cancel`` -- cooperatively cancel an active run.
 """
 
 from __future__ import annotations
@@ -13,18 +14,22 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator
+import os
+import uuid
+from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 from typing import Annotated, Any
 
 import yaml
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
+from ...contracts import StepStatus
 from ...core.tenant import TenantContext, get_tenant_context
 from ...governance.approval import ApprovalDecision, get_approval_provider
 from ...models.model_utils import resolve_model_override
+from ...ui_settings import ModelPack
 from ...utils.path_safety import is_within_base
 
 # LangChain imports — optional at the package level.
@@ -42,9 +47,15 @@ from ..models import (
     ApprovalDecisionResponse,
     ApprovalListResponse,
     PendingApprovalItem,
+    ResumePlanRoute,
+    ResumePlanStep,
+    RunCancelResponse,
     RunEvaluationDetail,
     RunEvaluationDetailResponse,
     RunReEvaluationRequest,
+    RunResumePlanResponse,
+    RunResumeRequest,
+    RunResumeResponse,
     RunsSummaryResponse,
     RunSummaryModel,
 )
@@ -54,6 +65,7 @@ from ..models_settings import (
     EvalComparisonResponse,
     build_criteria_deltas,
 )
+from ..run_registry import run_registry
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["workflows"])
@@ -655,6 +667,733 @@ async def stream_run_events(
             websocket.manager.unregister_sse_listener(run_id, queue)
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+def _parse_step_tier(raw_tier: Any) -> int | None:
+    """Normalise a step tier value (int, enum, or 'tier_N' string) to int."""
+    if raw_tier is None or isinstance(raw_tier, bool):
+        return None
+    if isinstance(raw_tier, int):
+        return raw_tier
+    if hasattr(raw_tier, "value"):
+        return _parse_step_tier(raw_tier.value)
+    if isinstance(raw_tier, str):
+        cleaned = raw_tier.strip().lower().removeprefix("tier_").removeprefix("t")
+        if cleaned.isdigit():
+            return int(cleaned)
+    return None
+
+
+def _inspect_run_checkpoint(
+    workflow_name: str,
+    thread_id: str,
+    failed_step: str | None,
+    preferred_adapter: str | None = None,
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Return ``(adapter_name, checkpoint_state)`` if an active checkpoint exists."""
+    adapters_to_check = (
+        [preferred_adapter]
+        if preferred_adapter in {"langchain", "native"}
+        else ["langchain", "native"]
+    )
+
+    for adapter in adapters_to_check:
+        if adapter == "langchain" and _LANGCHAIN_AVAILABLE:
+            try:
+                from ..execution import _get_lc_runner
+
+                snapshot = _get_lc_runner().get_resume_point(
+                    workflow_name, thread_id=thread_id, failed_step=failed_step
+                )
+            except Exception:
+                logger.debug(
+                    "LangGraph checkpoint check failed for thread_id=%s",
+                    thread_id,
+                    exc_info=True,
+                )
+                snapshot = None
+            if snapshot is not None:
+                return "langchain", dict(snapshot)
+
+        if adapter == "native":
+            try:
+                from ...adapters.registry import get_registry
+
+                native_engine = get_registry().get_adapter("native")
+                getter = getattr(native_engine, "get_checkpoint_state", None)
+                native_state = (
+                    getter(None, thread_id=thread_id) if callable(getter) else None
+                )
+            except Exception:
+                logger.debug(
+                    "Native checkpoint check failed for thread_id=%s",
+                    thread_id,
+                    exc_info=True,
+                )
+                native_state = None
+            if isinstance(native_state, Mapping) and len(native_state) > 0:
+                return "native", dict(native_state)
+
+    return None, None
+
+
+def _extract_reused_artifacts(
+    run_steps: list[dict[str, Any]],
+    adapter: str | None,
+    checkpoint_state: dict[str, Any] | None,
+) -> list[str]:
+    """Collect deduplicated upstream artifact names from completed steps."""
+    artifacts: list[str] = []
+    seen: set[str] = set()
+
+    def _add(name: str) -> None:
+        if name and name not in seen:
+            seen.add(name)
+            artifacts.append(name)
+
+    if adapter is not None:
+        # A step downstream of the failure can have finished too, but on missing
+        # input. Resume runs it again, so only the checkpoint says what is kept.
+        run_steps = []
+
+    if adapter == "native" and isinstance(checkpoint_state, Mapping):
+        for step_name, step_data in checkpoint_state.items():
+            if not isinstance(step_data, Mapping):
+                continue
+            if step_data.get("status") != StepStatus.SUCCESS.value:
+                continue
+            output_data = step_data.get("output_data")
+            if isinstance(output_data, Mapping) and output_data:
+                for key in output_data:
+                    _add(str(key))
+            else:
+                _add(f"{step_name}_output")
+
+    if adapter == "langchain" and isinstance(checkpoint_state, Mapping):
+        values = checkpoint_state.get("values")
+        if isinstance(values, Mapping):
+            cp_steps = values.get("steps")
+            if isinstance(cp_steps, Mapping):
+                for step_name, step_data in cp_steps.items():
+                    if not isinstance(step_data, Mapping):
+                        continue
+                    if step_data.get("status") != StepStatus.SUCCESS.value:
+                        continue
+                    outputs = step_data.get("outputs") or step_data.get("output")
+                    if isinstance(outputs, Mapping) and outputs:
+                        for key in outputs:
+                            _add(str(key))
+                    else:
+                        _add(f"{step_name}_output")
+
+    for step in run_steps:
+        if not isinstance(step, Mapping):
+            continue
+        if step.get("status") != StepStatus.SUCCESS.value:
+            continue
+        step_name = str(step.get("step_name") or "")
+        output = step.get("output")
+        if isinstance(output, Mapping) and output:
+            for key in output:
+                _add(str(key))
+        elif step_name:
+            _add(f"{step_name}_output")
+
+    return artifacts
+
+
+def _build_downstream_steps(
+    run_steps: list[dict[str, Any]],
+    workflow_def: Any,
+    failed_step: str | None,
+    adapter: str | None,
+    checkpoint_state: dict[str, Any] | None,
+) -> list[ResumePlanStep]:
+    """Compute the ordered list of steps to dispatch on resume with tiers."""
+    completed_names: set[str] = {
+        str(s.get("step_name"))
+        for s in run_steps
+        if isinstance(s, Mapping)
+        and s.get("status") == StepStatus.SUCCESS.value
+        and s.get("step_name")
+    }
+    if adapter == "native" and isinstance(checkpoint_state, Mapping):
+        for name, data in checkpoint_state.items():
+            if (
+                isinstance(data, Mapping)
+                and data.get("status") == StepStatus.SUCCESS.value
+            ):
+                completed_names.add(str(name))
+    start_step = failed_step
+    if adapter == "langchain" and isinstance(checkpoint_state, Mapping):
+        # Every step the checkpoint hasn't finished runs again: the failed one,
+        # those after it, and those that ran beside it.
+        start_step = None
+        completed_names = {
+            str(name)
+            for name, data in (checkpoint_state["values"].get("steps") or {}).items()
+            if isinstance(data, Mapping)
+            and data.get("status")
+            in {StepStatus.SUCCESS.value, StepStatus.SKIPPED.value}
+        }
+
+    recorded_tiers: dict[str, int | None] = {
+        str(s.get("step_name")): _parse_step_tier(s.get("tier"))
+        for s in run_steps
+        if isinstance(s, Mapping) and s.get("step_name")
+    }
+
+    if workflow_def is not None and getattr(workflow_def, "steps", None):
+        cfg_steps = list(workflow_def.steps)
+        start_idx = 0
+        if start_step:
+            for idx, step_cfg in enumerate(cfg_steps):
+                if getattr(step_cfg, "name", None) == start_step:
+                    start_idx = idx
+                    break
+        downstream: list[ResumePlanStep] = []
+        for step_cfg in cfg_steps[start_idx:]:
+            name = str(getattr(step_cfg, "name", ""))
+            if not name or name in completed_names:
+                continue
+            tier = _parse_step_tier(getattr(step_cfg, "tier", None))
+            if tier is None:
+                tier = recorded_tiers.get(name)
+            downstream.append(ResumePlanStep(step_name=name, tier=tier))
+        if downstream:
+            return downstream
+
+    # Fallback when workflow YAML cannot be loaded.
+    downstream = []
+    seen_failed = start_step is None
+    for step in run_steps:
+        if not isinstance(step, Mapping):
+            continue
+        name = str(step.get("step_name") or "")
+        if not name:
+            continue
+        if name == start_step:
+            seen_failed = True
+        if not seen_failed or name in completed_names:
+            continue
+        downstream.append(
+            ResumePlanStep(step_name=name, tier=_parse_step_tier(step.get("tier")))
+        )
+    return downstream
+
+
+def _resolve_active_tier_routes(
+    tiers: list[int],
+    model_pack: ModelPack | None = None,
+) -> list[ResumePlanRoute]:
+    """Resolve active model routes and fallback availability for *tiers*."""
+    if not tiers:
+        return []
+    try:
+        from ...models.model_registry import load_registry
+        from ...ui_settings import load_ui_settings
+
+        registry = load_registry()
+        settings = load_ui_settings()
+    except Exception:
+        logger.debug("Could not load tier routing settings", exc_info=True)
+        return [
+            ResumePlanRoute(tier=tier, model=None, note="no model configured")
+            for tier in tiers
+        ]
+
+    routes: list[ResumePlanRoute] = []
+    for tier in tiers:
+        default_chain = list(registry.tiers.get(tier, ()))
+        if model_pack is not None and tier in model_pack.tier_chains:
+            override = list(model_pack.tier_chains[tier])
+        else:
+            override = list(settings.tier_overrides.get(tier, []))
+        effective: list[str] = []
+        env_pin = os.getenv(
+            f"AGENTIC_MODEL_TIER_{tier}"
+        )  # env-pass: dynamic model tier config
+        if env_pin and env_pin.strip():
+            effective.append(env_pin.strip())
+        for candidate in [*override, *default_chain]:
+            if candidate not in effective:
+                effective.append(candidate)
+
+        primary = effective[0] if effective else None
+        fallbacks = effective[1:] if len(effective) > 1 else []
+        if not primary:
+            note: str | None = "no model configured"
+        elif fallbacks:
+            note = "fallback enabled"
+        else:
+            note = "no fallback"
+        routes.append(
+            ResumePlanRoute(
+                tier=tier,
+                model=primary,
+                note=note,
+                fallback_models=fallbacks,
+            )
+        )
+    return routes
+
+
+def _suggest_fallback_model(
+    failed_model: str | None,
+    failed_tier: int | None,
+    tier_routes: list[ResumePlanRoute],
+) -> str | None:
+    """Return an alternative model from active tier routes when a model failed."""
+    if not failed_model or not tier_routes:
+        return None
+    target_routes = [
+        route
+        for route in tier_routes
+        if failed_tier is None or route.tier == failed_tier
+    ] or tier_routes
+    for route in target_routes:
+        for candidate in [route.model, *route.fallback_models]:
+            if candidate and candidate != failed_model:
+                return candidate
+    return None
+
+
+async def _sanitize_resume_payload(
+    payload: dict[str, Any],
+    app_state: Any,
+) -> None:
+    """Apply the same fail-closed input sanitization middleware as ``POST /api/run``."""
+    from ..middleware import _fail_open_enabled
+
+    sanitizer_not_configured = object()
+    sanitization: Any = getattr(app_state, "sanitization", sanitizer_not_configured)
+    if sanitization is sanitizer_not_configured:
+        return
+    if sanitization is None:
+        if _fail_open_enabled():
+            return
+        raise HTTPException(
+            status_code=503,
+            detail="Service unavailable: sanitization layer not initialized",
+        )
+
+    input_text = json.dumps(payload, default=str)
+    result = await sanitization.process(input_text, {"source": "api_resume_workflow"})
+    if not result.is_safe:
+        logger.warning(
+            "Workflow resume blocked: classification=%s, findings=%d",
+            result.classification.value,
+            len(result.findings),
+        )
+        raise HTTPException(
+            status_code=400,
+            detail=f"Input blocked by security policy: {result.classification.value}",
+        )
+
+
+def _no_checkpoint_reason(run_data: dict[str, Any]) -> str:
+    parent_run_id = (run_data.get("extra") or {}).get("parent_run_id")
+    if parent_run_id:
+        return (
+            "This run was itself resumed, and its checkpoints belong to run "
+            f"{parent_run_id}. Resume that run instead."
+        )
+    return (
+        "No active checkpoint is available for this run. Checkpoints are held in "
+        "memory for LangChain runs only and do not survive a server restart; use "
+        "'Replay with same inputs' to run from step 1."
+    )
+
+
+def _recorded_routing(
+    run_data: dict[str, Any],
+) -> tuple[ModelPack | None, str, str | None]:
+    """Return the ``(model_pack, source, model_override)`` that a run used."""
+    routing = (run_data.get("extra") or {}).get("routing") or {}
+    raw_pack = routing.get("pack")
+    pack = ModelPack.model_validate(raw_pack) if raw_pack else None
+    return (
+        pack,
+        str(routing.get("source") or "default"),
+        routing.get("requested_model_override"),
+    )
+
+
+def _build_resume_plan(
+    run_id: str,
+    run_data: dict[str, Any],
+    preferred_adapter: str | None = None,
+) -> RunResumePlanResponse:
+    """Inspect a run log + active checkpointers and build a resume plan."""
+    actual_run_id = (
+        str(run_data["run_id"])
+        if isinstance(run_data.get("run_id"), str) and run_data.get("run_id")
+        else run_id
+    )
+    workflow_name = str(run_data.get("workflow_name") or "")
+    raw_steps = run_data.get("steps")
+    run_steps: list[dict[str, Any]] = (
+        [s for s in raw_steps if isinstance(s, dict)]
+        if isinstance(raw_steps, list)
+        else []
+    )
+
+    failed_step_record = next(
+        (s for s in run_steps if s.get("status") == StepStatus.FAILED.value),
+        None,
+    )
+    failed_step = (
+        str(failed_step_record.get("step_name"))
+        if failed_step_record and failed_step_record.get("step_name")
+        else None
+    )
+    failure_reason = (
+        str(failed_step_record.get("error"))
+        if failed_step_record and failed_step_record.get("error")
+        else None
+    )
+    failed_model = (
+        str(failed_step_record.get("model_used"))
+        if failed_step_record and failed_step_record.get("model_used")
+        else None
+    )
+    failed_tier = (
+        _parse_step_tier(failed_step_record.get("tier")) if failed_step_record else None
+    )
+
+    model_pack, _, _ = _recorded_routing(run_data)
+    workflow_def = _load_workflow_definition_optional(workflow_name)
+    reused_artifacts = _extract_reused_artifacts(run_steps, None, None)
+    downstream_steps = _build_downstream_steps(
+        run_steps, workflow_def, failed_step, None, None
+    )
+    active_tiers = sorted(
+        {
+            step.tier
+            for step in downstream_steps
+            if step.tier is not None and step.tier > 0
+        }
+    )
+    tier_routes = _resolve_active_tier_routes(active_tiers, model_pack)
+
+    if run_data.get("status") != StepStatus.FAILED.value and failed_step is None:
+        return RunResumePlanResponse(
+            run_id=actual_run_id,
+            workflow_name=workflow_name,
+            available=False,
+            reason="Only failed runs can be resumed from a failed step.",
+            reused_artifacts=reused_artifacts,
+            downstream_steps=downstream_steps,
+            tier_routes=tier_routes,
+        )
+
+    adapter, checkpoint_state = _inspect_run_checkpoint(
+        workflow_name,
+        actual_run_id,
+        failed_step,
+        preferred_adapter=preferred_adapter,
+    )
+    if adapter is None:
+        return RunResumePlanResponse(
+            run_id=actual_run_id,
+            workflow_name=workflow_name,
+            available=False,
+            reason=_no_checkpoint_reason(run_data),
+            failed_step=failed_step,
+            failure_reason=failure_reason,
+            failed_model=failed_model,
+            reused_artifacts=reused_artifacts,
+            downstream_steps=downstream_steps,
+            tier_routes=tier_routes,
+        )
+
+    reused_artifacts = _extract_reused_artifacts(run_steps, adapter, checkpoint_state)
+    downstream_steps = _build_downstream_steps(
+        run_steps, workflow_def, failed_step, adapter, checkpoint_state
+    )
+    active_tiers = sorted(
+        {
+            step.tier
+            for step in downstream_steps
+            if step.tier is not None and step.tier > 0
+        }
+    )
+    tier_routes = _resolve_active_tier_routes(active_tiers, model_pack)
+    suggested_model = (
+        _suggest_fallback_model(failed_model, failed_tier, tier_routes)
+        if adapter == "langchain"
+        else None
+    )
+
+    return RunResumePlanResponse(
+        run_id=actual_run_id,
+        workflow_name=workflow_name,
+        available=True,
+        reason=None,
+        adapter=adapter,
+        failed_step=failed_step,
+        failure_reason=failure_reason,
+        failed_model=failed_model,
+        suggested_model_override=suggested_model,
+        reused_artifacts=reused_artifacts,
+        downstream_steps=downstream_steps,
+        tier_routes=tier_routes,
+    )
+
+
+@router.get(
+    "/runs/{run_id}/resume-plan",
+    response_model=RunResumePlanResponse,
+    responses={404: {"description": "Run not found"}},
+)
+async def get_run_resume_plan(
+    request: Request,
+    run_id: str,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> RunResumePlanResponse:
+    """Inspect checkpoint availability and build a failed-step resume plan."""
+    tenant_logger = _tenant_run_logger(tenant)
+    path = _resolve_run_or_404(run_id, tenant)
+    run_data = tenant_logger.load_run(path)
+    plan = await asyncio.to_thread(_build_resume_plan, run_id, run_data)
+    await _audit_data_accessed(
+        request,
+        tenant,
+        "run.resume_plan",
+        run_id=plan.run_id,
+        metadata={"available": plan.available, "adapter": plan.adapter},
+    )
+    return plan
+
+
+@router.post(
+    "/runs/{run_id}/resume",
+    response_model=RunResumeResponse,
+    responses={
+        400: {"description": "Bad Request"},
+        404: {"description": "Run not found"},
+        409: {"description": "Checkpoint unavailable or run id conflict"},
+        422: {"description": "Invalid resume parameters"},
+        503: {"description": "Service Unavailable"},
+    },
+)
+async def resume_run(
+    run_id: str,
+    http_request: Request,
+    body: RunResumeRequest | None = None,
+    *,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> RunResumeResponse:
+    """Resume a failed workflow run from its latest active checkpoint.
+
+    The resumed run keeps the model pack and model override of the original run
+    unless the request names another override.
+    """
+    from ..audit_log import audit_request_event
+    from ..execution import _resume_and_log, claim_resume, release_resume
+
+    options = body or RunResumeRequest()
+    tenant_logger = _tenant_run_logger(tenant)
+    path = _resolve_run_or_404(run_id, tenant)
+    run_data = tenant_logger.load_run(path)
+
+    captured_inputs = (
+        dict(run_data["inputs"]) if isinstance(run_data.get("inputs"), dict) else {}
+    )
+    await _sanitize_resume_payload(
+        {
+            "run_id": run_id,
+            "model_override": options.model_override,
+            "adapter": options.adapter,
+            "inputs": captured_inputs,
+        },
+        http_request.app.state,
+    )
+
+    plan = await asyncio.to_thread(
+        _build_resume_plan, run_id, run_data, options.adapter
+    )
+    if not plan.available or not plan.adapter:
+        raise HTTPException(
+            status_code=409,
+            detail=plan.reason or "No active checkpoint is available for this run.",
+        )
+
+    if options.model_override is not None and plan.adapter != "langchain":
+        raise HTTPException(
+            status_code=422,
+            detail="model_override requires the langchain adapter",
+        )
+    model_pack, model_pack_source, recorded_override = _recorded_routing(run_data)
+    model_override = options.model_override
+    if model_override is None and plan.adapter == "langchain":
+        model_override = recorded_override
+
+    resumed_run_id = f"{plan.workflow_name}-{uuid.uuid4().hex[:8]}"
+    if not websocket.manager.bind_run_tenant(resumed_run_id, tenant.tenant_id):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Run id already in use: {resumed_run_id}",
+        )
+    if not claim_resume(plan.run_id):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Run {plan.run_id} is already being resumed.",
+        )
+
+    task = run_registry.submit(
+        resumed_run_id,
+        tenant.tenant_id,
+        _resume_and_log(
+            plan.workflow_name,
+            resumed_run_id,
+            plan.run_id,
+            captured_inputs,
+            adapter_name=plan.adapter,
+            tenant_id=tenant.tenant_id,
+            model_override=model_override,
+            model_pack=model_pack,
+            model_pack_source=model_pack_source,
+            resumed_from_step=plan.failed_step,
+        ),
+    )
+    # A callback also runs when the task is stopped before it starts.
+    task.add_done_callback(lambda _task: release_resume(plan.run_id))
+
+    await audit_request_event(
+        http_request,
+        "workflow.run_resumed",
+        outcome="success",
+        target={"workflow": plan.workflow_name, "parent_run_id": plan.run_id},
+        run_id=resumed_run_id,
+        tenant_id=tenant.tenant_id,
+        metadata={
+            "adapter": plan.adapter,
+            "parent_run_id": plan.run_id,
+            "failed_step": plan.failed_step,
+            "model_override": model_override,
+            "tenant_source": tenant.source,
+        },
+    )
+    return RunResumeResponse(
+        run_id=resumed_run_id,
+        parent_run_id=plan.run_id,
+        status=StepStatus.PENDING,
+    )
+
+
+@router.post(
+    "/runs/{run_id}/cancel",
+    response_model=RunCancelResponse,
+    status_code=202,
+    responses={
+        200: {"description": "Run already cancelled"},
+        202: {"description": "Cancellation accepted"},
+        404: {"description": "Run not found"},
+        409: {"description": "Run already finished with a terminal status"},
+    },
+)
+async def cancel_run(
+    request: Request,
+    response: Response,
+    run_id: str,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> RunCancelResponse:
+    """Cooperatively cancel an active workflow run owned by the caller's tenant.
+
+    Returns:
+        - ``202`` when cancellation is newly accepted for an active run.
+        - ``200`` when the run is already cancelling or already cancelled.
+        - ``409`` when the run already finished with another terminal status.
+        - ``404`` when the run is unknown or owned by a different tenant.
+    """
+    from ...contracts import StepStatus
+    from ..audit_log import audit_request_event
+
+    cancel_result = run_registry.cancel(run_id, tenant.tenant_id)
+    if cancel_result == "accepted":
+        # A waiting LangGraph step holds a worker thread until it gets an answer.
+        queue = _get_active_approval_queue(request)
+        if queue is not None:
+            queue.deny_run(run_id)
+        await audit_request_event(
+            request,
+            "workflow.run_cancelled",
+            outcome="success",
+            target={"type": "run", "run_id": run_id},
+            run_id=run_id,
+            tenant_id=tenant.tenant_id,
+            metadata={
+                "tenant_source": tenant.source,
+                "cancel_state": "accepted",
+            },
+        )
+        response.status_code = 202
+        return RunCancelResponse(
+            run_id=run_id,
+            status=StepStatus.CANCELLED,
+            message="Cancellation requested",
+        )
+
+    if cancel_result == "already_cancelled":
+        await audit_request_event(
+            request,
+            "workflow.run_cancelled",
+            outcome="success",
+            target={"type": "run", "run_id": run_id},
+            run_id=run_id,
+            tenant_id=tenant.tenant_id,
+            metadata={
+                "tenant_source": tenant.source,
+                "cancel_state": "already_cancelled",
+            },
+        )
+        response.status_code = 200
+        return RunCancelResponse(
+            run_id=run_id,
+            status=StepStatus.CANCELLED,
+            message="Run already cancelled",
+        )
+
+    # Active entry owned by another tenant must fail closed with 404.
+    active_entry = run_registry.get(run_id)
+    if active_entry is not None and active_entry.tenant_id != tenant.tenant_id:
+        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+
+    # Not currently active: check if this tenant has a persisted run record.
+    tenant_logger = _tenant_run_logger(tenant)
+    resolved = tenant_logger.resolve_run_path(run_id)
+    if resolved is None or not is_within_base(
+        resolved.resolve(), tenant_logger.base_runs_dir
+    ):
+        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+
+    run_data = tenant_logger.load_run(resolved)
+    persisted_status = str(run_data.get("status", "")).strip().lower()
+    if persisted_status in {"cancelled", "canceled"}:
+        await audit_request_event(
+            request,
+            "workflow.run_cancelled",
+            outcome="success",
+            target={"type": "run", "run_id": run_id},
+            run_id=run_id,
+            tenant_id=tenant.tenant_id,
+            metadata={
+                "tenant_source": tenant.source,
+                "cancel_state": "already_cancelled",
+            },
+        )
+        response.status_code = 200
+        return RunCancelResponse(
+            run_id=run_id,
+            status=StepStatus.CANCELLED,
+            message="Run already cancelled",
+        )
+
+    raise HTTPException(
+        status_code=409,
+        detail=f"Run '{run_id}' already finished with status '{persisted_status}'",
+    )
 
 
 def _get_active_approval_queue(request: Request) -> ApprovalQueue | None:

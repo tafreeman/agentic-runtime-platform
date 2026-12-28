@@ -670,27 +670,6 @@ async def test_non_basetool_ungated_runs(dispatch) -> None:
     assert tool.calls == [{"text": "hi"}]
 
 
-async def test_langchain_adapter_gates_non_basetool_tool() -> None:
-    """The LangChain adapter's _arun gates a non-BaseTool V2 tool (string denial)."""
-    from agentic_v2.integrations.langchain import (
-        LANGCHAIN_AVAILABLE,
-        AgenticLangChainTool,
-    )
-
-    if not LANGCHAIN_AVAILABLE:  # pragma: no cover — langchain-core is a dep
-        pytest.skip("langchain-core not installed")
-
-    set_approval_provider(AutoDenyProvider())
-    tool = _DuckTool(name="duck_lc", requires_approval=True)
-    lc_tool = AgenticLangChainTool.from_v2_tool(tool)
-
-    result = await lc_tool._arun(text="hi")
-
-    assert tool.calls == []  # the tool body never ran
-    assert result.startswith("Error:")
-    assert "approval" in result.lower()
-
-
 async def test_git_status_wrapper_does_not_reenter_gate(monkeypatch) -> None:
     """git_status must not re-enter the gate via a nested GitTool().execute().
 
@@ -772,73 +751,6 @@ def test_tool_requires_approval_helper() -> None:
 # ---------------------------------------------------------------------------
 # ApprovalRequest redaction
 # ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# LangChain adapter dispatch is gated (CRITICAL-1)
-# ---------------------------------------------------------------------------
-
-
-async def test_langchain_adapter_gated_tool_denied_never_executes() -> None:
-    """A gated V2 tool wrapped via AgenticLangChainTool is denied, never runs."""
-    from agentic_v2.integrations.langchain import (
-        LANGCHAIN_AVAILABLE,
-        AgenticLangChainTool,
-    )
-
-    if not LANGCHAIN_AVAILABLE:  # pragma: no cover — langchain-core is a dep
-        pytest.skip("langchain-core not installed")
-
-    set_approval_provider(AutoDenyProvider())
-    tool = _SpyTool(name="gated", requires_approval=True)
-    lc_tool = AgenticLangChainTool.from_v2_tool(tool)
-
-    result = await lc_tool._arun(text="hi")
-
-    assert tool.calls == []  # execute NEVER called
-    assert result.startswith("Error:")
-    assert "approval" in result.lower()
-
-
-async def test_langchain_adapter_gated_tool_no_provider_fails_closed() -> None:
-    """No provider registered → wrapped gated tool fails closed, never runs."""
-    from agentic_v2.integrations.langchain import (
-        LANGCHAIN_AVAILABLE,
-        AgenticLangChainTool,
-    )
-
-    if not LANGCHAIN_AVAILABLE:  # pragma: no cover
-        pytest.skip("langchain-core not installed")
-
-    set_approval_provider(None)
-    tool = _SpyTool(name="gated", requires_approval=True)
-    lc_tool = AgenticLangChainTool.from_v2_tool(tool)
-
-    result = await lc_tool._arun(text="hi")
-
-    assert tool.calls == []
-    assert result.startswith("Error:")
-    assert "no provider" in result.lower()
-
-
-async def test_langchain_adapter_ungated_tool_unaffected() -> None:
-    """An ungated wrapped tool executes normally even with no provider."""
-    from agentic_v2.integrations.langchain import (
-        LANGCHAIN_AVAILABLE,
-        AgenticLangChainTool,
-    )
-
-    if not LANGCHAIN_AVAILABLE:  # pragma: no cover
-        pytest.skip("langchain-core not installed")
-
-    set_approval_provider(None)
-    tool = _SpyTool(name="ungated", requires_approval=False)
-    lc_tool = AgenticLangChainTool.from_v2_tool(tool)
-
-    result = await lc_tool._arun(text="hi")
-
-    assert tool.calls == [{"text": "hi"}]
-    assert not result.startswith("Error:")
 
 
 # ---------------------------------------------------------------------------

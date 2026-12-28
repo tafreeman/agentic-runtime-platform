@@ -22,8 +22,21 @@ describe("titleForRoute", () => {
       `Evaluations · ${APP_TITLE_SUFFIX}`,
     );
     expect(titleForRoute("/models")).toBe(`Models · ${APP_TITLE_SUFFIX}`);
-    expect(titleForRoute("/settings")).toBe(
-      `Models · Providers · ${APP_TITLE_SUFFIX}`,
+    expect(titleForRoute("/playground")).toBe(
+      `Playground · ${APP_TITLE_SUFFIX}`,
+    );
+    expect(titleForRoute("/playground", "?model=openai:gpt-4o")).toBe(
+      `Playground · ${APP_TITLE_SUFFIX}`,
+    );
+    expect(titleForRoute("/settings")).toBe(`Settings · ${APP_TITLE_SUFFIX}`);
+    expect(titleForRoute("/settings", "?tab=providers")).toBe(
+      `Settings · Providers · ${APP_TITLE_SUFFIX}`,
+    );
+    expect(titleForRoute("/settings", "?tab=hardware")).toBe(
+      `Settings · Hardware · ${APP_TITLE_SUFFIX}`,
+    );
+    expect(titleForRoute("/settings", "?tab=unknown")).toBe(
+      `Settings · ${APP_TITLE_SUFFIX}`,
     );
     expect(titleForRoute("/runs")).toBe(`Runs · ${APP_TITLE_SUFFIX}`);
     expect(titleForRoute("/runs/run-42.json")).toBe(
@@ -42,20 +55,11 @@ describe("titleForRoute", () => {
   });
 
   it("includes the active Model Router tab from the query string", () => {
-    expect(titleForRoute("/models", "?tab=providers")).toBe(
-      `Models · Providers · ${APP_TITLE_SUFFIX}`,
-    );
     expect(titleForRoute("/models", "?tab=tiers")).toBe(
       `Models · Tiers · ${APP_TITLE_SUFFIX}`,
     );
     expect(titleForRoute("/models", "?tab=packs")).toBe(
       `Models · Model packs · ${APP_TITLE_SUFFIX}`,
-    );
-    expect(titleForRoute("/models", "?tab=playground&model=claude")).toBe(
-      `Models · Playground · ${APP_TITLE_SUFFIX}`,
-    );
-    expect(titleForRoute("/models", "?tab=hardware")).toBe(
-      `Models · Hardware · ${APP_TITLE_SUFFIX}`,
     );
     expect(titleForRoute("/models", "?tab=finder")).toBe(
       `Models · ${APP_TITLE_SUFFIX}`,

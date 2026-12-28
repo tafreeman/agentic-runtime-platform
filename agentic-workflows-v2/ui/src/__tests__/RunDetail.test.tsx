@@ -102,4 +102,50 @@ describe("RunDetailSteps", () => {
     expect(screen.getByText("Validation failed")).toBeInTheDocument();
     expect(screen.getByText("Tokens: 340")).toBeInTheDocument();
   });
+
+  it("renders an enabled Re-run trigger on failed steps when checkpoint resume is available", () => {
+    const onResumeFromStep = vi.fn();
+    render(
+      <RunDetailSteps
+        steps={steps}
+        selectedStep="review"
+        onSelectStep={() => undefined}
+        onResumeFromStep={onResumeFromStep}
+        resumeAvailable={true}
+      />
+    );
+
+    const button = screen.getByRole("button", { name: /Re-run from review/i });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(onResumeFromStep).toHaveBeenCalledWith("review");
+  });
+
+  it("disables the per-step Re-run trigger when no checkpoint is available and hides it on successful steps", () => {
+    const { rerender } = render(
+      <RunDetailSteps
+        steps={steps}
+        selectedStep="review"
+        onSelectStep={() => undefined}
+        onResumeFromStep={() => undefined}
+        resumeAvailable={false}
+        resumeDisabledReason="No active checkpoint"
+      />
+    );
+
+    const button = screen.getByRole("button", { name: /Re-run from review/i });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("title", "No active checkpoint");
+
+    rerender(
+      <RunDetailSteps
+        steps={steps}
+        selectedStep="ingest"
+        onSelectStep={() => undefined}
+        onResumeFromStep={() => undefined}
+        resumeAvailable={true}
+      />
+    );
+    expect(screen.queryByRole("button", { name: /Re-run from/i })).toBeNull();
+  });
 });

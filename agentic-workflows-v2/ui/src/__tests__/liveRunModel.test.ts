@@ -26,6 +26,8 @@ describe("liveRunModel", () => {
     expect(terminalRecordStatus("ok")).toBe("completed");
     expect(terminalRecordStatus("completed")).toBe("completed");
     expect(terminalRecordStatus("ERROR")).toBe("failed");
+    expect(terminalRecordStatus("cancelled")).toBe("cancelled");
+    expect(terminalRecordStatus("CANCELED")).toBe("cancelled");
     expect(terminalRecordStatus("running")).toBeNull();
     expect(terminalRecordStatus(undefined)).toBeNull();
   });
@@ -42,6 +44,7 @@ describe("liveRunModel", () => {
     expect(isActiveStatus("connecting")).toBe(true);
     expect(isActiveStatus("evaluating")).toBe(true);
     expect(isActiveStatus("completed")).toBe(false);
+    expect(isActiveStatus("cancelled")).toBe(false);
     expect(isActiveStatus("error")).toBe(false);
   });
 

@@ -58,8 +58,13 @@ async def _noop_audit(*_args: Any, **_kwargs: Any) -> None:
 
 def _patch_run_route_happy_path(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+) -> list[dict[str, Any]]:
     """Patch every run_workflow dependency for an accepted request."""
+    submitted: list[dict[str, Any]] = []
+
+    async def _fake_run_and_evaluate(*args: Any, **kwargs: Any) -> None:
+        submitted.append({"args": args, "kwargs": kwargs})
+
     registry = SimpleNamespace(
         get_adapter=lambda _name: object(),
         list_adapters=lambda: ["native", "langchain"],
@@ -73,6 +78,14 @@ def _patch_run_route_happy_path(
     )
     monkeypatch.setattr(workflows, "audit_request_event", _noop_audit)
     monkeypatch.setattr(workflows, "tenant_dataset_dir", lambda _tenant_id: tmp_path)
+    monkeypatch.setattr(workflows, "_run_and_evaluate", _fake_run_and_evaluate)
+    return submitted
+
+
+async def _drain_run(run_id: str) -> None:
+    entry = workflows.run_registry.get(run_id)
+    if entry is not None:
+        await entry.task
 
 
 # ---------------------------------------------------------------------------
@@ -84,7 +97,7 @@ async def test_run_with_model_override_on_langchain_is_accepted(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Override + langchain adapter is accepted and threaded to the task."""
-    _patch_run_route_happy_path(monkeypatch, tmp_path)
+    submitted = _patch_run_route_happy_path(monkeypatch, tmp_path)
     background_tasks = BackgroundTasks()
     tenant = TenantContext(tenant_id="tenant-a", source="default")
 
@@ -99,20 +112,19 @@ async def test_run_with_model_override_on_langchain_is_accepted(
         _request(),
         tenant,
     )
+    await _drain_run(response.run_id)
 
     assert response.status == StepStatus.PENDING
     assert response.run_id.startswith("wf-")
-    assert len(background_tasks.tasks) == 1
-    task = background_tasks.tasks[0]
-    assert task.func is workflows._run_and_evaluate
-    assert task.kwargs["model_override"] == OVERRIDE_ID
+    assert len(submitted) == 1
+    assert submitted[0]["kwargs"]["model_override"] == OVERRIDE_ID
 
 
 async def test_run_without_model_override_threads_none(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Requests without an override keep passing None (unchanged behavior)."""
-    _patch_run_route_happy_path(monkeypatch, tmp_path)
+    submitted = _patch_run_route_happy_path(monkeypatch, tmp_path)
     background_tasks = BackgroundTasks()
     tenant = TenantContext(tenant_id="tenant-a", source="default")
 
@@ -122,9 +134,10 @@ async def test_run_without_model_override_threads_none(
         _request(),
         tenant,
     )
+    await _drain_run(response.run_id)
 
     assert response.status == StepStatus.PENDING
-    assert background_tasks.tasks[0].kwargs["model_override"] is None
+    assert submitted[0]["kwargs"]["model_override"] is None
 
 
 async def test_run_with_model_override_on_native_adapter_rejected(
@@ -154,14 +167,14 @@ async def test_run_with_model_override_on_native_adapter_rejected(
 
     assert exc_info.value.status_code == 422
     assert exc_info.value.detail == "model_override requires the langchain adapter"
-    assert background_tasks.tasks == []
+    assert workflows.run_registry.active_run_ids() == []
 
 
 async def test_run_with_explicit_model_pack_on_native_adapter_rejected(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """An explicitly requested pack + non-langchain adapter is a 422."""
-    _patch_run_route_happy_path(monkeypatch, tmp_path)
+    submitted = _patch_run_route_happy_path(monkeypatch, tmp_path)
     monkeypatch.setattr(
         workflows,
         "resolve_model_pack",
@@ -184,7 +197,7 @@ async def test_run_with_explicit_model_pack_on_native_adapter_rejected(
 
     assert exc_info.value.status_code == 422
     assert exc_info.value.detail == "model_pack requires the langchain adapter"
-    assert background_tasks.tasks == []
+    assert submitted == []
 
 
 async def test_run_ambient_model_pack_ignored_on_native_adapter(
@@ -197,7 +210,7 @@ async def test_run_ambient_model_pack_ignored_on_native_adapter(
     422 even though the request never asked for a pack. Ambient packs are
     ignored for non-langchain adapters instead.
     """
-    _patch_run_route_happy_path(monkeypatch, tmp_path)
+    submitted = _patch_run_route_happy_path(monkeypatch, tmp_path)
     monkeypatch.setattr(
         workflows,
         "resolve_model_pack",
@@ -216,9 +229,10 @@ async def test_run_ambient_model_pack_ignored_on_native_adapter(
         _request(),
         tenant,
     )
+    await _drain_run(response.run_id)
 
     assert response.status == StepStatus.PENDING
-    assert background_tasks.tasks[0].kwargs["model_pack"] is None
+    assert submitted[0]["kwargs"]["model_pack"] is None
 
 
 async def test_run_with_invalid_explicit_pack_rejected(
@@ -230,7 +244,7 @@ async def test_run_with_invalid_explicit_pack_rejected(
     invalid pack (here: no tier chains at all) could be requested per-run
     and execute while the run record claimed the pack governed the run.
     """
-    _patch_run_route_happy_path(monkeypatch, tmp_path)
+    submitted = _patch_run_route_happy_path(monkeypatch, tmp_path)
     empty_pack = ModelPack(id="empty-pack", name="Empty pack")
     monkeypatch.setattr(
         workflows,
@@ -254,7 +268,7 @@ async def test_run_with_invalid_explicit_pack_rejected(
 
     assert exc_info.value.status_code == 422
     assert "failed validation" in exc_info.value.detail
-    assert background_tasks.tasks == []
+    assert submitted == []
 
 
 async def test_run_with_invalid_ambient_pack_dropped(
@@ -268,7 +282,7 @@ async def test_run_with_invalid_ambient_pack_dropped(
     default routing instead of claiming an unenforced pack governed the
     run.
     """
-    _patch_run_route_happy_path(monkeypatch, tmp_path)
+    submitted = _patch_run_route_happy_path(monkeypatch, tmp_path)
     empty_pack = ModelPack(id="empty-pack", name="Empty pack")
     monkeypatch.setattr(
         workflows,
@@ -288,17 +302,18 @@ async def test_run_with_invalid_ambient_pack_dropped(
         _request(),
         tenant,
     )
+    await _drain_run(response.run_id)
 
     assert response.status == StepStatus.PENDING
-    assert background_tasks.tasks[0].kwargs["model_pack"] is None
-    assert background_tasks.tasks[0].kwargs["model_pack_source"] == "default"
+    assert submitted[0]["kwargs"]["model_pack"] is None
+    assert submitted[0]["kwargs"]["model_pack_source"] == "default"
 
 
 async def test_run_with_valid_explicit_pack_accepted(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """A valid explicitly requested pack still threads through unchanged."""
-    _patch_run_route_happy_path(monkeypatch, tmp_path)
+    submitted = _patch_run_route_happy_path(monkeypatch, tmp_path)
     pack = ModelPack(
         id="good-pack",
         name="Good pack",
@@ -323,17 +338,18 @@ async def test_run_with_valid_explicit_pack_accepted(
         _request(),
         tenant,
     )
+    await _drain_run(response.run_id)
 
     assert response.status == StepStatus.PENDING
-    assert background_tasks.tasks[0].kwargs["model_pack"] is pack
-    assert background_tasks.tasks[0].kwargs["model_pack_source"] == "run"
+    assert submitted[0]["kwargs"]["model_pack"] is pack
+    assert submitted[0]["kwargs"]["model_pack_source"] == "run"
 
 
 async def test_run_whitespace_override_on_native_adapter_not_rejected(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """A whitespace-only override normalizes to None, so native still runs."""
-    _patch_run_route_happy_path(monkeypatch, tmp_path)
+    submitted = _patch_run_route_happy_path(monkeypatch, tmp_path)
     background_tasks = BackgroundTasks()
     tenant = TenantContext(tenant_id="tenant-a", source="default")
 
@@ -348,9 +364,10 @@ async def test_run_whitespace_override_on_native_adapter_not_rejected(
         _request(),
         tenant,
     )
+    await _drain_run(response.run_id)
 
     assert response.status == StepStatus.PENDING
-    assert background_tasks.tasks[0].kwargs["model_override"] is None
+    assert submitted[0]["kwargs"]["model_override"] is None
 
 
 # ---------------------------------------------------------------------------

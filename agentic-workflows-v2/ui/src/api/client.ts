@@ -31,8 +31,12 @@ import type {
   ProviderEndpointConfig,
   ProviderProbeResponse,
   ProviderSettingsResponse,
+  RunCancelResponse,
   RunDetail,
   RunEvaluationDetailResponse,
+  RunResumePlan,
+  RunResumeRequest,
+  RunResumeResponse,
   RunSummary,
   RunsSummary,
   StepModelParams,
@@ -377,6 +381,23 @@ export function getRunsSummary(workflow?: string): Promise<RunsSummary> {
   return fetchJSON(`${BASE}/runs/summary${params}`);
 }
 
+/** Inspect checkpoint availability and build a failed-step resume plan. */
+export function getRunResumePlan(runId: string): Promise<RunResumePlan> {
+  return fetchJSON(`${BASE}/runs/${encodeURIComponent(runId)}/resume-plan`);
+}
+
+/** Resume a failed run from its active checkpoint. */
+export function resumeRun(
+  runId: string,
+  request: RunResumeRequest = {}
+): Promise<RunResumeResponse> {
+  return fetchJSON(`${BASE}/runs/${encodeURIComponent(runId)}/resume`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+}
+
 /** Trigger a workflow run. */
 export function runWorkflow(
   request: WorkflowRunRequest
@@ -385,6 +406,13 @@ export function runWorkflow(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
+  });
+}
+
+/** Request cooperative cancellation for an active workflow run. */
+export function cancelRun(runId: string): Promise<RunCancelResponse> {
+  return fetchJSON(`${BASE}/runs/${encodeURIComponent(runId)}/cancel`, {
+    method: "POST",
   });
 }
 

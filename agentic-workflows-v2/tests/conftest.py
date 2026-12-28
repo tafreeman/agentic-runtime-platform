@@ -398,9 +398,21 @@ def _reset_websocket_manager():
         pending_clears = getattr(manager, "_pending_clears", None)
         if pending_clears:
             for task in pending_clears.values():
-                if not task.done():
+                if not task.done() and not task.get_loop().is_closed():
                     task.cancel()
             pending_clears.clear()
+
+        # Also reset the in-process active run registry so leaked tasks from
+        # one test cannot bleed into subsequent tests.
+        try:
+            from agentic_v2.server.run_registry import run_registry
+
+            for entry in list(run_registry._active.values()):
+                if not entry.task.done() and not entry.task.get_loop().is_closed():
+                    entry.task.cancel()
+            run_registry.clear()
+        except (ImportError, AttributeError):
+            pass
 
     yield
     _reset()

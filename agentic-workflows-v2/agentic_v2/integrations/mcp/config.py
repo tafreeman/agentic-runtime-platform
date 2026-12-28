@@ -7,7 +7,6 @@ Loads MCP server configurations from:
 Supports VS Code MCP config format with ${input:VAR} and ${env:VAR} expansion.
 """
 
-import hashlib
 import json
 import logging
 import os
@@ -326,39 +325,6 @@ def filter_enabled_configs(
         f"Filtered to {len(enabled)} enabled servers (out of {len(configs)} total)"
     )
     return enabled
-
-
-def get_server_signatures(
-    configs: list[McpServerConfig],
-) -> dict[str, str]:
-    """Generate unique signatures for each server config.
-
-    Used by McpConnectionManager for deduplication.
-
-    Args:
-        configs: List of server configurations
-
-    Returns:
-        Dict mapping server name to signature hash
-    """
-    signatures = {}
-    for config in configs:
-        # Compute signature based on transport config
-        if config.stdio:
-            key = f"stdio:{config.stdio.command}:{':'.join(config.stdio.args)}"
-        elif config.websocket:
-            key = f"ws:{config.websocket.url}"
-        elif config.http:
-            key = f"http:{config.http.url}"
-        elif config.sse:
-            key = f"sse:{config.sse.url}"
-        else:
-            # Fallback to full config serialization
-            key = f"{config.transport_type}:{config.model_dump_json()}"
-
-        signatures[config.name] = hashlib.sha256(key.encode()).hexdigest()[:16]
-
-    return signatures
 
 
 class McpConfigLoader:

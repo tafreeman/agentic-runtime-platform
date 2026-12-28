@@ -239,6 +239,13 @@ async def test_dataset_resolution_runs_before_input_validation(
     background_tasks = BackgroundTasks()
     tenant = TenantContext(tenant_id="tenant-a", source="default")
 
+    captured_inputs: list[dict[str, Any]] = []
+
+    async def _fake_run_and_evaluate(*args: Any, **_kwargs: Any) -> None:
+        captured_inputs.append(args[2])
+
+    monkeypatch.setattr(workflows, "_run_and_evaluate", _fake_run_and_evaluate)
+
     response = await workflows.run_workflow(
         WorkflowRunRequest(
             workflow="wf",
@@ -252,9 +259,10 @@ async def test_dataset_resolution_runs_before_input_validation(
     )
 
     assert response.status == StepStatus.PENDING
-    assert len(background_tasks.tasks) == 1
-    # workflow_inputs is the third positional arg to _run_and_evaluate.
-    assert background_tasks.tasks[0].args[2] == {"feature_spec": "from dataset"}
+    entry = workflows.run_registry.get(response.run_id)
+    assert entry is not None
+    await entry.task
+    assert captured_inputs == [{"feature_spec": "from dataset"}]
 
 
 async def test_defaults_and_extras_reach_background_task(
@@ -279,6 +287,12 @@ async def test_defaults_and_extras_reach_background_task(
     # Reuses the evaluation patch helper; the dataset-resolution stub is
     # simply never called for a request without evaluation.
     _patch_run_route_for_evaluation(monkeypatch, tmp_path, workflow_def, {})
+    captured_inputs: list[dict[str, Any]] = []
+
+    async def _fake_run_and_evaluate(*args: Any, **_kwargs: Any) -> None:
+        captured_inputs.append(args[2])
+
+    monkeypatch.setattr(workflows, "_run_and_evaluate", _fake_run_and_evaluate)
     background_tasks = BackgroundTasks()
     tenant = TenantContext(tenant_id="tenant-a", source="default")
 
@@ -294,11 +308,16 @@ async def test_defaults_and_extras_reach_background_task(
     )
 
     assert response.status == StepStatus.PENDING
-    assert background_tasks.tasks[0].args[2] == {
-        "spec": "a note app",
-        "extra_context": "keep-me",
-        "stack": "python",
-    }
+    entry = workflows.run_registry.get(response.run_id)
+    assert entry is not None
+    await entry.task
+    assert captured_inputs == [
+        {
+            "spec": "a note app",
+            "extra_context": "keep-me",
+            "stack": "python",
+        }
+    ]
 
 
 async def test_dataset_resolution_still_enforces_required_inputs(

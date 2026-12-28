@@ -66,6 +66,7 @@ from ..models import (
 )
 from ..pack_validation import pack_error_issues
 from ..result_normalization import _resolve_evaluation_inputs
+from ..run_registry import run_registry
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["workflows"])
@@ -600,20 +601,27 @@ async def run_workflow(
             raise HTTPException(
                 status_code=409, detail=f"Run id already in use: {run_id}"
             )
-        background_tasks.add_task(
-            _run_and_evaluate,
-            request.workflow,
+        if run_registry.get(run_id) is not None:
+            raise HTTPException(
+                status_code=409, detail=f"Run id already active: {run_id}"
+            )
+        run_registry.submit(
             run_id,
-            workflow_inputs,
-            workflow_def,
-            evaluation,
-            dataset_sample,
-            dataset_meta,
-            adapter_name,
             tenant_ctx.tenant_id,
-            model_override=request.model_override,
-            model_pack=model_pack,
-            model_pack_source=model_pack_source,
+            _run_and_evaluate(
+                request.workflow,
+                run_id,
+                workflow_inputs,
+                workflow_def,
+                evaluation,
+                dataset_sample,
+                dataset_meta,
+                adapter_name,
+                tenant_ctx.tenant_id,
+                model_override=request.model_override,
+                model_pack=model_pack,
+                model_pack_source=model_pack_source,
+            ),
         )
         await audit_request_event(
             http_request,

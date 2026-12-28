@@ -231,6 +231,14 @@ class WorkflowRunResponse(BaseModel):
     status: StepStatus
 
 
+class RunCancelResponse(BaseModel):
+    """Response returned by ``POST /api/runs/{run_id}/cancel``."""
+
+    run_id: str
+    status: StepStatus = StepStatus.CANCELLED
+    message: str = "Cancellation requested"
+
+
 class StepResultModel(BaseModel):
     """Serialized result of a single workflow step execution.
 
@@ -479,7 +487,7 @@ class WorkflowEditorRequest(BaseModel):
     )
 
     @model_validator(mode="after")
-    def _normalize_document(self) -> "WorkflowEditorRequest":
+    def _normalize_document(self) -> WorkflowEditorRequest:
         if self.document is not None:
             return self
 
@@ -926,6 +934,81 @@ class DatasetSampleDetailResponse(BaseModel):
     workflow_preview: dict[str, Any] | None = None
 
 
+class ResumePlanStep(BaseModel):
+    """A step that will be re-dispatched when resuming from a failed step."""
+
+    step_name: str
+    tier: int | None = None
+
+
+class ResumePlanRoute(BaseModel):
+    """Active model route for a tier involved in a resumed run."""
+
+    tier: int
+    model: str | None = None
+    note: str | None = None
+    fallback_models: list[str] = Field(default_factory=list)
+
+
+class RunResumePlanResponse(BaseModel):
+    """Response for ``GET /api/runs/{run_id}/resume-plan``."""
+
+    run_id: str
+    workflow_name: str
+    available: bool
+    reason: str | None = None
+    adapter: str | None = None
+    failed_step: str | None = None
+    failure_reason: str | None = None
+    failed_model: str | None = None
+    suggested_model_override: str | None = None
+    reused_artifacts: list[str] = Field(default_factory=list)
+    downstream_steps: list[ResumePlanStep] = Field(default_factory=list)
+    tier_routes: list[ResumePlanRoute] = Field(default_factory=list)
+
+
+class RunResumeRequest(BaseModel):
+    """Request body for ``POST /api/runs/{run_id}/resume``."""
+
+    model_override: str | None = Field(
+        None,
+        max_length=200,
+        description=(
+            "Optional full prefixed model id applied to remaining steps "
+            "(langchain adapter only)."
+        ),
+    )
+    adapter: str | None = Field(
+        None,
+        max_length=64,
+        description="Optional execution adapter override ('langchain' or 'native').",
+    )
+
+    @field_validator("model_override")
+    @classmethod
+    def _normalize_model_override(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip()
+        return stripped or None
+
+    @field_validator("adapter")
+    @classmethod
+    def _normalize_adapter(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip().lower()
+        return stripped or None
+
+
+class RunResumeResponse(BaseModel):
+    """Response confirming a checkpoint-backed resume run was accepted."""
+
+    run_id: str
+    parent_run_id: str
+    status: StepStatus
+
+
 class PendingApprovalItem(BaseModel):
     """One waiting tool-call approval request returned by the approvals API."""
 
@@ -962,4 +1045,3 @@ class ApprovalDecisionResponse(BaseModel):
     tool_name: str | None = None
     step_name: str | None = None
     decision: Literal["approved", "denied"]
-

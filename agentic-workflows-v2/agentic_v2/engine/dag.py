@@ -10,8 +10,8 @@ Provides:
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from typing import Iterable, Iterator
 
 from .step import StepDefinition
 
@@ -59,7 +59,7 @@ class DAG:
     description: str = ""
     steps: dict[str, StepDefinition] = field(default_factory=dict)
 
-    def add(self, step: StepDefinition) -> "DAG":
+    def add(self, step: StepDefinition) -> DAG:
         """Add a step to the DAG.
 
         Args:
@@ -76,7 +76,7 @@ class DAG:
         self.steps[step.name] = step
         return self
 
-    def add_many(self, steps: Iterable[StepDefinition]) -> "DAG":
+    def add_many(self, steps: Iterable[StepDefinition]) -> DAG:
         """Add multiple steps to the DAG.
 
         Args:

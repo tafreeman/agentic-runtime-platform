@@ -130,6 +130,13 @@ export interface RunDetail {
   } | null;
 }
 
+/** POST /api/runs/{run_id}/cancel response. */
+export interface RunCancelResponse {
+  run_id: string;
+  status: string;
+  message?: string;
+}
+
 export interface RunRoutingStep {
   step: string;
   tier?: number | null;
@@ -171,6 +178,49 @@ export interface WorkflowRunRequest {
 /** POST /api/run response. */
 export interface WorkflowRunResponse {
   run_id: string;
+  status: StepStatus;
+}
+
+/** A step to be re-dispatched when resuming from a failed step. */
+export interface ResumePlanStep {
+  step_name: string;
+  tier?: number | null;
+}
+
+/** Active model route for a tier in a resumed run. */
+export interface ResumePlanRoute {
+  tier: number;
+  model: string | null;
+  note?: string | null;
+  fallback_models?: string[];
+}
+
+/** GET /api/runs/{run_id}/resume-plan response. */
+export interface RunResumePlan {
+  run_id: string;
+  workflow_name: string;
+  available: boolean;
+  reason: string | null;
+  adapter: string | null;
+  failed_step: string | null;
+  failure_reason: string | null;
+  failed_model: string | null;
+  suggested_model_override: string | null;
+  reused_artifacts: string[];
+  downstream_steps: ResumePlanStep[];
+  tier_routes: ResumePlanRoute[];
+}
+
+/** POST /api/runs/{run_id}/resume request. */
+export interface RunResumeRequest {
+  model_override?: string | null;
+  adapter?: string | null;
+}
+
+/** POST /api/runs/{run_id}/resume response. */
+export interface RunResumeResponse {
+  run_id: string;
+  parent_run_id: string;
   status: StepStatus;
 }
 

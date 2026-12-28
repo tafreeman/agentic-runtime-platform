@@ -207,27 +207,11 @@ evaluation:
   # Deep Research Pipeline (ADR-007)
   # ==========================================================================
   deep_research:
-    # Feature flag: set to 'multidimensional' to activate the DORA-style
-    # classification matrix engine defined in multidimensional_scoring.py.
-    # Set to 'legacy' (default) to keep the existing CI weighted-sum gate.
-    # This flag can be flipped without any code changes.
-    scoring_engine: legacy # 'legacy' | 'multidimensional'
-
-    # Minimum CI score used by the LEGACY engine stop gate.
-    # Has no effect when scoring_engine = multidimensional.
+    # Minimum CI score used by the stop gate.
     min_ci: 0.80
 
-    # Minimum number of recent sources required by BOTH engines.
+    # Minimum number of recent sources required by the stop gate.
     min_recent_sources: 10
-
-    # Tier thresholds for the MULTIDIMENSIONAL engine (0-1 normalised).
-    # elite_floor / high_floor / medium_floor per dimension.
-    tier_thresholds:
-      coverage: [0.90, 0.75, 0.50]
-      source_quality: [0.90, 0.75, 0.50]
-      agreement: [0.90, 0.75, 0.50]
-      verification: [0.90, 0.75, 0.50]
-      recency: [0.90, 0.75, 0.50]
 
     # Domain-adaptive recency windows (days).
     # Defines the half-life for exponential recency decay per research domain.
@@ -240,15 +224,6 @@ evaluation:
       academic_research: 730
       ai_software: 120
       default: 183
-
-    # CI tiebreaker weights (used ONLY inside coalesce() best-of-N ranking).
-    # These are NOT used as the stop-gate criterion.
-    tiebreaker_weights:
-      coverage: 0.25
-      source_quality: 0.20
-      agreement: 0.20
-      verification: 0.20
-      recency: 0.15
 
   # ==========================================================================
   # Reporting Configuration

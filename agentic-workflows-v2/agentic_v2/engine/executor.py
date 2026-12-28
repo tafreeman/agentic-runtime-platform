@@ -24,11 +24,11 @@ import contextvars
 import dataclasses
 import logging
 import traceback
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
-from typing import Any, Awaitable, Callable
+from enum import StrEnum
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ from .pipeline import ConditionalBranch, ParallelGroup, Pipeline, PipelineExecut
 from .step import StepDefinition, StepExecutor, _validate_timeout_seconds
 
 
-class ExecutorEvent(str, Enum):
+class ExecutorEvent(StrEnum):
     """Events emitted by executor."""
 
     WORKFLOW_START = "workflow_start"

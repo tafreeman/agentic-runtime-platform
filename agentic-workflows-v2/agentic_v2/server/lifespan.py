@@ -32,6 +32,7 @@ from .middleware.rate_limit import (
     _RATE_LIMIT_DISABLED,
     _SLOWAPI_AVAILABLE,
 )
+from .run_registry import run_registry
 
 logger = logging.getLogger(__name__)
 
@@ -354,6 +355,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if get_approval_provider() is active_approval_queue:
             set_approval_provider(None)
         app.state.approval_queue = None
+    # Cancel and drain active workflow runs before tearing down audit logging,
+    # smart router, MCP servers, and telemetry.
+    await run_registry.cancel_all()
     audit_logger = getattr(app.state, "audit_logger", None)
     if isinstance(audit_logger, AuditLogger):
         await audit_logger.close()

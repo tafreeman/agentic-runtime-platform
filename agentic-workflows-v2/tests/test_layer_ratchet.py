@@ -100,9 +100,6 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("integrations", "core"),
         # MCP tools ask the approval gate before a server is used (ADR-066).
         ("integrations", "governance"),
-        # Two-way: integrations/langchain.py wraps models.client and
-        # models.router, and models/smart_router.py reports integrations.metrics.
-        ("integrations", "models"),
         ("integrations", "security"),
         ("integrations", "settings"),
         ("integrations", "tools"),
@@ -123,7 +120,7 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("langchain", "utils"),
         ("langchain", "workflow_contract"),
         ("middleware", "contracts"),
-        ("models", "integrations"),  # two-way: see above
+        ("models", "integrations"),
         ("scoring", "contracts"),
         ("scoring", "evaluation"),
         ("scoring", "models"),
@@ -137,6 +134,8 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         # Opt-in approval queue registers as ApprovalProvider and routes decisions (ADR-067).
         ("server", "governance"),
         ("server", "install_hints"),
+        # A stopped run is denied further tool calls at the approval gate.
+        ("server", "governance"),
         ("server", "integrations"),
         ("server", "langchain"),
         ("server", "logging_config"),

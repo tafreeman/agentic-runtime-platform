@@ -19,9 +19,10 @@ Model identifiers use a ``provider:model_name`` format, e.g.
 
 import asyncio
 import os
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import Callable, Iterator, Literal, Sequence
+from typing import Literal
 
 from .model_registry import (
     CostLaneCeilingExceededError,

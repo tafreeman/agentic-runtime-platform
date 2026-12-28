@@ -48,11 +48,11 @@ describe("GettingStartedCard", () => {
       "/workflows/test_deterministic"
     );
 
-    // Step 2: Link to Providers tab
+    // Step 2: Link to the provider settings
     const providerLink = screen.getByRole("link", {
       name: /configure an llm provider/i,
     });
-    expect(providerLink).toHaveAttribute("href", "/models?tab=providers");
+    expect(providerLink).toHaveAttribute("href", "/settings?tab=providers");
 
     // Step 3: Link to workflows library
     const libraryLink = screen.getByRole("link", {
@@ -175,8 +175,8 @@ describe("GettingStartedCard", () => {
     const providerLink = screen.getByRole("link", {
       name: /configure an llm provider/i,
     });
-    expect(providerLink).toHaveAttribute("href", "/models?tab=providers");
-    expect(screen.getByText(/providers tab/i)).toBeInTheDocument();
+    expect(providerLink).toHaveAttribute("href", "/settings?tab=providers");
+    expect(screen.getByText(/provider in settings/i)).toBeInTheDocument();
     expect(screen.getByText(/\.env file/i)).toBeInTheDocument();
   });
 

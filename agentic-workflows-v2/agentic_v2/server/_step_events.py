@@ -21,8 +21,9 @@ Internal protocol
 from __future__ import annotations
 
 import time
+from collections.abc import Callable, Mapping
 from datetime import datetime
-from typing import Any, Callable, Mapping
+from typing import Any
 
 from . import websocket
 from .result_normalization import extract_tokens
@@ -224,7 +225,7 @@ async def _process_streamed_step(
             )
         return
 
-    if status not in {"success", "failed", "skipped"}:
+    if status not in {"success", "failed", "skipped", "cancelled"}:
         return
     if previous_status == status:
         return

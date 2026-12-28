@@ -38,10 +38,11 @@ import contextvars
 import enum
 import inspect
 import logging
-from collections.abc import Iterator
+import threading
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 from uuid import uuid4
 
 from ..settings import get_settings
@@ -53,7 +54,7 @@ logger = logging.getLogger(__name__)
 _MAX_ARG_REPR_CHARS = 200
 
 
-class ApprovalDecision(str, enum.Enum):
+class ApprovalDecision(enum.StrEnum):
     """Outcome of an approval request."""
 
     APPROVED = "approved"
@@ -104,16 +105,22 @@ def approval_context(
 
     Unspecified (``None``) fields inherit from any outer :class:`ApprovalContext`
     so a run-level scope can bind ``run_id``/``tenant_id`` and a step-level
-    scope can refine ``step_name``.
+    scope can refine ``step_name``. The outer ``run_id`` wins over a nested one:
+    a resumed run carries the original run's ID in its checkpoint, but its
+    approvals belong on the page of the run that a person is watching.
     """
     parent = _APPROVAL_CONTEXT.get()
     merged = ApprovalContext(
-        run_id=run_id if run_id is not None else (parent.run_id if parent else None),
+        run_id=(parent.run_id if parent else None) or run_id,
         step_name=(
-            step_name if step_name is not None else (parent.step_name if parent else None)
+            step_name
+            if step_name is not None
+            else (parent.step_name if parent else None)
         ),
         tenant_id=(
-            tenant_id if tenant_id is not None else (parent.tenant_id if parent else None)
+            tenant_id
+            if tenant_id is not None
+            else (parent.tenant_id if parent else None)
         ),
     )
     token = _APPROVAL_CONTEXT.set(merged)
@@ -274,6 +281,23 @@ def tool_requires_approval(tool: Any, tool_name: str) -> bool:
     )
 
 
+RUN_STOPPED_MESSAGE = "the run was stopped"
+
+# Set for the lifetime of a server run. LangGraph runs a step on a worker thread
+# that task cancellation cannot interrupt, but that thread gets a copy of the
+# run's context. The gate checks this event before every tool call, so a stopped
+# run starts no more tools.
+run_stop_event: contextvars.ContextVar[threading.Event | None] = contextvars.ContextVar(
+    "agentic_run_stop_event", default=None
+)
+
+
+def is_run_stopped() -> bool:
+    """Whether the run that owns the current context was asked to stop."""
+    event = run_stop_event.get()
+    return event is not None and event.is_set()
+
+
 @dataclass(frozen=True)
 class ApprovalOutcome:
     """Result of consulting the gate for one tool call.
@@ -289,6 +313,15 @@ class ApprovalOutcome:
     provider_label: str
 
 
+def _run_stopped_outcome(tool_name: str) -> ApprovalOutcome:
+    return ApprovalOutcome(
+        allowed=False,
+        decision=ApprovalDecision.DENIED,
+        error_message=f"Tool '{tool_name}' was not run: {RUN_STOPPED_MESSAGE}.",
+        provider_label="run stopped",
+    )
+
+
 async def evaluate_tool_approval(
     tool: Any,
     tool_name: str,
@@ -301,8 +334,11 @@ async def evaluate_tool_approval(
     Returns an :class:`ApprovalOutcome`. When approval is not required the call
     is allowed unconditionally. When required, the registered provider decides;
     a missing provider fails closed (DENIED). This function never executes the
-    tool — callers branch on :attr:`ApprovalOutcome.allowed`.
+    tool — callers branch on :attr:`ApprovalOutcome.allowed`. Every call is
+    denied once the run is stopped, whether or not the tool needs approval.
     """
+    if is_run_stopped():
+        return _run_stopped_outcome(tool_name)
     if not tool_requires_approval(tool, tool_name):
         return ApprovalOutcome(
             allowed=True,
@@ -312,8 +348,10 @@ async def evaluate_tool_approval(
         )
 
     ctx = get_approval_context()
-    resolved_step = agent_or_step if agent_or_step is not None else (
-        ctx.step_name if ctx is not None else None
+    resolved_step = (
+        agent_or_step
+        if agent_or_step is not None
+        else (ctx.step_name if ctx is not None else None)
     )
     request = ApprovalRequest(
         tool_name=tool_name,
@@ -394,6 +432,9 @@ async def evaluate_tool_approval(
         label,
     )
 
+    if is_run_stopped():
+        # The run was stopped while the provider was deciding.
+        return _run_stopped_outcome(tool_name)
     if decision is ApprovalDecision.APPROVED:
         return ApprovalOutcome(
             allowed=True,

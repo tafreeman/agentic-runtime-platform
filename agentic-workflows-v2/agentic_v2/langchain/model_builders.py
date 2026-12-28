@@ -1234,15 +1234,3 @@ def build_placeholder_model(_temperature: float = 0.0) -> Any:
         )
         _PLACEHOLDER_WARNED = True
     return cls()
-
-
-def _reset_placeholder_state_for_tests() -> None:
-    """Reset module-level placeholder caches.  For test fixtures only.
-
-    Clears both the warning flag (so caplog assertions work across
-    tests) and the cached class (so test runs that toggle the flag mid-
-    session don't see a stale class object).
-    """
-    global _PLACEHOLDER_WARNED, _PLACEHOLDER_CHAT_MODEL_CLS
-    _PLACEHOLDER_WARNED = False
-    _PLACEHOLDER_CHAT_MODEL_CLS = None
