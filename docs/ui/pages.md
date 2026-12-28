@@ -89,8 +89,8 @@ workflow configuration page, so it does not start work silently.
 The Evaluations page presents backed run scores, workflow pass rates, rubric
 layers, gate failures, expected-output presence, and explicit reasons for a
 skipped judge. Below them, one search box filters every loaded run, and you pick
-a run to re-evaluate or two runs to compare. A comparison remains ephemeral, because no persistence contract exists for
-it.
+a run to re-evaluate or two runs to compare. A comparison remains ephemeral,
+because no persistence contract exists for it.
 
 ## Model Router — `/models`
 
