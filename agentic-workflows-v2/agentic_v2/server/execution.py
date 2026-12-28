@@ -842,3 +842,298 @@ async def _run_and_evaluate(
                 "timestamp": datetime.now(UTC).isoformat(),
             },
         )
+
+
+async def _run_native_resume_stream(
+    adapter_name: str,
+    workflow_name: str,
+    run_id: str,
+    parent_run_id: str,
+    workflow_inputs: dict[str, Any],
+) -> WorkflowResult:
+    """Resume a workflow via a non-LangChain adapter, broadcasting updates."""
+    from ..adapters.registry import get_registry
+    from ..adapters.workflows import load_workflow
+    from ..engine.context import ExecutionContext
+
+    scoring_listener = build_step_scoring_listener()
+
+    async def _broadcast_and_score_update(event: dict[str, Any]) -> None:
+        if scoring_listener is not None:
+            await scoring_listener.handle_update(event)
+        if event.get("type") == "workflow_end":
+            return
+        await websocket.manager.broadcast(run_id, event)
+
+    registry = get_registry()
+    registry.validate_selected(adapter_name)
+    engine = registry.get_adapter(adapter_name)
+    definition = load_workflow(adapter_name, workflow_name)
+    ctx = ExecutionContext(workflow_id=run_id)
+    ctx.run_id = run_id
+    result: WorkflowResult = await engine.resume(
+        definition,
+        thread_id=parent_run_id,
+        ctx=ctx,
+        on_update=_broadcast_and_score_update,
+        workflow_inputs=dict(workflow_inputs),
+    )
+    result.workflow_id = run_id
+    result.metadata["parent_run_id"] = parent_run_id
+    if scoring_listener is not None:
+        result.metadata["step_scores"] = scoring_listener.get_summary()
+    return result
+
+
+async def _stream_and_resume(
+    workflow_name: str,
+    run_id: str,
+    parent_run_id: str,
+    workflow_inputs: dict[str, Any],
+    *,
+    adapter_name: str = "langchain",
+    tenant_id: str = DEFAULT_TENANT_ID,
+    model_override: str | None = None,
+    use_cache: bool = True,
+) -> WorkflowResult:
+    """Stream resumed execution events from a checkpoint, then build a WorkflowResult."""
+    if adapter_name != "langchain":
+        return await _run_native_resume_stream(
+            adapter_name,
+            workflow_name,
+            run_id,
+            parent_run_id,
+            workflow_inputs,
+        )
+
+    scoring_listener = build_step_scoring_listener()
+    started_perf = time.perf_counter()
+    step_start_times: dict[str, float] = {}
+    last_status_by_step: dict[str, str] = {}
+    aggregated_state: dict[str, Any] = {
+        "context": {},
+        "steps": {},
+        "outputs": {},
+        "errors": [],
+    }
+
+    runner = _get_lc_runner()
+    try:
+        snapshot = await asyncio.to_thread(
+            runner.get_checkpoint_state,
+            workflow_name,
+            thread_id=parent_run_id,
+        )
+        if isinstance(snapshot, Mapping):
+            values = snapshot.get("values")
+            if isinstance(values, Mapping):
+                if isinstance(values.get("context"), Mapping):
+                    aggregated_state["context"] = dict(values["context"])
+                if isinstance(values.get("steps"), Mapping):
+                    aggregated_state["steps"] = dict(values["steps"])
+                if isinstance(values.get("outputs"), Mapping):
+                    aggregated_state["outputs"] = dict(values["outputs"])
+    except Exception:
+        logger.debug(
+            "Could not seed aggregated state from checkpoint for parent_run_id=%s",
+            parent_run_id,
+            exc_info=True,
+        )
+
+    step_observers: dict[str, list[str] | None] | None = None
+    try:
+        workflow_cfg = await asyncio.to_thread(load_workflow_config, workflow_name)
+        step_observers = {s.name: s.observers for s in workflow_cfg.steps}
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        logger.debug("Observer config unavailable for %s: %s", workflow_name, exc)
+    except Exception:
+        logger.exception("Unexpected observer config error for %s", workflow_name)
+
+    try:
+        async for node_update in runner.astream_resume(
+            workflow_name,
+            thread_id=parent_run_id,
+            model_override=model_override,
+            use_cache=use_cache,
+        ):
+            if not isinstance(node_update, Mapping):
+                continue
+
+            _merge_stream_state(aggregated_state, node_update)
+            now = datetime.now(UTC).isoformat()
+            await _broadcast_node_steps(
+                node_update,
+                aggregated_state=aggregated_state,
+                run_id=run_id,
+                tenant_id=tenant_id,
+                now=now,
+                step_start_times=step_start_times,
+                last_status_by_step=last_status_by_step,
+                scoring_listener=scoring_listener,
+                step_observers=step_observers,
+            )
+    except Exception as stream_err:
+        logger.warning(
+            "Resumed workflow stream failed for run_id=%s (parent=%s): %s",
+            run_id,
+            parent_run_id,
+            stream_err,
+            exc_info=True,
+        )
+        aggregated_state["errors"].append(str(stream_err) or type(stream_err).__name__)
+        cfg = load_workflow_config(workflow_name)
+        unfinished = _unfinished_steps_update(
+            [step.name for step in cfg.steps], aggregated_state["steps"], stream_err
+        )
+        _merge_stream_state(aggregated_state, unfinished)
+        try:
+            await _broadcast_node_steps(
+                unfinished,
+                aggregated_state=aggregated_state,
+                run_id=run_id,
+                tenant_id=tenant_id,
+                now=datetime.now(UTC).isoformat(),
+                step_start_times=step_start_times,
+                last_status_by_step=last_status_by_step,
+                scoring_listener=scoring_listener,
+                step_observers=step_observers,
+            )
+        except Exception:
+            logger.warning(
+                "Could not report unfinished steps for resumed run_id=%s",
+                run_id,
+                exc_info=True,
+            )
+
+    result = _build_stream_result(
+        aggregated_state,
+        workflow_name=workflow_name,
+        run_id=run_id,
+        started_perf=started_perf,
+    )
+    result.metadata["parent_run_id"] = parent_run_id
+    if scoring_listener is not None:
+        result.metadata["step_scores"] = scoring_listener.get_summary()
+    return result
+
+
+async def _resume_and_log(
+    workflow_name: str,
+    run_id: str,
+    parent_run_id: str,
+    workflow_inputs: dict[str, Any],
+    *,
+    adapter_name: str = "langchain",
+    tenant_id: str = DEFAULT_TENANT_ID,
+    model_override: str | None = None,
+    model_pack: ModelPack | None = None,
+    model_pack_source: str = "default",
+    resumed_from_step: str | None = None,
+) -> None:
+    """Background task: resume workflow from checkpoint, stream events, and log."""
+    try:
+        logger.info(
+            "Starting background resume for run_id=%s (parent_run_id=%s, adapter=%s)",
+            run_id,
+            parent_run_id,
+            adapter_name,
+        )
+        websocket.manager.bind_run_tenant(run_id, tenant_id)
+        await websocket.manager.broadcast(
+            run_id,
+            {
+                "type": "workflow_start",
+                "run_id": run_id,
+                "parent_run_id": parent_run_id,
+                "workflow_name": workflow_name,
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+        )
+        with model_pack_routing(model_pack):
+            result = await _stream_and_resume(
+                workflow_name,
+                run_id,
+                parent_run_id,
+                workflow_inputs,
+                adapter_name=adapter_name,
+                tenant_id=tenant_id,
+                model_override=model_override,
+                use_cache=model_pack is None,
+            )
+
+        degraded = mark_degraded(result)
+        status = "degraded" if degraded else result.overall_status.value
+        workflow_errors = [
+            step.error
+            for step in result.steps
+            if step.status == StepStatus.FAILED and step.error
+        ]
+        metadata_errors = result.metadata.get("errors")
+        if isinstance(metadata_errors, list):
+            workflow_errors.extend(str(err) for err in metadata_errors if err)
+        workflow_errors.extend(
+            f"Step '{d['step']}' produced placeholder output "
+            f"({d['reason']}): {d['detail']}"
+            for d in degraded
+        )
+
+        await websocket.manager.broadcast(
+            run_id,
+            {
+                "type": "workflow_end",
+                "run_id": run_id,
+                "parent_run_id": parent_run_id,
+                "status": status,
+                "outputs": result.final_output,
+                "elapsed_seconds": (
+                    (result.total_duration_ms or 0.0) / 1000.0
+                    if result.total_duration_ms is not None
+                    else 0.0
+                ),
+                "errors": workflow_errors,
+                **({"degraded_steps": degraded} if degraded else {}),
+                "evaluation_enabled": False,
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+        )
+
+        log_extra = _build_run_log_extra(
+            result,
+            evaluation=None,
+            scored_evaluation=None,
+            evaluation_error=None,
+            degraded=degraded,
+            model_override=model_override,
+            model_pack=model_pack,
+            model_pack_source=model_pack_source,
+        )
+        log_extra["parent_run_id"] = parent_run_id
+        if resumed_from_step:
+            log_extra["resumed_from_step"] = resumed_from_step
+        run_logger.for_tenant(tenant_id).log(
+            result,
+            workflow_inputs=workflow_inputs,
+            extra=log_extra,
+        )
+        logger.info(
+            "Completed background resume for run_id=%s (parent_run_id=%s)",
+            run_id,
+            parent_run_id,
+        )
+    except Exception as e:
+        logger.error(
+            "Error in background resume for run_id=%s (parent_run_id=%s): %s",
+            run_id,
+            parent_run_id,
+            e,
+            exc_info=True,
+        )
+        await websocket.manager.broadcast(
+            run_id,
+            {
+                "type": "error",
+                "run_id": run_id,
+                "error": str(e),
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+        )

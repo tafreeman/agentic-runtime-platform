@@ -4,6 +4,7 @@ import {
   getRunDetail,
   getRunsSummary,
   getRunEvaluationDetail,
+  getRunResumePlan,
 } from "../api/client";
 
 export interface UseRunsOptions {
@@ -45,5 +46,16 @@ export function useRunEvaluationDetail(filename: string | undefined) {
     queryKey: ["run-evaluation", filename],
     queryFn: () => getRunEvaluationDetail(filename!),
     enabled: !!filename,
+  });
+}
+
+export function useRunResumePlan(
+  runId: string | undefined,
+  enabled = true
+) {
+  return useQuery({
+    queryKey: ["run-resume-plan", runId],
+    queryFn: () => getRunResumePlan(runId!),
+    enabled: Boolean(runId) && enabled,
   });
 }

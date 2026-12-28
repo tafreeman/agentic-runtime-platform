@@ -1,13 +1,19 @@
-import { useId, useMemo, useState } from "react";
-import { Play, X } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { Play, RotateCcw, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRunDetail } from "../../hooks/useRuns";
 import { useWorkflowDAG } from "../../hooks/useWorkflows";
 import { useCli } from "../../hooks/useCli";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
-import { getWorkflowEditor, runWorkflow } from "../../api/client";
+import {
+  getRunResumePlan,
+  getWorkflowEditor,
+  resumeRun,
+  runWorkflow,
+} from "../../api/client";
 import RunDetailSteps from "./RunDetail";
+import { ReRunSheet } from "../el/ReRunSheet";
 import DurationDisplay from "../common/DurationDisplay";
 import CopyId from "../common/CopyId";
 import StatusBadge from "../common/StatusBadge";
@@ -84,10 +90,52 @@ export default function RunDetailPanel({
   } = useWorkflowDAG(run?.workflow_name);
   const [selectedStep, setSelectedStep] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"spans" | "yaml">("spans");
+  const [resumeSheetOpen, setResumeSheetOpen] = useState(false);
+  const [applyFix, setApplyFix] = useState(true);
   const navigate = useNavigate();
   const { setCli } = useCli();
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const replayReasonId = useId();
+  const resumeReasonId = useId();
+
+  const runSteps = run?.steps ?? [];
+  const failedStepName = useMemo(() => {
+    const failed = runSteps.find((step) => step.status === "failed");
+    return failed?.step_name ?? null;
+  }, [runSteps]);
+  const isFailedRun =
+    run?.status === "failed" ||
+    (run?.failed_step_count ?? 0) > 0 ||
+    failedStepName !== null;
+
+  // Checkpoint-backed resume plan — fetched when inspecting a failed run.
+  const resumePlanQuery = useQuery({
+    queryKey: ["run-resume-plan", run?.run_id ?? filename],
+    queryFn: () => getRunResumePlan(run?.run_id ?? filename),
+    enabled: Boolean(run) && isFailedRun && !apiDown,
+    retry: false,
+  });
+  const resumePlan = resumePlanQuery.data;
+
+  // Reset the suggested-fix checkbox to pre-selected whenever a new plan arrives.
+  useEffect(() => {
+    setApplyFix(Boolean(resumePlan?.suggested_model_override));
+  }, [resumePlan?.run_id, resumePlan?.suggested_model_override]);
+
+  // "Re-run from <step>" — resumes from the active checkpoint and streams on /live/{run_id}.
+  const resume = useMutation({
+    mutationFn: () =>
+      resumeRun(run?.run_id ?? filename, {
+        model_override:
+          applyFix && resumePlan?.suggested_model_override
+            ? resumePlan.suggested_model_override
+            : undefined,
+      }),
+    onSuccess: (resp) => {
+      setResumeSheetOpen(false);
+      navigate(`/live/${encodeURIComponent(resp.run_id)}`);
+    },
+  });
 
   // "Replay with same inputs" — starts a NEW run of the same workflow with
   // the inputs captured in this run's log, then jumps to the live view.
@@ -106,8 +154,6 @@ export default function RunDetailPanel({
     queryFn: () => getWorkflowEditor(run?.workflow_name ?? ""),
     enabled: activeTab === "yaml" && Boolean(run?.workflow_name),
   });
-
-  const runSteps = run?.steps ?? [];
 
   // Build step states from completed run data
   const stepStates = useMemo(() => buildStepStates(runSteps), [runSteps]);
@@ -170,6 +216,44 @@ export default function RunDetailPanel({
   const evalPct = evalPctOf(evalData?.weighted_score);
 
   const evalTone = EVAL_TONE[evalToneFor(evalPct)];
+
+  const resumeStepLabel = resumePlan?.failed_step ?? failedStepName;
+  const resumeAvailable = Boolean(
+    !apiDown && resumePlan?.available && resumeStepLabel
+  );
+  let resumeDisabledReason: string | null = null;
+  if (isFailedRun && resumeStepLabel) {
+    if (apiDown) {
+      resumeDisabledReason = apiDownReason ?? "Backend API is unavailable.";
+    } else if (resumePlanQuery.isError) {
+      resumeDisabledReason =
+        "Could not check checkpoint availability; use 'Replay with same inputs' to run from step 1.";
+    } else if (!resumePlanQuery.isLoading && resumePlan && !resumePlan.available) {
+      resumeDisabledReason =
+        resumePlan.reason ?? "No active checkpoint is available for this run.";
+    }
+  }
+
+  const suggestedModel = resumePlan?.suggested_model_override ?? null;
+  const resumeSheetReason =
+    resumePlan?.failure_reason || resumePlan?.failed_model ? (
+      <>
+        {resumePlan.failed_model ? (
+          <>
+            Step failed on <code>{resumePlan.failed_model}</code>
+            {resumePlan.failure_reason ? `: ${resumePlan.failure_reason}` : ""}.{" "}
+          </>
+        ) : (
+          <>Step failed: {resumePlan.failure_reason}. </>
+        )}
+        Review what this re-run reuses and dispatches. Nothing runs until you confirm.
+      </>
+    ) : undefined;
+
+  const openResumeSheet = () => {
+    resume.reset();
+    setResumeSheetOpen(true);
+  };
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -248,9 +332,33 @@ export default function RunDetailPanel({
         onValueChange={(value) => setActiveTab(value as "spans" | "yaml")}
         className="min-h-0 flex-1 gap-0 overflow-hidden"
       >
-      {/* Action bar — replay + spans/yaml tabs, per the design kit inspector */}
+      {/* Action bar — resume + replay + spans/yaml tabs, per the design kit inspector */}
       <div className="border-b border-el-divider bg-el-canvas px-4 py-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isFailedRun && resumeStepLabel ? (
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              disabled={!resumeAvailable || resume.isPending}
+              title={
+                resumeAvailable
+                  ? `Resume from ${resumeStepLabel} reusing upstream checkpoints`
+                  : (resumeDisabledReason ?? "Checking checkpoint availability…")
+              }
+              aria-describedby={
+                resumeDisabledReason ? resumeReasonId : undefined
+              }
+              onClick={openResumeSheet}
+              className="h-9"
+            >
+              <RotateCcw aria-hidden="true" />
+              <span>
+                Re-run from{" "}
+                <code className="font-mono">{resumeStepLabel}</code>
+              </span>
+            </Button>
+          ) : null}
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button
@@ -307,6 +415,11 @@ export default function RunDetailPanel({
             ))}
           </TabsList>
         </div>
+        {resumeDisabledReason ? (
+          <p id={resumeReasonId} className="mt-1 text-micro text-el-muted">
+            {resumeDisabledReason}
+          </p>
+        ) : null}
         {replayDisabledReason ? (
           <p id={replayReasonId} className="mt-1 text-micro text-el-muted">
             {replayDisabledReason}
@@ -382,12 +495,72 @@ export default function RunDetailPanel({
               steps={run.steps}
               selectedStep={selectedStep}
               onSelectStep={setSelectedStep}
+              onResumeFromStep={
+                isFailedRun && resumeStepLabel
+                  ? () => openResumeSheet()
+                  : undefined
+              }
+              resumeAvailable={resumeAvailable}
+              resumeDisabledReason={resumeDisabledReason}
             />
           </div>
         </DetailCard>
         </div>
       </TabsContent>
       </Tabs>
+
+      {isFailedRun && resumeStepLabel ? (
+        <ReRunSheet
+          open={resumeSheetOpen}
+          onOpenChange={(open) => {
+            setResumeSheetOpen(open);
+            if (!open) resume.reset();
+          }}
+          onConfirm={() => {
+            setCli(`agentic resume ${run.run_id}`);
+            resume.mutate();
+          }}
+          fromStep={resumeStepLabel}
+          reason={resumeSheetReason}
+          fix={
+            suggestedModel
+              ? {
+                  label: (
+                    <>
+                      Use routed fallback model <code>{suggestedModel}</code>{" "}
+                      for remaining steps
+                    </>
+                  ),
+                  checked: applyFix,
+                  onCheckedChange: setApplyFix,
+                }
+              : undefined
+          }
+          reuses={resumePlan ? resumePlan.reused_artifacts : null}
+          dispatches={
+            resumePlan
+              ? resumePlan.downstream_steps.map((step) => ({
+                  stepName: step.step_name,
+                  tier: step.tier ?? null,
+                }))
+              : null
+          }
+          routes={resumePlan?.tier_routes.map((route) => ({
+            tier: route.tier,
+            model:
+              applyFix && suggestedModel ? suggestedModel : route.model,
+            note: route.note ?? null,
+          }))}
+          submitting={resume.isPending}
+          error={
+            resume.isError
+              ? resume.error instanceof Error
+                ? resume.error.message
+                : "Failed to dispatch resumed run."
+              : null
+          }
+        />
+      ) : null}
     </div>
   );
 }

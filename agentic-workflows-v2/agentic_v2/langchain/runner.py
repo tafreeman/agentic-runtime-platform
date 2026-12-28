@@ -1011,6 +1011,66 @@ class WorkflowRunner:
         )
         return result
 
+    async def astream_resume(
+        self,
+        workflow_name: str | Path | WorkflowConfig,
+        *,
+        thread_id: str,
+        use_cache: bool = True,
+        run_config: dict[str, Any] | None = None,
+        model_override: str | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Stream execution events while resuming from an existing checkpoint.
+
+        Parameters
+        ----------
+        workflow_name:
+            YAML name/path or a loaded LangChain WorkflowConfig.
+        thread_id:
+            Existing checkpoint thread identifier (the failed run's ``run_id``).
+        use_cache:
+            Whether to read/populate the compiled-graph cache. Bypassed when
+            *model_override* is supplied so the shared graph is never mutated.
+        run_config:
+            Optional additional LangGraph config keys.
+        model_override:
+            Optional full prefixed model id applied to remaining steps.
+        """
+        config, use_cache = self._execution_config(workflow_name, use_cache)
+        workflow_name = config.name
+        if model_override is not None:
+            config = _apply_model_override(config, model_override)
+        graph = self._get_or_compile(config, use_cache and model_override is None)
+        langgraph_config = self._build_langgraph_config(thread_id, run_config)
+
+        self._trace_adapter.emit_workflow_start(
+            workflow_name,
+            thread_id,
+            {"resume": True},
+        )
+
+        stream_failed = False
+        stream_error = ""
+
+        try:
+            with _tool_recording_session(
+                thread_id, langgraph_config
+            ) as effective_config:
+                async for event in graph.astream(None, config=effective_config):
+                    if not _is_loop_exit_event(event):
+                        yield event
+        except Exception as e:
+            stream_failed = True
+            stream_error = str(e)
+            raise
+        finally:
+            self._trace_adapter.emit_workflow_end(
+                workflow_name,
+                thread_id,
+                "failed" if stream_failed else "success",
+                {"errors": [stream_error]} if stream_failed else {},
+            )
+
     def list_workflows(self) -> list[str]:
         """List available workflow names."""
         return list_workflows(self._definitions_dir)
