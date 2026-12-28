@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Pin, Plus } from "lucide-react";
 import TierMark, { tierLevel } from "../../components/common/TierMark";
 import WorkflowDAG from "../../components/dag/WorkflowDAG";
 import type { deriveGraph } from "../../components/editor/documentModel";
@@ -38,6 +38,7 @@ export interface WorkflowEditorCanvasProps {
   mode: EditorMode;
   isReadOnly: boolean;
   selection: Selection;
+  pinnedStepIds?: ReadonlySet<string>;
   onAddStep: () => void;
   onSelect: (selection: Selection) => void;
   onConnect: (source: string, target: string) => void;
@@ -48,6 +49,7 @@ export default function WorkflowEditorCanvas({
   mode,
   isReadOnly,
   selection,
+  pinnedStepIds,
   onAddStep,
   onSelect,
   onConnect,
@@ -88,6 +90,7 @@ export default function WorkflowEditorCanvas({
             onConnect={mode === "visual" && !isReadOnly ? onConnect : undefined}
             selectedNodeId={selection?.kind === "node" ? selection.id : null}
             selectedEdgeId={selection?.kind === "edge" ? selection.id : null}
+            pinnedStepIds={pinnedStepIds}
             showEdgeLabels
           />
         </div>
@@ -119,6 +122,15 @@ export default function WorkflowEditorCanvas({
                 <span className="text-xs font-medium text-el-ink">
                   {node.id}
                 </span>
+                {pinnedStepIds?.has(node.id) && (
+                  <span
+                    data-testid={`step-strip-pinned-${node.id}`}
+                    className="inline-flex items-center gap-0.5 rounded bg-el-info-soft px-1.5 py-px font-mono text-micro font-medium text-el-info"
+                  >
+                    <Pin aria-hidden="true" className="size-2.5" />
+                    pinned
+                  </span>
+                )}
                 {node.tier && (
                   <TierMark
                     tier={node.tier}

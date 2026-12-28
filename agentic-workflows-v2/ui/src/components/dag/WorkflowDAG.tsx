@@ -119,6 +119,8 @@ interface Props {
   selectedNodeId?: string | null;
   /** Highlight this edge ("source->target") as the current selection. */
   selectedEdgeId?: string | null;
+  /** Optional set of step IDs whose outputs are session-pinned in the editor. */
+  pinnedStepIds?: ReadonlySet<string>;
   /** Show declarative edge labels (what data flows along each edge). */
   showEdgeLabels?: boolean;
   /**
@@ -142,6 +144,7 @@ function WorkflowDAGInner({
   onConnect,
   selectedNodeId = null,
   selectedEdgeId = null,
+  pinnedStepIds,
   showEdgeLabels = false,
   disconnected = false,
   className = "",
@@ -207,6 +210,7 @@ function WorkflowDAGInner({
         needsApproval: live?.needsApproval,
         disconnected,
         selected: dn.id === selectedNodeId,
+        pinned: pinnedStepIds?.has(dn.id) ?? false,
       };
 
       return {
@@ -247,7 +251,14 @@ function WorkflowDAGInner({
         data: data as unknown as Record<string, unknown>,
       };
     });
-  }, [dagNodes, positions, effectiveStepStates, disconnected, selectedNodeId]);
+  }, [
+    dagNodes,
+    positions,
+    effectiveStepStates,
+    disconnected,
+    selectedNodeId,
+    pinnedStepIds,
+  ]);
 
   const edges: Edge[] = useMemo(() => {
     return dagEdges.map((de) => {

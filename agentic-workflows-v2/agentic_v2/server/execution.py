@@ -2171,3 +2171,259 @@ async def _fork_and_log(
                 "timestamp": datetime.now(UTC).isoformat(),
             },
         )
+
+
+def _extract_step_test_result(
+    step_name: str,
+    step_data: Mapping[str, Any],
+    *,
+    duration_ms: float,
+) -> dict[str, Any]:
+    """Build a ``StepTestResultModel``-compatible dict from streamed step state."""
+    from .models import StepTestResultModel
+    from .result_normalization import extract_tokens
+
+    raw_status = str(step_data.get("status", "failed")).strip().lower()
+    status_enum = coerce_step_status(raw_status)
+    outputs_raw = step_data.get("outputs")
+    outputs = dict(outputs_raw) if isinstance(outputs_raw, Mapping) else {}
+    inputs_raw = step_data.get("inputs")
+    resolved_inputs = dict(inputs_raw) if isinstance(inputs_raw, Mapping) else {}
+    metadata_raw = step_data.get("metadata")
+    metadata: dict[str, Any] = (
+        dict(metadata_raw) if isinstance(metadata_raw, Mapping) else {}
+    )
+    model_used = metadata.get("model")
+    if not isinstance(model_used, str):
+        model_used = None
+    tokens_used = extract_tokens(metadata)
+    if tokens_used is not None and "tokens_used" not in metadata:
+        metadata["tokens_used"] = tokens_used
+
+    raw_diagnostics = metadata.get("contract_diagnostics")
+    contract_diagnostics = (
+        list(raw_diagnostics) if isinstance(raw_diagnostics, list) else []
+    )
+    raw_response = step_data.get("raw_response")
+    if not isinstance(raw_response, str):
+        candidate = outputs.get("raw_response")
+        raw_response = candidate if isinstance(candidate, str) else None
+
+    error_val = step_data.get("error")
+    error_text = str(error_val) if error_val else None
+
+    result_model = StepTestResultModel(
+        step_name=step_name,
+        status=status_enum,
+        outputs=outputs,
+        resolved_inputs=resolved_inputs,
+        raw_response=raw_response,
+        model_used=model_used,
+        metadata=metadata,
+        contract_diagnostics=contract_diagnostics,
+        duration_ms=max(0.0, float(duration_ms)),
+        error=error_text,
+    )
+    return dict(result_model.model_dump(mode="json"))
+
+
+async def _run_single_step_replay(
+    workflow_def: Any,
+    step_name: str,
+    run_id: str,
+    workflow_inputs: dict[str, Any],
+    seeded_steps: dict[str, dict[str, Any]],
+    *,
+    evaluate_when: bool = True,
+    source_run_id: str | None = None,
+    tenant_id: str = DEFAULT_TENANT_ID,
+    model_override: str | None = None,
+    model_pack: ModelPack | None = None,
+) -> None:
+    """Background task: execute one workflow step in isolation and stream events.
+
+    Compiles a one-node LangGraph ``StateGraph`` via ``WorkflowRunner.astream_step``,
+    broadcasts ``workflow_start``, ``step_start``, ``step_end`` (with structured
+    ``contract_diagnostics``, ``resolved_inputs``, ``raw_response``, and
+    ``metadata``), and ``workflow_end`` (with ``ephemeral: True`` and
+    ``step_result``).  Logs an ephemeral run record tagged so
+    ``GET /api/runs/summary`` ignores it.
+    """
+    started_perf = time.perf_counter()
+    start_ts = datetime.now(UTC)
+    workflow_name = str(getattr(workflow_def, "name", "workflow"))
+    websocket.manager.bind_run_tenant(run_id, tenant_id)
+    try:
+        await websocket.manager.broadcast(
+            run_id,
+            {
+                "type": "workflow_start",
+                "run_id": run_id,
+                "workflow_name": workflow_name,
+                "timestamp": start_ts.isoformat(),
+            },
+        )
+        await websocket.manager.broadcast(
+            run_id,
+            _step_start_event(
+                {"inputs": workflow_inputs},
+                run_id=run_id,
+                step_name=step_name,
+                tenant_id=tenant_id,
+                now=datetime.now(UTC).isoformat(),
+            ),
+        )
+
+        step_start_times: dict[str, float] = {step_name: time.time()}
+        last_status_by_step: dict[str, str] = {step_name: "running"}
+        aggregated_state: dict[str, Any] = {
+            "context": {},
+            "steps": {k: dict(v) for k, v in seeded_steps.items() if k != step_name},
+            "outputs": {},
+            "errors": [],
+        }
+
+        with (
+            model_pack_routing(model_pack),
+            approval_context(run_id=run_id, tenant_id=tenant_id),
+        ):
+            async for node_update in _get_lc_runner().astream_step(
+                workflow_def,
+                step_name,
+                workflow_inputs=workflow_inputs,
+                seeded_steps=seeded_steps,
+                evaluate_when=evaluate_when,
+                thread_id=run_id,
+                model_override=model_override,
+            ):
+                if not isinstance(node_update, Mapping):
+                    continue
+                _merge_stream_state(aggregated_state, node_update)
+                now = datetime.now(UTC).isoformat()
+                target_step_update = node_update.get(step_name)
+                filtered_update: Mapping[str, Any] = (
+                    {step_name: target_step_update}
+                    if isinstance(target_step_update, Mapping)
+                    else node_update
+                )
+                # Only broadcast updates for the target step so pre-seeded
+                # upstream step entries do not emit spurious events.
+                step_payload = filtered_update.get(step_name)
+                if isinstance(step_payload, Mapping):
+                    steps_map = step_payload.get("steps")
+                    if isinstance(steps_map, Mapping) and step_name in steps_map:
+                        filtered_update = {
+                            step_name: {
+                                **step_payload,
+                                "steps": {step_name: steps_map[step_name]},
+                            }
+                        }
+                await _broadcast_node_steps(
+                    filtered_update,
+                    aggregated_state=aggregated_state,
+                    run_id=run_id,
+                    tenant_id=tenant_id,
+                    now=now,
+                    step_start_times=step_start_times,
+                    last_status_by_step=last_status_by_step,
+                    scoring_listener=None,
+                    step_observers=None,
+                )
+
+        elapsed_ms = max(0.0, (time.perf_counter() - started_perf) * 1000.0)
+        final_step_data = aggregated_state.get("steps", {}).get(step_name, {})
+        if not isinstance(final_step_data, Mapping):
+            final_step_data = {}
+
+        step_result_dict = _extract_step_test_result(
+            step_name,
+            final_step_data,
+            duration_ms=_step_duration_ms(
+                final_step_data,
+                step_name=step_name,
+                step_start_times=step_start_times,
+            )
+            or elapsed_ms,
+        )
+        overall_status = coerce_step_status(step_result_dict["status"])
+        errors = [step_result_dict["error"]] if step_result_dict.get("error") else []
+
+        # Persist an ephemeral run record tagged so RunLogger.summary() excludes it.
+        step_result_obj = StepResult(
+            step_name=step_name,
+            status=overall_status,
+            input_data=step_result_dict["resolved_inputs"],
+            output_data=step_result_dict["outputs"],
+            error=step_result_dict["error"],
+            model_used=step_result_dict["model_used"],
+            metadata={
+                **step_result_dict["metadata"],
+                "ephemeral": True,
+                "execution_kind": "step_test",
+            },
+            start_time=start_ts,
+            end_time=datetime.now(UTC),
+        )
+        wf_result = WorkflowResult(
+            workflow_id=run_id,
+            workflow_name=workflow_name,
+            steps=[step_result_obj],
+            overall_status=overall_status,
+            final_output=step_result_dict["outputs"],
+            start_time=start_ts,
+            end_time=datetime.now(UTC),
+            metadata={
+                "ephemeral": True,
+                "execution_kind": "step_test",
+                "target_step": step_name,
+                "source_run_id": source_run_id,
+                "evaluate_when": evaluate_when,
+            },
+        )
+        run_logger.for_tenant(tenant_id).log(
+            wf_result,
+            workflow_inputs=workflow_inputs,
+            extra={
+                "ephemeral": True,
+                "execution_kind": "step_test",
+                "target_step": step_name,
+                "source_run_id": source_run_id,
+                "evaluate_when": evaluate_when,
+            },
+        )
+
+        await websocket.manager.broadcast(
+            run_id,
+            {
+                "type": "workflow_end",
+                "run_id": run_id,
+                "status": overall_status.value,
+                "outputs": step_result_dict["outputs"],
+                "elapsed_seconds": round(elapsed_ms / 1000.0, 4),
+                "errors": errors,
+                "step_result": step_result_dict,
+                "ephemeral": True,
+                "evaluation_enabled": False,
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+        )
+    except asyncio.CancelledError:
+        await _broadcast_run_cancelled(run_id)
+        raise
+    except Exception as exc:
+        logger.error(
+            "Error in single-step replay for run_id=%s step=%s: %s",
+            run_id,
+            step_name,
+            exc,
+            exc_info=True,
+        )
+        await websocket.manager.broadcast(
+            run_id,
+            {
+                "type": "error",
+                "run_id": run_id,
+                "error": str(exc),
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+        )

@@ -39,13 +39,28 @@ export interface StepStartEvent {
   type?: 'step_start';
 }
 export interface StepEndEvent {
+  contract_diagnostics?:
+    | {
+        [k: string]: unknown;
+      }[]
+    | null;
   duration_ms: number;
   error?: string | null;
   input?: {
     [k: string]: unknown;
   } | null;
+  metadata?: {
+    [k: string]: unknown;
+  } | null;
   model_used?: string | null;
   output?: {
+    [k: string]: unknown;
+  } | null;
+  outputs?: {
+    [k: string]: unknown;
+  } | null;
+  raw_response?: string | null;
+  resolved_inputs?: {
     [k: string]: unknown;
   } | null;
   run_id: string;
@@ -118,9 +133,18 @@ export interface StepErrorEvent {
   type?: 'step_error';
 }
 export interface WorkflowEndEvent {
+  elapsed_seconds?: number | null;
+  ephemeral?: boolean | null;
+  errors?: string[] | null;
   evaluation_enabled?: boolean;
+  outputs?: {
+    [k: string]: unknown;
+  } | null;
   run_id: string;
   status: string;
+  step_result?: {
+    [k: string]: unknown;
+  } | null;
   timestamp: string;
   type?: 'workflow_end';
 }

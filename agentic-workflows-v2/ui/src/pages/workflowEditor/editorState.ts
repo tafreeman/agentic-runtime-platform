@@ -4,6 +4,7 @@ import {
   type RawDocument,
 } from "../../components/editor/documentModel";
 import type {
+  StepTestResult,
   WorkflowEditorDocument,
   WorkflowEditorValidationIssue,
 } from "../../api/types";
@@ -25,6 +26,10 @@ export interface EditorState {
   issues: WorkflowEditorValidationIssue[];
   lastSavedAt: string | null;
   hasRemoteUpdate: boolean;
+  /** Session-scoped pinned step outputs keyed by step name. */
+  pinnedOutputs: Record<string, Record<string, unknown>>;
+  /** Session-scoped latest step test results keyed by step name. */
+  lastStepTestResults: Record<string, StepTestResult>;
 }
 
 export type EditorAction =
@@ -39,7 +44,19 @@ export type EditorAction =
   | { type: "editDocument"; document: RawDocument }
   | { type: "editSource"; source: string }
   /** Change mode; `discard` first resets the abandoned mode's draft. */
-  | { type: "switchMode"; next: EditorMode; discard: boolean };
+  | { type: "switchMode"; next: EditorMode; discard: boolean }
+  /** Pin a step's output payload in editor session state. */
+  | {
+      type: "pinStepOutput";
+      stepName: string;
+      outputs: Record<string, unknown>;
+    }
+  /** Remove a single step's pinned output payload. */
+  | { type: "unpinStepOutput"; stepName: string }
+  /** Clear all session-pinned step outputs. */
+  | { type: "clearPinnedOutputs" }
+  /** Record the latest test result for a step in editor session state. */
+  | { type: "recordStepTestResult"; stepName: string; result: StepTestResult };
 
 export const initialEditorState: EditorState = {
   mode: "visual",
@@ -51,6 +68,8 @@ export const initialEditorState: EditorState = {
   issues: [],
   lastSavedAt: null,
   hasRemoteUpdate: false,
+  pinnedOutputs: {},
+  lastStepTestResults: {},
 };
 
 export function isEditorDirty(state: EditorState): boolean {
@@ -149,5 +168,31 @@ export function editorReducer(
           }
         : { ...state, mode: action.next, draftSource: state.savedSource };
     }
+    case "pinStepOutput":
+      return {
+        ...state,
+        pinnedOutputs: {
+          ...state.pinnedOutputs,
+          [action.stepName]: { ...action.outputs },
+        },
+      };
+    case "unpinStepOutput": {
+      if (!(action.stepName in state.pinnedOutputs)) return state;
+      const nextPinned = { ...state.pinnedOutputs };
+      delete nextPinned[action.stepName];
+      return { ...state, pinnedOutputs: nextPinned };
+    }
+    case "clearPinnedOutputs":
+      return Object.keys(state.pinnedOutputs).length === 0
+        ? state
+        : { ...state, pinnedOutputs: {} };
+    case "recordStepTestResult":
+      return {
+        ...state,
+        lastStepTestResults: {
+          ...state.lastStepTestResults,
+          [action.stepName]: action.result,
+        },
+      };
   }
 }

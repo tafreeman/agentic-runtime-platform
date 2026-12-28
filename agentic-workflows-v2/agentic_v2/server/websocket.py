@@ -489,6 +489,11 @@ class ConnectionManager:
         if run_id not in self._sse_listeners:
             self._sse_listeners[run_id] = []
         self._sse_listeners[run_id].append(queue)
+        for buffered_event in self.event_buffers.get(run_id, ()):
+            try:
+                queue.put_nowait(buffered_event)
+            except asyncio.QueueFull:
+                break
 
     def unregister_sse_listener(
         self, run_id: str, queue: asyncio.Queue[dict[str, Any]]
