@@ -57,7 +57,7 @@ def cmd_list_presets(_args: argparse.Namespace) -> None:
     for name, cfg in PRESET_CONFIGS.items():
         print(f"\n  {colorize(name, 'cyan')}:")
         print(f"    Benchmark: {cfg.benchmark_id}")
-        print(f"    Model:     {cfg.model}")
+        print(f"    Model:     {cfg.model or 'pass --model'}")
         print(f"    Workflow:  {cfg.workflow}")
         print(f"    Limit:     {cfg.limit or 'all'}")
 

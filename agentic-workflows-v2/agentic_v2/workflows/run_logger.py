@@ -14,7 +14,9 @@ import logging
 import os
 import shutil
 import stat
+import threading
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -30,6 +32,214 @@ from ..core.tenant import (
 logger = logging.getLogger(__name__)
 
 _JSON_SUFFIX = ".json"
+
+
+@dataclass(frozen=True, slots=True)
+class _RunFileMetadata:
+    """Compact immutable metadata projection cached per resolved run file."""
+
+    mtime_ns: int
+    file_size: int
+    is_valid_run: bool
+    filename: str
+    run_id: str | None = None
+    workflow_name: str | None = None
+    status: str | None = None
+    success_rate: float | None = None
+    total_duration_ms: float | None = None
+    step_count: int | None = None
+    failed_step_count: int | None = None
+    start_time: str | None = None
+    end_time: str | None = None
+    evaluation_score: float | None = None
+    evaluation_grade: str | None = None
+    total_tokens: int = 0
+    start_time_utc: datetime | None = None
+
+    def to_summary_dict(self) -> dict[str, Any]:
+        """Return a ``RunSummaryModel``-compatible dictionary."""
+        return {
+            "filename": self.filename,
+            "run_id": self.run_id,
+            "workflow_name": self.workflow_name,
+            "status": self.status,
+            "success_rate": self.success_rate,
+            "total_duration_ms": self.total_duration_ms,
+            "step_count": self.step_count,
+            "failed_step_count": self.failed_step_count,
+            "start_time": self.start_time,
+            "end_time": self.end_time,
+            "evaluation_score": self.evaluation_score,
+            "evaluation_grade": self.evaluation_grade,
+        }
+
+
+# Process-wide, thread-safe metadata cache shared across RunLogger instances.
+# Keyed by canonical resolved path string so separate RunLogger.for_tenant()
+# instances reuse cached metadata without leaking across tenant directories.
+_METADATA_CACHE_LOCK = threading.Lock()
+_METADATA_CACHE: dict[str, _RunFileMetadata] = {}
+# Resolved directory string -> set of cached resolved file path strings in dir.
+_DIR_FILES_INDEX: dict[str, set[str]] = {}
+# Resolved directory string -> {run_id -> set of resolved file path strings}.
+_RUN_ID_INDEX: dict[str, dict[str, set[str]]] = {}
+
+
+def clear_metadata_cache() -> None:
+    """Clear the process-wide run metadata cache (primarily for tests)."""
+    with _METADATA_CACHE_LOCK:
+        _METADATA_CACHE.clear()
+        _DIR_FILES_INDEX.clear()
+        _RUN_ID_INDEX.clear()
+
+
+def _parse_start_time_utc(raw: str | None) -> datetime | None:
+    """Parse an ISO-8601 timestamp into a UTC-aware datetime, or None."""
+    if raw is None:
+        return None
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt
+
+
+def _as_optional_float(value: Any) -> float | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return None
+
+
+def _as_optional_int(value: Any) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return None
+
+
+def _as_optional_str(value: Any) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _build_metadata_from_record(
+    filename: str,
+    record: Any,
+    *,
+    mtime_ns: int,
+    file_size: int,
+) -> _RunFileMetadata:
+    """Project a parsed JSON object into a compact ``_RunFileMetadata``."""
+    if not isinstance(record, dict):
+        return _RunFileMetadata(
+            mtime_ns=mtime_ns,
+            file_size=file_size,
+            is_valid_run=False,
+            filename=filename,
+        )
+
+    run_id = _as_optional_str(record.get("run_id"))
+    status = _as_optional_str(record.get("status"))
+    workflow_name = _as_optional_str(record.get("workflow_name"))
+    if status is None or workflow_name is None:
+        return _RunFileMetadata(
+            mtime_ns=mtime_ns,
+            file_size=file_size,
+            is_valid_run=False,
+            filename=filename,
+            run_id=run_id,
+        )
+
+    extra = record.get("extra")
+    evaluation = extra.get("evaluation") if isinstance(extra, dict) else None
+    eval_dict = evaluation if isinstance(evaluation, dict) else {}
+
+    total_tokens = 0
+    raw_steps = record.get("steps")
+    if isinstance(raw_steps, list):
+        for step in raw_steps:
+            if isinstance(step, dict):
+                tokens = step.get("tokens_used")
+                if isinstance(tokens, int) and not isinstance(tokens, bool):
+                    total_tokens += tokens
+
+    start_time = _as_optional_str(record.get("start_time"))
+    return _RunFileMetadata(
+        mtime_ns=mtime_ns,
+        file_size=file_size,
+        is_valid_run=True,
+        filename=filename,
+        run_id=run_id,
+        workflow_name=workflow_name,
+        status=status,
+        success_rate=_as_optional_float(record.get("success_rate")),
+        total_duration_ms=_as_optional_float(record.get("total_duration_ms")),
+        step_count=_as_optional_int(record.get("step_count")),
+        failed_step_count=_as_optional_int(record.get("failed_step_count")),
+        start_time=start_time,
+        end_time=_as_optional_str(record.get("end_time")),
+        evaluation_score=_as_optional_float(eval_dict.get("weighted_score")),
+        evaluation_grade=_as_optional_str(eval_dict.get("grade")),
+        total_tokens=total_tokens,
+        start_time_utc=_parse_start_time_utc(start_time),
+    )
+
+
+def _cache_put_locked(dir_key: str, path_key: str, meta: _RunFileMetadata) -> None:
+    """Insert or update a metadata entry and secondary indexes (caller holds lock)."""
+    previous = _METADATA_CACHE.get(path_key)
+    if previous is not None and previous.run_id and previous.run_id != meta.run_id:
+        dir_run_ids = _RUN_ID_INDEX.get(dir_key)
+        if dir_run_ids is not None:
+            paths = dir_run_ids.get(previous.run_id)
+            if paths is not None:
+                paths.discard(path_key)
+                if not paths:
+                    del dir_run_ids[previous.run_id]
+            if not dir_run_ids:
+                del _RUN_ID_INDEX[dir_key]
+
+    _METADATA_CACHE[path_key] = meta
+    _DIR_FILES_INDEX.setdefault(dir_key, set()).add(path_key)
+    if meta.run_id:
+        _RUN_ID_INDEX.setdefault(dir_key, {}).setdefault(meta.run_id, set()).add(
+            path_key
+        )
+
+
+def _cache_evict_locked(dir_key: str, path_key: str) -> None:
+    """Remove a metadata entry and secondary indexes (caller holds lock)."""
+    previous = _METADATA_CACHE.pop(path_key, None)
+    dir_files = _DIR_FILES_INDEX.get(dir_key)
+    if dir_files is not None:
+        dir_files.discard(path_key)
+        if not dir_files:
+            del _DIR_FILES_INDEX[dir_key]
+
+    if previous is not None and previous.run_id:
+        dir_run_ids = _RUN_ID_INDEX.get(dir_key)
+        if dir_run_ids is not None:
+            paths = dir_run_ids.get(previous.run_id)
+            if paths is not None:
+                paths.discard(path_key)
+                if not paths:
+                    del dir_run_ids[previous.run_id]
+            if not dir_run_ids:
+                del _RUN_ID_INDEX[dir_key]
+
+
+def _canonical_path_keys(path: Path) -> tuple[str, str]:
+    """Return ``(dir_key, path_key)`` using resolved canonical paths."""
+    resolved = path.resolve()
+    return str(resolved.parent), str(resolved)
+
+
+def _filename_matches_workflow(filename: str, safe_workflow_name: str) -> bool:
+    """Return True if *filename* matches ``*_{safe_workflow_name}_*.json``."""
+    if not filename.endswith(_JSON_SUFFIX):
+        return False
+    stem = filename[: -len(_JSON_SUFFIX)]
+    return f"_{safe_workflow_name}_" in stem
 
 
 def _sanitize_filename_segment(value: str) -> str:
@@ -429,8 +639,153 @@ class RunLogger:
         path = self._runs_dir / filename
 
         _write_json_atomic(path, record)
+        self._cache_written_record(path, record)
         logger.info("Run logged: %s", path)
         return path
+
+    def _cache_written_record(self, path: Path, record: dict[str, Any]) -> None:
+        """Populate or refresh the metadata cache right after an atomic write."""
+        try:
+            st = path.stat()
+        except OSError:
+            return
+        dir_key, path_key = _canonical_path_keys(path)
+        meta = _build_metadata_from_record(
+            path.name,
+            record,
+            mtime_ns=st.st_mtime_ns,
+            file_size=st.st_size,
+        )
+        with _METADATA_CACHE_LOCK:
+            _cache_put_locked(dir_key, path_key, meta)
+
+    def _parse_file_metadata(
+        self,
+        path: Path,
+        filename: str,
+        st: os.stat_result,
+    ) -> _RunFileMetadata | None:
+        """Read and parse a single run JSON file into compact metadata.
+
+        Full step payloads are discarded immediately after projection. Corrupt
+        JSON files are cached as ``is_valid_run=False`` so warm polls do not
+        re-parse them until their ``(mtime_ns, file_size)`` changes.
+        """
+        try:
+            record = self.load_run(path)
+        except FileNotFoundError:
+            return None
+        except Exception as exc:
+            logger.warning("Failed to load run %s: %s", filename, exc)
+            return _RunFileMetadata(
+                mtime_ns=st.st_mtime_ns,
+                file_size=st.st_size,
+                is_valid_run=False,
+                filename=filename,
+            )
+        return _build_metadata_from_record(
+            filename,
+            record,
+            mtime_ns=st.st_mtime_ns,
+            file_size=st.st_size,
+        )
+
+    def _get_or_load_metadata(
+        self,
+        path: Path,
+        *,
+        dir_key: str | None = None,
+        path_key: str | None = None,
+        stat_result: os.stat_result | None = None,
+    ) -> _RunFileMetadata | None:
+        """Return cached metadata if ``(mtime_ns, file_size)`` matches, else parse."""
+        if dir_key is None or path_key is None:
+            dir_key, path_key = _canonical_path_keys(path)
+
+        if stat_result is None:
+            try:
+                stat_result = path.stat()
+            except FileNotFoundError:
+                with _METADATA_CACHE_LOCK:
+                    _cache_evict_locked(dir_key, path_key)
+                return None
+            except OSError:
+                return None
+
+        with _METADATA_CACHE_LOCK:
+            cached = _METADATA_CACHE.get(path_key)
+        if (
+            cached is not None
+            and cached.mtime_ns == stat_result.st_mtime_ns
+            and cached.file_size == stat_result.st_size
+        ):
+            return cached
+
+        meta = self._parse_file_metadata(path, path.name, stat_result)
+        if meta is None:
+            with _METADATA_CACHE_LOCK:
+                _cache_evict_locked(dir_key, path_key)
+            return None
+
+        with _METADATA_CACHE_LOCK:
+            _cache_put_locked(dir_key, path_key, meta)
+        return meta
+
+    def _scan_dir_json_entries(
+        self,
+        directory: Path,
+        *,
+        safe_workflow_name: str | None = None,
+    ) -> tuple[str, list[tuple[Path, str, os.DirEntry[str]]]]:
+        """Scan *directory* via ``os.scandir()``, evicting deleted cache entries.
+
+        Returns ``(dir_key, entries)`` where *entries* holds matching
+        ``(path, path_key, dir_entry)`` tuples without stat'ing or parsing files.
+        """
+        try:
+            dir_key = str(directory.resolve())
+        except OSError:
+            return str(directory), []
+
+        with _METADATA_CACHE_LOCK:
+            previous_keys = set(_DIR_FILES_INDEX.get(dir_key, ()))
+
+        seen_all_json: set[str] = set()
+        matched: list[tuple[Path, str, os.DirEntry[str]]] = []
+        prefix = f"{dir_key}{os.sep}"
+        try:
+            with os.scandir(directory) as it:
+                for entry in it:
+                    name = entry.name
+                    if not name.endswith(_JSON_SUFFIX):
+                        continue
+                    try:
+                        if not entry.is_file():
+                            continue
+                    except OSError:
+                        continue
+                    path_key = (
+                        str(Path(entry.path).resolve())
+                        if entry.is_symlink()
+                        else f"{prefix}{name}"
+                    )
+                    seen_all_json.add(path_key)
+                    if (
+                        safe_workflow_name is not None
+                        and not _filename_matches_workflow(name, safe_workflow_name)
+                    ):
+                        continue
+                    matched.append((Path(entry.path), path_key, entry))
+        except OSError:
+            return dir_key, []
+
+        stale = previous_keys - seen_all_json
+        if stale:
+            with _METADATA_CACHE_LOCK:
+                for stale_key in stale:
+                    _cache_evict_locked(dir_key, stale_key)
+
+        return dir_key, matched
 
     def list_runs(self, workflow_name: str | None = None) -> list[Path]:
         """List all logged run files, optionally filtered by workflow name."""
@@ -446,16 +801,59 @@ class RunLogger:
             matched = [p for p in matched if self._recorded_name(p) == workflow_name]
         return matched
 
+    def list_run_summaries(
+        self,
+        workflow_name: str | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        """List recent valid run summaries backed by the process-wide metadata cache."""
+        if limit <= 0:
+            return []
+
+        safe_name = _sanitize_filename_segment(workflow_name) if workflow_name else None
+        needs_name_confirm = bool(workflow_name and safe_name != workflow_name)
+
+        candidates: list[tuple[Path, str, str, os.DirEntry[str]]] = []
+        seen_keys: set[str] = set()
+        for directory in self._search_dirs():
+            dir_key, entries = self._scan_dir_json_entries(
+                directory, safe_workflow_name=safe_name
+            )
+            for path, path_key, entry in entries:
+                if path_key in seen_keys:
+                    continue
+                seen_keys.add(path_key)
+                candidates.append((path, dir_key, path_key, entry))
+
+        candidates.sort(key=lambda item: item[0], reverse=True)
+
+        results: list[dict[str, Any]] = []
+        for path, dir_key, path_key, entry in candidates:
+            if len(results) >= limit:
+                break
+            try:
+                st = entry.stat()
+            except OSError:
+                continue
+            meta = self._get_or_load_metadata(
+                path,
+                dir_key=dir_key,
+                path_key=path_key,
+                stat_result=st,
+            )
+            if meta is None or not meta.is_valid_run:
+                continue
+            if needs_name_confirm and meta.workflow_name != workflow_name:
+                continue
+            results.append(meta.to_summary_dict())
+        return results
+
     def _recorded_name(self, path: Path) -> str | None:
         """Return the ``workflow_name`` stored in a run record, if readable."""
-        try:
-            record = self.load_run(path)
-        except (OSError, ValueError):
+        meta = self._get_or_load_metadata(path)
+        if meta is None or not meta.is_valid_run:
             return None
-        if not isinstance(record, dict):
-            return None
-        name = record.get("workflow_name")
-        return name if isinstance(name, str) else None
+        return meta.workflow_name
 
     def load_run(self, path: Path) -> dict[str, Any]:
         """Load a run record from disk."""
@@ -488,6 +886,7 @@ class RunLogger:
         if score is not None:
             record["score"] = score
         _write_json_atomic(path, record)
+        self._cache_written_record(path, record)
         logger.info("Run evaluation annotated: %s", path)
         return record
 
@@ -523,103 +922,216 @@ class RunLogger:
         return None
 
     def _resolve_by_run_id(self, requested_name: str, identifier: str) -> Path | None:
-        """Find a run file whose stored ``run_id`` matches the identifier."""
+        """Find a run file whose stored ``run_id`` matches the identifier.
+
+        Resolution order:
+        1. Process-wide ``run_id`` cache index scoped to ``_search_dirs()``.
+        2. Targeted filename glob ``*_{sanitized_run_id}_*.json`` across
+           ``_search_dirs()`` with stored ``run_id`` verification.
+        3. Metadata-cache directory scan fallback for legacy filenames that
+           omit ``run_id``.
+        """
         run_id_candidates = {requested_name}
         if requested_name.endswith(_JSON_SUFFIX):
             run_id_candidates.add(requested_name[: -len(_JSON_SUFFIX)])
 
-        for path in reversed(self.list_runs()):
-            try:
-                record = self.load_run(path)
-            except Exception as exc:
-                logger.warning(
-                    "Failed to load run %s while resolving %s: %s",
-                    path.name,
-                    identifier,
-                    exc,
-                )
-                continue
+        search_dirs = self._search_dirs()
+        checked_keys: set[str] = set()
 
-            run_id = record.get("run_id")
-            if isinstance(run_id, str) and run_id in run_id_candidates:
+        # 1. Cached run_id index fast path.
+        cached_candidates: list[tuple[Path, str, str]] = []
+        with _METADATA_CACHE_LOCK:
+            for directory in search_dirs:
+                try:
+                    dir_key = str(directory.resolve())
+                except OSError:
+                    continue
+                dir_index = _RUN_ID_INDEX.get(dir_key)
+                if not dir_index:
+                    continue
+                for cand in run_id_candidates:
+                    for path_key in dir_index.get(cand, ()):
+                        cached_candidates.append((Path(path_key), dir_key, path_key))
+
+        cached_candidates.sort(key=lambda item: item[0], reverse=True)
+        for path, dir_key, path_key in cached_candidates:
+            if path_key in checked_keys:
+                continue
+            checked_keys.add(path_key)
+            meta = self._get_or_load_metadata(path, dir_key=dir_key, path_key=path_key)
+            if meta is not None and meta.run_id in run_id_candidates:
+                return path
+
+        # 2. Targeted filename glob fast path for new-format filenames.
+        glob_paths: set[Path] = set()
+        sanitized_candidates = {
+            sanitized
+            for cand in run_id_candidates
+            if (sanitized := _sanitize_filename_segment(cand))
+        }
+        for directory in search_dirs:
+            for sanitized in sanitized_candidates:
+                glob_paths.update(directory.glob(f"*_{sanitized}_*.json"))
+
+        for path in sorted(glob_paths, reverse=True):
+            dir_key, path_key = _canonical_path_keys(path)
+            if path_key in checked_keys:
+                continue
+            checked_keys.add(path_key)
+            meta = self._get_or_load_metadata(path, dir_key=dir_key, path_key=path_key)
+            if meta is not None and meta.run_id in run_id_candidates:
+                return path
+
+        # 3. Fallback metadata-cache scan for legacy filenames omitting run_id.
+        fallback_entries: list[tuple[Path, str, str, os.DirEntry[str]]] = []
+        for directory in search_dirs:
+            dir_key, entries = self._scan_dir_json_entries(directory)
+            for path, path_key, entry in entries:
+                if path_key in checked_keys:
+                    continue
+                fallback_entries.append((path, dir_key, path_key, entry))
+
+        fallback_entries.sort(key=lambda item: item[0], reverse=True)
+        for path, dir_key, path_key, entry in fallback_entries:
+            if path_key in checked_keys:
+                continue
+            checked_keys.add(path_key)
+            try:
+                st = entry.stat()
+            except OSError:
+                continue
+            meta = self._get_or_load_metadata(
+                path,
+                dir_key=dir_key,
+                path_key=path_key,
+                stat_result=st,
+            )
+            if meta is not None and meta.run_id in run_id_candidates:
                 return path
 
         return None
 
     def summary(self, workflow_name: str | None = None) -> dict[str, Any]:
-        """Quick summary of all logged runs."""
-        runs = self.list_runs(workflow_name)
-        if not runs:
-            return {"total_runs": 0}
+        """Quick summary of all logged runs computed in a single streaming pass."""
+        safe_name = _sanitize_filename_segment(workflow_name) if workflow_name else None
+        needs_name_confirm = bool(workflow_name and safe_name != workflow_name)
 
-        records = self._load_valid_run_records(runs)
-        if not records:
-            return {"total_runs": 0}
+        total_runs = 0
+        success_count = 0
+        failed_count = 0
+        duration_sum = 0.0
+        duration_count = 0
+        workflows: set[str] = set()
+        tokens_30d = 0
+        cutoff = datetime.now(UTC) - timedelta(days=30)
 
-        statuses = [str(r.get("status", "")) for r in records]
-        durations = [
-            r["total_duration_ms"]
-            for r in records
-            if isinstance(r.get("total_duration_ms"), (int, float))
-        ]
+        seen_global: set[str] = set()
+        for directory in self._search_dirs():
+            try:
+                dir_key = str(directory.resolve())
+            except OSError:
+                continue
+
+            with _METADATA_CACHE_LOCK:
+                dir_paths = _DIR_FILES_INDEX.get(dir_key)
+                cached_for_dir = (
+                    {p: _METADATA_CACHE[p] for p in dir_paths if p in _METADATA_CACHE}
+                    if dir_paths
+                    else {}
+                )
+
+            seen_all_json: set[str] = set()
+            updates: dict[str, _RunFileMetadata] = {}
+            prefix = f"{dir_key}{os.sep}"
+
+            try:
+                with os.scandir(directory) as it:
+                    for entry in it:
+                        name = entry.name
+                        if not name.endswith(_JSON_SUFFIX):
+                            continue
+                        try:
+                            if not entry.is_file():
+                                continue
+                        except OSError:
+                            continue
+                        path_key = (
+                            str(Path(entry.path).resolve())
+                            if entry.is_symlink()
+                            else f"{prefix}{name}"
+                        )
+                        seen_all_json.add(path_key)
+                        if path_key in seen_global:
+                            continue
+                        seen_global.add(path_key)
+
+                        if safe_name is not None and not _filename_matches_workflow(
+                            name, safe_name
+                        ):
+                            continue
+
+                        try:
+                            st = entry.stat()
+                        except OSError:
+                            continue
+
+                        cached = cached_for_dir.get(path_key)
+                        if (
+                            cached is not None
+                            and cached.mtime_ns == st.st_mtime_ns
+                            and cached.file_size == st.st_size
+                        ):
+                            meta = cached
+                        else:
+                            parsed = self._parse_file_metadata(
+                                Path(entry.path), name, st
+                            )
+                            if parsed is None:
+                                continue
+                            meta = parsed
+                            updates[path_key] = meta
+
+                        if not meta.is_valid_run:
+                            continue
+                        if needs_name_confirm and meta.workflow_name != workflow_name:
+                            continue
+
+                        total_runs += 1
+                        if meta.status == "success":
+                            success_count += 1
+                        elif meta.status == "failed":
+                            failed_count += 1
+                        if meta.total_duration_ms is not None:
+                            duration_sum += meta.total_duration_ms
+                            duration_count += 1
+                        if meta.workflow_name is not None:
+                            workflows.add(meta.workflow_name)
+                        if (
+                            meta.start_time_utc is not None
+                            and meta.start_time_utc >= cutoff
+                        ):
+                            tokens_30d += meta.total_tokens
+            except OSError:
+                continue
+
+            stale = set(cached_for_dir.keys()) - seen_all_json
+            if updates or stale:
+                with _METADATA_CACHE_LOCK:
+                    for key, meta in updates.items():
+                        _cache_put_locked(dir_key, key, meta)
+                    for stale_key in stale:
+                        _cache_evict_locked(dir_key, stale_key)
+
+        if total_runs == 0:
+            return {"total_runs": 0}
 
         return {
-            "total_runs": len(records),
-            "success": statuses.count("success"),
-            "failed": statuses.count("failed"),
-            "avg_duration_ms": sum(durations) / len(durations) if durations else None,
-            "workflows": sorted({str(r.get("workflow_name")) for r in records}),
-            "tokens_30d": self._sum_tokens_last_30_days(records),
+            "total_runs": total_runs,
+            "success": success_count,
+            "failed": failed_count,
+            "avg_duration_ms": (
+                duration_sum / duration_count if duration_count else None
+            ),
+            "workflows": sorted(workflows),
+            "tokens_30d": tokens_30d,
         }
-
-    def _load_valid_run_records(self, runs: list[Path]) -> list[dict[str, Any]]:
-        """Load run files, skipping unreadable files and non-run artifacts."""
-        records: list[dict[str, Any]] = []
-        for path in runs:
-            try:
-                record = self.load_run(path)
-            except Exception as exc:
-                logger.warning("Failed to load run %s: %s", path.name, exc)
-                continue
-
-            if not isinstance(record, dict):
-                continue
-
-            status = record.get("status")
-            workflow = record.get("workflow_name")
-            if not isinstance(status, str) or not isinstance(workflow, str):
-                # Skip non-run JSON artifacts (for example provider checks/ranking).
-                continue
-
-            records.append(record)
-        return records
-
-    @classmethod
-    def _sum_tokens_last_30_days(cls, records: list[dict[str, Any]]) -> int:
-        """Sum ``tokens_used`` across steps of runs started within 30 days."""
-        cutoff = datetime.now(UTC) - timedelta(days=30)
-        tokens_30d = 0
-        for r in records:
-            try:
-                tokens_30d += cls._record_recent_tokens(r, cutoff)
-            except Exception as exc:
-                logger.debug("Skipping malformed run record in token sum: %s", exc)
-                continue
-        return tokens_30d
-
-    @staticmethod
-    def _record_recent_tokens(record: dict[str, Any], cutoff: datetime) -> int:
-        """Return a run's total step tokens, or 0 if it started before cutoff."""
-        start_raw = record.get("start_time")
-        if not isinstance(start_raw, str):
-            return 0
-        start_dt = datetime.fromisoformat(start_raw)
-        if start_dt.tzinfo is None:
-            start_dt = start_dt.replace(tzinfo=UTC)
-        if start_dt < cutoff:
-            return 0
-        return sum(
-            t
-            for step in record.get("steps", [])
-            if isinstance((t := step.get("tokens_used")), int)
-        )

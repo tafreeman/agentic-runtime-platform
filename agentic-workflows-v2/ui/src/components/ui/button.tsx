@@ -19,7 +19,7 @@ const buttonVariants = cva(
       variant: {
         default: "border-primary bg-primary text-primary-foreground hover:bg-el-ink/90",
         outline:
-          "border-border bg-transparent text-foreground hover:bg-muted",
+          "border-el-control-border bg-transparent text-foreground hover:bg-muted",
         secondary:
           "border-secondary bg-secondary text-secondary-foreground hover:bg-el-hover",
         ghost:

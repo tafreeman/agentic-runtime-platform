@@ -134,16 +134,30 @@ deduplicated, and their original order is kept.
 ### `QualityEvaluator`
 
 Each `LLMEvaluatorDefinition` holds a `name`, `system_prompt`,
-`prompt_template`, `choices`, and `model_id`, which defaults to `"gh:gpt-4o"`.
+`prompt_template`, `choices`, and an optional `model_id`.
 `evaluate(definition, inputs, output, model_override)` fills the
 template with `inputs` plus `completion=output` and calls the client at
 temperature 0.0.
 
 `_load_definitions()` builds the five built-in definitions from
 `rubrics/quality.yaml` at import time, and every one uses the 1-5
-`STANDARD_CHOICES` scale. The shipped YAML sets no `model_id`, so every built-in
-definition uses the `gh:gpt-4o` model identifier by default. The known
-limitations at the end of this page explain why that matters.
+`STANDARD_CHOICES` scale. The shipped YAML sets no `model_id`, so you choose the
+judge for every built-in definition, as described next.
+
+### Choosing the judge model
+
+`PatternEvaluator`, `QualityEvaluator` and `StandardEvaluator` have no built-in
+judge, because scores from two different judges are not comparable and a hosted
+model can be retired. They use the first model they find in this order:
+
+1. the model you pass to the call (`model`, or `model_override` for
+   `QualityEvaluator`);
+2. the definition's `model_id` (`QualityEvaluator` only);
+3. the client's `default_model`, which you set with
+   `create_llm_client(model="ollama:llama3.2")`.
+
+When none of them names a model, the call raises `ValueError` before it sends
+anything.
 
 ### `StandardEvaluator`
 
@@ -277,10 +291,10 @@ are read by specific evaluators. The shipped rubrics are in
    and `StandardEvaluator` report the failed run with `print()` and skip it. A
    reply with no usable choice label still scores `0.0` in `QualityEvaluator`, so
    it looks the same as the lowest rating.
-4. **The built-in quality definitions default to `gh:gpt-4o`.** GitHub Models was
-   retired upstream, so an explicit `gh:` model id fails at the network (see
-   [Configuration](configuration.md#model-providers)). Pass `model_override` to
-   `evaluate()`.
+4. **A `gh:` judge still passes the model check but cannot answer.** GitHub Models
+   was retired upstream, so an explicit `gh:` model id fails at the network (see
+   [Configuration](configuration.md#model-providers)). Name a model from another
+   provider.
 5. **Dataset loading needs `agentic-runtime-tools` installed and importable.** The
    lazy import defers the failure to first use, so call `list_benchmarks()` early
    in setup to check.

@@ -15,6 +15,8 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
+import tempfile
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
@@ -136,19 +138,36 @@ def is_cache_valid(cache_path: Path, ttl_hours: int = 24) -> bool:
 
 
 def save_to_cache(data: Any, benchmark_id: str, task_id: str | None = None) -> None:
-    """Save data to cache."""
+    """Save data to cache atomically via a temporary file and ``os.replace``."""
     cache_path = get_cache_path(benchmark_id, task_id)
-    with open(cache_path, "w", encoding="utf-8") as f:
-        json.dump(
-            {
-                "cached_at": datetime.now().isoformat(),
-                "benchmark_id": benchmark_id,
-                "task_id": task_id,
-                "data": data,
-            },
-            f,
-            indent=2,
-        )
+    payload = {
+        "cached_at": datetime.now().isoformat(),
+        "benchmark_id": benchmark_id,
+        "task_id": task_id,
+        "data": data,
+    }
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=cache_path.parent,
+            prefix=f".{cache_path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp_file:
+            tmp_path = Path(tmp_file.name)
+            json.dump(payload, tmp_file, indent=2)
+            tmp_file.flush()
+            os.fsync(tmp_file.fileno())
+        os.replace(tmp_path, cache_path)
+    except BaseException:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
 
 
 def load_from_cache(benchmark_id: str, task_id: str | None = None) -> Any | None:
@@ -161,7 +180,7 @@ def load_from_cache(benchmark_id: str, task_id: str | None = None) -> Any | None
         with open(cache_path, encoding="utf-8") as f:
             cached = json.load(f)
             return cached.get("data")
-    except (json.JSONDecodeError, KeyError):
+    except (json.JSONDecodeError, KeyError, OSError):
         return None
 
 

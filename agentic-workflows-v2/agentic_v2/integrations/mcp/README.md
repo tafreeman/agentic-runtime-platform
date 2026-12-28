@@ -2,14 +2,15 @@
 
 This package implements a Model Context Protocol (MCP) client for Python code in the
 runtime package, so your code can call tools that a separate server provides. It can
-load server configuration, connect over stdio or WebSocket, discover capabilities,
-call tools, and control output size.
+load server configuration, connect over stdio, streamable HTTP or WebSocket, discover
+capabilities, call tools, and control output size.
 
-It is not wired into the default CLI or server startup path, so import and manage
-it explicitly when you build an MCP-enabled integration.
+Workflow steps use this client when they name an MCP tool, as
+[Workflow authoring](../../../../docs/WORKFLOW_AUTHORING.md#mcp-tools) explains. The rest
+of this page is for Python code that uses the client directly, without the approval gate.
 
 Install the `mcp` extra first, because the connection manager imports the WebSocket
-transport and needs `websockets` even if you only use stdio servers. From the
+transport and needs `websockets` even if you never use one. From the
 repository root:
 
 ```powershell
@@ -21,16 +22,37 @@ python -m pip install -e . -e "./agentic-workflows-v2[mcp]"
 | Configuration type | Current behavior |
 | --- | --- |
 | `stdio` | Starts a subprocess and exchanges JSON-RPC messages |
+| `http` | Sends each message as an HTTP POST to a streamable HTTP endpoint |
 | `ws` | Connects to a `ws://` or `wss://` endpoint |
-| `http` or `sse` | Parsed as WebSocket configuration; not a native HTTP/SSE transport |
 
-The client asks for protocol version `2024-11-05`, and a stdio message can be at most
-16 MiB. The handshake times out after 30 seconds, and the manager then retries with a
-new connection.
+For a server with a URL, the scheme picks the transport: `ws://` and `wss://` mean
+WebSocket, whatever the type says. `sse` is read as `http`, because the older HTTP+SSE
+transport is deprecated and not implemented.
 
-Do not configure an HTTP or SSE endpoint unless it is also compatible with
-the WebSocket client. `McpSSEConfig` exists as a type, but the connection
-manager does not build an SSE transport.
+A stdio or HTTP message can be at most 16 MiB.
+
+### Where HTTP and WebSocket requests may go
+
+Both transports check the address with the runtime's SSRF guard and then connect to the
+address that was checked. Private and loopback addresses are blocked, so set
+`AGENTIC_BLOCK_PRIVATE_IPS=false` to use a server on your own machine or network. Cloud
+metadata addresses stay blocked. HTTP redirects are refused, and proxy settings in the
+environment are ignored.
+
+### Protocol versions
+
+The client works with servers from protocol version `2024-11-05` up to `2026-07-28`. It
+asks for `2026-07-28` first, which has no handshake. A server that lacks it gets the
+`initialize` handshake instead, at `2025-11-25` or the older version it answers with.
+
+A server that ignores the first question costs ten seconds. The handshake times out after
+30 seconds, and the manager then retries with a new connection. `client.protocol_version`
+says which version is in use. [ADR-065](../../../../docs/adr/ADR-065-mcp-client-current-protocol.md)
+explains these choices.
+
+The client does not sign in with OAuth, resume a broken event stream, open a
+`subscriptions/listen` stream or answer a server that asks for user input. It reads only
+the first page of a tool, resource or prompt list.
 
 ## Configuration
 
@@ -58,6 +80,14 @@ declares one server for each supported transport:
     "remote_ws": {
       "type": "ws",
       "url": "wss://mcp.example.com/socket",
+      "headers": {
+        "Authorization": "Bearer ${MCP_TOKEN}"
+      },
+      "enabled": false
+    },
+    "remote_http": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
       "headers": {
         "Authorization": "Bearer ${MCP_TOKEN}"
       },
@@ -114,9 +144,10 @@ finally:
     await manager.disconnect_all()
 ```
 
-Discovery checks the capabilities returned by the initialize handshake, and tool,
-resource, and prompt lists use a five-minute cache. If the server can announce list
-changes, register each discovery service's notification handlers.
+Discovery checks the capabilities that the server declared when you connected, and
+tool, resource, and prompt lists use a five-minute cache. A server that uses the
+handshake can announce list changes, so register each discovery service's notification
+handlers. Over HTTP those announcements arrive only with the answer to a request.
 
 ## Tool result contract
 
@@ -169,13 +200,14 @@ controls and an explicit retention policy.
 
 | Directory | Responsibility |
 | --- | --- |
-| `transports/` | Stdio and WebSocket I/O |
-| `protocol/` | JSON-RPC requests, responses, notifications, and timeouts |
+| `transports/` | Stdio, streamable HTTP and WebSocket I/O |
+| `protocol/` | Protocol versions, JSON-RPC messages, and timeouts |
 | `runtime/` | Connection lifecycle, retry backoff, and auth suppression |
 | `discovery/` | Tools, resources, and prompts |
 | `adapters/` | Model-facing capability wrappers |
 | `results/` | Context limits and disk-backed output |
 | `config.py` | `.mcp.json` parsing and variable expansion |
+| `workflow_tools.py` | MCP tools for workflow steps, behind the approval gate |
 | `error_envelope.py` | Structured tool-result failures |
 
 ## Test
@@ -186,5 +218,5 @@ From the repository root:
 python -m pytest agentic-workflows-v2/tests/integrations/mcp -q
 ```
 
-The tests use mocks, fixtures, and a small local stdio server. Add an explicit opt-in
+The tests use mocks, fixtures, and small local servers on this machine. Add an explicit opt-in
 boundary before introducing tests that start external servers or use credentials.

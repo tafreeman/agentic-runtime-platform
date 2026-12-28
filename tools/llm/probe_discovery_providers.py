@@ -349,9 +349,9 @@ def _probe_openai() -> dict[str, Any]:
             ]
         except Exception:
             openai_models = [
-                f"{PREFIX_OPENAI}gpt-4o",
-                f"{PREFIX_OPENAI}gpt-4o-mini",
-                f"{PREFIX_OPENAI}gpt-4-turbo",
+                f"{PREFIX_OPENAI}gpt-6.2-sol",
+                f"{PREFIX_OPENAI}gpt-6.1-terra",
+                f"{PREFIX_OPENAI}gpt-6-luna",
             ]
 
     return {
@@ -385,9 +385,9 @@ def _probe_gemini() -> dict[str, Any]:
         except Exception as e:
             gemini_error = str(e)[:ERROR_BRIEF_LENGTH]
             gemini_models = [
-                f"{PREFIX_GEMINI}gemini-2.5-flash",
-                f"{PREFIX_GEMINI}gemini-2.0-flash",
-                f"{PREFIX_GEMINI}gemini-2.0-flash-lite",
+                f"{PREFIX_GEMINI}gemini-helium",
+                f"{PREFIX_GEMINI}gemini-4-neon",
+                f"{PREFIX_GEMINI}gemini-3.5-flash-lite",
             ]
     else:
         gemini_error = "No GEMINI_API_KEY or GOOGLE_API_KEY environment variable"
@@ -438,8 +438,8 @@ def _probe_anthropic() -> dict[str, Any]:
         except Exception as e:
             anthropic_error = str(e)[:ERROR_BRIEF_LENGTH]
             anthropic_models = [
-                f"{PREFIX_CLAUDE}claude-sonnet-4-20250514",
-                f"{PREFIX_CLAUDE}claude-haiku-4-20250414",
+                f"{PREFIX_CLAUDE}claude-sonnet-5-6",
+                f"{PREFIX_CLAUDE}claude-haiku-5-5",
             ]
     else:
         anthropic_error = "No ANTHROPIC_API_KEY environment variable"

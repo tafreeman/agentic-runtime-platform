@@ -1,13 +1,13 @@
 """Abstract base class for MCP transports.
 
-Implements the contract that all transports (stdio, WebSocket, SSE) must
+Implements the contract that all transports (stdio, WebSocket, HTTP) must
 follow. Strictly separates byte-stream management from JSON-RPC protocol
 logic.
 """
 
 import logging
 from abc import ABC, abstractmethod
-from typing import Callable
+from typing import Callable, Union
 
 from agentic_v2.integrations.mcp.types import (
     JsonRpcMessage,
@@ -74,6 +74,13 @@ class McpTransport(ABC):
         on_close callback on first call.
         """
         pass
+
+    def abandon(self, request_id: Union[str, int]) -> None:
+        """Take note that nobody waits for this response any more.
+
+        A transport that holds something open for the request overrides this.
+        """
+        logger.debug("No longer waiting for request %s", request_id)
 
     def _ensure_started(self) -> None:
         """Raise if transport not started."""

@@ -6,8 +6,10 @@ and all startup/shutdown helpers it delegates to.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -242,6 +244,13 @@ def _enforce_sanitization_init(app: FastAPI, init_error: Exception) -> None:
     ) from cause
 
 
+async def _close_mcp_connections() -> None:
+    """Stop the MCP servers that workflow steps started, if any step did."""
+    module = sys.modules.get("agentic_v2.integrations.mcp.workflow_tools")
+    if module is not None:
+        await asyncio.to_thread(module.close_mcp_connections)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Manage server startup and shutdown lifecycle.
@@ -321,5 +330,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     smart_router = getattr(app.state, "smart_router", None)
     if isinstance(smart_router, SmartModelRouter):
         await smart_router.aclose()
+    await _close_mcp_connections()
     shutdown_tracing()
     shutdown_metrics()
