@@ -133,6 +133,46 @@ export default function WorkflowEditorCanvas({
           })}
         </div>
       </div>
+
+      {/* connections strip */}
+      <div className={`p-3.5 ${PANEL_CLASS}`}>
+        <span className={OVERLINE_CLASS}>Connections</span>
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {graph.edges.length === 0 && (
+            <div className="py-2 text-xs text-el-muted">
+              no connections defined
+            </div>
+          )}
+          {graph.edges.map((edge) => {
+            const isSelected =
+              selection?.kind === "edge" && selection.id === edge.id;
+            return (
+              <button
+                type="button"
+                key={edge.id}
+                onClick={() => onSelect({ kind: "edge", id: edge.id })}
+                aria-pressed={isSelected}
+                className={`flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left transition-colors focus-ring ${
+                  isSelected
+                    ? "border-el-accent-strong bg-el-subtle"
+                    : "border-el-divider bg-el-canvas hover:bg-el-hover"
+                }`}
+              >
+                <span className="text-xs font-medium text-el-ink">
+                  {edge.source}
+                </span>
+                <span className="text-xs text-el-muted" aria-hidden="true">
+                  →
+                </span>
+                <span className="sr-only"> to </span>
+                <span className="text-xs font-medium text-el-ink">
+                  {edge.target}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

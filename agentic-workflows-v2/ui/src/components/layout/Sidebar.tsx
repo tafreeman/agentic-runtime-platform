@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useTheme } from "../../hooks/useTheme";
+import { useShortcutMode } from "../../hooks/useShortcutMode";
 import { useBackendHealth } from "../../hooks/useBackendHealth";
 import MobileNav from "./MobileNav";
 import PaletteShortcut from "./PaletteShortcut";
+import ShortcutModeControl from "./ShortcutModeControl";
 import { NAV_ITEMS, isNavItemActive } from "./navigation";
 
 // Small-caps overline (CONSOLE / SHORTCUTS).
@@ -11,6 +13,7 @@ const OVERLINE = "text-micro font-medium tracking-[1.6px] text-el-muted";
 
 export default function Sidebar() {
   const [theme, setTheme] = useTheme();
+  const [shortcutMode] = useShortcutMode();
   const [collapsed, setCollapsed] = useState(false);
   const { pathname } = useLocation();
 
@@ -114,7 +117,7 @@ export default function Sidebar() {
                   className="ml-auto h-1.5 w-1.5 flex-none rounded-full bg-el-success"
                 />
               )}
-              {!collapsed && (
+              {!collapsed && shortcutMode === "single" && (
                 <span
                   className={`${link.live && engineConnected ? "" : "ml-auto "}flex-none font-mono text-micro text-el-muted`}
                   aria-hidden="true"
@@ -129,20 +132,51 @@ export default function Sidebar() {
 
       {/* Shortcuts legend — mirrors the design kit's sidebar footer block. */}
       {!collapsed && (
-        <div className="mt-4 px-[18px]">
+        <div className="mt-4 px-[18px]" data-testid="sidebar-shortcuts-legend">
           <div className={`pb-2 ${OVERLINE}`}>SHORTCUTS</div>
           <div className="space-y-1 text-micro text-el-muted">
-            <div>
-              <kbd className="font-mono text-el-secondary">j k</kbd> move ·{" "}
-              <kbd className="font-mono text-el-secondary">↵</kbd> inspect
-            </div>
-            <div>
-              <kbd className="font-mono text-el-secondary">esc</kbd> close panel
-            </div>
-            <div>
-              <PaletteShortcut variant="inline" /> palette ·{" "}
-              <kbd className="font-mono text-el-secondary">g</kbd>+key go to
-            </div>
+            {shortcutMode === "single" && (
+              <>
+                <div>
+                  <kbd className="font-mono text-el-secondary">j k</kbd> move ·{" "}
+                  <kbd className="font-mono text-el-secondary">↵</kbd> inspect
+                </div>
+                <div>
+                  <kbd className="font-mono text-el-secondary">esc</kbd> close panel
+                </div>
+                <div>
+                  <PaletteShortcut variant="inline" /> palette ·{" "}
+                  <kbd className="font-mono text-el-secondary">g</kbd>+key go to
+                </div>
+              </>
+            )}
+            {shortcutMode === "modifier" && (
+              <>
+                <div>
+                  <kbd className="font-mono text-el-secondary">Alt+Shift+J/K</kbd> move ·{" "}
+                  <kbd className="font-mono text-el-secondary">↵</kbd> inspect
+                </div>
+                <div>
+                  <kbd className="font-mono text-el-secondary">esc</kbd> close ·{" "}
+                  <PaletteShortcut variant="inline" /> palette
+                </div>
+                <div>
+                  <kbd className="font-mono text-el-secondary">Alt+Shift+G</kbd>+key go to
+                </div>
+              </>
+            )}
+            {shortcutMode === "off" && (
+              <>
+                <div>
+                  <kbd className="font-mono text-el-secondary">↵</kbd> inspect ·{" "}
+                  <kbd className="font-mono text-el-secondary">esc</kbd> close panel
+                </div>
+                <div>
+                  <PaletteShortcut variant="inline" /> palette
+                </div>
+                <div>Character shortcuts off</div>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -187,6 +221,9 @@ export default function Sidebar() {
             </span>
           </span>
         </div>
+
+        {/* Character-key shortcut preference (WCAG 2.2 SC 2.1.4) */}
+        <ShortcutModeControl variant="sidebar" collapsed={collapsed} />
 
         {/* Theme toggle: cycles dark ⇄ paper only */}
         <button

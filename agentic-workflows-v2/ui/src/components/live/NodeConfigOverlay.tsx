@@ -7,6 +7,15 @@ import {
   Settings2,
 } from "lucide-react";
 import { Button } from "../ui/button";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "../ui/sheet";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 
 /** Shared field chrome: 4px radius, hairline, surface fill, AA focus ring. */
@@ -61,61 +70,37 @@ export default function NodeConfigOverlay({
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const apiDownReasonId = useId();
   const firstFocusableRef = useRef<HTMLSelectElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setConfig(initialConfig);
     setHasChanges(false);
   }, [initialConfig, isOpen]);
 
-  // Focus first control when panel opens
-  useEffect(() => {
-    if (isOpen) {
-      firstFocusableRef.current?.focus();
-    }
-  }, [isOpen]);
-
-  // Close on Escape and trap focus within panel
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+  const handleOpenChange = useCallback(
+    (open: boolean) => {
+      if (!open) {
         onClose();
-        return;
       }
+    },
+    [onClose]
+  );
 
-      if (e.key === "Tab" && panelRef.current) {
-        const focusable = Array.from(
-          panelRef.current.querySelectorAll<HTMLElement>(
-            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-          )
-        ).filter((el) => !el.hasAttribute("disabled"));
+  const handleOpenAutoFocus = useCallback((event: Event) => {
+    const active = document.activeElement;
+    triggerRef.current = active instanceof HTMLElement ? active : null;
+    event.preventDefault();
+    firstFocusableRef.current?.focus();
+  }, []);
 
-        if (focusable.length === 0) return;
-
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-
-        if (!first || !last) return;
-
-        if (e.shiftKey) {
-          if (document.activeElement === first) {
-            e.preventDefault();
-            last.focus();
-          }
-        } else {
-          if (document.activeElement === last) {
-            e.preventDefault();
-            first.focus();
-          }
-        }
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  const handleCloseAutoFocus = useCallback((event: Event) => {
+    event.preventDefault();
+    const trigger = triggerRef.current;
+    triggerRef.current = null;
+    if (trigger?.isConnected) {
+      trigger.focus();
+    }
+  }, []);
 
   const handleConfigChange = useCallback(
     (key: keyof NodeConfig, value: any) => {
@@ -148,51 +133,40 @@ export default function NodeConfigOverlay({
     }
   }, [config.system_prompt]);
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-end">
-      {/* Backdrop */}
-      <button
-        type="button"
-        className="absolute inset-0 cursor-default border-0 bg-el-ink/25 backdrop-blur-[1px] dark:bg-el-canvas/75"
-        aria-label="Close configuration overlay"
-        onClick={onClose}
-      />
-
-      {/* Overlay Panel */}
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="node-config-title"
-        className="relative flex h-screen max-h-screen w-full max-w-2xl flex-col overflow-hidden border-l border-el-divider bg-el-raised shadow-(--el-shadow-raised)"
+    <Sheet open={isOpen} onOpenChange={handleOpenChange}>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        onOpenAutoFocus={handleOpenAutoFocus}
+        onCloseAutoFocus={handleCloseAutoFocus}
+        className="flex h-screen max-h-screen flex-col gap-0 overflow-hidden p-0 data-[side=right]:w-full sm:data-[side=right]:max-w-2xl"
       >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-el-divider bg-el-subtle px-6 py-4">
+        <SheetHeader className="flex shrink-0 flex-row items-center justify-between gap-0 border-b border-el-divider bg-el-subtle px-6 py-4">
           <div className="flex items-center gap-3">
             <Settings2 aria-hidden="true" className="h-5 w-5 text-el-secondary" />
             <div>
-              <h2
-                id="node-config-title"
-                className="font-display text-[17px] font-semibold text-el-ink"
-              >
+              <SheetTitle className="font-display text-[17px] font-semibold text-el-ink">
                 Configure Step
-              </h2>
-              <p className="text-xs text-el-secondary">{stepName}</p>
+              </SheetTitle>
+              <SheetDescription className="text-xs text-el-secondary">
+                {stepName}
+              </SheetDescription>
             </div>
           </div>
-          <Button
-            onClick={onClose}
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="rounded-md text-el-secondary hover:text-el-ink"
-            aria-label="Close configuration panel"
-          >
-            <X aria-hidden="true" />
-          </Button>
-        </div>
+          <SheetClose asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="rounded-md text-el-secondary hover:text-el-ink"
+              aria-label="Close configuration panel"
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </SheetClose>
+        </SheetHeader>
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
@@ -382,7 +356,7 @@ export default function NodeConfigOverlay({
         </div>
 
         {/* Footer / Actions */}
-        <div className="shrink-0 border-t border-el-divider bg-el-subtle px-6 py-4">
+        <SheetFooter className="mt-0 block shrink-0 border-t border-el-divider bg-el-subtle px-6 py-4">
           <div className="flex items-center justify-between gap-2">
             <Button
               onClick={handleReset}
@@ -424,8 +398,8 @@ export default function NodeConfigOverlay({
               {apiDownReason}
             </p>
           )}
-        </div>
-      </div>
-    </div>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 }

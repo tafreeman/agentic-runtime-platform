@@ -13,6 +13,7 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import type { TierModelInfo } from "../../../api/types";
 import { useLiveAnnouncer } from "../../../hooks/useLiveAnnouncer";
+import { LiveStatus } from "../../el/LiveStatus";
 import { usePrefersReducedMotion } from "../../../hooks/usePrefersReducedMotion";
 import { ModelPalette } from "./ModelPalette";
 import { TierChainBoard } from "./TierChainBoard";
@@ -160,9 +161,11 @@ function ProvidersSection({
           </ToggleChip>
         ))}
       </div>
-      {blockedMessage && (
-        <p className="text-xs text-el-warning">{blockedMessage}</p>
-      )}
+      <LiveStatus tone="alert">
+        {blockedMessage && (
+          <p className="text-xs text-el-warning">{blockedMessage}</p>
+        )}
+      </LiveStatus>
     </section>
   );
 }

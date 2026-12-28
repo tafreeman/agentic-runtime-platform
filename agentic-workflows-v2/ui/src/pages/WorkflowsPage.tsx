@@ -9,6 +9,12 @@ import NoData from "../components/states/NoData";
 import { isWorkflowBuilderEnabled } from "../config/featureFlags";
 import { describeApiError, formatApiError } from "../lib/apiErrors";
 import type { RunSummary } from "../api/types";
+import { matchesCharacterShortcut } from "../components/el/keyboardGuards";
+import {
+  formatAriaKeyShortcuts,
+  formatShortcutHint,
+  useShortcutMode,
+} from "../hooks/useShortcutMode";
 
 function latestRunFor(runs: RunSummary[] | undefined, name: string) {
   if (!runs) return null;
@@ -21,6 +27,8 @@ export default function WorkflowsPage() {
   const workflowBuilderEnabled = isWorkflowBuilderEnabled();
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const [shortcutMode] = useShortcutMode();
+  const filterHint = formatShortcutHint("/", shortcutMode);
   const loadFailure = isError ? describeApiError(error) : null;
   // A failed refetch keeps the last good catalog; only an empty-handed
   // failure replaces the list.
@@ -28,7 +36,7 @@ export default function WorkflowsPage() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "/" && document.activeElement?.tagName !== "INPUT") {
+      if (matchesCharacterShortcut(e, "/")) {
         e.preventDefault();
         inputRef.current?.focus();
       }
@@ -62,11 +70,15 @@ export default function WorkflowsPage() {
             </h1>
             <p className="mt-2 text-xs text-el-muted">
               <span className="tabular-nums">{definitionCount ?? <NoData />}</span>{" "}
-              definitions · open one to preview its graph and run it · filter
-              with{" "}
-              <kbd className="rounded-sm border border-el-divider px-1 font-mono text-micro text-el-ink">
-                /
-              </kbd>
+              definitions · open one to preview its graph and run it
+              {filterHint && (
+                <>
+                  {" "}· filter with{" "}
+                  <kbd className="rounded-sm border border-el-divider px-1 font-mono text-micro text-el-ink">
+                    {filterHint}
+                  </kbd>
+                </>
+              )}
             </p>
           </div>
 
@@ -79,7 +91,7 @@ export default function WorkflowsPage() {
               ref={inputRef}
               type="text"
               aria-label="Filter workflows by name"
-              aria-keyshortcuts="/"
+              aria-keyshortcuts={formatAriaKeyShortcuts("/", shortcutMode)}
               placeholder="Filter by name…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}

@@ -144,7 +144,7 @@ function HardwareOverrideFields({
           <span className={CAPTION_LABEL}>RAM (GB)</span>
           <input
             type="number" min="0" step="1"
-            data-testid="spec-ram-gb" aria-label="Override RAM in GB"
+            data-testid="spec-ram-gb"
             value={ramGb}
             onChange={(event) => setRamGb(event.target.value)}
             className={FIELD_CLASS}
@@ -154,7 +154,7 @@ function HardwareOverrideFields({
           <span className={CAPTION_LABEL}>CPU threads</span>
           <input
             type="number" min="0" step="1"
-            data-testid="spec-cpu-cores" aria-label="Override logical CPU cores"
+            data-testid="spec-cpu-cores"
             value={cpuCores}
             onChange={(event) => setCpuCores(event.target.value)}
             className={FIELD_CLASS}
@@ -164,7 +164,7 @@ function HardwareOverrideFields({
           <span className={CAPTION_LABEL}>CPU name</span>
           <input
             type="text"
-            data-testid="spec-cpu-name" aria-label="Override CPU name"
+            data-testid="spec-cpu-name"
             value={cpuName}
             onChange={(event) => setCpuName(event.target.value)}
             className={FIELD_CLASS}
@@ -174,7 +174,7 @@ function HardwareOverrideFields({
           <span className={CAPTION_LABEL}>System TOPS</span>
           <input
             type="number" min="0" step="0.1"
-            data-testid="spec-system-tops" aria-label="Override system TOPS"
+            data-testid="spec-system-tops"
             value={systemTops}
             onChange={(event) => setSystemTops(event.target.value)}
             className={FIELD_CLASS}
@@ -185,7 +185,7 @@ function HardwareOverrideFields({
         <label className="block">
           <span className={CAPTION_LABEL}>Accelerator kind</span>
           <select
-            data-testid="spec-accel-kind" aria-label="Override accelerator kind"
+            data-testid="spec-accel-kind"
             value={accelKind}
             onChange={(event) =>
               setAccelKind(event.target.value === "npu" ? "npu" : "gpu")
@@ -200,7 +200,7 @@ function HardwareOverrideFields({
           <span className={CAPTION_LABEL}>Accelerator name</span>
           <input
             type="text"
-            data-testid="spec-accel-name" aria-label="Override accelerator name"
+            data-testid="spec-accel-name"
             value={accelName}
             onChange={(event) => setAccelName(event.target.value)}
             placeholder="leave empty for none"
@@ -211,7 +211,7 @@ function HardwareOverrideFields({
           <span className={CAPTION_LABEL}>Accelerator memory (GB)</span>
           <input
             type="number" min="0" step="1"
-            data-testid="spec-accel-memory" aria-label="Override accelerator memory in GB"
+            data-testid="spec-accel-memory"
             value={accelMemory}
             onChange={(event) => setAccelMemory(event.target.value)}
             className={FIELD_CLASS}
@@ -221,7 +221,7 @@ function HardwareOverrideFields({
           <span className={CAPTION_LABEL}>Accelerator TOPS</span>
           <input
             type="number" min="0" step="0.1"
-            data-testid="spec-accel-tops" aria-label="Override accelerator TOPS"
+            data-testid="spec-accel-tops"
             value={accelTops}
             onChange={(event) => setAccelTops(event.target.value)}
             className={FIELD_CLASS}

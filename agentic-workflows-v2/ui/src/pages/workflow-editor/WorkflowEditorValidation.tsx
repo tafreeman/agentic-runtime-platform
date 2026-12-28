@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { WorkflowEditorValidationIssue } from "../../api/types";
 import { useLiveAnnouncer } from "../../hooks/useLiveAnnouncer";
+import { LiveStatus } from "../../components/el/LiveStatus";
 import { formatApiError } from "../../lib/apiErrors";
 import { OVERLINE_CLASS, PANEL_CLASS, type ValidationBadge } from "./styles";
 
@@ -81,7 +82,10 @@ export default function WorkflowEditorValidation({
     <div className={`p-[18px] xl:col-span-2 ${PANEL_CLASS}`}>
       <div className="mb-3.5 flex items-center gap-3">
         <span className={OVERLINE_CLASS}>Validation</span>
-        <span
+        <LiveStatus
+          as="span"
+          tone="status"
+          atomic
           className={`flex items-center gap-1.5 font-mono text-micro ${badge.textClass}`}
         >
           <span
@@ -89,19 +93,23 @@ export default function WorkflowEditorValidation({
             className={`inline-block h-1.5 w-1.5 rounded-full ${badge.dotClass}`}
           />
           {badge.text}
-        </span>
+        </LiveStatus>
       </div>
 
-      {validateErrorMessage != null && (
-        <div className="mb-2 rounded-md border border-el-danger/40 bg-el-danger-soft px-3 py-2 text-sm text-el-danger">
-          {validateErrorMessage}
-        </div>
-      )}
-      {saveErrorMessage != null && (
-        <div className="mb-2 rounded-md border border-el-danger/40 bg-el-danger-soft px-3 py-2 text-sm text-el-danger">
-          {saveErrorMessage}
-        </div>
-      )}
+      <LiveStatus tone="alert">
+        {validateErrorMessage != null && (
+          <div className="mb-2 rounded-md border border-el-danger/40 bg-el-danger-soft px-3 py-2 text-sm text-el-danger">
+            {validateErrorMessage}
+          </div>
+        )}
+      </LiveStatus>
+      <LiveStatus tone="alert">
+        {saveErrorMessage != null && (
+          <div className="mb-2 rounded-md border border-el-danger/40 bg-el-danger-soft px-3 py-2 text-sm text-el-danger">
+            {saveErrorMessage}
+          </div>
+        )}
+      </LiveStatus>
       {issues.length === 0 && !isValidating && (
         <div className="rounded-md border border-el-divider-soft bg-el-subtle px-3 py-2 text-sm text-el-muted">
           No validation messages yet. Run validation to preview schema and graph
@@ -121,10 +129,16 @@ export default function WorkflowEditorValidation({
               }`}
             >
               <div className="flex items-baseline gap-2">
-                <span className="shrink-0 font-semibold uppercase tracking-wide">
+                <span
+                  className={`inline-flex flex-none items-center rounded-sm border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${
+                    isIssueError
+                      ? "border-el-danger/40 text-el-danger"
+                      : "border-el-warning/40 text-el-warning"
+                  }`}
+                >
                   {isIssueError ? "Error" : "Warning"}
                 </span>
-                <span className="font-medium">{issue.message}</span>
+                <div className="font-medium">{issue.message}</div>
               </div>
               {issue.path && (
                 <div className="mt-1 font-mono text-xs">{issue.path}</div>

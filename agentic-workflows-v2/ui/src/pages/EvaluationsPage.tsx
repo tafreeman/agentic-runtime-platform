@@ -8,6 +8,7 @@ import { useApiAvailability } from "../hooks/useApiAvailability";
 import { useLiveAnnouncer } from "../hooks/useLiveAnnouncer";
 import { describeApiError, formatApiError } from "../lib/apiErrors";
 import BTopBar from "../components/layout/BTopBar";
+import { LiveStatus } from "../components/el/LiveStatus";
 import StatusBadge from "../components/common/StatusBadge";
 import BAsciiBar from "../components/common/BAsciiBar";
 import EmptyState from "../components/states/EmptyState";
@@ -622,13 +623,15 @@ export default function EvaluationsPage() {
                     Pick a run to score it.
                   </p>
                 )}
-                {evalMutation.isSuccess && (
-                  <div className="mt-2 text-micro text-el-success">
-                    {evalMutation.data?.evaluation
-                      ? `Scored ${evalMutation.data.evaluation.weighted_score.toFixed(1)} · ${evalMutation.data.evaluation.grade}`
-                      : "Scored — refresh to see details"}
-                  </div>
-                )}
+                <LiveStatus tone="status">
+                  {evalMutation.isSuccess && (
+                    <div className="mt-2 text-micro text-el-success">
+                      {evalMutation.data?.evaluation
+                        ? `Scored ${evalMutation.data.evaluation.weighted_score.toFixed(1)} · ${evalMutation.data.evaluation.grade}`
+                        : "Scored — refresh to see details"}
+                    </div>
+                  )}
+                </LiveStatus>
                 {evalMutation.isError && (
                   <div
                     role="alert"

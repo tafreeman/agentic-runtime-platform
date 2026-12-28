@@ -1,8 +1,13 @@
 import { useEffect, useId, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
+import { LiveStatus } from "../../components/el/LiveStatus";
 import { Button } from "../../components/ui/button";
 import { useLiveAnnouncer } from "../../hooks/useLiveAnnouncer";
+import {
+  formatAriaKeyShortcuts,
+  useShortcutMode,
+} from "../../hooks/useShortcutMode";
 import type { RunSummary } from "../../api/types";
 import {
   STATUS_FILTERS,
@@ -71,6 +76,7 @@ export default function RunsFilterBar({
     });
   }, [query, filteredCount, announce]);
 
+  const [shortcutMode] = useShortcutMode();
   return (
     <>
       {/* Filter row — status/workflow selects, live tail, trigger run */}
@@ -155,17 +161,22 @@ export default function RunsFilterBar({
           ref={inputRef}
           type="text"
           aria-label="Search runs by workflow name or run ID"
-          aria-keyshortcuts="/"
+          aria-keyshortcuts={formatAriaKeyShortcuts("/", shortcutMode)}
           placeholder="Search by workflow or run ID…"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           className="min-h-0 flex-1 self-stretch bg-transparent text-xs text-el-ink outline-none placeholder:text-el-muted"
         />
-        {query && (
-          <span className="text-micro tabular-nums text-el-muted">
-            {filteredCount} match{filteredCount === 1 ? "" : "es"}
-          </span>
-        )}
+        <LiveStatus
+          as="span"
+          tone="status"
+          atomic
+          className="text-micro tabular-nums text-el-muted"
+        >
+          {query
+            ? `${filteredCount} match${filteredCount === 1 ? "" : "es"}`
+            : ""}
+        </LiveStatus>
       </div>
     </>
   );

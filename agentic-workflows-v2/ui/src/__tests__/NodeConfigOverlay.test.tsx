@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import NodeConfigOverlay from "../components/live/NodeConfigOverlay";
 
@@ -83,13 +84,67 @@ describe("NodeConfigOverlay", () => {
     expect(screen.getByRole("button", { name: /save & apply/i })).toBeDisabled();
   });
 
-  it("closes on Escape, the close button, and the backdrop", () => {
+  it("closes on Escape, the close button, and the backdrop without a focusable backdrop button", async () => {
     const { onClose } = renderOverlay();
 
-    fireEvent.keyDown(document, { key: "Escape" });
+    // Backdrop is a non-focusable Radix overlay, never a tabbable button.
+    const overlay = document.querySelector('[data-slot="sheet-overlay"]');
+    expect(overlay).toBeInTheDocument();
+    expect(overlay?.tagName).not.toBe("BUTTON");
+    expect(
+      screen.queryByRole("button", { name: "Close configuration overlay" })
+    ).not.toBeInTheDocument();
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Close configuration panel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close configuration overlay" }));
+    // Radix DismissableLayer defers primary-button outside pointerdown until click.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.pointerDown(overlay!, { button: 0, ctrlKey: false });
+    fireEvent.click(overlay!);
     expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it("restores focus to the triggering control when closed via Escape or close button", async () => {
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Configure step trigger
+          </button>
+          <NodeConfigOverlay
+            stepName="review_code"
+            isOpen={open}
+            onClose={() => setOpen(false)}
+            onSave={vi.fn()}
+            initialConfig={EMPTY_CONFIG}
+          />
+        </>
+      );
+    }
+
+    render(<Harness />);
+    const trigger = screen.getByRole("button", { name: "Configure step trigger" });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    expect(screen.getByRole("dialog", { name: "Configure Step" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Model")).toHaveFocus();
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(trigger).toHaveFocus();
+    });
+
+    // Reopen and close via the close button
+    fireEvent.click(trigger);
+    expect(screen.getByLabelText("Model")).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Close configuration panel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(trigger).toHaveFocus();
+    });
   });
 
   it("keeps edits when no initialConfig is passed (stable default)", () => {

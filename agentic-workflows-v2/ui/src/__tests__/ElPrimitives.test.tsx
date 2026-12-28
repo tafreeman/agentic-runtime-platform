@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setShortcutMode } from "../hooks/useShortcutMode";
 
 import { Button } from "../components/el/Button";
 import {
@@ -398,6 +399,40 @@ describe("ViewSwitch", () => {
       unmount();
       press("1");
       expect(onChange).not.toHaveBeenCalled();
+    });
+
+    describe("shortcut preference modes", () => {
+      afterEach(() => {
+        act(() => setShortcutMode("single"));
+        localStorage.clear();
+      });
+
+      it("disable 1-9 shortcuts and omit aria-keyshortcuts when mode is off", () => {
+        setShortcutMode("off");
+        const onChange = vi.fn();
+        render(<ViewSwitch items={ITEMS} value="record" onChange={onChange} shortcuts />);
+        press("2");
+        expect(onChange).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Tier board" })).not.toHaveAttribute(
+          "aria-keyshortcuts",
+        );
+      });
+
+      it("require Alt+Shift+digit and update aria-keyshortcuts in modifier mode", () => {
+        setShortcutMode("modifier");
+        const onChange = vi.fn();
+        render(<ViewSwitch items={ITEMS} value="record" onChange={onChange} shortcuts />);
+        expect(screen.getByRole("button", { name: "Tier board" })).toHaveAttribute(
+          "aria-keyshortcuts",
+          "Alt+Shift+2",
+        );
+
+        press("2");
+        expect(onChange).not.toHaveBeenCalled();
+
+        press("@", { code: "Digit2", altKey: true, shiftKey: true });
+        expect(onChange).toHaveBeenCalledExactlyOnceWith("board");
+      });
     });
   });
 });

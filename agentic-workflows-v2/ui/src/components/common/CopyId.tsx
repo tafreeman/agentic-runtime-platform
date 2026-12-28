@@ -1,6 +1,7 @@
 import { useState, type MouseEvent } from "react";
 import { Check, Copy } from "lucide-react";
 import { useLiveAnnouncer } from "../../hooks/useLiveAnnouncer";
+import { LiveStatus } from "../el/LiveStatus";
 
 /**
  * Click-to-copy identifier (run ids, eval ids, change ids…). Renders the id as
@@ -28,18 +29,23 @@ export default function CopyId({
   };
 
   return (
-    <button
-      type="button"
-      onClick={copy}
-      title={`Copy ${text}`}
-      className={`inline-flex min-w-0 items-center gap-1.5 rounded-sm font-mono text-el-secondary underline-offset-2 hover:text-el-ink hover:underline focus-ring ${className}`}
-    >
-      <span className="min-w-0 truncate">{text}</span>
-      {copied ? (
-        <Check size={12} aria-hidden="true" className="flex-none text-el-success" />
-      ) : (
-        <Copy size={12} aria-hidden="true" className="flex-none text-el-muted" />
-      )}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={copy}
+        title={`Copy ${text}`}
+        className={`inline-flex min-w-0 items-center gap-1.5 rounded-sm font-mono text-el-secondary underline-offset-2 hover:text-el-ink hover:underline focus-ring ${className}`}
+      >
+        <span className="min-w-0 truncate">{text}</span>
+        {copied ? (
+          <Check size={12} aria-hidden="true" className="flex-none text-el-success" />
+        ) : (
+          <Copy size={12} aria-hidden="true" className="flex-none text-el-muted" />
+        )}
+      </button>
+      <LiveStatus as="span" tone="status" srOnly>
+        {copied ? "Copied" : ""}
+      </LiveStatus>
+    </>
   );
 }

@@ -591,7 +591,6 @@ export default function ChatPlaygroundPanel({
           </div>
           <Button
             variant="outline"
-            aria-label="clear"
             type="button" onClick={handleClear}
             disabled={streaming || (messages.length === 0 && error === null)}
           >

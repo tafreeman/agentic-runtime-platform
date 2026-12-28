@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useLiveAnnouncer } from "../../../hooks/useLiveAnnouncer";
+import { LiveStatus } from "../../el/LiveStatus";
 
 /** Filter toggle: 40px tall to match the search field beside it. */
 const FILTER_TOGGLE =
@@ -73,12 +74,15 @@ export default function ProbeFilterToolbar({
       </button>
       {/* One count line: with the filter on it states the filtered total
           rather than stacking a second "x / y" beside it. */}
-      <span
+      <LiveStatus
+        as="span"
+        tone="status"
+        atomic
         data-testid="catalog-search-count"
         className="text-xs text-el-muted"
       >
         {countText}
-      </span>
+      </LiveStatus>
     </div>
   );
 }

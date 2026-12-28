@@ -99,7 +99,6 @@ export default function SampleIndexGrid({
             <button
               key={sample.sample_index}
               type="button"
-              aria-label={`Select sample ${sample.sample_index}`}
               data-testid={`sample-row-${sample.sample_index}`}
               aria-pressed={active}
               onClick={(event) => onSelect(sample.sample_index, event.currentTarget)}

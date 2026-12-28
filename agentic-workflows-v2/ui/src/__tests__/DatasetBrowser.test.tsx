@@ -41,19 +41,19 @@ describe("Dataset browser navigation", () => {
   it("restores a sample from a shareable deep link", () => {
     setup("/datasets?source=repository&dataset=first&sample=0");
     expect(screen.getByRole("button", { name: "Select dataset First dataset" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Select sample 0" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /0.*First sample/i })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Loading sample…")).toBeInTheDocument();
   });
 
   it("drills down and returns without losing dataset selection or unrelated URL parameters", () => {
     setup("/datasets?context=review");
     fireEvent.click(screen.getByRole("button", { name: "Select dataset First dataset" }));
-    fireEvent.click(screen.getByRole("button", { name: "Select sample 0" }));
+    fireEvent.click(screen.getByRole("button", { name: /0.*First sample/i }));
     expect(screen.getByLabelText("Current URL")).toHaveTextContent("context=review&source=repository&dataset=first&sample=0");
     fireEvent.click(screen.getByRole("button", { name: "Back to samples" }));
     expect(screen.getByLabelText("Current URL")).not.toHaveTextContent("sample=");
     expect(screen.getByRole("button", { name: "Select dataset First dataset" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.keyDown(screen.getByRole("button", { name: "Select sample 0" }), { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("button", { name: /0.*First sample/i }), { key: "Escape" });
     expect(screen.getByLabelText("Current URL")).toHaveTextContent("?context=review");
   });
 
@@ -62,7 +62,7 @@ describe("Dataset browser navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to samples" }));
     await waitFor(() => expect(screen.getByRole("region", { name: "Dataset samples" })).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "All datasets" }));
-    await waitFor(() => expect(screen.getByLabelText("Dataset catalog", { selector: "div" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("region", { name: "Dataset catalog" })).toHaveFocus());
   });
 
   it("opens on the page that holds a deep-linked sample", () => {

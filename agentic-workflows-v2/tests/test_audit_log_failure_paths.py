@@ -9,6 +9,7 @@ never-raise contract of ``audit_request_event``.
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import json
 import sys
@@ -363,3 +364,78 @@ def test_decode_redis_value_handles_bytes_and_str() -> None:
     assert audit_module._decode_redis_value(b"abc") == "abc"
     assert audit_module._decode_redis_value("abc") == "abc"
     assert audit_module._decode_redis_value(7) == "7"
+
+
+# ---------------------------------------------------------------------------
+# FileAuditStore.get_last_hash: thread offloading & reverse chunked tail reads
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_file_store_get_last_hash_offloads_to_thread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audit_path = tmp_path / "audit.jsonl"
+    written = await _write_chain(audit_path, count=2)
+
+    to_thread_calls: list[Any] = []
+    real_to_thread = asyncio.to_thread
+
+    async def spy_to_thread(func: Any, /, *args: Any, **kwargs: Any) -> Any:
+        to_thread_calls.append(func)
+        return await real_to_thread(func, *args, **kwargs)
+
+    monkeypatch.setattr(audit_module.asyncio, "to_thread", spy_to_thread)
+
+    last_hash = await FileAuditStore(audit_path).get_last_hash()
+
+    assert last_hash == written[-1]["hash"]
+    assert len(to_thread_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_file_store_get_last_hash_handles_reverse_chunk_edge_cases(
+    tmp_path: Path,
+) -> None:
+    # Missing file
+    assert await FileAuditStore(tmp_path / "missing.jsonl").get_last_hash() is None
+
+    # Empty 0-byte file
+    empty = tmp_path / "empty.jsonl"
+    empty.write_bytes(b"")
+    assert await FileAuditStore(empty).get_last_hash() is None
+
+    # Multi-chunk file (> 3x default 8 KiB chunk size) with trailing blank lines
+    large = tmp_path / "large.jsonl"
+    lines = [
+        json.dumps({"index": i, "pad": "x" * 200, "hash": f"hash-{i:04d}"})
+        for i in range(150)
+    ]
+    large.write_text("\n".join(lines) + "\n   \n\t\n", encoding="utf-8")
+    assert await FileAuditStore(large).get_last_hash() == "hash-0149"
+
+    # Multi-byte UTF-8 line split across small chunk boundaries
+    utf8_path = tmp_path / "utf8.jsonl"
+    utf8_record = {
+        "note": "日本語テスト🚀" * 10,
+        "hash": "utf8-tail-hash",
+    }
+    utf8_path.write_text(
+        '{"hash":"first"}\n' + json.dumps(utf8_record, ensure_ascii=False) + "\n\n",
+        encoding="utf-8",
+    )
+    # Force chunk boundaries inside multi-byte UTF-8 sequences
+    raw_last = audit_module._read_last_non_empty_line(utf8_path, chunk_size=13)
+    assert raw_last is not None
+    assert json.loads(raw_last)["hash"] == "utf8-tail-hash"
+    assert await FileAuditStore(utf8_path).get_last_hash() == "utf8-tail-hash"
+
+    # Corrupt UTF-8 bytes in tail line return None rather than raising
+    bad_utf8 = tmp_path / "bad_utf8.jsonl"
+    bad_utf8.write_bytes(b'{"hash":"good"}\n\xff\xfe\xfd\n')
+    assert await FileAuditStore(bad_utf8).get_last_hash() is None
+
+    # Non-dict JSON tail returns None
+    non_dict = tmp_path / "non_dict.jsonl"
+    non_dict.write_text('{"hash":"good"}\n[1, 2, 3]\n', encoding="utf-8")
+    assert await FileAuditStore(non_dict).get_last_hash() is None

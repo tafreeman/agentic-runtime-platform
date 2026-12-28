@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRuns, useRunsSummary } from "../hooks/useRuns";
 import { useHotkeys } from "../hooks/useHotkeys";
+import { formatShortcutHint, useShortcutMode } from "../hooks/useShortcutMode";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import BTopBar from "../components/layout/BTopBar";
 import Scoreline from "../components/common/Scoreline";
@@ -39,6 +40,8 @@ export default function RunsPage() {
   );
   const { data: summary } = useRunsSummary();
   const { apiDown } = useApiAvailability();
+  const [shortcutMode] = useShortcutMode();
+  const filterHint = formatShortcutHint("/", shortcutMode);
   const inspectorId = useId();
   const [selected, setSelected] = useState<RunSummary | null>(null);
   const [cursor, setCursor] = useState(0);
@@ -157,10 +160,15 @@ export default function RunsPage() {
                 Showing{" "}
                 <span className="tabular-nums">{runs ? runs.length : <NoData />}</span>{" "}
                 of <span className="tabular-nums">{totalRuns ?? <NoData />}</span>{" "}
-                recorded runs · filter with{" "}
-                <kbd className="rounded-sm border border-el-divider px-1 font-mono text-micro text-el-ink">
-                  /
-                </kbd>
+                recorded runs
+                {filterHint && (
+                  <>
+                    {" "}· filter with{" "}
+                    <kbd className="rounded-sm border border-el-divider px-1 font-mono text-micro text-el-ink">
+                      {filterHint}
+                    </kbd>
+                  </>
+                )}
               </p>
             </div>
 

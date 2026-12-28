@@ -8,6 +8,7 @@ import type {
 } from "../../api/types";
 import BPill from "../common/BPill";
 import StatusBadge from "../common/StatusBadge";
+import { LiveStatus } from "../el/LiveStatus";
 import NoData from "../states/NoData";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { useLiveAnnouncer } from "../../hooks/useLiveAnnouncer";
@@ -331,11 +332,13 @@ export default function RunComparePanel({
               {apiDownReason}
             </p>
           )}
-          {compareMutation.isPending && (
-            <div className="mt-2 text-micro text-el-muted">
-              Scoring both runs under one rubric…
-            </div>
-          )}
+          <LiveStatus tone="status">
+            {compareMutation.isPending && (
+              <div className="mt-2 text-micro text-el-muted">
+                Scoring both runs under one rubric…
+              </div>
+            )}
+          </LiveStatus>
           {compareFailure && (
             <div role="alert" className="mt-2 text-micro text-el-danger">
               <span className="block">Comparison failed: {compareFailure.summary}</span>
