@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+from abc import abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
@@ -133,13 +134,88 @@ def _to_anthropic_tool_choice(
     return None
 
 
+def _extract_openai_chat(data: dict[str, Any]) -> dict[str, Any]:
+    """Canonicalize an OpenAI-shaped ``chat/completions`` response.
+
+    Shared by all OpenAI-compatible cloud backends (GitHub Models, OpenAI,
+    Azure OpenAI, and Azure AI Foundry).
+    """
+    choices = data.get("choices")
+    choice = choices[0] if choices else {}
+    message = choice.get("message") or {}
+    return {
+        "content": message.get("content") or "",
+        "tool_calls": message.get("tool_calls"),
+        "finish_reason": choice.get("finish_reason"),
+        "model": data.get("model"),
+        "usage": data.get("usage") or {},
+    }
+
+
+class _HttpxCloudBackend(LLMBackend):
+    """Shared ``httpx.AsyncClient`` lifecycle and completion delegation.
+
+    Intentionally not a ``@dataclass`` so concrete subclasses preserve their
+    exact dataclass field order and positional ``__init__`` signatures.
+    """
+
+    timeout: float
+    _client: httpx.AsyncClient | None
+
+    @abstractmethod
+    def _client_base_url(self) -> str:
+        """Return the base URL for the ``httpx.AsyncClient``."""
+        ...
+
+    def _client_headers(self) -> dict[str, str] | None:
+        """Return default headers for the ``httpx.AsyncClient``, or ``None``."""
+        return None
+
+    async def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            headers = self._client_headers()
+            if headers is not None:
+                self._client = httpx.AsyncClient(
+                    base_url=self._client_base_url(),
+                    timeout=self.timeout,
+                    headers=headers,
+                )
+            else:
+                self._client = httpx.AsyncClient(
+                    base_url=self._client_base_url(),
+                    timeout=self.timeout,
+                )
+        return self._client
+
+    async def complete(
+        self,
+        model: str,
+        prompt: str,
+        max_tokens: int = 4096,
+        temperature: float = 0.7,
+        **kwargs: Any,
+    ) -> str:
+        """Send completion as a chat message."""
+        messages = [{"role": "user", "content": prompt}]
+        result = await self.complete_chat(
+            model, messages, max_tokens, temperature, **kwargs
+        )
+        content: str = result.get("content", "")
+        return content
+
+    async def close(self) -> None:
+        """Close the HTTP client."""
+        if self._client and not self._client.is_closed:
+            await self._client.aclose()
+
+
 # ---------------------------------------------------------------------------
 # GitHub Models
 # ---------------------------------------------------------------------------
 
 
 @dataclass
-class GitHubModelsBackend(LLMBackend):
+class GitHubModelsBackend(_HttpxCloudBackend):
     """Backend for GitHub Models API.
 
     Uses the Azure AI Inference endpoint via GitHub token.
@@ -161,33 +237,14 @@ class GitHubModelsBackend(LLMBackend):
                 "GITHUB_TOKEN or GH_TOKEN environment variable required for GitHub Models"
             )
 
-    async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
-            self._client = httpx.AsyncClient(
-                base_url=self.base_url,
-                timeout=self.timeout,
-                headers={
-                    "Authorization": f"Bearer {self.token}",
-                    "Content-Type": CONTENT_TYPE_JSON,
-                },
-            )
-        return self._client
+    def _client_base_url(self) -> str:
+        return self.base_url
 
-    async def complete(
-        self,
-        model: str,
-        prompt: str,
-        max_tokens: int = 4096,
-        temperature: float = 0.7,
-        **kwargs: Any,
-    ) -> str:
-        """Send completion as a chat message."""
-        messages = [{"role": "user", "content": prompt}]
-        result = await self.complete_chat(
-            model, messages, max_tokens, temperature, **kwargs
-        )
-        content: str = result.get("content", "")
-        return content
+    def _client_headers(self) -> dict[str, str]:
+        return {
+            "Authorization": f"Bearer {self.token}",
+            "Content-Type": CONTENT_TYPE_JSON,
+        }
 
     async def complete_chat(
         self,
@@ -221,23 +278,7 @@ class GitHubModelsBackend(LLMBackend):
 
         response = await client.post(CHAT_COMPLETIONS_PATH, json=payload)
         response.raise_for_status()
-
-        data = response.json()
-        choice = data.get("choices", [{}])[0]
-        message = choice.get("message", {})
-
-        return {
-            "content": message.get("content", ""),
-            "tool_calls": message.get("tool_calls"),
-            "finish_reason": choice.get("finish_reason"),
-            "model": data.get("model"),
-            "usage": data.get("usage", {}),
-        }
-
-    async def close(self) -> None:
-        """Close the HTTP client."""
-        if self._client and not self._client.is_closed:
-            await self._client.aclose()
+        return _extract_openai_chat(response.json())
 
 
 # ---------------------------------------------------------------------------
@@ -246,7 +287,7 @@ class GitHubModelsBackend(LLMBackend):
 
 
 @dataclass
-class OpenAIBackend(LLMBackend):
+class OpenAIBackend(_HttpxCloudBackend):
     """Backend for OpenAI API."""
 
     # Prefix stripped from the model id before it hits the wire. Subclasses for
@@ -265,17 +306,14 @@ class OpenAIBackend(LLMBackend):
         if not self.api_key:
             raise ValueError("OPENAI_API_KEY environment variable required")
 
-    async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
-            self._client = httpx.AsyncClient(
-                base_url=self.base_url,
-                timeout=self.timeout,
-                headers={
-                    "Authorization": f"Bearer {self.api_key}",
-                    "Content-Type": CONTENT_TYPE_JSON,
-                },
-            )
-        return self._client
+    def _client_base_url(self) -> str:
+        return self.base_url
+
+    def _client_headers(self) -> dict[str, str]:
+        return {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": CONTENT_TYPE_JSON,
+        }
 
     async def complete(
         self,
@@ -306,15 +344,7 @@ class OpenAIBackend(LLMBackend):
 
     def _canonical_result(self, data: dict[str, Any]) -> dict[str, Any]:
         """Map a chat-completions response body to the canonical dict shape."""
-        choice = data.get("choices", [{}])[0]
-        message = choice.get("message", {})
-        return {
-            "content": message.get("content", ""),
-            "tool_calls": message.get("tool_calls"),
-            "finish_reason": choice.get("finish_reason"),
-            "model": data.get("model"),
-            "usage": data.get("usage", {}),
-        }
+        return _extract_openai_chat(data)
 
     async def complete_chat(
         self,
@@ -347,10 +377,6 @@ class OpenAIBackend(LLMBackend):
         response.raise_for_status()
 
         return self._canonical_result(response.json())
-
-    async def close(self) -> None:
-        if self._client and not self._client.is_closed:
-            await self._client.aclose()
 
 
 # ---------------------------------------------------------------------------
@@ -466,7 +492,7 @@ class OpenRouterBackend(OpenAIBackend):
 
 
 @dataclass
-class AnthropicBackend(LLMBackend):
+class AnthropicBackend(_HttpxCloudBackend):
     """Backend for Anthropic Claude API."""
 
     api_key: str = field(
@@ -482,33 +508,15 @@ class AnthropicBackend(LLMBackend):
         if not self.api_key:
             raise ValueError("ANTHROPIC_API_KEY environment variable required")
 
-    async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
-            self._client = httpx.AsyncClient(
-                base_url=self.base_url,
-                timeout=self.timeout,
-                headers={
-                    "x-api-key": self.api_key,
-                    "anthropic-version": self.api_version,
-                    "Content-Type": CONTENT_TYPE_JSON,
-                },
-            )
-        return self._client
+    def _client_base_url(self) -> str:
+        return self.base_url
 
-    async def complete(
-        self,
-        model: str,
-        prompt: str,
-        max_tokens: int = 4096,
-        temperature: float = 0.7,
-        **kwargs: Any,
-    ) -> str:
-        messages = [{"role": "user", "content": prompt}]
-        result = await self.complete_chat(
-            model, messages, max_tokens, temperature, **kwargs
-        )
-        content: str = result.get("content", "")
-        return content
+    def _client_headers(self) -> dict[str, str]:
+        return {
+            "x-api-key": self.api_key,
+            "anthropic-version": self.api_version,
+            "Content-Type": CONTENT_TYPE_JSON,
+        }
 
     async def complete_chat(
         self,
@@ -604,10 +612,6 @@ class AnthropicBackend(LLMBackend):
             "_raw_anthropic": data,
         }
 
-    async def close(self) -> None:
-        if self._client and not self._client.is_closed:
-            await self._client.aclose()
-
 
 # ---------------------------------------------------------------------------
 # Google Gemini
@@ -615,7 +619,7 @@ class AnthropicBackend(LLMBackend):
 
 
 @dataclass
-class GeminiBackend(LLMBackend):
+class GeminiBackend(_HttpxCloudBackend):
     """Backend for Google Gemini API."""
 
     api_key: str = field(
@@ -630,28 +634,8 @@ class GeminiBackend(LLMBackend):
         if not self.api_key:
             raise ValueError("GEMINI_API_KEY environment variable required")
 
-    async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
-            self._client = httpx.AsyncClient(
-                base_url=self.base_url,
-                timeout=self.timeout,
-            )
-        return self._client
-
-    async def complete(
-        self,
-        model: str,
-        prompt: str,
-        max_tokens: int = 4096,
-        temperature: float = 0.7,
-        **kwargs: Any,
-    ) -> str:
-        messages = [{"role": "user", "content": prompt}]
-        result = await self.complete_chat(
-            model, messages, max_tokens, temperature, **kwargs
-        )
-        content: str = result.get("content", "")
-        return content
+    def _client_base_url(self) -> str:
+        return self.base_url
 
     async def complete_chat(
         self,
@@ -732,37 +716,14 @@ class GeminiBackend(LLMBackend):
             "_raw_gemini": data,
         }
 
-    async def close(self) -> None:
-        if self._client and not self._client.is_closed:
-            await self._client.aclose()
-
 
 # ---------------------------------------------------------------------------
 # Azure OpenAI / Azure AI Foundry
 # ---------------------------------------------------------------------------
 
 
-def _extract_openai_chat(data: dict[str, Any]) -> dict[str, Any]:
-    """Canonicalize an OpenAI-shaped ``chat/completions`` response.
-
-    Azure OpenAI and Azure AI Foundry both return the OpenAI
-    ``choices[0].message`` envelope, so the extraction is shared between
-    their backends rather than duplicated.
-    """
-    choices = data.get("choices")
-    choice = choices[0] if choices else {}
-    message = choice.get("message") or {}
-    return {
-        "content": message.get("content") or "",
-        "tool_calls": message.get("tool_calls"),
-        "finish_reason": choice.get("finish_reason"),
-        "model": data.get("model"),
-        "usage": data.get("usage") or {},
-    }
-
-
 @dataclass
-class AzureOpenAIBackend(LLMBackend):
+class AzureOpenAIBackend(_HttpxCloudBackend):
     """Backend for the Azure OpenAI Service.
 
     Differs from :class:`OpenAIBackend` in three ways: authentication uses
@@ -792,32 +753,14 @@ class AzureOpenAIBackend(LLMBackend):
         if not self.endpoint:
             raise ValueError("AZURE_OPENAI_ENDPOINT environment variable required")
 
-    async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
-            self._client = httpx.AsyncClient(
-                base_url=self.endpoint.rstrip("/"),
-                timeout=self.timeout,
-                headers={
-                    "api-key": self.api_key,
-                    "Content-Type": CONTENT_TYPE_JSON,
-                },
-            )
-        return self._client
+    def _client_base_url(self) -> str:
+        return self.endpoint.rstrip("/")
 
-    async def complete(
-        self,
-        model: str,
-        prompt: str,
-        max_tokens: int = 4096,
-        temperature: float = 0.7,
-        **kwargs: Any,
-    ) -> str:
-        messages = [{"role": "user", "content": prompt}]
-        result = await self.complete_chat(
-            model, messages, max_tokens, temperature, **kwargs
-        )
-        content: str = result.get("content", "")
-        return content
+    def _client_headers(self) -> dict[str, str]:
+        return {
+            "api-key": self.api_key,
+            "Content-Type": CONTENT_TYPE_JSON,
+        }
 
     async def complete_chat(
         self,
@@ -853,13 +796,9 @@ class AzureOpenAIBackend(LLMBackend):
         response.raise_for_status()
         return _extract_openai_chat(response.json())
 
-    async def close(self) -> None:
-        if self._client and not self._client.is_closed:
-            await self._client.aclose()
-
 
 @dataclass
-class AzureFoundryBackend(LLMBackend):
+class AzureFoundryBackend(_HttpxCloudBackend):
     """Backend for Azure AI Foundry model deployments.
 
     Targets the unified Azure AI Inference endpoint (OpenAI-compatible
@@ -891,32 +830,14 @@ class AzureFoundryBackend(LLMBackend):
         if not self.endpoint:
             raise ValueError("AZURE_FOUNDRY_ENDPOINT environment variable required")
 
-    async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
-            self._client = httpx.AsyncClient(
-                base_url=self.endpoint.rstrip("/"),
-                timeout=self.timeout,
-                headers={
-                    "api-key": self.api_key,
-                    "Content-Type": CONTENT_TYPE_JSON,
-                },
-            )
-        return self._client
+    def _client_base_url(self) -> str:
+        return self.endpoint.rstrip("/")
 
-    async def complete(
-        self,
-        model: str,
-        prompt: str,
-        max_tokens: int = 4096,
-        temperature: float = 0.7,
-        **kwargs: Any,
-    ) -> str:
-        messages = [{"role": "user", "content": prompt}]
-        result = await self.complete_chat(
-            model, messages, max_tokens, temperature, **kwargs
-        )
-        content: str = result.get("content", "")
-        return content
+    def _client_headers(self) -> dict[str, str]:
+        return {
+            "api-key": self.api_key,
+            "Content-Type": CONTENT_TYPE_JSON,
+        }
 
     async def complete_chat(
         self,
@@ -951,10 +872,6 @@ class AzureFoundryBackend(LLMBackend):
         )
         response.raise_for_status()
         return _extract_openai_chat(response.json())
-
-    async def close(self) -> None:
-        if self._client and not self._client.is_closed:
-            await self._client.aclose()
 
 
 __all__ = [
