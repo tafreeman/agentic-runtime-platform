@@ -411,16 +411,17 @@ class McpConnectionManager:
             logger.warning(f"No connection found for {name}")
 
     async def disconnect_all(self) -> None:
-        """Disconnect from all servers."""
+        """Disconnect from all servers at the same time."""
+
+        async def close(metadata: ConnectionMetadata) -> None:
+            try:
+                await metadata.client.close()
+            except Exception as e:
+                logger.error(f"Error closing connection {metadata.name}: {e}")
+
         async with self._lock:
             logger.info(f"Disconnecting from {len(self._connections)} servers")
-
-            for metadata in self._connections.values():
-                try:
-                    await metadata.client.close()
-                except Exception as e:
-                    logger.error(f"Error closing connection {metadata.name}: {e}")
-
+            await asyncio.gather(*map(close, self._connections.values()))
             self._connections.clear()
 
     def get_connection(self, name: str) -> McpProtocolClient | None:

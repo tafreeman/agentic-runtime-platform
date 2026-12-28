@@ -254,7 +254,10 @@ including read-only ones such as `file_read` when you turn on the global flag or
 list them by name.
 
 High-impact built-ins, such as command execution, file changes and
-state-changing HTTP calls, need approval by default.
+state-changing HTTP calls, need approval by default. So does every MCP tool, and
+so does the first use of each MCP server, because a server in `.mcp.json` can be
+any command. The approval request shows that command and its arguments, so keep
+secrets in the entry's `env` or `headers`, which it shows by name only.
 
 If a gated tool has no registered provider, the call is denied, so turning on
 a gate without a provider blocks that tool instead of letting it run. The

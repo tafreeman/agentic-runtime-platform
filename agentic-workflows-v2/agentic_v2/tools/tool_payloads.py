@@ -1,7 +1,7 @@
 """Tool call ids and tool result payload helpers.
 
-Holds the size limit for tool results, the deterministic call id, and the
-functions that turn a tool result into a bounded JSON payload. It imports only
+Holds the size limit for tool results, the name rule for MCP tools, the
+deterministic call id, and the functions that turn a tool result into a bounded JSON payload. It imports only
 the standard library, so both ``tools`` and ``engine`` can use it without
 depending on each other. ``engine.tool_execution`` re-exports these names.
 """
@@ -13,6 +13,11 @@ import json
 from typing import Any
 
 MAX_TOOL_RESULT_CHARS = 12000
+
+
+def is_mcp_tool_name(name: str) -> bool:
+    """Return whether a step's ``tools:`` entry names an MCP tool (ADR-066)."""
+    return name.startswith("mcp_")
 
 
 def call_id_for(tool_name: str, tool_args: dict[str, Any]) -> str:
