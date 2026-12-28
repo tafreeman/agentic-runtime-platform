@@ -5,9 +5,7 @@ import { getTierSettings, listModelPacks, probeModels } from "../../api/client";
 import type { ModelPack, ModelPackValidationResponse } from "../../api/types";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
-import { describeApiError } from "../../lib/apiErrors";
 import { UnsavedChangesDialog } from "../common/UnsavedChangesDialog";
-import { apiErrorText } from "../common/apiErrorText";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 import {

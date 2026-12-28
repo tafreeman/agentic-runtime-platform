@@ -5,7 +5,6 @@ import { useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
 import Scoreline from "../components/common/Scoreline";
 import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
-import { apiErrorText } from "../components/common/apiErrorText";
 import InlineError from "../components/states/InlineError";
 import ChatPlaygroundPanel from "../components/models/ChatPlaygroundPanel";
 import HardwareOverrideForm from "../components/models/HardwareOverrideForm";
