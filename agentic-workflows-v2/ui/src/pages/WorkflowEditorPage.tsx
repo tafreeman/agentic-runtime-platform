@@ -16,6 +16,16 @@ import {
 } from "../api/client";
 import { LiveStatus } from "../components/el/LiveStatus";
 import InlineError from "../components/states/InlineError";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import { useWorkflowEditor } from "../hooks/useWorkflows";
 import { describeApiError } from "../lib/apiErrors";
@@ -240,6 +250,32 @@ export default function WorkflowEditorPage() {
           />
         </div>
       )}
+
+      <AlertDialog
+        open={actions.pendingModeSwitch !== null}
+        onOpenChange={(open) => {
+          if (!open) actions.cancelModeSwitch();
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have unsaved changes in {mode} mode. Switching to{" "}
+              {actions.pendingModeSwitch ?? ""} mode will discard them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={actions.confirmModeSwitch}
+            >
+              Discard changes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

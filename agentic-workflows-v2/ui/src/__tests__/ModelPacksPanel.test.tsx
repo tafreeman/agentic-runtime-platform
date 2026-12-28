@@ -29,6 +29,8 @@ const api = vi.hoisted(() => ({
   probeModels: vi.fn(),
   // Pack actions are gated on the shared backend-health cache.
   healthCheck: vi.fn(),
+  // PackBindings populates workflow options via useWorkflows().
+  listWorkflows: vi.fn(),
 }));
 
 vi.mock("../api/client", () => api);
@@ -136,6 +138,7 @@ describe("ModelPacksPanel", () => {
     vi.clearAllMocks();
     api.getTierSettings.mockResolvedValue(TIER_SETTINGS);
     api.healthCheck.mockResolvedValue({ status: "ok", version: "test" });
+    api.listWorkflows.mockResolvedValue({ workflows: ["review", "code-review"] });
     api.listModelPacks.mockResolvedValue(RESPONSE);
     api.validateModelPack.mockResolvedValue({
       ref: { id: PACK.id, version: PACK.version },
@@ -741,5 +744,111 @@ describe("ModelPacksPanel", () => {
     const clickSpy = vi.spyOn(fileInput, "click");
     fireEvent.click(screen.getByRole("button", { name: /^import$/i }));
     expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("duplicates a pack via an in-app dialog with inline validation and never calls globalThis.prompt", async () => {
+    const promptSpy = vi.spyOn(globalThis, "prompt");
+    const duplicated: ModelPack = {
+      ...PACK,
+      id: "review-copy-v2",
+      name: "Review custom copy",
+      version: 1,
+    };
+    api.duplicateModelPack.mockResolvedValue(duplicated);
+    api.listModelPacks
+      .mockResolvedValueOnce(RESPONSE)
+      .mockResolvedValue({ ...RESPONSE, packs: [PACK, duplicated] });
+
+    renderPanel();
+    await screen.findByText("Review stable");
+
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    const dialog = screen.getByRole("dialog", { name: "Duplicate model pack" });
+    const idInput = within(dialog).getByLabelText("New pack ID");
+    const nameInput = within(dialog).getByLabelText("Pack name (optional)");
+
+    expect(idInput).toHaveValue("review-stable-copy");
+    expect(nameInput).toHaveValue("Review stable copy");
+
+    // Empty / whitespace-only ID is rejected inline.
+    fireEvent.change(idInput, { target: { value: "   " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Duplicate pack" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Pack ID is required.",
+    );
+    expect(api.duplicateModelPack).not.toHaveBeenCalled();
+
+    // Valid ID submits trimmed values and selects the duplicated pack.
+    fireEvent.change(idInput, { target: { value: "  review-copy-v2  " } });
+    fireEvent.change(nameInput, { target: { value: "  Review custom copy  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Duplicate pack" }));
+
+    await waitFor(() =>
+      expect(api.duplicateModelPack).toHaveBeenCalledWith(
+        { id: "review-stable", version: 2 },
+        { new_id: "review-copy-v2", name: "Review custom copy" },
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Duplicate model pack" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByLabelText("Pack name")).toHaveValue("Review custom copy");
+    expect(promptSpy).not.toHaveBeenCalled();
+    promptSpy.mockRestore();
+  });
+
+  it("populates workflow bindings from useWorkflows() and binds the chosen workflow", async () => {
+    api.bindModelPack.mockResolvedValue({
+      ...RESPONSE,
+      workflow_bindings: {
+        ...RESPONSE.workflow_bindings,
+        "code-review": { id: PACK.id, version: PACK.version },
+      },
+    });
+
+    renderPanel();
+    await screen.findByText("Review stable");
+
+    const trigger = await screen.findByRole("combobox", { name: "Workflow name" });
+    await waitFor(() => expect(trigger).toBeEnabled());
+
+    // Open Radix Select via keyboard and choose "code-review".
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    const option = await screen.findByRole("option", { name: "code-review" });
+    fireEvent.click(option);
+
+    const bindButton = screen.getByRole("button", { name: "Bind" });
+    expect(bindButton).toBeEnabled();
+    fireEvent.click(bindButton);
+
+    await waitFor(() =>
+      expect(api.bindModelPack).toHaveBeenCalledWith(
+        { id: "review-stable", version: 2 },
+        "code-review",
+      ),
+    );
+  });
+
+  it("shows fallback states in PackBindings when workflows are empty or fail to load", async () => {
+    api.listWorkflows.mockResolvedValueOnce({ workflows: [] });
+    const { unmount } = renderPanel();
+    await screen.findByText("Review stable");
+
+    expect(
+      await screen.findByText("No workflows available in the catalog yet."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Workflow name" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Bind" })).toBeDisabled();
+    unmount();
+
+    api.listWorkflows.mockRejectedValueOnce(new Error("API 500: catalog down"));
+    renderPanel();
+    await screen.findByText("Review stable");
+
+    expect(
+      await screen.findByText("Couldn't load workflows from the catalog."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Workflow name" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });

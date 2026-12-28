@@ -266,14 +266,17 @@ describe("WorkflowEditorPage state characterization", () => {
   });
 
   it("resets drafts to the saved document when a mode switch is confirmed", () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const confirmSpy = vi.spyOn(window, "confirm");
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /add step/i }));
     expect(screen.getByText(/^3 steps · \d+ edges$/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "yaml" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
     fireEvent.click(screen.getByRole("button", { name: "visual" }));
     expect(screen.getByText("2 steps · 1 edges")).toBeInTheDocument();
     expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
   });
 
   it("keeps the current selection and reloads drafts when fresh data arrives", () => {

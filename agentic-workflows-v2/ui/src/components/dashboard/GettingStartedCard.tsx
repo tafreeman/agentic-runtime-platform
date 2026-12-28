@@ -26,9 +26,11 @@ const steps: Step[] = [
   {
     id: 2,
     title: "Configure an LLM provider",
-    description: "When you're ready for LLM-backed workflows, add a provider key to .env",
+    description:
+      "Connect an API key or local provider in the Providers tab to run LLM-backed workflows",
+    link: "/models?tab=providers",
     inlineGuidance:
-      "Add OPENAI_API_KEY, ANTHROPIC_API_KEY, or GEMINI_API_KEY to your .env file",
+      "For CLI runs, you can also add OPENAI_API_KEY, ANTHROPIC_API_KEY, or GEMINI_API_KEY to your .env file",
   },
   {
     id: 3,

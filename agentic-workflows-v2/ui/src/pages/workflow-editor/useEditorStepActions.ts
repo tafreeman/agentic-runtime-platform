@@ -1,4 +1,4 @@
-import type { Dispatch } from "react";
+import { useState, type Dispatch } from "react";
 import {
   addDependency,
   addStep,
@@ -35,6 +35,10 @@ export function useEditorStepActions({
   selectedEdge,
   dispatch,
 }: UseEditorStepActionsParams) {
+  const [pendingModeSwitch, setPendingModeSwitch] = useState<EditorMode | null>(
+    null
+  );
+
   const setSelection = (next: Selection) =>
     dispatch({ type: "select", selection: next });
 
@@ -45,12 +49,21 @@ export function useEditorStepActions({
   const handleModeSwitch = (nextMode: EditorMode) => {
     if (nextMode === mode) return;
     if (isDirty) {
-      const confirmed = window.confirm(
-        "You have unsaved changes in this mode. Switching discards them. Continue?"
-      );
-      if (!confirmed) return;
+      setPendingModeSwitch(nextMode);
+      return;
     }
-    dispatch({ type: "switchMode", next: nextMode, discard: isDirty });
+    dispatch({ type: "switchMode", next: nextMode, discard: false });
+  };
+
+  const confirmModeSwitch = () => {
+    if (!pendingModeSwitch) return;
+    const nextMode = pendingModeSwitch;
+    setPendingModeSwitch(null);
+    dispatch({ type: "switchMode", next: nextMode, discard: true });
+  };
+
+  const cancelModeSwitch = () => {
+    setPendingModeSwitch(null);
   };
 
   const handleAddStep = () => {
@@ -121,6 +134,9 @@ export function useEditorStepActions({
   };
 
   return {
+    pendingModeSwitch,
+    confirmModeSwitch,
+    cancelModeSwitch,
     setSelection,
     handleModeSwitch,
     handleAddStep,
