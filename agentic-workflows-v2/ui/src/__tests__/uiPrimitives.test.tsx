@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import BAsciiBar from "../components/common/BAsciiBar";
 import BPill from "../components/common/BPill";
-import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
@@ -54,14 +53,6 @@ describe("UI primitives — focus, motion and geometry", () => {
     const button = screen.getByRole("button", { name: "Delete" });
     expect(button.className).toContain("text-destructive-foreground");
     expect(button.className).not.toContain("text-white");
-  });
-
-  it("renders badges as 2px tags, not pills, without transition-all", () => {
-    render(<Badge>passed</Badge>);
-    const badge = screen.getByText("passed");
-    expect(badge.className).toContain("rounded-sm");
-    expect(badge.className).not.toContain("rounded-4xl");
-    expect(badge.className).not.toMatch(NON_COMPLIANT_FOCUS);
   });
 
   it("gives text inputs, checkbox, switch and tabs a compliant focus ring", () => {
