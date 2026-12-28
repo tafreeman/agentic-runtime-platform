@@ -97,9 +97,9 @@ primitive instead of another helper.
 | `ApprovalGate.tsx` | Shows a pending approval with approve and deny buttons |
 | `Button.tsx`, `status.ts` | Button and status words that the two components above use |
 
-The run detail page uses `ReRunSheet`. No page uses `ApprovalGate` yet, because
-approval gates run only through code today (see
-[Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet)).
+The run detail page uses `ReRunSheet`. The live run page uses `ApprovalGate` when
+the server's approval queue is on (see
+[Known limitations section 4.3](KNOWN_LIMITATIONS.md#43-dashboard-approval-queue-is-opt-in-in-process-and-shares-run-level-authorization)).
 
 ## Primitives, icons, and styling
 

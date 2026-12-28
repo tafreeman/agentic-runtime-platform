@@ -55,6 +55,10 @@ finishes in the background, but no further tool call runs. There is no pause
 control, because the backend can't pause a run. A failed run resumes from its
 detail page.
 
+With `AGENTIC_APPROVAL_QUEUE=1` on the server, the page also shows each tool call
+that waits for approval, with its arguments and deadline, and buttons to approve
+or deny it. The waiting call blocks its own step only.
+
 ## Workflows — `/workflows`
 
 The workflow registry searches the real registered workflows and links to their

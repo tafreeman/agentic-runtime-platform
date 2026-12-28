@@ -39,9 +39,11 @@ import enum
 import inspect
 import logging
 import threading
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
+from uuid import uuid4
 
 from ..settings import get_settings
 
@@ -68,6 +70,67 @@ def _redact_arg_value(value: Any) -> str:
 
 
 @dataclass(frozen=True)
+class ApprovalContext:
+    """Per-task execution context propagated into approval requests.
+
+    Set via :func:`approval_context` around workflow runs and step executions so
+    both native and LangGraph tool dispatchers carry ``run_id``, ``step_name``,
+    and ``tenant_id`` into :class:`ApprovalRequest` without threading extra
+    parameters through every tool wrapper.
+    """
+
+    run_id: str | None = None
+    step_name: str | None = None
+    tenant_id: str | None = None
+
+
+_APPROVAL_CONTEXT: contextvars.ContextVar[ApprovalContext | None] = (
+    contextvars.ContextVar("agentic_approval_context", default=None)
+)
+
+
+def get_approval_context() -> ApprovalContext | None:
+    """Return the active :class:`ApprovalContext` for the current task/thread."""
+    return _APPROVAL_CONTEXT.get()
+
+
+@contextmanager
+def approval_context(
+    *,
+    run_id: str | None = None,
+    step_name: str | None = None,
+    tenant_id: str | None = None,
+) -> Iterator[ApprovalContext]:
+    """Bind run/step/tenant metadata for nested approval checks.
+
+    Unspecified (``None``) fields inherit from any outer :class:`ApprovalContext`
+    so a run-level scope can bind ``run_id``/``tenant_id`` and a step-level
+    scope can refine ``step_name``. The outer ``run_id`` wins over a nested one:
+    a resumed run carries the original run's ID in its checkpoint, but its
+    approvals belong on the page of the run that a person is watching.
+    """
+    parent = _APPROVAL_CONTEXT.get()
+    merged = ApprovalContext(
+        run_id=(parent.run_id if parent else None) or run_id,
+        step_name=(
+            step_name
+            if step_name is not None
+            else (parent.step_name if parent else None)
+        ),
+        tenant_id=(
+            tenant_id
+            if tenant_id is not None
+            else (parent.tenant_id if parent else None)
+        ),
+    )
+    token = _APPROVAL_CONTEXT.set(merged)
+    try:
+        yield merged
+    finally:
+        _APPROVAL_CONTEXT.reset(token)
+
+
+@dataclass(frozen=True)
 class ApprovalRequest:
     """Identifying details of a pending tool execution awaiting approval.
 
@@ -84,6 +147,9 @@ class ApprovalRequest:
     tool_args: dict[str, Any]
     call_id: str
     agent_or_step: str | None = None
+    run_id: str | None = None
+    tenant_id: str | None = None
+    approval_id: str = field(default_factory=lambda: uuid4().hex)
 
     def _redacted_args(self) -> str:
         items = ", ".join(
@@ -95,6 +161,8 @@ class ApprovalRequest:
         return (
             f"ApprovalRequest(tool_name={self.tool_name!r}, "
             f"call_id={self.call_id!r}, "
+            f"approval_id={self.approval_id!r}, "
+            f"run_id={self.run_id!r}, "
             f"agent_or_step={self.agent_or_step!r}, "
             f"tool_args={self._redacted_args()})"
         )
@@ -279,11 +347,19 @@ async def evaluate_tool_approval(
             provider_label="not-required",
         )
 
+    ctx = get_approval_context()
+    resolved_step = (
+        agent_or_step
+        if agent_or_step is not None
+        else (ctx.step_name if ctx is not None else None)
+    )
     request = ApprovalRequest(
         tool_name=tool_name,
         tool_args=tool_args,
         call_id=call_id,
-        agent_or_step=agent_or_step,
+        agent_or_step=resolved_step,
+        run_id=ctx.run_id if ctx is not None else None,
+        tenant_id=ctx.tenant_id if ctx is not None else None,
     )
     provider = get_approval_provider()
 

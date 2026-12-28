@@ -28,6 +28,8 @@ export interface StepNodeData {
   tokensOut?: number;
   modelInferred?: boolean;
   error?: string | null;
+  /** True while this step is paused waiting for human tool approval. */
+  needsApproval?: boolean;
   /**
    * When true, the WebSocket stream is disconnected — live animations are
    * paused to signal that what's on screen may no longer reflect reality.
@@ -95,11 +97,16 @@ function StepNodeComponent({ id, data }: NodeProps) {
   // on the node; a model hint lives in the inspector panel instead.
   // Same icon + sentence-case word as every other status marker (§11.3);
   // the colour stays on the graph tokens, which are text-safe on node fills.
-  const { Icon: StatusIcon, label: statusLabel } = statusMeta(status);
-  const isSelected = Boolean(nodeData.selected);
-  const borderColor = graphColor(
-    isSelected ? "node-selected" : STATUS_BORDER_TOKEN[status] ?? "node-border"
+  const needsApproval = Boolean(nodeData.needsApproval);
+  const { Icon: StatusIcon, label: statusLabel } = statusMeta(
+    needsApproval ? "needs_approval" : status
   );
+  const isSelected = Boolean(nodeData.selected);
+  const borderColor = isSelected
+    ? graphColor("node-selected")
+    : needsApproval
+      ? "rgb(var(--el-warning))"
+      : graphColor(STATUS_BORDER_TOKEN[status] ?? "node-border");
 
   // Selection reads as a 2px outline (border + 1px ring); a running step that
   // is not selected gets a static soft halo so "running" survives reduced
@@ -108,6 +115,8 @@ function StepNodeComponent({ id, data }: NodeProps) {
   let emphasisClass = "";
   if (isSelected) {
     emphasisClass = "ring-1 ring-el-graph-node-selected";
+  } else if (needsApproval) {
+    emphasisClass = "ring-2 ring-el-warning/30";
   } else if (status === "running") {
     emphasisClass = "ring-3 ring-el-graph-running-soft";
   }
@@ -146,7 +155,11 @@ function StepNodeComponent({ id, data }: NodeProps) {
         <div className="flex items-center justify-between gap-1.5">
           <span
             data-testid="step-node-status"
-            className={`inline-flex min-w-0 items-center gap-1 font-sans font-medium ${STATUS_TEXT_CLASS[status] ?? "text-el-graph-pending"}`}
+            className={`inline-flex min-w-0 items-center gap-1 font-sans font-medium ${
+              needsApproval
+                ? "text-el-warning"
+                : (STATUS_TEXT_CLASS[status] ?? "text-el-graph-pending")
+            }`}
           >
             <StatusIcon aria-hidden="true" className="size-3 flex-none" />
             <span className="truncate">{statusLabel}</span>

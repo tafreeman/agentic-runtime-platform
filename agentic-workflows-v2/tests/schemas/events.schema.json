@@ -15,6 +15,18 @@
           "default": null,
           "title": "Agent Or Step"
         },
+        "approval_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approval Id"
+        },
         "call_id": {
           "title": "Call Id",
           "type": "string"
@@ -79,9 +91,33 @@
           "default": null,
           "title": "Agent Or Step"
         },
+        "approval_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approval Id"
+        },
         "call_id": {
           "title": "Call Id",
           "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
         },
         "run_id": {
           "title": "Run Id",

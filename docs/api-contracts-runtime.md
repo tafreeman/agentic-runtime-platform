@@ -101,6 +101,8 @@ and the settings API never returns secret values.
 | `GET` | `/api/runs/{run_id}/resume-plan` | Say whether a failed run can resume, and which steps would run again |
 | `POST` | `/api/runs/{run_id}/resume` | Resume a failed run from the step that failed, as a new run |
 | `POST` | `/api/runs/{run_id}/cancel` | Stop an active run (`202`; `409` when it has already finished) |
+| `GET` | `/api/runs/{run_id}/approvals` | List the run's tool calls that wait for approval, with secrets masked |
+| `POST` | `/api/runs/{run_id}/approvals/{approval_id}` | Approve or deny one waiting call (`409` when it is already decided or timed out) |
 | `POST` | `/api/eval/compare` | Compare evaluation results |
 | `GET` | `/api/eval/datasets` | List evaluation datasets (optional `workflow` filter) |
 | `GET` | `/api/eval/datasets/{source}/{dataset_id:path}/samples` | List dataset samples (`offset`, `limit`) |

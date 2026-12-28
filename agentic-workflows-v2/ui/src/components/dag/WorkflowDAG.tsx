@@ -38,6 +38,7 @@ interface StepLiveState {
   tokensUsed?: number;
   modelInferred?: boolean;
   error?: string | null;
+  needsApproval?: boolean;
 }
 
 /** True when no known step is still pending or running. */
@@ -203,6 +204,7 @@ function WorkflowDAGInner({
         tokensUsed: live?.tokensUsed,
         modelInferred: live?.modelInferred,
         error: live?.error,
+        needsApproval: live?.needsApproval,
         disconnected,
         selected: dn.id === selectedNodeId,
       };

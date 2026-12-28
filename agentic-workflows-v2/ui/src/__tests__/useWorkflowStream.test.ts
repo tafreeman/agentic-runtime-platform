@@ -429,4 +429,155 @@ describe("useWorkflowStream", () => {
       vi.useRealTimers();
     }
   });
+
+  it("fetches pending approvals on mount, tracks needsApproval, and submits decisions", async () => {
+    const pendingItem = {
+      approval_id: "apr-1",
+      run_id: "run-1",
+      tool_name: "file_write",
+      call_id: "call-1",
+      step_name: "apply_patch",
+      arguments: { path: "src/app.py", content: "token=[REDACTED]" },
+      arguments_truncated: true,
+      truncated_keys: ["content"],
+      created_at: "2025-01-01T00:00:01Z",
+      expires_at: "2099-01-01T00:30:00Z",
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/runs/run-1/approvals") && (!init || !init.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({ run_id: "run-1", approvals: [pendingItem] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/api/runs/run-1/approvals/apr-1") && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            approval_id: "apr-1",
+            run_id: "run-1",
+            tool_name: "file_write",
+            step_name: "apply_patch",
+            decision: "approved",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useWorkflowStream("run-1"));
+
+    // Simulate step start and let mount fetch settle
+    await act(async () => {
+      MockWebSocket.instances[0]!.simulateMessage({
+        type: "step_start",
+        run_id: "run-1",
+        step: "apply_patch",
+        timestamp: "2025-01-01T00:00:01Z",
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.pendingApprovals).toHaveLength(1);
+    expect(result.current.pendingApprovals?.[0]?.approval_id).toBe("apr-1");
+    expect(result.current.stepStates.get("apply_patch")?.needsApproval).toBe(true);
+
+    // Approve the tool call
+    await act(async () => {
+      await result.current.decideApproval?.("apr-1", "approved");
+    });
+
+    expect(result.current.pendingApprovals).toHaveLength(0);
+    expect(result.current.stepStates.get("apply_patch")?.needsApproval).toBe(false);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/runs/run-1/approvals/apr-1"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ decision: "approved" }),
+      })
+    );
+  });
+
+  it("handles approval_decision denied and 409 conflict by refreshing approvals", async () => {
+    let getCalls = 0;
+    let postAttempted = false;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/runs/run-1/approvals")) {
+        getCalls += 1;
+        const approvals = !postAttempted
+          ? [
+              {
+                approval_id: "apr-stale",
+                run_id: "run-1",
+                tool_name: "shell_exec",
+                call_id: "call-2",
+                step_name: "run_cmd",
+                arguments: { command: "rm -rf /tmp/x" },
+                arguments_truncated: false,
+                truncated_keys: [],
+                created_at: "2025-01-01T00:00:01Z",
+                expires_at: null,
+              },
+            ]
+          : [];
+        return new Response(
+          JSON.stringify({ run_id: "run-1", approvals }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/api/runs/run-1/approvals/apr-stale") && init?.method === "POST") {
+        postAttempted = true;
+        return new Response(
+          JSON.stringify({ detail: "Approval already decided or timed out" }),
+          { status: 409, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useWorkflowStream("run-1"));
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.pendingApprovals).toHaveLength(1);
+
+    const getCallsBefore = getCalls;
+    await act(async () => {
+      await result.current.decideApproval?.("apr-stale", "denied");
+      await Promise.resolve();
+    });
+
+    // 409 triggers a refresh which clears the stale item
+    expect(result.current.pendingApprovals).toHaveLength(0);
+    expect(getCalls).toBeGreaterThan(getCallsBefore);
+
+    // approval_decision event with denied sets resolvedApproval
+    act(() => {
+      MockWebSocket.instances[0]!.simulateMessage({
+        type: "approval_decision",
+        run_id: "run-1",
+        approval_id: "apr-3",
+        call_id: "call-3",
+        tool_name: "shell_exec",
+        agent_or_step: "run_cmd",
+        decision: "denied",
+        timestamp: "2025-01-01T00:00:05Z",
+      });
+    });
+
+    expect(result.current.resolvedApproval).toMatchObject({
+      approvalId: "apr-3",
+      toolName: "shell_exec",
+      stepName: "run_cmd",
+      state: "denied",
+    });
+  });
 });

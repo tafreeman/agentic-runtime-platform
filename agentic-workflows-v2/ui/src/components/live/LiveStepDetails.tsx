@@ -133,7 +133,10 @@ function StepPanel({
             )}
           </div>
 
-          <StatusBadge status={step.status} size="sm" />
+          <StatusBadge
+            status={step.needsApproval ? "needs_approval" : step.status}
+            size="sm"
+          />
         </button>
       </CollapsibleTrigger>
 
@@ -142,6 +145,7 @@ function StepPanel({
           step={{
             step_name: stepName,
             status: step.status,
+            needs_approval: step.needsApproval,
             duration_ms: step.durationMs,
             input: step.input,
             output: step.output,
@@ -188,6 +192,7 @@ export function formatDuration(ms: number | null | undefined): string {
 export interface LiveStepDetailsStep {
   step_name: string;
   status: StepStatus;
+  needs_approval?: boolean;
   duration_ms?: number | null;
   input?: Record<string, unknown>;
   output?: Record<string, unknown>;
@@ -226,7 +231,10 @@ export function LiveStepDetails({ step }: Readonly<LiveStepDetailsProps>) {
             Status
           </div>
           <div data-testid="step-status" className="text-el-ink">
-            <StatusBadge status={step.status} size="sm" />
+            <StatusBadge
+              status={step.needs_approval ? "needs_approval" : step.status}
+              size="sm"
+            />
           </div>
         </div>
         <div>

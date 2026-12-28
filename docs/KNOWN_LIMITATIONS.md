@@ -146,18 +146,19 @@ The `slowapi` global rate limiter and the `AuthThrottle` per-IP auth throttle st
 - **Status:** Accepted. `AuthThrottle` remains in-process.
 - **Upstream fix:** Shared Redis store for `AuthThrottle` (not yet scheduled). See [ADR-018](adr/ADR-018-api-rate-limiting-and-auth-throttle.md).
 
-### 4.3 Human approval gates are programmatic only (no UI pause/resume yet)
+### 4.3 Dashboard approval queue is opt-in, in-process, and shares run-level authorization
 
 An injectable `ApprovalProvider` (`agentic_v2/governance/approval.py`) is consulted at **both** dispatch points before any high-impact tool runs, and the gate **fails closed**: a gated tool with no provider registered is denied, never executed. High-impact builtins (`shell`/`shell_exec`/`execute_python`, `file_write`/`file_delete`/`file_move`/`file_copy`/`directory_create`, `http`/`http_post`, `build_app`) and all MCP tools are gated by default.
 
-What is **not** built yet is the UI-driven *pause-and-resume* flow: suspending a run, showing an approval prompt to an operator in the web UI, and resuming on their click.
+An opt-in in-memory dashboard approval queue (`AGENTIC_APPROVAL_QUEUE=1`) now provides interactive pause-and-resume from `/live/{run_id}` across both native and LangGraph execution paths, with secret masking, truncation warnings, expiration deadlines, and audit logging. It remains disabled by default so headless or unattended deployments preserve fail-closed behavior unless explicitly opted in.
 
-- **Surface:** `agentic_v2/governance/approval.py` (gate + providers), `agentic_v2/engine/tool_execution.py` and `agentic_v2/agents/base.py` (dispatch-point wiring), `agentic_v2/contracts/events.py` (`approval_required` / `approval_decision` events).
-- **Current behavior:** the registered provider decides synchronously. The agent loop emits the contract events on its event bus. The engine tool loop reports the approval request and decision through the logger (WARNING for request, INFO for decision) and in the serialized result metadata. It does not stream them as events, because the engine dispatch point has no clean event channel.
-- **Risk:** Operators must wire a provider programmatically (`set_approval_provider(...)`) at process start; there is no web-UI approval queue. Gated tools fail closed until you register a provider. That is the intended safe default, but it will block runs that expected those tools to execute unattended.
-- **Workaround:** Register an `ApprovalProvider` at startup (`AutoApproveProvider` for trusted environments, `CallbackApprovalProvider`/`PolicyApprovalProvider` for selective approval), or disable the requirement per tool or globally. See [Approval gates in security-hardening.md](operations/security-hardening.md#approval-gates).
-- **Status:** Programmatic gate shipped and tested (`tests/test_approval_gates.py`). UI pause/resume is an explicit follow-on; the wire events exist so the server and UI can build on them.
-- **Upstream fix:** A server-side approval queue and WebSocket-driven pause/resume in the UI, streaming `approval_required`/`approval_decision` from the engine path (not yet scheduled).
+- **Surface:** `agentic_v2/governance/approval.py` (gate + `ApprovalContext`), `agentic_v2/server/approval_queue.py` (`ApprovalQueue`), `agentic_v2/server/routes/runs.py` (`GET/POST /api/runs/{run_id}/approvals`), `agentic_v2/contracts/events.py` (`approval_required` / `approval_decision` events), `ui/src/components/el/ApprovalGate.tsx` and `ui/src/pages/LivePage.tsx`.
+- **Remaining limitations:**
+  - **Single-process in-memory queue:** Pending approvals live in process memory and are denied on server shutdown/restart; multi-replica deployments cannot route an approval POST to a different worker than the one holding the blocked execution.
+  - **No separate approver RBAC:** Any caller authorized to access a run under existing API key / OIDC / tenant rules can approve or deny its pending tool calls.
+  - **Unauthenticated local mode:** When `AGENTIC_APPROVAL_QUEUE=1` is enabled without `AGENTIC_API_KEY` or `AGENTIC_OIDC_ENABLED`, the server logs a startup warning because approval endpoints are reachable by anyone with network access to the server.
+- **Workaround:** Run a single server replica when using `AGENTIC_APPROVAL_QUEUE=1`, enable `AGENTIC_API_KEY` or `AGENTIC_OIDC_ENABLED` in shared environments, or register a programmatic `ApprovalProvider` (`PolicyApprovalProvider` / `CallbackApprovalProvider`) for unattended deployments. See [Approval gates in security-hardening.md](operations/security-hardening.md#approval-gates) and [ADR-067](adr/ADR-067-dashboard-approval-queue.md).
+- **Status:** Opt-in live dashboard approval queue shipped and tested (`tests/server/test_approval_queue.py`, `tests/server/test_approval_routes.py`, `ui/e2e/approval-gate.spec.ts`). Durable multi-replica storage and separate approver roles remain future work.
 
 ### 4.4 SSRF guard cannot fully close DNS rebinding without network-layer egress control
 

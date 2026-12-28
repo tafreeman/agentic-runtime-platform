@@ -132,11 +132,14 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("server", "core"),
         ("server", "engine"),
         ("server", "install_hints"),
-        # A stopped run is denied further tool calls at the approval gate.
+        # The approval queue is an ApprovalProvider (ADR-067), and a stopped run is
+        # denied further tool calls at the approval gate.
         ("server", "governance"),
         ("server", "integrations"),
         ("server", "langchain"),
         ("server", "logging_config"),
+        # ApprovalQueue masks secrets in pending tool arguments via SecretDetector (ADR-067).
+        ("server", "middleware"),
         ("server", "models"),
         ("server", "scoring"),
         ("server", "security"),

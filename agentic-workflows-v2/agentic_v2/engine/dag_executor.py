@@ -197,8 +197,12 @@ async def _run_step(state: _RunState, step_name: str) -> tuple[str, StepResult]:
             "timestamp": datetime.now(UTC).isoformat(),
         },
     )
+    from ..governance.approval import approval_context
+
     step_def = state.dag.steps[step_name]
-    step_result = await state.step_executor.execute(step_def, state.ctx)
+    run_id = state.result.workflow_id or None
+    with approval_context(run_id=run_id, step_name=step_name):
+        step_result = await state.step_executor.execute(step_def, state.ctx)
     return step_name, step_result
 
 

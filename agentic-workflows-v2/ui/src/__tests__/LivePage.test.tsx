@@ -673,4 +673,93 @@ describe("LivePage", () => {
       unmount();
     }
   });
+
+  it("renders ApprovalGate above the run header with masked arguments, pending badge, and truncation warning", () => {
+    const decideApproval = vi.fn();
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map([
+        ["apply_patch", { status: "running", needsApproval: true }],
+      ]),
+      events: [{ type: "workflow_start", workflow_name: "code_review" }],
+      evaluation: null,
+      pendingApprovals: [
+        {
+          approval_id: "apr-1",
+          run_id: "review_flow-1234abcd",
+          tool_name: "file_write",
+          call_id: "call-1",
+          step_name: "apply_patch",
+          arguments: { path: "src/app.py", content: "secret=[REDACTED]" },
+          arguments_truncated: true,
+          truncated_keys: ["content"],
+          created_at: "2026-01-01T00:00:00Z",
+          expires_at: "2099-01-01T00:30:00Z",
+        },
+        {
+          approval_id: "apr-2",
+          run_id: "review_flow-1234abcd",
+          tool_name: "shell_exec",
+          call_id: "call-2",
+          step_name: "apply_patch",
+          arguments: { command: "pytest" },
+          arguments_truncated: false,
+          truncated_keys: [],
+          created_at: "2026-01-01T00:00:01Z",
+          expires_at: "2099-01-01T00:30:00Z",
+        },
+      ],
+      resolvedApproval: null,
+      submittingApprovalId: null,
+      decideApproval,
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage();
+
+    const gate = screen.getByTestId("approval-gate");
+    expect(gate).toBeInTheDocument();
+    expect(gate).toHaveAttribute("data-state", "waiting");
+    expect(within(gate).getByText("file_write")).toBeInTheDocument();
+    expect(within(gate).getByTestId("approval-badge")).toHaveTextContent(
+      /1 of 2 pending/
+    );
+    expect(within(gate).getByTestId("approval-arguments")).toHaveTextContent(
+      "secret=[REDACTED]"
+    );
+    expect(
+      within(gate).getByTestId("approval-truncation-warning")
+    ).toHaveTextContent(/content/);
+    expect(screen.getByText("Needs approval")).toBeInTheDocument();
+
+    fireEvent.click(within(gate).getByTestId("approval-approve-btn"));
+    expect(decideApproval).toHaveBeenCalledWith("apr-1", "approved");
+
+    fireEvent.click(within(gate).getByTestId("approval-deny-btn"));
+    expect(decideApproval).toHaveBeenCalledWith("apr-1", "denied");
+  });
+
+  it("renders collapsed resolved approval state after a denial", () => {
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map([["apply_patch", { status: "running", needsApproval: false }]]),
+      events: [],
+      evaluation: null,
+      pendingApprovals: [],
+      resolvedApproval: { toolName: "shell_exec", state: "denied" },
+      submittingApprovalId: null,
+      decideApproval: vi.fn(),
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage();
+
+    const gate = screen.getByTestId("approval-gate");
+    expect(gate).toHaveAttribute("data-state", "denied");
+    expect(gate).toHaveTextContent(/Denied/);
+    expect(gate).toHaveTextContent(/shell_exec/);
+    expect(gate).toHaveTextContent(/did not run/);
+  });
 });

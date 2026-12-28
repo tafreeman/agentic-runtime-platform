@@ -22,6 +22,7 @@ import TokenCounter from "../components/live/TokenCounter";
 import StatusBadge from "../components/common/StatusBadge";
 import Scoreline from "../components/common/Scoreline";
 import TierMark from "../components/common/TierMark";
+import { ApprovalGate } from "../components/el/ApprovalGate";
 import BTopBar from "../components/layout/BTopBar";
 import InlineError from "../components/states/InlineError";
 import NoData from "../components/states/NoData";
@@ -156,9 +157,14 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
     reconnectAttempt,
     maxReconnectAttempts,
     reconnect,
+    pendingApprovals = [],
+    resolvedApproval = null,
+    submittingApprovalId = null,
+    decideApproval,
   } = useWorkflowStream(
     runId ?? null
   );
+  const activeApproval = pendingApprovals[0] ?? null;
 
   const workflowName = events.find((e) => e.type === "workflow_start");
   const inferredName = useMemo(() => inferWorkflowName(runId), [runId]);
@@ -317,8 +323,41 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
       {/* Content — editorial two-column live layout */}
       <div className="flex-1 overflow-y-auto bg-el-canvas p-[18px]">
         <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-[1.62fr_1fr]">
-          {/* Left column: run header + DAG, then stat tiles */}
+          {/* Left column: approval gate (when waiting), run header + DAG, then stat tiles */}
           <div className="flex min-w-0 flex-col gap-[14px]">
+            {activeApproval ? (
+              <ApprovalGate
+                as="h2"
+                toolName={activeApproval.tool_name}
+                maskedArguments={activeApproval.arguments}
+                argumentsTruncated={activeApproval.arguments_truncated}
+                truncatedKeys={activeApproval.truncated_keys}
+                pendingCount={pendingApprovals.length}
+                expiresAt={activeApproval.expires_at}
+                stepName={activeApproval.step_name}
+                state={
+                  submittingApprovalId === activeApproval.approval_id
+                    ? "approving"
+                    : "waiting"
+                }
+                onApprove={() => {
+                  void decideApproval?.(activeApproval.approval_id, "approved");
+                }}
+                onDeny={() => {
+                  void decideApproval?.(activeApproval.approval_id, "denied");
+                }}
+              />
+            ) : resolvedApproval ? (
+              <ApprovalGate
+                as="h2"
+                toolName={resolvedApproval.toolName}
+                state={resolvedApproval.state}
+                autoFocus={false}
+                onApprove={() => {}}
+                onDeny={() => {}}
+              />
+            ) : null}
+
             <div className={`${CARD_CLASS} p-[16px_18px]`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -495,7 +534,9 @@ function ActiveStepCard({
       <div className="flex items-center justify-between gap-2">
         <h2 className={PANEL_HEADING_CLASS}>Active step</h2>
         {step ? (
-          <StatusBadge status={step.status} />
+          <StatusBadge
+            status={step.needsApproval ? "needs_approval" : step.status}
+          />
         ) : (
           <span className="text-xs text-el-muted">Idle</span>
         )}

@@ -27,6 +27,7 @@ from pydantic import ValidationError
 
 from ...contracts import StepStatus
 from ...core.tenant import TenantContext, get_tenant_context
+from ...governance.approval import ApprovalDecision, get_approval_provider
 from ...models.model_utils import resolve_model_override
 from ...ui_settings import ModelPack
 from ...utils.path_safety import is_within_base
@@ -40,7 +41,12 @@ except ImportError:
     _LANGCHAIN_AVAILABLE = False
 from ...workflows.run_logger import RunLogger, run_record_to_workflow_result
 from .. import websocket
+from ..approval_queue import ApprovalQueue
 from ..models import (
+    ApprovalDecisionRequest,
+    ApprovalDecisionResponse,
+    ApprovalListResponse,
+    PendingApprovalItem,
     ResumePlanRoute,
     ResumePlanStep,
     RunCancelResponse,
@@ -1306,6 +1312,10 @@ async def cancel_run(
 
     cancel_result = run_registry.cancel(run_id, tenant.tenant_id)
     if cancel_result == "accepted":
+        # A waiting LangGraph step holds a worker thread until it gets an answer.
+        queue = _get_active_approval_queue(request)
+        if queue is not None:
+            queue.deny_run(run_id)
         await audit_request_event(
             request,
             "workflow.run_cancelled",
@@ -1383,4 +1393,154 @@ async def cancel_run(
     raise HTTPException(
         status_code=409,
         detail=f"Run '{run_id}' already finished with status '{persisted_status}'",
+    )
+
+
+def _get_active_approval_queue(request: Request) -> ApprovalQueue | None:
+    """Resolve the active ApprovalQueue from app.state or the global provider."""
+    app_state = getattr(getattr(request, "app", None), "state", None)
+    queue = getattr(app_state, "approval_queue", None)
+    if isinstance(queue, ApprovalQueue):
+        return queue
+    provider = get_approval_provider()
+    if isinstance(provider, ApprovalQueue):
+        return provider
+    return None
+
+
+def _ensure_run_accessible_no_pool(run_id: str, tenant: TenantContext) -> None:
+    """Verify *tenant* owns *run_id* without using the shared worker thread pool.
+
+    Approval routes must never block on ``asyncio.to_thread`` because waiting
+    LangGraph steps can occupy the default thread pool (ADR-067).
+    """
+    owner = websocket.manager._run_tenants.get(run_id)
+    if owner is not None:
+        if owner != tenant.tenant_id:
+            raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+        return
+    # Not an active in-memory run: check persisted run records for this tenant.
+    tenant_logger = _tenant_run_logger(tenant)
+    if tenant_logger.resolve_run_path(run_id) is None:
+        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+
+
+def _approval_caller_actor(request: Request, tenant: TenantContext) -> dict[str, Any]:
+    """Identify the caller for approval decision audit records.
+
+    OIDC-authenticated callers carry a concrete subject; shared API key callers
+    record that the API key was used (ADR-067).
+    """
+    if tenant.actor_subject:
+        return {
+            "type": "oidc_user",
+            "subject": tenant.actor_subject,
+            "auth_method": "oidc",
+        }
+    headers = getattr(request, "headers", None)
+    has_key = bool(
+        headers is not None
+        and (headers.get("authorization") or headers.get("x-api-key"))
+    )
+    if has_key:
+        return {"type": "api_key", "auth_method": "api_key"}
+    return {"type": "anonymous", "auth_method": "none"}
+
+
+@router.get(
+    "/runs/{run_id}/approvals",
+    response_model=ApprovalListResponse,
+    responses={404: {"description": "Run not found"}},
+)
+async def list_run_approvals(
+    request: Request,
+    run_id: str,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> ApprovalListResponse:
+    """List pending tool-call approval requests for a live workflow run."""
+    _ensure_run_accessible_no_pool(run_id, tenant)
+    queue = _get_active_approval_queue(request)
+    items = queue.list_pending(run_id) if queue is not None else []
+    return ApprovalListResponse(
+        run_id=run_id,
+        approvals=[PendingApprovalItem.model_validate(item) for item in items],
+    )
+
+
+@router.post(
+    "/runs/{run_id}/approvals/{approval_id}",
+    response_model=ApprovalDecisionResponse,
+    responses={
+        404: {"description": "Run or approval request not found"},
+        409: {"description": "Approval request already decided or timed out"},
+    },
+)
+async def decide_run_approval(
+    request: Request,
+    run_id: str,
+    approval_id: str,
+    body: ApprovalDecisionRequest,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> ApprovalDecisionResponse:
+    """Approve or deny a waiting tool call for a live workflow run."""
+    _ensure_run_accessible_no_pool(run_id, tenant)
+    queue = _get_active_approval_queue(request)
+    if queue is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Approval request not found: {approval_id}",
+        )
+
+    decision_enum = ApprovalDecision(body.decision)
+    result = queue.decide(run_id, approval_id, decision_enum)
+
+    if result.status == "not_found":
+        raise HTTPException(
+            status_code=404,
+            detail=f"Approval request not found: {approval_id}",
+        )
+
+    if result.status == "conflict":
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": (
+                    f"Approval request {approval_id} is no longer pending "
+                    f"(resolved as {result.reason})."
+                ),
+                "approval_id": approval_id,
+                "status": result.reason,
+                "tool_name": result.tool_name,
+            },
+        )
+
+    from ..audit_log import audit_request_event
+
+    await audit_request_event(
+        request,
+        "approval.decided",
+        outcome="success" if decision_enum is ApprovalDecision.APPROVED else "denied",
+        actor=_approval_caller_actor(request, tenant),
+        target={
+            "type": "tool.approval",
+            "approval_id": approval_id,
+            "tool_name": result.tool_name,
+            "step_name": result.step_name,
+        },
+        run_id=run_id,
+        tenant_id=tenant.tenant_id,
+        metadata={
+            "decision": body.decision,
+            "tool_name": result.tool_name,
+            "step_name": result.step_name,
+            "tenant_source": tenant.source,
+        },
+    )
+
+    return ApprovalDecisionResponse(
+        approval_id=approval_id,
+        run_id=run_id,
+        tool_name=result.tool_name,
+        step_name=result.step_name,
+        decision=body.decision,
     )

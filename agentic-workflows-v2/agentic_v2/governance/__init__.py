@@ -14,6 +14,7 @@ Exposes:
 from __future__ import annotations
 
 from .approval import (
+    ApprovalContext,
     ApprovalDecision,
     ApprovalProvider,
     ApprovalRequest,
@@ -21,7 +22,9 @@ from .approval import (
     AutoDenyProvider,
     CallbackApprovalProvider,
     PolicyApprovalProvider,
+    approval_context,
     evaluate_tool_approval,
+    get_approval_context,
     get_approval_provider,
     resolve_required_tool_names,
     set_approval_provider,
@@ -37,6 +40,7 @@ from .escalation import (
 )
 
 __all__ = [
+    "ApprovalContext",
     "ApprovalDecision",
     "ApprovalProvider",
     "ApprovalRequest",
@@ -44,7 +48,9 @@ __all__ = [
     "AutoDenyProvider",
     "CallbackApprovalProvider",
     "PolicyApprovalProvider",
+    "approval_context",
     "evaluate_tool_approval",
+    "get_approval_context",
     "get_approval_provider",
     "resolve_required_tool_names",
     "set_approval_provider",

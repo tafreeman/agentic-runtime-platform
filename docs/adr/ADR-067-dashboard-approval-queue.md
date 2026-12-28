@@ -1,6 +1,6 @@
 # ADR-067: Approve or Deny a Waiting Tool Call in the Dashboard
 
-**Status:** Proposed
+**Status:** Accepted
 
 - **Date:** 2026-12-27
 - **Related:** ADR-014 (event wire format), ADR-022 (tenant isolation),
@@ -49,7 +49,7 @@ scripts run against main on 2026-12-27.
 6. **A run lives only in memory.** The server saves the run record at the end, so
    a restart already loses any run in progress.
 
-## Decision (proposed)
+## Decision
 
 **The waiting tool call holds its place in memory, and a decision from the
 dashboard releases it.** The run is not saved to disk and restarted.
@@ -80,7 +80,7 @@ dashboard releases it.** The run is not saved to disk and restarted.
   default), the call is denied. The time spent waiting still counts toward a
   step's own timeout, as in ADR-041. The page shows the approval deadline.
 - When the server stops, open requests are denied. The run is lost, as it is
-  today.
+  today. When a person stops a run, its open requests are denied too.
 
 ### Routes
 
@@ -143,9 +143,7 @@ worked out from the events, so there is no new step status.
 
 ## Delivery
 
-One concern per pull request, each with tests that fail first. Steps 1 and
-2 change no behavior, step 3 adds the opt-in queue, and the dashboard changes in
-step 5.
+The six steps below shipped together in pull request #650.
 
 | # | Pull request | Contains | Needs |
 |---|---|---|---|

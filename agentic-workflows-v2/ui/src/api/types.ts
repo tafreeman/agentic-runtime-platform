@@ -345,6 +345,35 @@ export interface AgentInfo {
   tier: string;
 }
 
+/** One waiting tool-call approval request returned by GET /api/runs/{run_id}/approvals. */
+export interface PendingApproval {
+  approval_id: string;
+  run_id: string;
+  tool_name: string;
+  call_id: string;
+  step_name?: string | null;
+  arguments: Record<string, unknown>;
+  arguments_truncated: boolean;
+  truncated_keys: string[];
+  created_at: string;
+  expires_at?: string | null;
+}
+
+export interface ApprovalListResponse {
+  run_id: string;
+  approvals: PendingApproval[];
+}
+
+export type ApprovalDecisionKind = "approved" | "denied";
+
+export interface ApprovalDecisionResponse {
+  approval_id: string;
+  run_id: string;
+  tool_name?: string | null;
+  step_name?: string | null;
+  decision: ApprovalDecisionKind;
+}
+
 // ---------------------------------------------------------------------------
 // Epic 6 — Evaluation detail types
 // ---------------------------------------------------------------------------

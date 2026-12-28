@@ -17,12 +17,14 @@ from fastapi import FastAPI
 
 from ..adapters import get_registry
 from ..core.errors import ConfigurationError
+from ..governance.approval import get_approval_provider, set_approval_provider
 from ..install_hints import LANGCHAIN_INSTALL_HINT
 from ..integrations.metrics import is_metrics_enabled, shutdown_metrics
 from ..integrations.otel import is_tracing_enabled, shutdown_tracing
 from ..models import SmartModelRouter, get_smart_router, set_smart_router
 from ..settings import Settings, get_settings
 from . import websocket
+from .approval_queue import ApprovalQueue
 from .audit_log import AuditLogger, NullAuditStore, build_audit_logger
 from .auth import _get_api_key
 from .middleware.rate_limit import (
@@ -321,8 +323,38 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.exception("Audit logger initialization failed: %s", exc)
         app.state.audit_logger = AuditLogger(NullAuditStore(), enabled=False)
 
+    # Opt-in interactive approval queue (ADR-067). Off by default so unattended
+    # runs preserve fail-closed behavior.
+    app.state.approval_queue = None
+    if settings.agentic_approval_queue:
+        if not _get_api_key() and not settings.agentic_oidc_enabled:
+            logger.warning(
+                "AGENTIC_APPROVAL_QUEUE=1 is enabled without API key or OIDC "
+                "authentication — anyone who can reach the server can approve "
+                "or deny gated tool calls. Set AGENTIC_API_KEY or enable "
+                "AGENTIC_OIDC_ENABLED."
+            )
+        approval_queue = ApprovalQueue(
+            loop=asyncio.get_running_loop(),
+            max_pending=settings.agentic_approval_max_pending,
+        )
+        app.state.approval_queue = approval_queue
+        set_approval_provider(approval_queue)
+        logger.info(
+            "ApprovalQueue registered as active ApprovalProvider "
+            "(max_pending=%d, timeout=%ss)",
+            approval_queue.max_pending,
+            settings.agentic_approval_timeout_seconds,
+        )
+
     yield
     logger.info("Shutting down Agentic Workflows V2 Server")
+    active_approval_queue = getattr(app.state, "approval_queue", None)
+    if isinstance(active_approval_queue, ApprovalQueue):
+        active_approval_queue.shutdown()
+        if get_approval_provider() is active_approval_queue:
+            set_approval_provider(None)
+        app.state.approval_queue = None
     # Cancel and drain active workflow runs before tearing down audit logging,
     # smart router, MCP servers, and telemetry.
     await run_registry.cancel_all()

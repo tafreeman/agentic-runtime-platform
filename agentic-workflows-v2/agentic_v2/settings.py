@@ -302,6 +302,66 @@ class Settings(BaseSettings):
         ),
     )
 
+    agentic_approval_queue: bool = Field(
+        default=False,
+        description=(
+            "Opt-in in-memory per-run approval queue (ADR-067). When TRUE, the "
+            "FastAPI server registers ApprovalQueue as the process-wide "
+            "ApprovalProvider at startup so developers can approve or deny "
+            "gated tool calls from the dashboard. DEFAULT OFF so unattended "
+            "runs keep fail-closed behavior and do not wait for human input."
+        ),
+    )
+    agentic_approval_max_pending: int | None = Field(
+        default=None,
+        description=(
+            "Maximum number of pending tool approval requests held concurrently "
+            "in ApprovalQueue. When unset (default, None), defaults to half of "
+            "the default ThreadPoolExecutor size so waiting LangGraph steps "
+            "cannot starve the worker pool. Non-positive or unparseable values "
+            "fall back to None (the default cap) with a logged warning."
+        ),
+    )
+
+    @field_validator("agentic_approval_queue", mode="before")
+    @classmethod
+    def _coerce_approval_queue_flag(cls, v: Any) -> bool:
+        """Normalise ``AGENTIC_APPROVAL_QUEUE`` (default False)."""
+        return _coerce_env_flag(v, var_name="AGENTIC_APPROVAL_QUEUE")
+
+    @field_validator("agentic_approval_max_pending", mode="before")
+    @classmethod
+    def _coerce_approval_max_pending(cls, v: Any) -> int | None:
+        """Normalise ``AGENTIC_APPROVAL_MAX_PENDING``, failing safe to None."""
+        if v is None:
+            return None
+        if isinstance(v, str) and not v.strip():
+            return None
+        if isinstance(v, bool):
+            logger.warning(
+                "AGENTIC_APPROVAL_MAX_PENDING=%r is a boolean, not a positive "
+                "integer; using default cap.",
+                v,
+            )
+            return None
+        try:
+            cap = int(str(v).strip())
+        except (TypeError, ValueError):
+            logger.warning(
+                "AGENTIC_APPROVAL_MAX_PENDING=%r is not a valid integer; "
+                "using default cap.",
+                v,
+            )
+            return None
+        if cap <= 0:
+            logger.warning(
+                "AGENTIC_APPROVAL_MAX_PENDING=%s must be a positive integer; "
+                "using default cap.",
+                cap,
+            )
+            return None
+        return cap
+
     @field_validator("agentic_approval_timeout_seconds", mode="after")
     @classmethod
     def _finite_approval_timeout(cls, v: float) -> float:

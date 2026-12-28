@@ -53,6 +53,7 @@ import yaml
 from ..contracts import StepResult, StepStatus, WorkflowResult
 from ..core.tenant import DEFAULT_TENANT_ID
 from ..engine.llm_placeholder import mark_degraded
+from ..governance.approval import approval_context
 from ..install_hints import LANGCHAIN_MISSING_MESSAGE
 from ..langchain.config import load_workflow_config
 from ..langchain.dependencies import (
@@ -755,7 +756,10 @@ async def _execute_run(
             "timestamp": datetime.now(UTC).isoformat(),
         },
     )
-    with model_pack_routing(model_pack):
+    with (
+        model_pack_routing(model_pack),
+        approval_context(run_id=run_id, tenant_id=tenant_id),
+    ):
         # Pack tier chains are read at graph-compile time, so a run with
         # an active pack must bypass the shared compiled-graph cache
         # (same rule as model_override): the pack-blind cache is neither
@@ -1341,7 +1345,10 @@ async def _resume_and_log(
                 "timestamp": datetime.now(UTC).isoformat(),
             },
         )
-        with model_pack_routing(model_pack):
+        with (
+            model_pack_routing(model_pack),
+            approval_context(run_id=run_id, tenant_id=tenant_id),
+        ):
             result = await _stream_and_resume(
                 workflow_name,
                 run_id,
