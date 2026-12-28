@@ -1,16 +1,8 @@
 # Node configuration overlay status
 
-Live per-step model and generation-parameter editing during a running workflow
-is not an active runtime feature. Use one of the
-[supported alternatives](#supported-alternatives) to change a step's model
-today.
-
-## Status
-
-An earlier unfinished frontend prototype (`NodeConfigOverlay` and
-`useNodeConfigUpdate`) that attempted to send `node_config_update` JSON
-messages over the execution WebSocket was never wired into the live page or DAG
-components and has been removed from the UI codebase.
+You can't change a step's model or generation settings while a run is in
+progress. Use one of the [supported alternatives](#supported-alternatives) to
+change a step's model before the run starts.
 
 ## What is missing
 
@@ -19,7 +11,7 @@ keep the connection open. It does not parse `node_config_update`, validate a
 configuration, send an acknowledgement, or store an override.
 
 `WorkflowState` in `agentic_v2/langchain/state.py` has no node-override field,
-and graph execution does not read live updates. As a result, sending the prototype
+and graph execution does not read live updates. As a result, sending that
 message has no effect on a running step or retry, and no override history is written
 to run metadata.
 
