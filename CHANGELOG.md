@@ -19,6 +19,8 @@ None of the three is on PyPI.
   extras.
 - Every step output in a shipped workflow must meet a contract, and tools that
   read files stay inside `AGENTIC_FILE_BASE_DIR`.
+- The shell tools refuse a command with a path in front, and a program inside the
+  working folder, such as a repository's own virtual environment.
 - An environment reference in a workflow can no longer read a server secret.
 - A step input that reads an unknown step is rejected when the workflow loads.
 - Step scoring reports `unavailable` when nothing measured the step, instead of
@@ -35,12 +37,15 @@ None of the three is on PyPI.
   (`AGENTIC_MAX_COST_LANE`), and Mistral, DigitalOcean and Claude subscription
   support.
 - **Dashboard:** the Evidence Ledger design, named model packs, and a chat
-  playground that takes images.
+  playground that takes images. A setting changes the keyboard shortcuts or turns
+  them off, and screen readers get better labels and status messages.
 - **Server:** sign-in through an OIDC provider, separate data for each tenant, an
   audit log, rate limits and a Prometheus metrics endpoint.
 - **MCP:** the client speaks the 2026-07-28 revision and streamable HTTP, and
   still works with older servers. A workflow step can call MCP tools, and every
   call waits for the approval gate.
+- **Tracing:** workflow and agent spans carry the standard OpenTelemetry
+  `gen_ai.*` names.
 - **Records:** opt-in recording of every tool call.
 - **Proof:** a Lean model of the native scheduler, replayed against the engine.
 
@@ -52,6 +57,8 @@ None of the three is on PyPI.
 - **LangGraph:** a step that waits on several others runs once, after all of
   them. A failed stream no longer runs the workflow a second time.
 - **MCP:** the client connects to servers that follow the specification.
+- **Server:** the dataset and run lists are cached, and reading them no longer
+  holds up other requests.
 - **Models:** retired NVIDIA, GitHub and OpenAI model names are replaced.
 
 ### Security
@@ -62,6 +69,8 @@ None of the three is on PyPI.
   could hide a high one.
 - The SSRF guard blocks shared address space and private addresses wrapped in
   6to4.
+- A failed agent's error message stays off its trace span unless
+  `AGENTIC_TRACE_SENSITIVE=1`.
 - Live run streams are limited to the tenant that owns the run.
 - A workflow's prompt file must sit inside the prompts folder.
 - The compose file publishes the backend on loopback only, and the Azure
