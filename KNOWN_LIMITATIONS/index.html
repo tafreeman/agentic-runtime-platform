@@ -3682,7 +3682,7 @@ request gets no secrets, so its live job only skips.</p>
 <li><strong>Upstream fix:</strong> Shared Redis store for <code>AuthThrottle</code> (not yet scheduled). See <a href="../adr/ADR-018-api-rate-limiting-and-auth-throttle/">ADR-018</a>.</li>
 </ul>
 <h3 id="43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet">4.3 Human approval gates are programmatic only (no UI pause/resume yet)<a class="headerlink" href="#43-human-approval-gates-are-programmatic-only-no-ui-pauseresume-yet" title="Permanent link">&para;</a></h3>
-<p>An injectable <code>ApprovalProvider</code> (<code>agentic_v2/governance/approval.py</code>) is consulted at <strong>both</strong> dispatch points before any high-impact tool runs, and the gate <strong>fails closed</strong>: a gated tool with no provider registered is denied, never executed. High-impact builtins (<code>shell</code>/<code>shell_exec</code>/<code>execute_python</code>, <code>file_write</code>/<code>file_delete</code>/<code>file_move</code>/<code>file_copy</code>/<code>directory_create</code>, <code>http</code>/<code>http_post</code>, <code>build_app</code>) are gated by default.</p>
+<p>An injectable <code>ApprovalProvider</code> (<code>agentic_v2/governance/approval.py</code>) is consulted at <strong>both</strong> dispatch points before any high-impact tool runs, and the gate <strong>fails closed</strong>: a gated tool with no provider registered is denied, never executed. High-impact builtins (<code>shell</code>/<code>shell_exec</code>/<code>execute_python</code>, <code>file_write</code>/<code>file_delete</code>/<code>file_move</code>/<code>file_copy</code>/<code>directory_create</code>, <code>http</code>/<code>http_post</code>, <code>build_app</code>) and all MCP tools are gated by default.</p>
 <p>What is <strong>not</strong> built yet is the UI-driven <em>pause-and-resume</em> flow: suspending a run, showing an approval prompt to an operator in the web UI, and resuming on their click.</p>
 <ul>
 <li><strong>Surface:</strong> <code>agentic_v2/governance/approval.py</code> (gate + providers), <code>agentic_v2/engine/tool_execution.py</code> and <code>agentic_v2/agents/base.py</code> (dispatch-point wiring), <code>agentic_v2/contracts/events.py</code> (<code>approval_required</code> / <code>approval_decision</code> events).</li>
@@ -3773,7 +3773,7 @@ exist.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 00:05:02 UTC">December 28, 2026</span>
   </span>
 
     
