@@ -2,9 +2,7 @@
  * Evidence Ledger design tokens.
  *
  * Canonical values are RGB triplets so Tailwind opacity modifiers continue to
- * work. The legacy `b-*` variables are temporary strangler-fig aliases: a
- * route becomes Evidence Ledger immediately while its JSX migrates away from
- * Direction B utilities. New code must use `el-*` or shadcn semantic tokens.
+ * work. New code must use `el-*` or shadcn semantic tokens.
  *
  * Source of truth for the palette is docs/ui/design-system (tokens.json). Where
  * a design-system value fails the contrast guard it is nudged in lightness only
@@ -304,39 +302,6 @@
   --el-graph-edge-label-ink: var(--el-ink-secondary);      /* was #c6c6c6 */
   --el-graph-edge-kickback-label-bg: var(--el-plum-soft);  /* was rgba(88,28,135,.75) */
   --el-graph-edge-kickback-label-ink: var(--el-plum);      /* was #be95ff */
-}
-
-:root,
-[data-theme="paper"],
-[data-theme="dark"] {
-  /* Direction B compatibility aliases for the route-by-route migration. */
-  --b-bg0: var(--el-canvas);
-  --b-bg1: var(--el-surface);
-  --b-bg2: var(--el-surface-subtle);
-  --b-bg3: var(--el-surface-hover);
-  --b-line: var(--el-divider);
-  --b-line-soft: var(--el-divider-soft);
-  --b-text: var(--el-ink);
-  --b-text-mid: var(--el-ink-secondary);
-  --b-text-dim: var(--el-ink-muted);
-  --b-text-faint: var(--el-ink-faint);
-  --b-clay: var(--el-accent);
-  --b-clay-soft: rgb(var(--el-accent-soft));
-  --b-teal: var(--el-success);
-  --b-green: var(--el-success);
-  --b-amber: var(--el-warning);
-  --b-blue: var(--el-info);
-  --b-red: var(--el-danger);
-  --b-purple: var(--el-plum);
-  --b-btn-primary-ink: rgb(var(--el-action-ink));
-  --b-scroll-thumb: var(--el-scroll-thumb);
-  --b-ink: rgb(var(--el-ink));
-  --b-glow: transparent;
-  --b-rad-lg: var(--el-radius-lg);
-  --b-rad-sm: var(--el-radius-md);
-  --b-bw: 1px;
-  --b-font-heading: var(--el-font-display);
-  --b-font-mono: var(--el-font-mono);
 }
 
 * {

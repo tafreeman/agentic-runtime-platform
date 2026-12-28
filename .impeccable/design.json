@@ -159,7 +159,7 @@
       },
       {
         "name": "The Triplet Rule",
-        "body": "Define colors as RGB triplets under --el-*; never use legacy --b-* aliases in new code.",
+        "body": "Define colors as RGB triplets under --el-*.",
         "section": "colors"
       },
       {
@@ -197,7 +197,6 @@
       "Do use focus-ring on custom controls."
     ],
     "donts": [
-      "Don't add new code against the legacy --b-* aliases.",
       "Don't use pure #fff/#000 or drop shadows on panels.",
       "Don't convey status by color alone; pair with a label or icon.",
       "Don't use KPI card mosaics.",
