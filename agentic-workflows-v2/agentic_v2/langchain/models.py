@@ -92,8 +92,10 @@ from .model_builders import (
 from .model_utils import (
     PROVIDER_ENV_KEYS,
     dedupe_keep_order,
+    is_model_available,
     is_provider_available,
     is_retryable_model_error,
+    lacks_ollama_cloud_key,
     probe_available_providers,
     provider_prefix,
     resolve_model_override,
@@ -201,13 +203,12 @@ def probe_and_update_tier_defaults(
     # never chosen as a default. No-op in no-LLM mode and for unkeyed providers.
     drift = detect_registry_drift(cloud_listing=cloud_listing)
 
-    from ..models.model_registry import is_quarantined, provider_for
+    from ..models.model_registry import is_quarantined
 
     resolved: dict[int, str] = {}
     for tier, chain in _TIER_FALLBACK_CHAINS.items():
         for model_id in chain:
-            p = provider_for(model_id)
-            if is_provider_available(p) and not is_quarantined(model_id):
+            if is_model_available(model_id) and not is_quarantined(model_id):
                 resolved[tier] = model_id
                 break
         else:
@@ -511,7 +512,7 @@ def enumerate_known_models(
             "id": model_id,
             "provider": provider_prefix(model_id),
             "tier": tier,
-            "available": is_provider_available(provider_prefix(model_id)),
+            "available": is_model_available(model_id),
         }
         for model_id, tier in lowest_tier.items()
     ]
@@ -537,7 +538,8 @@ def _make_env_health_checker(
 
     def _env_health_checker(model_id: str) -> bool:
         p = provider_prefix(model_id)
-        return availability.get(p, is_provider_available(p))
+        available = availability.get(p, is_provider_available(p))
+        return available and not lacks_ollama_cloud_key(model_id)
 
     return _env_health_checker
 
@@ -843,14 +845,11 @@ def get_model_candidates_for_tier(
     from ..models.model_registry import (
         apply_cost_lane_ceiling,
         is_quarantined,
-        provider_for,
     )
 
     ordered_pinned = [m for m in ordered_pinned if not is_quarantined(m)]
     filtered_fallback = [
-        m
-        for m in ordered_fallback
-        if is_provider_available(provider_for(m)) and not is_quarantined(m)
+        m for m in ordered_fallback if is_model_available(m) and not is_quarantined(m)
     ]
     candidates = dedupe_keep_order(ordered_pinned + filtered_fallback)
 

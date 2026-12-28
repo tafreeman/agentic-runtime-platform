@@ -958,6 +958,13 @@ class TestRegistryDriftDetection:
     """
 
     @staticmethod
+    def _gemini_id() -> str:
+        """The Gemini model the registry lists in tier 2."""
+        from agentic_v2.models import model_registry as mr
+
+        return next(m for m in mr.tier_chain(2) if m.startswith("gemini:"))
+
+    @staticmethod
     def _patch_cloud(monkeypatch: pytest.MonkeyPatch, ids: list[str]) -> None:
         from agentic_v2.models.cloud_discovery import CloudModelInfo
 
@@ -981,7 +988,7 @@ class TestRegistryDriftDetection:
         # live gemini listing that no longer includes the registry's gemini ids
         self._patch_cloud(monkeypatch, ["gemini:gemini-3-pro"])
 
-        retired = mr.tier_chain(2)[0]
+        retired = self._gemini_id()
         with caplog.at_level(logging.WARNING, logger="agentic_v2.langchain.models"):
             report = lcm.detect_registry_drift()
 
@@ -1100,7 +1107,7 @@ class TestRegistryDriftDetection:
 
         monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
         self._patch_cloud(monkeypatch, ["gemini:gemini-3-pro"])
-        retired = mr.tier_chain(2)[0]
+        retired = self._gemini_id()
         r1 = lcm.detect_registry_drift()
         assert retired in r1.quarantined
 
@@ -1119,7 +1126,7 @@ class TestRegistryDriftDetection:
 
         monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
         self._patch_cloud(monkeypatch, ["gemini:gemini-3-pro"])
-        retired = mr.tier_chain(2)[0]
+        retired = self._gemini_id()
         lcm.detect_registry_drift()
         assert mr.is_quarantined(retired)
 
@@ -1362,6 +1369,65 @@ class TestBuildOllamaModelRouting:
         expected = {"headers": {"Authorization": "Bearer test-key"}}
         assert model.client_kwargs == expected
         assert model.async_client_kwargs == expected
+
+    @pytest.mark.parametrize(
+        ("local_names", "sent_name"),
+        [
+            (frozenset(), "some-model:1214"),
+            (frozenset({"some-model:1214-cloud"}), "some-model:1214-cloud"),
+        ],
+    )
+    def test_dated_cloud_tag_drops_its_suffix_only_on_ollama_com(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        local_names: frozenset[str],
+        sent_name: str,
+    ) -> None:
+        """``x:tag-cloud`` is the daemon's name; ollama.com lists it as ``x:tag``."""
+        from agentic_v2.langchain.model_builders import build_ollama_model
+
+        monkeypatch.setenv("OLLAMA_API_KEY", "test-key")
+        self._patch_local_names(monkeypatch, local_names)
+        assert build_ollama_model("some-model:1214-cloud", 0.0).model == sent_name
+
+
+class TestOllamaCloudChainEntries:
+    """An Ollama Cloud entry in a tier chain needs OLLAMA_API_KEY, like any other
+    hosted model.
+
+    Without the key it is skipped instead of failing first.
+    """
+
+    _CLOUD = "ollama:some-model:1214-cloud"
+
+    @pytest.mark.parametrize("key", ["", "test-key"])
+    def test_candidates_include_it_only_with_a_key(
+        self, monkeypatch: pytest.MonkeyPatch, key: str
+    ) -> None:
+        from agentic_v2.langchain import models as lc_models
+
+        monkeypatch.setenv("OLLAMA_API_KEY", key)
+        monkeypatch.delenv("AGENTIC_MODEL_TIER_2", raising=False)
+        local = "ollama:some-local-model:8b"
+        monkeypatch.setitem(lc_models._TIER_FALLBACK_CHAINS, 2, (self._CLOUD, local))
+        monkeypatch.setitem(lc_models._TIER_DEFAULTS, 2, local)
+
+        candidates = lc_models.get_model_candidates_for_tier(2)
+
+        assert (self._CLOUD in candidates) is bool(key)
+        assert local in candidates
+
+    @pytest.mark.parametrize("key", ["", "test-key"])
+    def test_native_health_check_passes_it_only_with_a_key(
+        self, monkeypatch: pytest.MonkeyPatch, key: str
+    ) -> None:
+        from agentic_v2.langchain.models import _make_env_health_checker
+
+        monkeypatch.setenv("OLLAMA_API_KEY", key)
+        is_healthy = _make_env_health_checker({"ollama": True})
+
+        assert is_healthy(self._CLOUD) is bool(key)
+        assert is_healthy("ollama:some-local-model:8b") is True
 
 
 class TestOnnxPrefixRouting:

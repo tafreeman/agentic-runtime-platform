@@ -10,8 +10,10 @@ from __future__ import annotations
 from ..models.model_utils import (
     PROVIDER_ENV_KEYS,
     dedupe_keep_order,
+    is_model_available,
     is_provider_available,
     is_retryable_model_error,
+    lacks_ollama_cloud_key,
     probe_available_providers,
     provider_prefix,
     resolve_model_override,
@@ -20,8 +22,10 @@ from ..models.model_utils import (
 __all__ = [
     "PROVIDER_ENV_KEYS",
     "dedupe_keep_order",
+    "is_model_available",
     "is_provider_available",
     "is_retryable_model_error",
+    "lacks_ollama_cloud_key",
     "probe_available_providers",
     "provider_prefix",
     "resolve_model_override",

@@ -826,6 +826,7 @@ def build_ollama_model(model_name: str, temperature: float) -> Any:
         DEFAULT_LOCAL_HOST,
         ENV_API_KEY,
         ENV_BASE_URL,
+        direct_api_name,
         is_served_locally,
         ollama_think_setting,
     )
@@ -835,6 +836,7 @@ def build_ollama_model(model_name: str, temperature: float) -> Any:
     api_key = os.environ.get(ENV_API_KEY)
     if api_key and not is_served_locally(model_name):
         base_url = CLOUD_HOST
+        model_name = direct_api_name(model_name)
         client_kwargs = {"headers": {"Authorization": f"Bearer {api_key}"}}
         logger.debug("Using Ollama cloud: %s at %s", model_name, base_url)
     else:

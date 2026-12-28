@@ -115,3 +115,18 @@ registry chain), which the LangChain engine already did, so a deployment can
 pin the native engine to a model too. `SmartModelRouter.get_model_for_tier`
 selects an eligible pin before applying its health ranking, and the probe
 asks the daemon at the backend's own `base_url` (the tags cache is per URL).
+
+## Amendment (2026-12-28): Ollama Cloud in the tier chains
+
+Tiers 2 to 4 now try `ollama:deepseek-v4.1-flash:1214-cloud` first. Two rules
+came with it:
+
+- **An Ollama Cloud entry in a chain needs `OLLAMA_API_KEY`.** The `ollama`
+  provider counts as available without a key, because it also serves local
+  models. A `:cloud` or `-cloud` id in a chain is now skipped when the key is
+  unset, like any other hosted model. A machine signed in with `ollama signin`
+  and no key can still pin one with `AGENTIC_MODEL_TIER_{N}`.
+- **The `-cloud` suffix is dropped on direct calls.** The Ollama app and daemon
+  call the model `deepseek-v4.1-flash:1214-cloud`. ollama.com's API lists it
+  as `deepseek-v4.1-flash:1214`, so that is the name ARP sends there. A plain
+  `:cloud` tag works on both and is sent as it is.

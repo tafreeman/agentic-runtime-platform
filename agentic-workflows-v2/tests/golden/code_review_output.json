@@ -133,7 +133,7 @@
       "metadata": {
         "tokens_used": 2411
       },
-      "model_used": "gemini:gemini-helium",
+      "model_used": "ollama:deepseek-v4.1-flash:1214-cloud",
       "output_data": {
         "review": {
           "findings": [],
@@ -161,7 +161,7 @@
       "metadata": {
         "tokens_used": 637
       },
-      "model_used": "nvidia:z-ai/glm-5.3-flash",
+      "model_used": "gemini:gemini-helium",
       "output_data": {
         "summary": "Code looks correct."
       },
