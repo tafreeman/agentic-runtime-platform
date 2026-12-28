@@ -29,10 +29,11 @@ import hashlib
 import json
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import InitVar, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable, TypeVar, cast
+from typing import Any, TypeVar, cast
 
 logger = logging.getLogger(__name__)
 
@@ -164,7 +165,7 @@ class ExecutionContext:
     _masked: set[str] = field(default_factory=set)
 
     # Parent context (for scoping)
-    _parent: "ExecutionContext" | None = None
+    _parent: ExecutionContext | None = None
 
     # Event handlers
     _event_handlers: dict[str, list[EventHandler]] = field(default_factory=dict)
@@ -194,7 +195,7 @@ class ExecutionContext:
         if variables:
             self._variables = dict(variables)
 
-    def child(self, step_name: str | None = None) -> "ExecutionContext":
+    def child(self, step_name: str | None = None) -> ExecutionContext:
         """Create a child context with inherited variables.
 
         Child can read parent variables but writes are local.
@@ -212,7 +213,7 @@ class ExecutionContext:
             child_ctx.current_step = step_name
         return child_ctx
 
-    def fork_session(self, name: str) -> "ExecutionContext":
+    def fork_session(self, name: str) -> ExecutionContext:
         """Branch a divergent run off this shared baseline.
 
         Returns a child scope (see :meth:`child`) that reads this context's

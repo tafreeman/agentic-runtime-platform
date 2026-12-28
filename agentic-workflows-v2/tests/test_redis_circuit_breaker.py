@@ -71,7 +71,7 @@ async def _make_fake_store(
 
 
 async def _make_store_on_server(
-    fake_server: "fakeredis.FakeServer",
+    fake_server: fakeredis.FakeServer,
     prefix: str = "test:cb:",
     ttl_seconds: int = 3600,
 ) -> RedisCircuitBreakerStore:

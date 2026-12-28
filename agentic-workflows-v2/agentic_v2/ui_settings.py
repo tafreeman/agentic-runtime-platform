@@ -22,11 +22,12 @@ import logging
 import os
 import re
 import tempfile
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterator, Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -253,7 +254,7 @@ class UiSettings(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def _validate_model_pack_refs(self) -> "UiSettings":
+    def _validate_model_pack_refs(self) -> UiSettings:
         keys = [(pack.id, pack.version) for pack in self.model_packs]
         if len(keys) != len(set(keys)):
             raise ValueError("Duplicate model pack id/version record.")

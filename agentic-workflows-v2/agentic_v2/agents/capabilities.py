@@ -28,9 +28,10 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, Callable, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +103,7 @@ class Capability:
     def __post_init__(self) -> None:
         self.proficiency = max(0.0, min(1.0, self.proficiency))
 
-    def meets_requirement(self, required: "Capability") -> bool:
+    def meets_requirement(self, required: Capability) -> bool:
         """Check if this capability meets a requirement."""
         if self.type != required.type:
             return False
@@ -148,14 +149,14 @@ class CapabilitySet:
         """List all capability types."""
         return list(self.capabilities.keys())
 
-    def meets_requirements(self, required: "CapabilitySet") -> bool:
+    def meets_requirements(self, required: CapabilitySet) -> bool:
         """Check if this set meets all requirements from another set."""
         for cap_type, req_cap in required.capabilities.items():
             if not self.has(cap_type, req_cap.proficiency):
                 return False
         return True
 
-    def missing_capabilities(self, required: "CapabilitySet") -> list[CapabilityType]:
+    def missing_capabilities(self, required: CapabilitySet) -> list[CapabilityType]:
         """Get list of missing capabilities."""
         missing = []
         for cap_type, req_cap in required.capabilities.items():
@@ -163,7 +164,7 @@ class CapabilitySet:
                 missing.append(cap_type)
         return missing
 
-    def score_match(self, required: "CapabilitySet") -> float:
+    def score_match(self, required: CapabilitySet) -> float:
         """Score how well this set matches requirements.
 
         Returns:
@@ -185,7 +186,7 @@ class CapabilitySet:
         return total_score / len(required.capabilities)
 
     @classmethod
-    def from_types(cls, *cap_types: CapabilityType) -> "CapabilitySet":
+    def from_types(cls, *cap_types: CapabilityType) -> CapabilitySet:
         """Create from capability types with default proficiency."""
         cap_set = cls()
         for cap_type in cap_types:
@@ -292,8 +293,8 @@ class OrchestrationMixin(CapabilityMixin):
         raise NotImplementedError("Subclass must implement decompose_task")
 
     async def select_agent(
-        self, task: dict[str, Any], available_agents: list["BaseAgent"]
-    ) -> "BaseAgent" | None:
+        self, task: dict[str, Any], available_agents: list[BaseAgent]
+    ) -> BaseAgent | None:
         """Select best agent for a task."""
         raise NotImplementedError("Subclass must implement select_agent")
 
@@ -356,7 +357,7 @@ def requires_capabilities(
     return decorator
 
 
-def get_agent_capabilities(agent: "BaseAgent") -> CapabilitySet:
+def get_agent_capabilities(agent: BaseAgent) -> CapabilitySet:
     """Aggregate capabilities from all :class:`CapabilityMixin` bases of an agent.
 
     Walks the agent's MRO and calls :meth:`CapabilityMixin.get_capabilities`

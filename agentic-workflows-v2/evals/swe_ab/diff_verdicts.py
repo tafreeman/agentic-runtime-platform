@@ -126,7 +126,7 @@ def diff_one_wave(
     conn: sqlite3.Connection,
     *,
     campaign_name: str,
-    wave_plan: "mr.WavePlan",
+    wave_plan: mr.WavePlan,
 ) -> WaveDiff | str:
     """Return a `WaveDiff`, or a `str` explaining why this wave was skipped (not a two-
     arm wave, or no report gave both arms a verdict on anything)."""

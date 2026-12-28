@@ -90,7 +90,7 @@ class BenchmarkConfig:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "BenchmarkConfig":
+    def from_dict(cls, data: dict[str, Any]) -> BenchmarkConfig:
         """Create from dictionary."""
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
 
@@ -100,7 +100,7 @@ class BenchmarkConfig:
             json.dump(self.to_dict(), f, indent=2)
 
     @classmethod
-    def load(cls, path: Path) -> "BenchmarkConfig":
+    def load(cls, path: Path) -> BenchmarkConfig:
         """Load configuration from JSON file."""
         with open(path, encoding="utf-8") as f:
             return cls.from_dict(json.load(f))

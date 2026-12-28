@@ -18,7 +18,7 @@ from __future__ import annotations
 import base64
 import binascii
 import re
-from typing import Annotated, Any, Literal, Self, Union, cast
+from typing import Annotated, Any, Literal, Self, cast
 
 from pydantic import (
     BaseModel,
@@ -85,7 +85,7 @@ class ChatImagePart(BaseModel):
 
 
 ChatContentPart = Annotated[
-    Union[ChatTextPart, ChatImagePart], Field(discriminator="type")
+    ChatTextPart | ChatImagePart, Field(discriminator="type")
 ]
 
 
@@ -138,7 +138,7 @@ class TierChatRequest(_ChatRequestBase):
     )
 
 
-ChatRequestValue = Union[ModelChatRequest, TierChatRequest]
+ChatRequestValue = ModelChatRequest | TierChatRequest
 
 
 class ChatRequest(RootModel[ChatRequestValue]):
@@ -256,13 +256,11 @@ class ChatErrorEvent(BaseModel):
 
 
 ChatStreamEvent = Annotated[
-    Union[
-        ChatRouteEvent,
-        ChatTokenEvent,
-        ChatMediaEvent,
-        ChatDoneEvent,
-        ChatErrorEvent,
-    ],
+    ChatRouteEvent
+    | ChatTokenEvent
+    | ChatMediaEvent
+    | ChatDoneEvent
+    | ChatErrorEvent,
     Field(discriminator="type"),
 ]
 

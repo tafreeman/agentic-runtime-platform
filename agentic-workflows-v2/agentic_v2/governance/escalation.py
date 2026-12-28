@@ -85,7 +85,7 @@ class HandoffSummary:
         subtask_id: str,
         attempted_agents: list[str],
         partial_results: dict[str, Any] | None = None,
-    ) -> "HandoffSummary":
+    ) -> HandoffSummary:
         """Build a handoff for a fully-exhausted fallback chain.
 
         ``failure_type`` is :attr:`FailureType.NO_AGENT_AVAILABLE` when no agent
