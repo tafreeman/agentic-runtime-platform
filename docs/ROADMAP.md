@@ -8,9 +8,9 @@ entry without a pull request is only an aspiration.
 
 > **Last verified against the repository:** 2026-12-26
 
-## Next release
+## Current release
 
-The next planned release is the `0.4.0-rc.1` platform bundle
+The current preview is the `0.4.0-rc.1` platform bundle
 (`release-manifest.toml`; see `CHANGELOG.md` under "0.4.0-rc.1").
 
 ## Partially implemented
