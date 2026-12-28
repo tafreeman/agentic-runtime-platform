@@ -264,7 +264,7 @@ Organize the product into:
 - **Observe:** Dashboard, Runs, Live execution;
 - **Build:** Workflows, Datasets;
 - **Evaluate:** Evaluations;
-- **Configure:** Model Router.
+- **Configure:** Model Router, Playground, Settings.
 
 The shell should be quiet, light, and persistent without framing the application in dark chrome.
 
@@ -276,9 +276,9 @@ Desktop shell targets:
 - active state: ink or orange rule, not a large colored capsule;
 - each destination is an icon plus a sentence-case label; no decorative section numbers (01, 02, …).
 
-Mobile uses a compact header and a Sheet/Drawer navigation. Do not compress the full desktop navigation into unreadable icons. The implemented shell shows four primary destinations in a bottom bar plus a labeled **More** item that opens a Sheet listing all seven destinations (44 px rows); every destination must be reachable on mobile.
+Mobile uses a compact header and a Sheet/Drawer navigation. Do not compress the full desktop navigation into unreadable icons. The implemented shell shows four primary destinations in a bottom bar plus a labeled **More** item that opens a Sheet listing all nine destinations (44 px rows); every destination must be reachable on mobile.
 
-Navigation has exactly seven destinations: Dashboard, Live execution, Runs, Model router, Evaluations, Workflows, Datasets. `/live` redirects to `/live/latest`; `/settings` is a legacy deep-link alias for `/models?tab=providers` and is not a separate navigation item. The palette shortcut hint is platform-aware (`⌘K` on Apple platforms, `Ctrl K` elsewhere).
+Navigation has nine destinations: Dashboard, Live execution, Runs, Workflows, Evaluations, Datasets, Model router, Playground, Settings. `/live` redirects to `/live/latest`. Settings holds one-time setup (providers and hardware), Model router holds routing (models, tiers, packs), and Playground holds chat tests. `/models?tab=providers`, `?tab=hardware`, and `?tab=playground` redirect to those pages so saved links keep working. The palette shortcut hint is platform-aware (`⌘K` on Apple platforms, `Ctrl K` elsewhere).
 
 ### 8.2 Page header
 

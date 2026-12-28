@@ -38,10 +38,10 @@ import contextvars
 import enum
 import inspect
 import logging
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 from uuid import uuid4
 
 from ..settings import get_settings
@@ -53,7 +53,7 @@ logger = logging.getLogger(__name__)
 _MAX_ARG_REPR_CHARS = 200
 
 
-class ApprovalDecision(str, enum.Enum):
+class ApprovalDecision(enum.StrEnum):
     """Outcome of an approval request."""
 
     APPROVED = "approved"

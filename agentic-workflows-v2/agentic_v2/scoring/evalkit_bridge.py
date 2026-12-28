@@ -45,7 +45,7 @@ def _require_evalkit() -> None:
         )
 
 
-def rubric_from_yaml_dict(rubric_data: dict[str, Any]) -> "Rubric":
+def rubric_from_yaml_dict(rubric_data: dict[str, Any]) -> Rubric:
     """Convert an ARP rubric-YAML dict into an evalkit :class:`Rubric`.
 
     ARP's rubric YAML (loaded via ``agentic_v2_eval.rubrics.load_rubric``,
@@ -181,7 +181,7 @@ def workflow_callable_target(
     run_workflow: Callable[..., Awaitable[object]],
     *,
     name: str = "arp-workflow",
-) -> "CallableTarget":
+) -> CallableTarget:
     """Wrap an ARP workflow-run coroutine as an evalkit :class:`CallableTarget`.
 
     Lets evalkit's ``EvalRunner`` drive an ARP workflow run as the system

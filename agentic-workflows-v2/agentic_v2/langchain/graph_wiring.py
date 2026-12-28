@@ -21,8 +21,9 @@ the helpers in the right order and returns a fully wired (uncompiled)
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Generator
 from datetime import UTC, datetime
-from typing import Any, Callable, Generator
+from typing import Any
 
 try:
     from langchain_core.messages import AIMessage
@@ -125,8 +126,8 @@ __all__ = [
 class _AwaitableStateUpdate(dict[str, Any]):
     """Dict update that also supports direct ``await node(state)`` tests."""
 
-    def __await__(self) -> Generator[Any, None, "_AwaitableStateUpdate"]:
-        async def _result() -> "_AwaitableStateUpdate":
+    def __await__(self) -> Generator[Any, None, _AwaitableStateUpdate]:
+        async def _result() -> _AwaitableStateUpdate:
             return self
 
         return _result().__await__()
@@ -312,7 +313,7 @@ def _build_failure_update(
     failure_message: str | None = None,
     failure_metadata: dict[str, Any] | None = None,
     lane_crossings: list[dict[str, Any]] | None = None,
-) -> "_AwaitableStateUpdate":
+) -> _AwaitableStateUpdate:
     """Record a failed step (all model attempts exhausted) and emit traces."""
     err_text = failure_message or "All model attempts failed"
     if attempt_errors and failure_message is None:
@@ -377,7 +378,7 @@ def _build_success_update(
     attempt_errors: list[dict[str, Any]],
     attempted_models: list[str],
     lane_crossings: list[dict[str, Any]] | None = None,
-) -> "_AwaitableStateUpdate":
+) -> _AwaitableStateUpdate:
     """Record a successful step, mapping outputs to context and emitting traces."""
     if attempt_errors:
         metadata["attempted_models"] = attempted_models

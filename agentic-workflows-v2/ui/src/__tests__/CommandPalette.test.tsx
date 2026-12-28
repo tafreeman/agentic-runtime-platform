@@ -1,9 +1,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CommandPalette from "../components/common/CommandPalette";
 import { CliProvider } from "../hooks/useCli";
 import { getShortcutMode, setShortcutMode } from "../hooks/useShortcutMode";
+
+function LocationEcho({ label }: { label: string }) {
+  const { pathname, search } = useLocation();
+  return (
+    <div data-testid="route-echo">
+      {label}:{pathname + search}
+    </div>
+  );
+}
 
 function renderPalette() {
   return render(
@@ -21,6 +30,9 @@ function renderPalette() {
           <Routes>
             <Route path="/" element={<div>home page</div>} />
             <Route path="/workflows" element={<div>workflows page</div>} />
+            <Route path="/models" element={<LocationEcho label="models" />} />
+            <Route path="/playground" element={<LocationEcho label="playground" />} />
+            <Route path="/settings" element={<LocationEcho label="settings" />} />
           </Routes>
         </main>
         <CommandPalette />
@@ -208,4 +220,26 @@ describe("CommandPalette", () => {
     );
     expect(getShortcutMode()).toBe("modifier");
   });
+
+  it.each([
+    ["Providers", /Settings: Providers/, "settings:/settings?tab=providers"],
+    ["Hardware", /Settings: Hardware/, "settings:/settings?tab=hardware"],
+    ["Playground", /Playground/, "playground:/playground"],
+    ["Packs", /Packs/, "models:/models?tab=packs"],
+    ["Tiers", /Tiers/, "models:/models?tab=tiers"],
+  ])(
+    "navigates directly when searching %s",
+    (query, optionPattern, expectedRoute) => {
+      renderPalette();
+      openPalette();
+
+      fireEvent.change(screen.getByRole("combobox", { name: "Search commands" }), {
+        target: { value: query },
+      });
+      fireEvent.click(screen.getByRole("option", { name: optionPattern }));
+
+      expect(screen.getByTestId("route-echo")).toHaveTextContent(expectedRoute);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    },
+  );
 });

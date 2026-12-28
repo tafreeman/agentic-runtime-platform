@@ -25,7 +25,7 @@ LLM-API retry path uses) rather than introducing a parallel classifier.
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -33,7 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from agentic_v2.core.errors import ErrorCode, classify_error
 
 
-class ErrorCategory(str, Enum):
+class ErrorCategory(StrEnum):
     """MCP-facing error categories surfaced to the model.
 
     These are coarser than the internal :class:`ErrorCode` taxonomy and map

@@ -7,7 +7,7 @@ logic.
 
 import logging
 from abc import ABC, abstractmethod
-from typing import Callable, Union
+from collections.abc import Callable
 
 from agentic_v2.integrations.mcp.types import (
     JsonRpcMessage,
@@ -75,7 +75,7 @@ class McpTransport(ABC):
         """
         pass
 
-    def abandon(self, request_id: Union[str, int]) -> None:
+    def abandon(self, request_id: str | int) -> None:
         """Take note that nobody waits for this response any more.
 
         A transport that holds something open for the request overrides this.

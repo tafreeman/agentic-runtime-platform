@@ -18,10 +18,9 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, TypedDict
 
 from langchain_core.messages import HumanMessage
-from typing_extensions import TypedDict
 
 logger = logging.getLogger(__name__)
 

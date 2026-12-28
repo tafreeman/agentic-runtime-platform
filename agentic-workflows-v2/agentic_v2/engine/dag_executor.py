@@ -20,9 +20,10 @@ import asyncio
 import contextlib
 import logging
 from collections import deque
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 from ..contracts import StepResult, StepStatus, WorkflowResult
 from ..integrations.genai_attributes import workflow_attributes

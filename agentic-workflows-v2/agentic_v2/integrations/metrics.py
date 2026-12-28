@@ -76,7 +76,6 @@ _http_requests: Any = None
 
 # Gauges (UpDownCounter used as gauge — OTEL SDK gauge is synchronous/observable)
 _active_workflows: Any = None
-_circuit_breaker_state: Any = None
 
 
 # ---------------------------------------------------------------------------
@@ -113,7 +112,7 @@ def _setup_metrics() -> bool:
     global _meter_provider, _meter
     global _http_request_duration, _llm_request_duration
     global _circuit_breaker_trips, _llm_tokens, _http_requests
-    global _active_workflows, _circuit_breaker_state
+    global _active_workflows
 
     if not _OTEL_METRICS_AVAILABLE:
         logger.warning(
@@ -182,15 +181,6 @@ def _setup_metrics() -> bool:
     _active_workflows = _meter.create_up_down_counter(
         name="active_workflows",
         description="Number of currently running workflow executions",
-        unit="1",
-    )
-
-    _circuit_breaker_state = _meter.create_up_down_counter(
-        name="circuit_breaker_state",
-        description=(
-            "Circuit breaker state by provider: "
-            "0=closed (healthy), 1=open (tripped), 2=half_open (probing)"
-        ),
         unit="1",
     )
 
@@ -316,19 +306,6 @@ def record_active_workflows_delta(delta: int) -> None:
     if _active_workflows is None:
         return
     _active_workflows.add(delta)
-
-
-def set_circuit_breaker_state(provider: str, state_value: int) -> None:
-    """Update the circuit breaker state gauge for a provider.
-
-    Args:
-        provider: Provider/model key.
-        state_value: 0=closed, 1=open, 2=half_open.
-    """
-    if _circuit_breaker_state is None:
-        return
-    # UpDownCounter: emit the absolute value each call (caller manages sign)
-    _circuit_breaker_state.add(state_value, {"provider": provider})
 
 
 def shutdown_metrics() -> None:

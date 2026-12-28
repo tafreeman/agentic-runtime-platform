@@ -8,7 +8,7 @@ frontend a single source of truth: the client TypeScript union in
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal, Union, cast
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, Field, TypeAdapter
 
@@ -168,20 +168,18 @@ class ApprovalDecisionEvent(BaseModel):
 
 
 ExecutionEvent = Annotated[
-    Union[
-        WorkflowStartEvent,
-        StepStartEvent,
-        StepEndEvent,
-        TokenDeltaEvent,
-        StepCompleteEvent,
-        StepErrorEvent,
-        WorkflowEndEvent,
-        ErrorEvent,
-        EvaluationStartEvent,
-        EvaluationCompleteEvent,
-        ApprovalRequiredEvent,
-        ApprovalDecisionEvent,
-    ],
+    WorkflowStartEvent
+    | StepStartEvent
+    | StepEndEvent
+    | TokenDeltaEvent
+    | StepCompleteEvent
+    | StepErrorEvent
+    | WorkflowEndEvent
+    | ErrorEvent
+    | EvaluationStartEvent
+    | EvaluationCompleteEvent
+    | ApprovalRequiredEvent
+    | ApprovalDecisionEvent,
     Field(discriminator="type"),
 ]
 
