@@ -15,6 +15,7 @@ import {
   listTools,
   probeModels,
 } from "../api/client";
+import { LiveStatus } from "../components/el/LiveStatus";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import { useWorkflowEditor } from "../hooks/useWorkflows";
 import { formatApiError } from "../lib/apiErrors";
@@ -70,27 +71,37 @@ function EditorStatusNotice({
   isError,
   error,
 }: Readonly<{ isLoading: boolean; isError: boolean; error: unknown }>) {
-  if (isLoading) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-sm text-el-muted">
-        Loading workflow editor...
-      </div>
-    );
-  }
-  if (isError) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-sm text-el-danger">
-        <TriangleAlert aria-hidden="true" className="h-5 w-5" />
-        <div>Unable to load workflow editor.</div>
-        <div className="text-xs text-el-secondary">
-          {formatApiError(error)}
-        </div>
-      </div>
-    );
-  }
+  const showEmpty = !isLoading && !isError;
   return (
-    <div className="flex flex-1 items-center justify-center text-sm text-el-muted">
-      No workflow editor data available.
+    <div className="flex flex-1 flex-col items-center justify-center">
+      <LiveStatus
+        tone="status"
+        className={isLoading || showEmpty ? "text-sm text-el-muted" : undefined}
+      >
+        {isLoading
+          ? "Loading workflow editor..."
+          : showEmpty
+            ? "No workflow editor data available."
+            : null}
+      </LiveStatus>
+      <LiveStatus
+        tone="alert"
+        className={
+          isError
+            ? "flex flex-col items-center justify-center gap-2 px-6 text-center text-sm text-el-danger"
+            : undefined
+        }
+      >
+        {isError ? (
+          <>
+            <TriangleAlert aria-hidden="true" className="h-5 w-5" />
+            <div>Unable to load workflow editor.</div>
+            <div className="text-xs text-el-secondary">
+              {formatApiError(error)}
+            </div>
+          </>
+        ) : null}
+      </LiveStatus>
     </div>
   );
 }

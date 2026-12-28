@@ -60,9 +60,13 @@ describe("StepLogPanel", () => {
     render(<StepLogPanel events={events} />);
 
     const toggle = screen.getByRole("button", { name: /event log/i });
+    const log = screen.getByRole("log", { name: "Event log" });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAttribute("aria-controls", log.id);
+
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByLabelText("Event log")).not.toBeInTheDocument();
+    expect(toggle).not.toHaveAttribute("aria-controls");
+    expect(screen.queryByRole("log", { name: "Event log" })).not.toBeInTheDocument();
   });
 });

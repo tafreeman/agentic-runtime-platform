@@ -125,8 +125,8 @@ test.describe('run detail', () => {
       .first()
       .click();
 
-    const outputTab = page.getByRole('button', { name: 'Output', exact: true });
-    const metadataTab = page.getByRole('button', { name: 'Metadata', exact: true });
+    const outputTab = page.getByRole('tab', { name: 'Output', exact: true });
+    const metadataTab = page.getByRole('tab', { name: 'Metadata', exact: true });
     await expect(outputTab).toBeVisible();
     await expect(metadataTab).toBeVisible();
     await expect(outputTab).toHaveAttribute('aria-selected', 'true');

@@ -928,4 +928,18 @@ describe("ChatPlaygroundPanel", () => {
       await screen.findByAltText("Image returned by the model"),
     ).toBeInTheDocument();
   });
+
+  it("excludes the programmatic file input from tab order and opens it via the visible button", async () => {
+    renderPanel(makeChatProbe());
+    await pickerWithDefault("anthropic:claude-haiku-4-5");
+
+    const fileInput = screen.getByLabelText("Attach images") as HTMLInputElement;
+    expect(fileInput).toHaveAttribute("hidden");
+    expect(fileInput).toHaveAttribute("tabindex", "-1");
+    expect(fileInput).toHaveAttribute("aria-hidden", "true");
+
+    const clickSpy = vi.spyOn(fileInput, "click");
+    fireEvent.click(screen.getByRole("button", { name: /attach image/i }));
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
 });

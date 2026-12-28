@@ -27,7 +27,7 @@ export default function StepLogPanel({ events, className = "" }: Readonly<Props>
         <button
           type="button"
           aria-expanded={expanded}
-          aria-controls={panelId}
+          aria-controls={expanded ? panelId : undefined}
           className="focus-ring relative flex items-center gap-1.5 rounded-sm font-sans text-xs font-semibold text-el-ink transition-colors after:absolute after:-inset-x-1 after:-inset-y-3 hover:text-el-secondary"
           onClick={() => setExpanded(!expanded)}
         >
@@ -48,6 +48,7 @@ export default function StepLogPanel({ events, className = "" }: Readonly<Props>
       {expanded && (
         <div
           id={panelId}
+          role="log"
           className="flex-1 overflow-y-auto font-mono text-micro"
           aria-live="polite"
           aria-relevant="additions"

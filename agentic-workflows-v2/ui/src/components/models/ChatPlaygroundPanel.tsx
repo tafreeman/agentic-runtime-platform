@@ -708,7 +708,9 @@ export default function ChatPlaygroundPanel({
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif"
             multiple
-            className="sr-only"
+            hidden
+            tabIndex={-1}
+            aria-hidden="true"
             aria-label="Attach images"
             onChange={(event) => void handleImages(event.target.files)}
           />

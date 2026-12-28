@@ -31,6 +31,7 @@ import {
   YamlTabBody,
 } from "./detail/RunDetailSections";
 import { Button } from "../ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -242,6 +243,11 @@ export default function RunDetailPanel({
         )}
       </div>
 
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as "spans" | "yaml")}
+        className="min-h-0 flex-1 gap-0 overflow-hidden"
+      >
       {/* Action bar — replay + spans/yaml tabs, per the design kit inspector */}
       <div className="border-b border-el-divider bg-el-canvas px-4 py-2">
         <div className="flex items-center gap-2">
@@ -286,24 +292,20 @@ export default function RunDetailPanel({
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          <div className="ml-auto flex items-center gap-1" role="tablist">
+          <TabsList
+            aria-label="Run detail views"
+            className="ml-auto flex items-center gap-1 border-b-0"
+          >
             {(["spans", "yaml"] as const).map((tab) => (
-              <button
+              <TabsTrigger
                 key={tab}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab}
-                onClick={() => setActiveTab(tab)}
-                className={`focus-ring-inset min-h-9 border-b-2 px-3 text-xs transition-colors ${
-                  activeTab === tab
-                    ? "border-el-accent text-el-ink"
-                    : "border-transparent text-el-muted hover:text-el-ink"
-                }`}
+                value={tab}
+                className="min-h-9 h-auto flex-none px-3 text-xs font-normal text-el-muted hover:text-el-ink data-[state=active]:border-el-accent data-[state=active]:text-el-ink"
               >
                 {tab === "spans" ? "Spans" : "YAML"}
-              </button>
+              </TabsTrigger>
             ))}
-          </div>
+          </TabsList>
         </div>
         {replayDisabledReason ? (
           <p id={replayReasonId} className="mt-1 text-micro text-el-muted">
@@ -319,22 +321,27 @@ export default function RunDetailPanel({
         )}
       </div>
 
-      {activeTab === "yaml" ? (
+      <TabsContent
+        value="yaml"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden focus-ring-inset data-[state=inactive]:hidden"
+      >
         <YamlTabBody workflowName={run.workflow_name} yamlQuery={yamlQuery} />
-      ) : (
-      /* Spans tab — DAG, evaluation, and step detail. "aside" keeps a single
-         scrollable column that fits the ~520px inspector; "page" spreads the
-         cards across two columns like the pre-redesign full-page route.
-         auto-rows-max: below xl the cards stack in one column, and with
-         `auto` rows the overflow-hidden DAG card (min-content 0) collapsed to
-         its 2px border once the column outgrew the scroll box. items-start
-         keeps the DAG card from stretching to the tall right column at xl. */
-      <div
+      </TabsContent>
+
+      {/* Spans tab — DAG, evaluation, and step detail. "aside" keeps a single
+          scrollable column that fits the ~520px inspector; "page" spreads the
+          cards across two columns like the pre-redesign full-page route.
+          auto-rows-max: below xl the cards stack in one column, and with
+          `auto` rows the overflow-hidden DAG card (min-content 0) collapsed to
+          its 2px border once the column outgrew the scroll box. items-start
+          keeps the DAG card from stretching to the tall right column at xl. */}
+      <TabsContent
+        value="spans"
         data-testid={`run-detail-${layout}-layout`}
         className={
           layout === "page"
-            ? "grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start items-start gap-3 overflow-y-auto p-3 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
-            : "flex-1 space-y-3 overflow-y-auto p-3"
+            ? "grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start items-start gap-3 overflow-y-auto p-3 focus-ring-inset data-[state=inactive]:hidden xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
+            : "min-h-0 flex-1 space-y-3 overflow-y-auto p-3 focus-ring-inset data-[state=inactive]:hidden"
         }
       >
         <DetailCard title="Workflow DAG">
@@ -379,8 +386,8 @@ export default function RunDetailPanel({
           </div>
         </DetailCard>
         </div>
-      </div>
-      )}
+      </TabsContent>
+      </Tabs>
     </div>
   );
 }

@@ -116,7 +116,7 @@ and has the repository map.
   <div class="stat-label">Coverage gate, CI-enforced</div>
 </div>
 <div class="stat-item">
-  <div class="stat-value">58</div>
+  <div class="stat-value">60</div>
   <div class="stat-label">ADRs</div>
 </div>
 <div class="stat-item">
@@ -131,7 +131,7 @@ is the `fail_under` value in `agentic-workflows-v2/pyproject.toml`. It covers
 the runtime package except the modules that need the `ek` or `claude` extra
 (see [Known limitations](KNOWN_LIMITATIONS.md)).
 
-58 architecture decision records capture accepted, rejected, superseded, and
+60 architecture decision records capture accepted, rejected, superseded, and
 proposed choices, and the [ADR index](adr/ADR-INDEX.md) is the source of truth
 for their status. For current test results, see the
 [CI workflow](https://github.com/tafreeman/agentic-runtime-platform/actions/workflows/ci.yml).
