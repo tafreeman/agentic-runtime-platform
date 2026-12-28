@@ -8,6 +8,13 @@ const mockGetTierSettings = vi.fn();
 const mockPutTierSettings = vi.fn();
 const mockHealthCheck = vi.fn();
 
+const toastSpy = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({ toast: toastSpy }));
+
 vi.mock("../api/client", async () => {
   const actual = await vi.importActual("../api/client");
   return {
@@ -239,5 +246,109 @@ describe("TierBoard", () => {
       screen.getByRole("button", { name: "Reset tier 2 to default" }),
     ).toBeDisabled();
     expect(mockPutTierSettings).not.toHaveBeenCalled();
+  });
+
+  it("shows pending button states and Sonner toasts for tier mutations", async () => {
+    let resolvePut!: (value: TierSettingsResponse) => void;
+    mockPutTierSettings.mockImplementation(
+      () =>
+        new Promise<TierSettingsResponse>((resolve) => {
+          resolvePut = resolve;
+        }),
+    );
+
+    renderBoard();
+    await screen.findByText("T2");
+
+    // 1. Reset tier to default -> pending "Resetting..." + aria-busy + success toast
+    const resetBtn = screen.getByRole("button", { name: "Reset tier 2 to default" });
+    fireEvent.click(resetBtn);
+    await waitFor(() => {
+      expect(resetBtn).toHaveTextContent("Resetting...");
+      expect(resetBtn).toHaveAttribute("aria-busy", "true");
+    });
+    resolvePut(makeTierResponse());
+    await waitFor(() =>
+      expect(toastSpy.success).toHaveBeenCalledWith("Reset tier 2 to default."),
+    );
+
+    // 2. Save capabilities -> pending "Saving..." + aria-busy + success toast
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Edit capabilities for anthropic:haiku in tier 1",
+      }),
+    );
+    const saveCapBtn = screen.getByRole("button", { name: "save capabilities" });
+    fireEvent.click(saveCapBtn);
+    await waitFor(() => {
+      expect(saveCapBtn).toHaveTextContent("Saving...");
+      expect(saveCapBtn).toHaveAttribute("aria-busy", "true");
+    });
+    resolvePut(makeTierResponse());
+    await waitFor(() =>
+      expect(toastSpy.success).toHaveBeenCalledWith(
+        "Saved capabilities for anthropic:haiku.",
+      ),
+    );
+
+    // 3. Clear capability override -> pending "Clearing..." + aria-busy + success toast
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Edit capabilities for ollama:qwen in tier 1",
+      }),
+    );
+    const clearCapBtn = screen.getByRole("button", { name: "clear override" });
+    fireEvent.click(clearCapBtn);
+    await waitFor(() => {
+      expect(clearCapBtn).toHaveTextContent("Clearing...");
+      expect(clearCapBtn).toHaveAttribute("aria-busy", "true");
+    });
+    resolvePut(makeTierResponse());
+    await waitFor(() =>
+      expect(toastSpy.success).toHaveBeenCalledWith(
+        "Cleared capability override for ollama:qwen.",
+      ),
+    );
+
+    // 4. Reorder tier -> aria-busy on active move button + success toast
+    const moveDownBtn = screen.getByRole("button", {
+      name: "Move anthropic:haiku down in tier 1",
+    });
+    fireEvent.click(moveDownBtn);
+    await waitFor(() =>
+      expect(moveDownBtn).toHaveAttribute("aria-busy", "true"),
+    );
+    resolvePut(makeTierResponse());
+    await waitFor(() =>
+      expect(toastSpy.success).toHaveBeenCalledWith("Saved tier 1 order."),
+    );
+
+    // 5. Failed tier mutation -> error toast
+    mockPutTierSettings.mockRejectedValueOnce(new Error("API 500: disk full"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reset tier 2 to default" }),
+    );
+    await waitFor(() => expect(toastSpy.error).toHaveBeenCalledTimes(1));
+  });
+
+  it("renders complete dry-run guidance for empty tiers with or without a capability", async () => {
+    renderBoard();
+    await screen.findByTestId("routing-dry-run");
+
+    const tierSelect = screen.getByLabelText("Dry run tier");
+    const capSelect = screen.getByLabelText("Dry run capability");
+
+    // Tier 0 with "Any capability" (empty string)
+    fireEvent.change(tierSelect, { target: { value: "0" } });
+    fireEvent.change(capSelect, { target: { value: "" } });
+    expect(
+      screen.getByText("No models are configured for tier 0."),
+    ).toBeInTheDocument();
+
+    // Tier 0 with a specific capability
+    fireEvent.change(capSelect, { target: { value: "vision" } });
+    expect(
+      screen.getByText("No tier 0 candidate advertises vision."),
+    ).toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ConsoleHeader from "../components/layout/ConsoleHeader";
@@ -54,9 +54,13 @@ describe("ConsoleHeader", () => {
     expect(
       await screen.findByText("no-llm · deterministic")
     ).toBeInTheDocument();
+    expect(screen.getByTestId("header-backend-status")).toHaveAttribute(
+      "title",
+      expect.stringContaining("server v0.1.0")
+    );
   });
 
-  it("shows the live-providers badge when the server reports no-LLM mode disabled", async () => {
+  it("shows the live-providers badge with server version tooltip when no-LLM mode is disabled", async () => {
     mockHealthCheck.mockResolvedValue({
       status: "ok",
       version: "0.1.0",
@@ -70,11 +74,15 @@ describe("ConsoleHeader", () => {
     );
 
     expect(await screen.findByText("live providers")).toBeInTheDocument();
+    expect(screen.getByTestId("header-backend-status")).toHaveAttribute(
+      "title",
+      expect.stringContaining("server v0.1.0")
+    );
     // There is no environment concept: no invented "prod" label.
     expect(screen.queryByText(/prod/)).not.toBeInTheDocument();
   });
 
-  it("shows no provider-mode guess while the API is unreachable", async () => {
+  it("shows engine offline (no provider-mode guess) while the API is unreachable", async () => {
     mockHealthCheck.mockRejectedValue(new Error("API 502: "));
 
     renderWithClient(
@@ -83,11 +91,37 @@ describe("ConsoleHeader", () => {
       </MemoryRouter>
     );
 
-    // Let the failed health check settle, then confirm no green badge.
-    await screen.findByRole("link", { name: /^Evidence Ledger/i });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await screen.findByText("engine offline")).toBeInTheDocument();
     expect(screen.queryByText("live providers")).not.toBeInTheDocument();
     expect(screen.queryByText("no-llm · deterministic")).not.toBeInTheDocument();
+  });
+
+  it("switches to engine offline when a later health check fails", async () => {
+    mockHealthCheck
+      .mockResolvedValueOnce({
+        status: "ok",
+        version: "0.1.0",
+        no_llm_mode: false,
+      })
+      .mockRejectedValue(new Error("API 502: "));
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ConsoleHeader />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    expect(await screen.findByText("live providers")).toBeInTheDocument();
+
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: ["backend-health"] })
+    );
+
+    expect(await screen.findByText("engine offline")).toBeInTheDocument();
+    expect(screen.queryByText("live providers")).not.toBeInTheDocument();
   });
 
   it("shows the palette shortcut as ⌘K on Apple platforms", () => {

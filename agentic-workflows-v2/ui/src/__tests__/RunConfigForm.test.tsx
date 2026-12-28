@@ -619,4 +619,34 @@ describe("RunConfigForm", () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
   });
+
+  it("stacks advanced cards in one column and renders visible labels for evaluation controls", async () => {
+    renderForm(<RunConfigForm inputs={[]} workflowName="test" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("advanced-toggle"));
+
+    const advancedPanel = screen.getByTestId("advanced-config-panel");
+    expect(advancedPanel.className).not.toContain("md:grid-cols-3");
+
+    const evalCard = screen.getByTestId("evaluation-config");
+    expect(evalCard.querySelector(".md\\:grid-cols-4")).toBeNull();
+
+    // Visible <label> elements exist for dataset source, sample indexes, and runs per record.
+    expect(screen.getByText("Dataset source").tagName).toBe("LABEL");
+    expect(screen.getByText("Sample indexes").tagName).toBe("LABEL");
+    expect(screen.getByText("Runs per record").tagName).toBe("LABEL");
+
+    // Switching source to repository renders a visible "Dataset" <label>.
+    fireEvent.change(screen.getByLabelText("Dataset source"), {
+      target: { value: "repository" },
+    });
+    expect(screen.getByText("Dataset").tagName).toBe("LABEL");
+    expect(screen.getByLabelText("Dataset").tagName).toBe("SELECT");
+
+    // Switching source to eval_set renders a visible "Evaluation set" <label>.
+    fireEvent.change(screen.getByLabelText("Dataset source"), {
+      target: { value: "eval_set" },
+    });
+    expect(screen.getByText("Evaluation set").tagName).toBe("LABEL");
+    expect(screen.getByLabelText("Evaluation set").tagName).toBe("SELECT");
+  });
 });

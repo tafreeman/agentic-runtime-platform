@@ -1,8 +1,17 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import WorkflowDetailPage from "../pages/WorkflowDetailPage";
+
+const toastSpy = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({
+  toast: toastSpy,
+}));
 
 const mockUseWorkflowDAG = vi.fn();
 const mockUseRuns = vi.fn();
@@ -574,5 +583,125 @@ describe("WorkflowDetailPage", () => {
       unknown
     >;
     expect("model_override" in payload).toBe(false);
+  });
+
+  it("updates the Run button label immediately when evaluation is toggled", () => {
+    renderPage();
+
+    const runButton = screen.getByTestId("run-button");
+    expect(runButton).toHaveTextContent("Run");
+    expect(runButton).not.toHaveTextContent("Run with evaluation");
+
+    const onChange = formSpy.lastProps?.onChange as (values: unknown) => void;
+    act(() => {
+      formSpy.values = {
+        ...defaultFormValues(),
+        evaluation: {
+          ...defaultFormValues().evaluation,
+          enabled: true,
+        },
+      };
+      onChange(formSpy.values);
+    });
+
+    expect(runButton).toHaveTextContent("Run with evaluation");
+
+    act(() => {
+      formSpy.values = {
+        ...defaultFormValues(),
+        evaluation: {
+          ...defaultFormValues().evaluation,
+          enabled: false,
+        },
+      };
+      onChange(formSpy.values);
+    });
+
+    expect(runButton).toHaveTextContent("Run");
+    expect(runButton).not.toHaveTextContent("Run with evaluation");
+  });
+
+  it("disables Run and Demo run with an accessible explanation while the DAG is loading", () => {
+    mockUseWorkflowDAG.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isError: false,
+    });
+
+    renderPage("/workflows/test_deterministic");
+
+    const run = screen.getByTestId("run-button");
+    const demo = screen.getByRole("button", { name: /demo run/i });
+    expect(run).toBeDisabled();
+    expect(demo).toBeDisabled();
+    expect(run).toHaveAccessibleDescription(/workflow graph is loading/i);
+    expect(demo).toHaveAccessibleDescription(/workflow graph is loading/i);
+    expect(screen.getByText("Loading graph")).toBeInTheDocument();
+  });
+
+  it("disables Run and Demo run with an accessible explanation when the DAG fails to load", () => {
+    mockUseWorkflowDAG.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error("dag unavailable"),
+      refetch: vi.fn(),
+    });
+
+    renderPage("/workflows/test_deterministic");
+
+    const run = screen.getByTestId("run-button");
+    const demo = screen.getByRole("button", { name: /demo run/i });
+    expect(run).toBeDisabled();
+    expect(demo).toBeDisabled();
+    expect(run).toHaveAccessibleDescription(/workflow graph is unavailable/i);
+    expect(demo).toHaveAccessibleDescription(/workflow graph is unavailable/i);
+    expect(screen.getByText("Graph unavailable")).toBeInTheDocument();
+    fireEvent.click(run);
+    expect(mockRunWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("stays on the page, refreshes run history, and shows a toast after a batch run", async () => {
+    const refetchRuns = vi.fn();
+    mockUseRuns.mockReturnValue({
+      data: [{ filename: "run.json" }],
+      isLoading: false,
+      refetch: refetchRuns,
+    });
+    mockRunWorkflow
+      .mockResolvedValueOnce({ run_id: "run-1", status: "pending" })
+      .mockResolvedValueOnce({ run_id: "run-2", status: "pending" })
+      .mockResolvedValueOnce({ run_id: "run-3", status: "pending" })
+      .mockResolvedValueOnce({ run_id: "run-4", status: "pending" });
+
+    formSpy.values = {
+      ...defaultFormValues(),
+      evaluation: {
+        enabled: true,
+        datasetSource: "repository",
+        datasetId: "swe/bench_lite",
+        evalSetId: "",
+        selectedSamples: [0, 1],
+        runsPerRecord: 2,
+      },
+    };
+
+    renderPage();
+    fireEvent.click(screen.getByTestId("run-button"));
+
+    await waitFor(() => {
+      expect(mockRunWorkflow).toHaveBeenCalledTimes(4);
+    });
+    await waitFor(() => {
+      expect(refetchRuns).toHaveBeenCalledTimes(1);
+    });
+    expect(toastSpy.success).toHaveBeenCalledWith(
+      "Started 4 evaluation runs",
+      expect.objectContaining({
+        action: expect.objectContaining({ label: "View latest" }),
+      }),
+    );
+    // Still on the workflow detail page (not navigated away).
+    expect(screen.getByTestId("run-button")).toBeInTheDocument();
   });
 });

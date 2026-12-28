@@ -1,7 +1,8 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { Play, ArrowLeft, Loader2, Pencil, CircleAlert } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { useWorkflowDAG } from "../hooks/useWorkflows";
 import { useRuns } from "../hooks/useRuns";
 import { runWorkflow } from "../api/client";
@@ -202,7 +203,7 @@ export default function WorkflowDetailPage() {
   const dagFailure = dagError ? describeApiError(dagQueryError) : null;
   const runsFailure = runsError ? describeApiError(runsQueryError) : null;
   const { apiDown, reason: apiDownReason } = useApiAvailability();
-  const apiDownReasonId = useId();
+  const runDisabledReasonId = useId();
   const { setCli } = useCli();
   const hasWorkflowSteps = (dag?.nodes.length ?? 0) > 0;
   const tiers = collectTiers(dag?.nodes);
@@ -212,6 +213,9 @@ export default function WorkflowDetailPage() {
       dag.nodes.length > 0 &&
       dag.nodes.every((node) => node.tier?.toLowerCase().startsWith("tier0")));
 
+  const [evaluationEnabled, setEvaluationEnabled] = useState(
+    initialEvaluation != null,
+  );
   const configRef = useRef<RunConfigValues>({
     inputValues: {},
     executionProfile: { runtime: "subprocess" },
@@ -219,7 +223,7 @@ export default function WorkflowDetailPage() {
     modelOverride: "",
     modelPack: null,
     evaluation: {
-      enabled: false,
+      enabled: initialEvaluation != null,
       datasetSource: "none",
       datasetId: "",
       evalSetId: "",
@@ -227,6 +231,13 @@ export default function WorkflowDetailPage() {
       runsPerRecord: 1,
     },
   });
+
+  const handleConfigChange = useCallback((values: RunConfigValues) => {
+    configRef.current = values;
+    setEvaluationEnabled((prev) =>
+      prev === values.evaluation.enabled ? prev : values.evaluation.enabled,
+    );
+  }, []);
 
   const buildInputData = (): Record<string, unknown> => {
     const data: Record<string, unknown> = {};
@@ -305,7 +316,7 @@ export default function WorkflowDetailPage() {
       const isBatch = jobs.length > 1;
 
       if (!isBatch) {
-        return runWorkflow({
+        const run = await runWorkflow({
           workflow: name!,
           input_data: buildInputData(),
           evaluation: buildEvalRequest(
@@ -317,11 +328,13 @@ export default function WorkflowDetailPage() {
           ...packField,
           ...overrideField,
         });
+        return { kind: "single" as const, run };
       }
 
       setBatchProgress({ done: 0, total: jobs.length });
+      let lastRunId: string | undefined;
       for (let i = 0; i < jobs.length; i++) {
-        await runWorkflow({
+        const started = await runWorkflow({
           workflow: name!,
           input_data: buildInputData(),
           evaluation: buildEvalRequest(
@@ -333,16 +346,36 @@ export default function WorkflowDetailPage() {
           ...packField,
           ...overrideField,
         });
+        lastRunId = started?.run_id;
         setBatchProgress({ done: i + 1, total: jobs.length });
       }
-      return null;
+      return {
+        kind: "batch" as const,
+        count: jobs.length,
+        evaluationEnabled: evaluation.enabled,
+        lastRunId,
+      };
     },
-    onSuccess: (data) => {
+    onSuccess: (result) => {
       setBatchProgress(null);
-      if (data) {
-        navigate(`/live/${data.run_id}`);
+      if (result.kind === "single") {
+        navigate(`/live/${result.run.run_id}`);
       } else {
-        navigate(`/workflows/${encodeURIComponent(name!)}`);
+        void refetchRuns?.();
+        const label = result.evaluationEnabled
+          ? `Started ${result.count} evaluation runs`
+          : `Started ${result.count} runs`;
+        toast.success(
+          label,
+          result.lastRunId
+            ? {
+                action: {
+                  label: "View latest",
+                  onClick: () => navigate(`/live/${result.lastRunId}`),
+                },
+              }
+            : undefined,
+        );
       }
     },
     onError: () => {
@@ -361,25 +394,39 @@ export default function WorkflowDetailPage() {
     onSuccess: (data) => navigate(`/live/${data.run_id}`),
   });
 
+  const dagUnavailable = dagLoading || dagError || !dag;
+  const runUnavailable = apiDown || dagUnavailable;
   const runLabel = runButtonLabel(
     batchProgress,
     runMutation.isPending,
-    configRef.current.evaluation.enabled,
+    evaluationEnabled,
   );
   const runFailure =
     runMutation.isError || demoMutation.isError
       ? describeRunError(demoMutation.error ?? runMutation.error)
       : null;
 
+  let runDisabledReason: string | null = null;
   let runStatus: { label: string; text: string; dot: string };
-  if (runMutation.isPending) {
+  if (apiDown) {
+    runStatus = { label: "API offline", text: "text-el-danger", dot: "bg-el-danger" };
+    runDisabledReason = `Runs are disabled: ${apiDownReason}`;
+  } else if (dagLoading) {
+    runStatus = {
+      label: "Loading graph",
+      text: "text-el-info",
+      dot: "animate-pulse bg-el-info motion-reduce:animate-none",
+    };
+    runDisabledReason = "Runs are disabled while the workflow graph is loading.";
+  } else if (dagError || !dag) {
+    runStatus = { label: "Graph unavailable", text: "text-el-danger", dot: "bg-el-danger" };
+    runDisabledReason = "Runs are disabled because the workflow graph is unavailable.";
+  } else if (runMutation.isPending) {
     runStatus = {
       label: "Starting",
       text: "text-el-info",
       dot: "animate-pulse bg-el-info motion-reduce:animate-none",
     };
-  } else if (apiDown) {
-    runStatus = { label: "API offline", text: "text-el-danger", dot: "bg-el-danger" };
   } else {
     runStatus = { label: "Ready", text: "text-el-success", dot: "bg-el-success" };
   }
@@ -416,8 +463,8 @@ export default function WorkflowDetailPage() {
               if (runMutation.isError) runMutation.reset();
               demoMutation.mutate();
             }}
-            disabled={demoMutation.isPending || apiDown}
-            aria-describedby={apiDown ? apiDownReasonId : undefined}
+            disabled={demoMutation.isPending || runUnavailable}
+            aria-describedby={runDisabledReason ? runDisabledReasonId : undefined}
             className={BAR_GHOST_CLASS}
           >
             <Play aria-hidden="true" className="h-3 w-3" />
@@ -432,15 +479,15 @@ export default function WorkflowDetailPage() {
             // CLI has no evaluation flags, so an evaluated run has none.
             const hasInputs = (dag?.inputs?.length ?? 0) > 0;
             setCli(
-              configRef.current.evaluation.enabled || !name
+              evaluationEnabled || !name
                 ? null
                 : `agentic run ${name}${hasInputs ? " --input <inputs.json>" : ""}`,
             );
             if (demoMutation.isError) demoMutation.reset();
             runMutation.mutate();
           }}
-          disabled={runMutation.isPending || apiDown}
-          aria-describedby={apiDown ? apiDownReasonId : undefined}
+          disabled={runMutation.isPending || runUnavailable}
+          aria-describedby={runDisabledReason ? runDisabledReasonId : undefined}
           className={BAR_PRIMARY_CLASS}
           data-testid="run-button"
         >
@@ -541,12 +588,12 @@ export default function WorkflowDetailPage() {
               {runStatus.label}
             </span>
           </div>
-          {apiDown && (
+          {runDisabledReason && (
             <p
-              id={apiDownReasonId}
+              id={runDisabledReasonId}
               className="border-b border-el-divider bg-el-surface px-4 py-2 text-micro text-el-muted"
             >
-              Runs are disabled: {apiDownReason}
+              {runDisabledReason}
             </p>
           )}
 
@@ -557,9 +604,7 @@ export default function WorkflowDetailPage() {
                   inputs={dag.inputs ?? []}
                   workflowName={name!}
                   initialEvaluation={initialEvaluation}
-                  onChange={(values) => {
-                    configRef.current = values;
-                  }}
+                  onChange={handleConfigChange}
                 />
               </div>
             )}

@@ -40,10 +40,10 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { to: "/", testid: "dashboard", label: "Overview", shortLabel: "Overview", icon: LayoutDashboard, end: true, goKey: "d", mobilePrimary: true },
+  { to: "/", testid: "dashboard", label: "Dashboard", shortLabel: "Dashboard", icon: LayoutDashboard, end: true, goKey: "d", mobilePrimary: true },
   { to: "/live/latest", testid: "live", label: "Live execution", shortLabel: "Live", icon: Radio, end: false, live: true, matchPrefix: "/live", goKey: "e", mobilePrimary: true },
   { to: "/runs", testid: "runs", label: "Runs", shortLabel: "Runs", icon: List, end: false, goKey: "r", mobilePrimary: true },
-  { to: "/workflows", testid: "workflows", label: "Workflow builder", shortLabel: "Workflows", icon: Workflow, end: false, goKey: "w", mobilePrimary: true },
+  { to: "/workflows", testid: "workflows", label: "Workflows", shortLabel: "Workflows", icon: Workflow, end: false, goKey: "w", mobilePrimary: true },
   { to: "/evaluations", testid: "evals", label: "Evaluations", shortLabel: "Evals", icon: Trophy, end: false, goKey: "l", mobilePrimary: false },
   { to: "/datasets", testid: "datasets", label: "Datasets", shortLabel: "Datasets", icon: Database, end: false, goKey: "a", mobilePrimary: false },
   { to: "/models", testid: "models", label: "Model router", shortLabel: "Models", icon: Gauge, end: false, goKey: "m", mobilePrimary: false },

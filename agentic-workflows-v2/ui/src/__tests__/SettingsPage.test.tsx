@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +28,13 @@ const mockGetHardwareOverride = vi.fn();
 const mockPutHardwareOverride = vi.fn();
 const mockDeleteHardwareOverride = vi.fn();
 const mockHealthCheck = vi.fn();
+
+const toastSpy = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({ toast: toastSpy }));
 
 vi.mock("../api/client", async () => {
   const actual = await vi.importActual("../api/client");
@@ -316,6 +330,120 @@ describe("SettingsPage", () => {
       expect(mockProbeModels).toHaveBeenCalledTimes(1);
       expect(mockGetModelRecommendations).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("scopes probing state to the active provider card only", async () => {
+    let resolveProbe!: (value: {
+      provider_id: string;
+      status: string;
+      latency_ms: number;
+      discovered_model_count: number;
+      detail: string;
+    }) => void;
+    mockProbeProvider.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveProbe = resolve;
+        }),
+    );
+    mockGetProviderSettings.mockResolvedValue(
+      makeProviderResponse({
+        providers: [
+          makeProvider({ id: "anthropic-main", label: "Anthropic" }),
+          makeProvider({
+            id: "ollama-local",
+            type: "ollama",
+            label: "Ollama Local",
+            base_url: "http://localhost:11434",
+            api_key_env: null,
+            default_model: "qwen3:8b",
+          }),
+        ],
+      }),
+    );
+
+    renderPage();
+    const anthropicProbe = await screen.findByRole("button", {
+      name: "Probe provider anthropic-main",
+    });
+    const ollamaProbe = screen.getByRole("button", {
+      name: "Probe provider ollama-local",
+    });
+
+    fireEvent.click(anthropicProbe);
+
+    await waitFor(() => {
+      expect(anthropicProbe).toHaveTextContent("Probing...");
+      expect(anthropicProbe).toHaveAttribute("aria-busy", "true");
+      expect(anthropicProbe).toBeDisabled();
+    });
+    expect(ollamaProbe).toHaveTextContent("probe");
+    expect(ollamaProbe).not.toHaveAttribute("aria-busy", "true");
+    expect(ollamaProbe).not.toBeDisabled();
+
+    resolveProbe({
+      provider_id: "anthropic-main",
+      status: "available",
+      latency_ms: 19,
+      discovered_model_count: 2,
+      detail: "ok",
+    });
+
+    await waitFor(() => {
+      expect(anthropicProbe).toHaveTextContent("probe");
+      expect(anthropicProbe).not.toHaveAttribute("aria-busy", "true");
+      expect(anthropicProbe).not.toBeDisabled();
+    });
+  });
+
+  it("shows an inline card alert, error toast, and Retry action when a probe rejects", async () => {
+    mockProbeProvider
+      .mockRejectedValueOnce(new Error('API 502: {"detail":"upstream timeout"}'))
+      .mockResolvedValueOnce({
+        provider_id: "anthropic-main",
+        status: "available",
+        latency_ms: 31,
+        discovered_model_count: 4,
+        detail: "recovered",
+      });
+    mockGetProviderSettings.mockResolvedValue(
+      makeProviderResponse({
+        providers: [
+          makeProvider({ id: "anthropic-main", label: "Anthropic" }),
+          makeProvider({
+            id: "ollama-local",
+            type: "ollama",
+            label: "Ollama Local",
+            base_url: "http://localhost:11434",
+            api_key_env: null,
+            default_model: "qwen3:8b",
+          }),
+        ],
+      }),
+    );
+
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Probe provider anthropic-main" }),
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Probe failed:/);
+    expect(alert).toHaveTextContent(/upstream timeout/);
+    expect(toastSpy.error).toHaveBeenCalledTimes(1);
+
+    // Only the failed card contains the alert.
+    const ollamaCard = screen
+      .getByRole("button", { name: "Probe provider ollama-local" })
+      .closest(".rounded-lg") as HTMLElement;
+    expect(within(ollamaCard).queryByRole("alert")).not.toBeInTheDocument();
+
+    // Retrying clears the alert and shows the probe result.
+    fireEvent.click(
+      within(alert).getByRole("button", { name: "Retry probe for anthropic-main" }),
+    );
+    expect(await screen.findByText(/31 ms · 4 models/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("renders the canonical hardware Scoreline and HardwareOverrideForm in Hardware tab", async () => {

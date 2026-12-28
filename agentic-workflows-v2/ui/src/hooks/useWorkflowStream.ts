@@ -36,6 +36,12 @@ export interface WorkflowStreamState {
   error: string | null;
   /** What failed: the server reported an error, or the socket gave up. */
   errorKind?: StreamErrorKind | null;
+  /** True while the WebSocket is closed and waiting to retry an active run. */
+  reconnecting?: boolean;
+  /** 1-based current reconnect attempt number (0 when not reconnecting). */
+  reconnectAttempt?: number;
+  /** Maximum automatic reconnect attempts before giving up. */
+  maxReconnectAttempts?: number;
   /** Re-open the stream after the automatic reconnects were exhausted. */
   reconnect?: () => void;
 }
@@ -63,6 +69,9 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
   const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorKind, setErrorKind] = useState<StreamErrorKind | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
+  const [maxReconnectAttempts, setMaxReconnectAttempts] = useState(5);
   // Bumped by reconnect() to re-run the connect effect without resetting the
   // run's accumulated state (the server replays its buffer; duplicates are
   // dropped by seenEventsRef below).
@@ -91,6 +100,7 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
 
     switch (event.type) {
       case "workflow_start":
+        workflowStatusRef.current = "running";
         setWorkflowStatus("running");
         break;
 
@@ -146,11 +156,17 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
         });
         break;
 
-      case "workflow_end":
-        setWorkflowStatus(normaliseWorkflowTerminalStatus(event.status));
+      case "workflow_end": {
+        const terminal = normaliseWorkflowTerminalStatus(event.status);
+        workflowStatusRef.current = terminal;
+        setWorkflowStatus(terminal);
+        setReconnecting(false);
+        setReconnectAttempt(0);
         break;
+      }
 
       case "evaluation_start":
+        workflowStatusRef.current = "evaluating";
         setWorkflowStatus("evaluating");
         break;
 
@@ -173,13 +189,21 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
           expected_text_present: event.expected_text_present,
           generated_at: event.timestamp,
         });
-        setWorkflowStatus((prev) => (prev === "failed" ? prev : "completed"));
+        if (workflowStatusRef.current !== "failed") {
+          workflowStatusRef.current = "completed";
+          setWorkflowStatus("completed");
+        }
+        setReconnecting(false);
+        setReconnectAttempt(0);
         break;
 
       case "error":
+        workflowStatusRef.current = "error";
         setError(event.error);
         setErrorKind("server");
         setWorkflowStatus("error");
+        setReconnecting(false);
+        setReconnectAttempt(0);
         break;
     }
   }, []);
@@ -191,21 +215,42 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
     setEvents([]);
     seenEventsRef.current = new Set();
     setEvaluation(null);
+    workflowStatusRef.current = "connecting";
     setWorkflowStatus("connecting");
     setError(null);
     setErrorKind(null);
+    setReconnecting(false);
+    setReconnectAttempt(0);
   }, [runId]);
 
   useEffect(() => {
     if (!runId) return;
 
     connectionRef.current = connectExecutionStream(runId, handleEvent, {
+      onConnected: () => {
+        setReconnecting(false);
+        setReconnectAttempt(0);
+      },
+      onReconnecting: (attempt, maxRetries) => {
+        const current = workflowStatusRef.current;
+        // A finished or errored run also closes the socket — don't surface a
+        // reconnecting banner for a terminal state.
+        if (current === "completed" || current === "failed" || current === "error") {
+          return;
+        }
+        setReconnecting(true);
+        setReconnectAttempt(attempt);
+        setMaxReconnectAttempts(maxRetries);
+      },
       onRetriesExhausted: () => {
+        setReconnecting(false);
+        setReconnectAttempt(0);
         const current = workflowStatusRef.current;
         // A finished run also closes the socket — don't overwrite a terminal
         // state with a spurious error.
         if (current === "completed" || current === "failed") return;
         statusBeforeLossRef.current = current === "error" ? "connecting" : current;
+        workflowStatusRef.current = "error";
         setError("connection lost — the live stream stopped responding");
         setErrorKind("connection");
         setWorkflowStatus("error");
@@ -220,6 +265,9 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
   const reconnect = useCallback(() => {
     setError(null);
     setErrorKind(null);
+    setReconnecting(false);
+    setReconnectAttempt(0);
+    workflowStatusRef.current = statusBeforeLossRef.current;
     setWorkflowStatus(statusBeforeLossRef.current);
     setConnectAttempt((n) => n + 1);
   }, []);
@@ -231,6 +279,9 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
     evaluation,
     error,
     errorKind,
+    reconnecting,
+    reconnectAttempt,
+    maxReconnectAttempts,
     reconnect,
   };
 }

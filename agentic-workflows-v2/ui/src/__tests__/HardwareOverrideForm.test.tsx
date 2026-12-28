@@ -5,12 +5,23 @@ import HardwareOverrideForm from "../components/models/HardwareOverrideForm";
 import { expectLabelInName } from "./a11yLabelInName";
 
 const mockGetHardwareOverride = vi.fn();
+const mockPutHardwareOverride = vi.fn();
+const mockDeleteHardwareOverride = vi.fn();
+
+const toastSpy = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({ toast: toastSpy }));
 
 vi.mock("../api/client", async () => {
   const actual = await vi.importActual("../api/client");
   return {
     ...actual,
     getHardwareOverride: () => mockGetHardwareOverride(),
+    putHardwareOverride: (...args: unknown[]) => mockPutHardwareOverride(...args),
+    deleteHardwareOverride: () => mockDeleteHardwareOverride(),
   };
 });
 
@@ -26,6 +37,8 @@ describe("HardwareOverrideForm", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetHardwareOverride.mockResolvedValue({ override: null });
+    mockPutHardwareOverride.mockResolvedValue({ override: {} });
+    mockDeleteHardwareOverride.mockResolvedValue({ override: null });
   });
 
   it("exposes visible labels as accessible names for all hardware inputs", async () => {
@@ -118,5 +131,98 @@ describe("HardwareOverrideForm", () => {
     );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
+  });
+
+  it("shows Saving... with aria-busy and emits a success toast on save", async () => {
+    let resolvePut!: (value: { override: Record<string, unknown> }) => void;
+    mockPutHardwareOverride.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePut = resolve;
+        }),
+    );
+    const onClose = vi.fn();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <HardwareOverrideForm onClose={onClose} />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByTestId("hardware-override-form");
+    fireEvent.change(screen.getByTestId("spec-ram-gb"), { target: { value: "64" } });
+    const saveBtn = screen.getByTestId("save-specs");
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(saveBtn).toHaveTextContent("Saving...");
+      expect(saveBtn).toHaveAttribute("aria-busy", "true");
+      expect(saveBtn).toBeDisabled();
+    });
+
+    resolvePut({ override: { ram_gb: 64 } });
+    await waitFor(() => {
+      expect(toastSpy.success).toHaveBeenCalledWith("Hardware override saved.");
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("shows Clearing... with aria-busy and emits a success toast on clear", async () => {
+    let resolveDelete!: (value: { override: null }) => void;
+    mockDeleteHardwareOverride.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveDelete = resolve;
+        }),
+    );
+    const onClose = vi.fn();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <HardwareOverrideForm onClose={onClose} />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByTestId("hardware-override-form");
+    const clearBtn = screen.getByTestId("clear-specs");
+    fireEvent.click(clearBtn);
+
+    await waitFor(() => {
+      expect(clearBtn).toHaveTextContent("Clearing...");
+      expect(clearBtn).toHaveAttribute("aria-busy", "true");
+      expect(clearBtn).toBeDisabled();
+    });
+
+    resolveDelete({ override: null });
+    await waitFor(() => {
+      expect(toastSpy.success).toHaveBeenCalledWith("Hardware override cleared.");
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("emits an error toast and keeps the form open when save or clear fails", async () => {
+    mockPutHardwareOverride.mockRejectedValueOnce(
+      new Error('API 500: {"detail":"write failed"}'),
+    );
+    const onClose = vi.fn();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <HardwareOverrideForm onClose={onClose} />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByTestId("hardware-override-form");
+    fireEvent.click(screen.getByTestId("save-specs"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/write failed/);
+    expect(toastSpy.error).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
