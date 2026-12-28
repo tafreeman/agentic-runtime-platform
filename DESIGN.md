@@ -193,7 +193,6 @@ Feature areas under `components/`: dag (run graph), runs, live (streaming), eval
 - **Do** show a CLI equivalent only when a real `agentic` command exists.
 
 ### Don't:
-- **Don't** add new uses of the legacy `b-*` classes or `--b-*` aliases.
 - **Don't** use raw hex/rgb/hsl literals in TS/TSX (use `rgb(var(--el-*))`) or drop shadows on panels.
 - **Don't** convey status by color alone; pair with a label or icon.
 - **Don't** use KPI card mosaics, eyebrows above headings, or decorative section numbers.
@@ -207,7 +206,6 @@ The rules are guarded by tests in `agentic-workflows-v2/ui/src/__tests__/`:
 - `designDrift.test.ts` fails on type below 11px, inline `fontSize` below 11, hex/rgb/hsl literals in TS/TSX not backed by `var(--el-*)`, `transition-all`, and transitions on layout properties.
 - `tokens.contrast.test.ts` checks WCAG AA for every ink/surface pair in both themes, focus ring at least 3:1, and a dark override for every paper colour.
 
-## Exemptions and legacy
+## Exemptions
 
 - `styles/prototype-lab.css` is an intentional lab page exempt from these rules (Inter, grid background, its own transitions).
-- Legacy `b-*` classes and `--b-*` variables are frozen aliases: do not rename existing call sites, and do not add new uses.

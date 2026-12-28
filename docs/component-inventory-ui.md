@@ -21,8 +21,8 @@ fidelity, accessibility, or performance. For the stack and the routes, see
 | `BTopBar` | Compact breadcrumb and action band kept as a specialized route header |
 
 `BTopBar`, CLI text, and identifiers stay monospace because they show machine
-paths or commands. They use the canonical colors and spacing through the `b-*`
-compatibility aliases, and they define no separate theme.
+paths or commands. They use the canonical colors and spacing, and they define no
+separate theme.
 
 ## Routed pages
 
@@ -110,11 +110,11 @@ contract (see
   text for primary actions, and icon-only controls have accessible names. Sonner
   is the one policy for transient mutation notices, and persistent errors stay in
   the page near their cause.
-- **Styling.** `styles/tokens.css` holds the semantic values and the temporary
-  aliases. `styles/globals.css` holds typography, the page canvas, focus, and
-  base behavior, and its `@theme` block bridges the tokens to Tailwind v4
+- **Styling.** `styles/tokens.css` holds the semantic values.
+  `styles/globals.css` holds typography, the page canvas, focus, and base
+  behavior, and its `@theme` block bridges the tokens to Tailwind v4
   utilities. Route and component CSS is for graph and layout mechanics only, and
-  new code should use `el-*` or shadcn semantic classes, not `b-*`.
+  new code should use `el-*` or shadcn semantic classes.
 
 Component tests live in `ui/src/__tests__/`, and the browser tests that cover
 flows across several routes live in `ui/e2e/`.

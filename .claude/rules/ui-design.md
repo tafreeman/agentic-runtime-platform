@@ -36,8 +36,6 @@ get a change through.
   add a weaker `ring-1`/`ring-*/50` on top; use `focus-ring` / `focus-ring-inset`
   on custom controls and rows inside `overflow-hidden`.
 - Shape: radii 2/4/8px only (badges 2px, controls 4px, dialogs 8px).
-- Legacy `b-*` classes are frozen aliases: don't rename call sites, don't add new
-  uses.
 - States: one shell-level offline banner; "—" for absent data, never 0 or 0.0%;
   disabled actions say why. Keep `api/client.ts`'s `API {status}:` error string
   (tests assert it); add remedies in `lib/apiErrors.ts`.

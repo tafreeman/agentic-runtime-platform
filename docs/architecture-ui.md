@@ -21,7 +21,7 @@ defines the colors, type, and components.
 | Server state | TanStack Query 5 | No second application-wide server cache |
 | UI primitives | Owned shadcn/ui source + Radix, in `src/components/ui/` | Customized to Evidence Ledger, not a stock theme |
 | Workflow graph | React Flow 12 (`@xyflow/react`) | Specialized canvas with semantic list equivalents |
-| Styling | Tailwind 4 (`@tailwindcss/postcss`) + semantic CSS variables | Canonical `el-*` tokens; temporary `b-*` aliases |
+| Styling | Tailwind 4 (`@tailwindcss/postcss`) + semantic CSS variables | Canonical `el-*` tokens |
 | Live execution | WebSocket reducer | Bounded retry and history; terminal-state handoff |
 | Playground | Fetch streaming over SSE | Abortable text and image input and output |
 | Verification | Vitest + Playwright | Contract tests live with the Python API |
@@ -64,10 +64,8 @@ module imports them.
 ## Design tokens
 
 `src/styles/tokens.css` is the canonical semantic layer, and the `el-*` tokens
-carry the Evidence Ledger values. The `b-*` names are temporary aliases that
-resolve to them, and they get removed once the last consumer moves to `el-*` or
-an owned primitive, so they must not receive new visual semantics. Status is
-never encoded by color alone. The values are in [DESIGN.md](https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md)
+carry the Evidence Ledger values. Status is never encoded by color alone. The
+values are in [DESIGN.md](https://github.com/tafreeman/agentic-runtime-platform/blob/main/DESIGN.md)
 and the [design-system specification](ui/evidence-ledger-design-system.md), and
 the [migration record](ui/evidence-ledger-migration.md) has the route-by-route
 history.
