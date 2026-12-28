@@ -3488,11 +3488,17 @@ which one a run used before you look for a span by name:</p>
   <code>step_complete</code> trace events through the <code>TraceAdapter</code>. The OpenTelemetry
   adapter (<code>integrations/tracing.py</code>) turns them into workflow and step spans,
   with step spans parented to the workflow span.</li>
-<li>There are no dedicated <code>llm.call</code> or <code>tool.execute</code> spans.</li>
+<li>Workflow and agent spans carry the standard OpenTelemetry names, so tracing
+  tools can recognize them: <code>gen_ai.operation.name</code>, <code>gen_ai.workflow.name</code> and
+  <code>gen_ai.agent.name</code>. A failed agent also sets <code>error.type</code>. They follow
+  <a href="https://github.com/open-telemetry/semantic-conventions-genai/tree/v0.1.0">version 0.1.0 of the GenAI conventions</a>,
+  which can still change. Older attributes such as <code>workflow.name</code> stay.</li>
+<li>There are no dedicated <code>llm.call</code> or <code>tool.execute</code> spans, so no span carries a
+  model name or token counts.</li>
 <li>Spans export over OTLP to <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>, and the file
   <code>otel/otel-collector-config.yaml</code> configures a local OpenTelemetry Collector.</li>
-<li>Prompt text, LLM outputs, and tool arguments stay out of spans unless
-  <code>AGENTIC_TRACE_SENSITIVE=1</code>.</li>
+<li>Prompt text, LLM outputs, tool arguments and a failed agent's error message
+  stay out of spans unless <code>AGENTIC_TRACE_SENSITIVE=1</code>.</li>
 </ul>
 <hr />
 <h2 id="ports">Ports<a class="headerlink" href="#ports" title="Permanent link">&para;</a></h2>
@@ -3563,7 +3569,7 @@ which one a run used before you look for a span by name:</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 04:22:08 UTC">December 28, 2026</span>
   </span>
 
     
