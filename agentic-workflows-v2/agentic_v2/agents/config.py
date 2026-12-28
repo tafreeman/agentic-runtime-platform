@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from ..models import ModelTier
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from .base import BaseAgent
 
 
-class AgentState(str, Enum):
+class AgentState(StrEnum):
     """Finite-state enum representing the lifecycle of a
     :class:`~agentic_v2.agents.base.BaseAgent`.
 
@@ -59,7 +59,7 @@ class AgentState(str, Enum):
     CANCELLED = "cancelled"
 
 
-class AgentEvent(str, Enum):
+class AgentEvent(StrEnum):
     """Observable events emitted by :class:`~agentic_v2.agents.base.BaseAgent` during
     execution.
 

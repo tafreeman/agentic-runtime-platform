@@ -21,7 +21,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from ..contracts import StepResult, StepStatus, WorkflowResult
@@ -29,7 +29,7 @@ from .context import ExecutionContext
 from .step import StepDefinition, StepExecutor
 
 
-class PipelineStatus(str, Enum):
+class PipelineStatus(StrEnum):
     """Pipeline execution status."""
 
     PENDING = "pending"
