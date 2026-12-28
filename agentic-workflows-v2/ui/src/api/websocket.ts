@@ -14,6 +14,16 @@ export function connectExecutionStream(
     retryDelayMs?: number;
     pathPrefix?: string;
     /**
+     * Called when a WebSocket connection opens (both initial connect and
+     * successful reconnects).
+     */
+    onConnected?: () => void;
+    /**
+     * Called when the socket closes unexpectedly and a reconnect attempt is
+     * scheduled. Receives the 1-based attempt number and maxRetries.
+     */
+    onReconnecting?: (attempt: number, maxRetries: number) => void;
+    /**
      * Called once when the socket closes after all reconnect attempts are
      * exhausted. Lets the caller surface a "connection lost" state instead of
      * leaving a stale view that looks like it is still streaming.
@@ -26,11 +36,14 @@ export function connectExecutionStream(
     maxRetries = 5,
     retryDelayMs = 1000,
     pathPrefix = "execution",
+    onConnected,
+    onReconnecting,
     onRetriesExhausted,
   } = options;
   let ws: WebSocket | null = null;
   let retries = 0;
   let closed = false;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   function connect() {
     if (closed) return;
@@ -49,7 +62,9 @@ export function connectExecutionStream(
     ws = new WebSocket(`${wsBase}/ws/${pathPrefix}/${runId}`);
 
     ws.onopen = () => {
+      if (closed) return;
       retries = 0;
+      onConnected?.();
     };
 
     ws.onmessage = (evt) => {
@@ -67,10 +82,14 @@ export function connectExecutionStream(
       if (closed) return;
       if (retries < maxRetries) {
         retries++;
+        onReconnecting?.(retries, maxRetries);
         // Exponential backoff: retryDelayMs × 2^(retryCount-1)
         // Protects restarting server from hammering; matches AWS/GCP/Azure standards
         // Retries at: 1s, 2s, 4s, 8s, 16s (cumulative: 31s max)
-        setTimeout(connect, retryDelayMs * Math.pow(2, retries - 1));
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          connect();
+        }, retryDelayMs * Math.pow(2, retries - 1));
       } else {
         // All reconnect attempts spent — the stream is permanently dead.
         onRetriesExhausted?.();
@@ -87,6 +106,10 @@ export function connectExecutionStream(
   return {
     close() {
       closed = true;
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
       ws?.close();
     },
   };
