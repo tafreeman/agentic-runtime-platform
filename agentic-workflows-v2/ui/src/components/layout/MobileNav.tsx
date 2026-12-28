@@ -10,6 +10,7 @@ import {
   SheetTrigger,
 } from "../ui/sheet";
 import { useTheme } from "../../hooks/useTheme";
+import { useCli } from "../../hooks/useCli";
 import { NAV_ITEMS, isNavItemActive } from "./navigation";
 import ShortcutModeControl from "./ShortcutModeControl";
 
@@ -38,6 +39,7 @@ function BarRail() {
  */
 export default function MobileNav() {
   const { pathname } = useLocation();
+  const { cli } = useCli();
   const [theme, setTheme] = useTheme();
   const [open, setOpen] = useState(false);
   // Set when the sheet closes because a destination was picked: focus then
@@ -63,7 +65,9 @@ export default function MobileNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-9 z-40 grid h-14 grid-cols-5 border-t border-el-divider bg-el-raised md:hidden"
+      className={`fixed inset-x-0 z-40 grid h-14 grid-cols-5 border-t border-el-divider bg-el-raised md:hidden ${
+        cli ? "bottom-9" : "bottom-0"
+      }`}
     >
       {PRIMARY_ITEMS.map((item) => {
         const active = isNavItemActive(item, pathname);

@@ -41,13 +41,15 @@ function renderSidebar(initialEntry: string) {
 
 // Sentence-case navigation labels (design system §6.3), no ordinal prefixes.
 const ALL_DESTINATIONS = [
-  ["Overview", "/"],
+  ["Dashboard", "/"],
   ["Live execution", "/live/latest"],
   ["Runs", "/runs"],
-  ["Model router", "/models"],
+  ["Workflows", "/workflows"],
   ["Evaluations", "/evaluations"],
-  ["Workflow builder", "/workflows"],
   ["Datasets", "/datasets"],
+  ["Model router", "/models"],
+  ["Playground", "/playground"],
+  ["Settings", "/settings"],
 ] as const;
 
 describe("Sidebar", () => {
@@ -76,15 +78,24 @@ describe("Sidebar", () => {
     );
     expect(screen.getByTestId("nav-runs")).toHaveAttribute("href", "/runs");
     expect(screen.getByTestId("nav-models")).toHaveAttribute("href", "/models");
+    expect(screen.getByTestId("nav-playground")).toHaveAttribute(
+      "href",
+      "/playground"
+    );
+    expect(screen.getByTestId("nav-settings")).toHaveAttribute(
+      "href",
+      "/settings"
+    );
   });
 
-  it("lists seven destinations with a single Configure entry (no providers & tiers duplicate)", () => {
+  it("lists nine destinations including Model router, Playground, and Settings", () => {
     renderSidebar("/");
 
     const primary = screen.getByRole("navigation", { name: "Primary" });
     const links = within(primary).getAllByRole("link");
-    expect(links).toHaveLength(7);
-    expect(screen.queryByTestId("nav-settings")).not.toBeInTheDocument();
+    expect(links).toHaveLength(9);
+    expect(screen.getByTestId("nav-playground")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-settings")).toBeInTheDocument();
     expect(within(primary).queryByText(/providers & tiers/i)).not.toBeInTheDocument();
   });
 
@@ -104,9 +115,18 @@ describe("Sidebar", () => {
     expect(screen.getByTestId("nav-dashboard")).not.toHaveAttribute("aria-current");
   });
 
-  it("keeps model router active for any /models URL, including the providers tab", () => {
-    renderSidebar("/models?tab=providers");
+  it("keeps model router active for any /models URL, including tabbed views", () => {
+    renderSidebar("/models?tab=tiers");
     expect(screen.getByTestId("nav-models")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("marks Playground and Settings active for their respective routes", () => {
+    const { unmount } = renderSidebar("/playground?model=openai:gpt-4o");
+    expect(screen.getByTestId("nav-playground")).toHaveAttribute("aria-current", "page");
+    unmount();
+
+    renderSidebar("/settings?tab=hardware");
+    expect(screen.getByTestId("nav-settings")).toHaveAttribute("aria-current", "page");
   });
 
   it("keeps live execution active for a concrete run id, not only the alias", () => {
@@ -164,27 +184,7 @@ describe("Sidebar", () => {
     );
   });
 
-  it("reflects the live engine-status from the backend health probe", async () => {
-    mockHealthCheck.mockResolvedValueOnce({ status: "ok", version: "0.1.0" });
-    renderSidebar("/");
-
-    await waitFor(() => {
-      expect(screen.getByText("engine: ready")).toBeInTheDocument();
-    });
-    // The real server-reported version replaces the old hard-coded one.
-    expect(screen.getByText("v0.1.0")).toBeInTheDocument();
-  });
-
-  it("reports the engine offline when the health probe fails", async () => {
-    mockHealthCheck.mockRejectedValueOnce(new Error("down"));
-    renderSidebar("/");
-
-    expect(await screen.findByText("engine: offline")).toBeInTheDocument();
-    // Mode and the live mark are unknown while the API is down — no guesses.
-    expect(screen.getByTitle("No-LLM mode unknown")).toHaveTextContent("No-LLM mode —");
-  });
-
-  it("reflects the server-reported no-LLM mode, not a build-time flag", async () => {
+  it("does not duplicate backend engine or no-LLM status rows in the sidebar footer", async () => {
     mockHealthCheck.mockResolvedValueOnce({
       status: "ok",
       version: "0.1.0",
@@ -193,24 +193,10 @@ describe("Sidebar", () => {
     renderSidebar("/");
 
     await waitFor(() => {
-      expect(screen.getByTitle("No-LLM mode active")).toBeInTheDocument();
+      expect(mockHealthCheck).toHaveBeenCalled();
     });
-    // State is spelled out, not carried by the dot colour alone.
-    expect(screen.getByTitle("No-LLM mode active")).toHaveTextContent("No-LLM mode on");
-  });
-
-  it("shows no-LLM mode off when the server reports it disabled", async () => {
-    mockHealthCheck.mockResolvedValueOnce({
-      status: "ok",
-      version: "0.1.0",
-      no_llm_mode: false,
-    });
-    renderSidebar("/");
-
-    await waitFor(() => {
-      expect(screen.getByTitle("No-LLM mode off")).toBeInTheDocument();
-    });
-    expect(screen.getByTitle("No-LLM mode off")).toHaveTextContent("No-LLM mode off");
+    expect(screen.queryByText(/engine:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No-LLM mode/i)).not.toBeInTheDocument();
   });
 
   it("shows the palette shortcut as Ctrl K off Apple platforms", () => {
@@ -305,7 +291,7 @@ describe("Sidebar mobile navigation", () => {
   });
 
   it("opens a sheet listing every destination with a 44px target", async () => {
-    renderSidebar("/models?tab=providers");
+    renderSidebar("/settings?tab=hardware");
 
     fireEvent.click(within(mobileNav()).getByRole("button", { name: /more destinations/i }));
 
@@ -316,11 +302,11 @@ describe("Sidebar mobile navigation", () => {
       ALL_DESTINATIONS.map(([label, href]) => [label, href])
     );
     // No decorative section numbers anywhere in the sheet.
-    expect(sheetNav.textContent).not.toMatch(/0[1-7]/);
+    expect(sheetNav.textContent).not.toMatch(/0[1-9]/);
     for (const link of links) {
       expect(link.className).toContain("min-h-11");
     }
-    expect(within(sheetNav).getByRole("link", { name: /model router/i })).toHaveAttribute(
+    expect(within(sheetNav).getByRole("link", { name: /settings/i })).toHaveAttribute(
       "aria-current",
       "page"
     );

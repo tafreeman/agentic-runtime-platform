@@ -5,10 +5,12 @@ import { isWorkflowBuilderEnabled } from "../config/featureFlags";
 export const APP_TITLE_SUFFIX = "agentic Runtime Console";
 
 const MODEL_TAB_LABELS: Record<string, string> = {
-  providers: "Providers",
   tiers: "Tiers",
   packs: "Model packs",
-  playground: "Playground",
+};
+
+const SETTINGS_TAB_LABELS: Record<string, string> = {
+  providers: "Providers",
   hardware: "Hardware",
 };
 
@@ -73,8 +75,13 @@ export function titleForRoute(
     const tabLabel = tab ? MODEL_TAB_LABELS[tab] : undefined;
     return withSuffix(tabLabel ? `Models · ${tabLabel}` : "Models");
   }
+  if (normalized === "/playground") {
+    return withSuffix("Playground");
+  }
   if (normalized === "/settings") {
-    return withSuffix("Models · Providers");
+    const tab = new URLSearchParams(search).get("tab");
+    const tabLabel = tab ? SETTINGS_TAB_LABELS[tab] : undefined;
+    return withSuffix(tabLabel ? `Settings · ${tabLabel}` : "Settings");
   }
 
   if (normalized === "/runs") {

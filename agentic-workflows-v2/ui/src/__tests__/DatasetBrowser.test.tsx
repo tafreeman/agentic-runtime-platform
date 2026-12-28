@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigationType } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EvaluationDatasetsResponse } from "../api/types";
@@ -15,8 +15,17 @@ const datasets: EvaluationDatasetsResponse = {
     { source: "repository", id: "first", name: "First dataset", description: "", sample_count: 25 },
     { source: "repository", id: "second", name: "Second dataset", description: "", sample_count: 1 },
   ],
-  local: [],
-  eval_sets: [],
+  local: [
+    { source: "local", id: "local-bench", name: "Local benchmark", description: "On-disk set", sample_count: 4 },
+  ],
+  eval_sets: [
+    {
+      id: "smoke-set",
+      name: "Smoke Set",
+      description: "Quick regression suite across repo and local sets",
+      datasets: ["first", "local-bench", "missing-ds"],
+    },
+  ],
 };
 
 function Location() {
@@ -91,5 +100,67 @@ describe("Dataset browser navigation", () => {
     setup("/datasets?source=repository&dataset=missing&sample=-1");
     expect(samples).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Select dataset First dataset" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("displays evaluation set details and opens linked datasets in SampleIndexGrid", async () => {
+    setup();
+
+    const evalSetButton = screen.getByRole("button", {
+      name: "Select evaluation set Smoke Set",
+    });
+    fireEvent.click(evalSetButton);
+
+    expect(evalSetButton).toHaveAttribute("aria-pressed", "true");
+    const detail = screen.getByTestId("eval-set-detail");
+    expect(
+      within(detail).getByText("Quick regression suite across repo and local sets"),
+    ).toBeInTheDocument();
+
+    // Missing dataset renders as a disabled badge.
+    const missingChip = within(detail).getByRole("button", {
+      name: "missing-ds (not in catalog)",
+    });
+    expect(missingChip).toBeDisabled();
+
+    // Clicking a valid local linked dataset opens its samples in SampleIndexGrid.
+    fireEvent.click(
+      within(detail).getByRole("button", { name: "Open dataset local-bench" }),
+    );
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent(
+      "?source=local&dataset=local-bench",
+    );
+    expect(samples).toHaveBeenLastCalledWith("local", "local-bench", 0, 20);
+  });
+
+  it("opens a linked repository dataset directly from an eval set chip in the catalog", () => {
+    setup();
+
+    const catalog = screen.getByRole("region", { name: "Dataset catalog" });
+    expect(
+      within(catalog).getByRole("button", { name: "missing-ds (not in catalog)" }),
+    ).toBeDisabled();
+
+    fireEvent.click(
+      within(catalog).getByRole("button", { name: "Open dataset first" }),
+    );
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent(
+      "?source=repository&dataset=first",
+    );
+    expect(samples).toHaveBeenLastCalledWith("repository", "first", 0, 20);
+  });
+
+  it("dismisses an active evaluation set on Escape and restores focus", async () => {
+    setup();
+
+    const evalSetButton = screen.getByRole("button", {
+      name: "Select evaluation set Smoke Set",
+    });
+    fireEvent.click(evalSetButton);
+    expect(screen.getByTestId("eval-set-detail")).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByTestId("eval-set-detail"), { key: "Escape" });
+    expect(screen.queryByTestId("eval-set-detail")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Current URL")).toHaveTextContent("");
+    await waitFor(() => expect(evalSetButton).toHaveFocus());
   });
 });

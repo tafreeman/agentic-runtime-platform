@@ -19,14 +19,12 @@ export const GO_TARGETS: Readonly<Record<string, GoTarget>> = {
   d: { path: "/" },
   e: { path: "/live/latest" },
   r: { path: "/runs" },
-  m: { path: "/models" },
-  l: { path: "/evaluations" },
   w: { path: "/workflows" },
+  l: { path: "/evaluations" },
   a: { path: "/datasets" },
-  // Not hinted in the sidebar: "providers & tiers" is a tab of the Model
-  // Router (design system §8.1), so `g s` jumps straight to that tab — the
-  // same place the legacy `/settings` route redirects to.
-  s: { path: "/models?tab=providers" },
+  m: { path: "/models" },
+  p: { path: "/playground" },
+  s: { path: "/settings" },
 };
 
 /**
