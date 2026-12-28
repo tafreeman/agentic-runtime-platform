@@ -40,9 +40,12 @@ editable.
 
 The live page connects to the run WebSocket, reduces duplicate and out-of-order
 events, bounds the event history, and distinguishes transport state from
-workflow state. A terminal run links to its permanent detail page. The interface
-does not present pause, resume, or cancel controls, because the backend has no
-such contract.
+workflow state. While a run is active, the top bar provides a **Stop run**
+control backed by `POST /api/runs/{run_id}/cancel` for cooperative in-process
+cancellation; cancelled runs emit a terminal `workflow_end` (`status: "cancelled"`),
+skip post-run evaluation, and persist partial step evidence. A terminal run
+links to its permanent detail page. Pause and resume controls remain absent
+because the backend has no pause/resume contract.
 
 ## Workflows — `/workflows`
 

@@ -100,14 +100,20 @@ async def test_side_effect_order_and_audit_metadata(
         return real_bind(run_id, tenant_id)
 
     monkeypatch.setattr(websocket.manager, "bind_run_tenant", _bind)
+    submitted: list[dict[str, Any]] = []
+
+    async def _fake_run_and_evaluate(*args: Any, **kwargs: Any) -> None:
+        submitted.append({"args": args, "kwargs": kwargs})
+
+    monkeypatch.setattr(workflows, "_run_and_evaluate", _fake_run_and_evaluate)
+    real_submit = workflows.run_registry.submit
+
+    def _submit(run_id: str, tenant_id: str, coro: Any) -> Any:
+        events.append(("task", "_run_and_evaluate"))
+        return real_submit(run_id, tenant_id, coro)
+
+    monkeypatch.setattr(workflows.run_registry, "submit", _submit)
     background_tasks = BackgroundTasks()
-    real_add = background_tasks.add_task
-
-    def _add(func: Any, *args: Any, **kwargs: Any) -> None:
-        events.append(("task", func.__name__))
-        real_add(func, *args, **kwargs)
-
-    monkeypatch.setattr(background_tasks, "add_task", _add)
 
     response = await workflows.run_workflow(
         WorkflowRunRequest(
@@ -140,10 +146,13 @@ async def test_side_effect_order_and_audit_metadata(
         "model_pack": None,
         "model_pack_source": "default",
     }
-    task = background_tasks.tasks[0]
-    assert task.args[0] == "wf"
-    assert task.args[1] == "order-check-1"
-    assert task.args[2] == {"x": 1}
+    entry = workflows.run_registry.get("order-check-1")
+    if entry is not None:
+        await entry.task
+    assert len(submitted) == 1
+    assert submitted[0]["args"][0] == "wf"
+    assert submitted[0]["args"][1] == "order-check-1"
+    assert submitted[0]["args"][2] == {"x": 1}
 
 
 async def test_run_id_already_bound_is_409(

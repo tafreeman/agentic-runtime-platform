@@ -29,6 +29,7 @@ export interface WorkflowStreamState {
     | "evaluating"
     | "completed"
     | "failed"
+    | "cancelled"
     | "error";
   evaluation: EvaluationResult | null;
   /** Raw failure text (server error event or connection loss). Never show
@@ -46,6 +47,9 @@ function normaliseWorkflowTerminalStatus(rawStatus: string): WorkflowStreamState
   const status = rawStatus.trim().toLowerCase();
   if (status === "success" || status === "completed" || status === "ok") {
     return "completed";
+  }
+  if (status === "cancelled" || status === "canceled") {
+    return "cancelled";
   }
   if (status === "failed" || status === "error") {
     return "failed";
@@ -204,7 +208,13 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
         const current = workflowStatusRef.current;
         // A finished run also closes the socket — don't overwrite a terminal
         // state with a spurious error.
-        if (current === "completed" || current === "failed") return;
+        if (
+          current === "completed" ||
+          current === "failed" ||
+          current === "cancelled"
+        ) {
+          return;
+        }
         statusBeforeLossRef.current = current === "error" ? "connecting" : current;
         setError("connection lost — the live stream stopped responding");
         setErrorKind("connection");

@@ -6,6 +6,7 @@ Provides:
 * ``GET /api/runs/summary`` -- aggregate statistics across runs.
 * ``GET /api/runs/{filename}`` -- full run detail with step data.
 * ``GET /api/runs/{run_id}/stream`` -- SSE event stream for a running workflow.
+* ``POST /api/runs/{run_id}/cancel`` -- cooperatively cancel an active run.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import yaml
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
@@ -36,6 +37,7 @@ except ImportError:
 from ...workflows.run_logger import RunLogger, run_record_to_workflow_result
 from .. import websocket
 from ..models import (
+    RunCancelResponse,
     RunEvaluationDetail,
     RunEvaluationDetailResponse,
     RunReEvaluationRequest,
@@ -48,6 +50,7 @@ from ..models_settings import (
     EvalComparisonResponse,
     build_criteria_deltas,
 )
+from ..run_registry import run_registry
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["workflows"])
@@ -649,3 +652,113 @@ async def stream_run_events(
             websocket.manager.unregister_sse_listener(run_id, queue)
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+@router.post(
+    "/runs/{run_id}/cancel",
+    response_model=RunCancelResponse,
+    status_code=202,
+    responses={
+        200: {"description": "Run already cancelled"},
+        202: {"description": "Cancellation accepted"},
+        404: {"description": "Run not found"},
+        409: {"description": "Run already finished with a terminal status"},
+    },
+)
+async def cancel_run(
+    request: Request,
+    response: Response,
+    run_id: str,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> RunCancelResponse:
+    """Cooperatively cancel an active workflow run owned by the caller's tenant.
+
+    Returns:
+        - ``202`` when cancellation is newly accepted for an active run.
+        - ``200`` when the run is already cancelling or already cancelled.
+        - ``409`` when the run already finished with another terminal status.
+        - ``404`` when the run is unknown or owned by a different tenant.
+    """
+    from ...contracts import StepStatus
+    from ..audit_log import audit_request_event
+
+    cancel_result = run_registry.cancel(run_id, tenant.tenant_id)
+    if cancel_result == "accepted":
+        await audit_request_event(
+            request,
+            "workflow.run_cancelled",
+            outcome="success",
+            target={"type": "run", "run_id": run_id},
+            run_id=run_id,
+            tenant_id=tenant.tenant_id,
+            metadata={
+                "tenant_source": tenant.source,
+                "cancel_state": "accepted",
+            },
+        )
+        response.status_code = 202
+        return RunCancelResponse(
+            run_id=run_id,
+            status=StepStatus.CANCELLED,
+            message="Cancellation requested",
+        )
+
+    if cancel_result == "already_cancelled":
+        await audit_request_event(
+            request,
+            "workflow.run_cancelled",
+            outcome="success",
+            target={"type": "run", "run_id": run_id},
+            run_id=run_id,
+            tenant_id=tenant.tenant_id,
+            metadata={
+                "tenant_source": tenant.source,
+                "cancel_state": "already_cancelled",
+            },
+        )
+        response.status_code = 200
+        return RunCancelResponse(
+            run_id=run_id,
+            status=StepStatus.CANCELLED,
+            message="Run already cancelled",
+        )
+
+    # Active entry owned by another tenant must fail closed with 404.
+    active_entry = run_registry.get(run_id)
+    if active_entry is not None and active_entry.tenant_id != tenant.tenant_id:
+        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+
+    # Not currently active: check if this tenant has a persisted run record.
+    tenant_logger = _tenant_run_logger(tenant)
+    resolved = tenant_logger.resolve_run_path(run_id)
+    if resolved is None or not is_within_base(
+        resolved.resolve(), tenant_logger.base_runs_dir
+    ):
+        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
+
+    run_data = tenant_logger.load_run(resolved)
+    persisted_status = str(run_data.get("status", "")).strip().lower()
+    if persisted_status in {"cancelled", "canceled"}:
+        await audit_request_event(
+            request,
+            "workflow.run_cancelled",
+            outcome="success",
+            target={"type": "run", "run_id": run_id},
+            run_id=run_id,
+            tenant_id=tenant.tenant_id,
+            metadata={
+                "tenant_source": tenant.source,
+                "cancel_state": "already_cancelled",
+            },
+        )
+        response.status_code = 200
+        return RunCancelResponse(
+            run_id=run_id,
+            status=StepStatus.CANCELLED,
+            message="Run already cancelled",
+        )
+
+    raise HTTPException(
+        status_code=409,
+        detail=f"Run '{run_id}' already finished with status '{persisted_status}'",
+    )

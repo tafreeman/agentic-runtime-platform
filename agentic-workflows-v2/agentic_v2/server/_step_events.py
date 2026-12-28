@@ -224,7 +224,7 @@ async def _process_streamed_step(
             )
         return
 
-    if status not in {"success", "failed", "skipped"}:
+    if status not in {"success", "failed", "skipped", "cancelled"}:
         return
     if previous_status == status:
         return

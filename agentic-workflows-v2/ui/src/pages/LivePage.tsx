@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   ChevronDown,
   ChevronRight,
   CircleDot,
+  Square,
   TriangleAlert,
 } from "lucide-react";
+import { cancelRun } from "../api/client";
 import { useWorkflowStream } from "../hooks/useWorkflowStream";
 import { useRuns } from "../hooks/useRuns";
 import { useWorkflowDAG } from "../hooks/useWorkflows";
@@ -178,6 +180,33 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
     streamWorkflowStatus,
   });
 
+  const [isCancelling, setIsCancelling] = useState(false);
+
+  useEffect(() => {
+    setIsCancelling(false);
+  }, [runId]);
+
+  useEffect(() => {
+    if (!isActive) {
+      setIsCancelling(false);
+    }
+  }, [isActive]);
+
+  const handleStopRun = useCallback(async () => {
+    if (!runId || isCancelling || !isActive) return;
+    setIsCancelling(true);
+    try {
+      await cancelRun(runId);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      // 409 means the run already reached a terminal status right before the
+      // stop click landed; let the stream/recorded-run poll settle quietly.
+      if (!message.includes("API 409")) {
+        setIsCancelling(false);
+      }
+    }
+  }, [runId, isCancelling, isActive]);
+
   // Wall-clock elapsed from the first step start; ticks while the run is live,
   // freezes once a terminal status arrives.
   const startTimeMs = useMemo(() => earliestStartMs(stepStates), [stepStates]);
@@ -218,6 +247,20 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
           <ArrowLeft aria-hidden="true" className="h-3 w-3" />
           <span>Back</span>
         </button>
+        {isActive && runId && (
+          <button
+            type="button"
+            data-testid="stop-run-button"
+            disabled={isCancelling}
+            onClick={() => {
+              void handleStopRun();
+            }}
+            className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-md border border-el-danger bg-el-surface px-2.5 text-xs font-medium text-el-danger transition-colors hover:bg-el-danger-soft disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Square aria-hidden="true" className="h-3 w-3" />
+            <span>{isCancelling ? "Stopping…" : "Stop run"}</span>
+          </button>
+        )}
       </BTopBar>
 
       {workflowStatus === "evaluating" && (

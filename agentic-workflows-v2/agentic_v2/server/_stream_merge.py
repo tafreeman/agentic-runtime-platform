@@ -112,3 +112,55 @@ def _unfinished_steps_update(
                 },
             }
     return {"unfinished": {"steps": steps}}
+
+
+def _cancelled_steps_update(
+    planned: Iterable[str],
+    recorded: Mapping[str, Any],
+    last_status_by_step: Mapping[str, str],
+) -> dict[str, Any]:
+    """Build a node update for a cooperatively cancelled stream.
+
+    Any step currently active (``running``, ``pending``, or ``retrying``) is
+    marked ``cancelled``. Any planned step that never started is marked
+    ``skipped``. Already completed steps (``success``, ``failed``, ``skipped``)
+    are preserved untouched.
+    """
+    active_statuses = {"running", "pending", "retrying"}
+    steps: dict[str, Any] = {}
+    seen: set[str] = set()
+
+    for name, step_data in recorded.items():
+        seen.add(name)
+        status = (
+            str(step_data.get("status", "")).strip().lower()
+            if isinstance(step_data, Mapping)
+            else ""
+        )
+        if status in active_statuses or last_status_by_step.get(name) == "running":
+            steps[name] = {
+                "status": "cancelled",
+                "error": "Workflow cancelled by user",
+                "error_type": "CancelledError",
+            }
+
+    for name, status in last_status_by_step.items():
+        if name in steps or name in seen:
+            continue
+        if status in active_statuses:
+            seen.add(name)
+            steps[name] = {
+                "status": "cancelled",
+                "error": "Workflow cancelled by user",
+                "error_type": "CancelledError",
+            }
+
+    for name in planned:
+        if name in seen or name in steps:
+            continue
+        steps[name] = {
+            "status": "skipped",
+            "metadata": {"skip_reason": "workflow cancelled"},
+        }
+
+    return {"cancelled": {"steps": steps}}

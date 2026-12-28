@@ -130,6 +130,13 @@ export interface RunDetail {
   } | null;
 }
 
+/** POST /api/runs/{run_id}/cancel response. */
+export interface RunCancelResponse {
+  run_id: string;
+  status: string;
+  message?: string;
+}
+
 export interface RunRoutingStep {
   step: string;
   tier?: number | null;

@@ -165,6 +165,29 @@ describe("useWorkflowStream", () => {
     expect(result.current.workflowStatus).toBe("failed");
   });
 
+  it("marks cancelled workflow_end events as cancelled and preserves status on socket close", () => {
+    const { result } = renderHook(() => useWorkflowStream("run-1"));
+
+    act(() => {
+      MockWebSocket.instances[0]!.simulateMessage({
+        type: "step_end",
+        run_id: "run-1",
+        step: "analyze",
+        status: "cancelled",
+        timestamp: "2025-01-01T00:00:02Z",
+      });
+      MockWebSocket.instances[0]!.simulateMessage({
+        type: "workflow_end",
+        run_id: "run-1",
+        status: "cancelled",
+        timestamp: "2025-01-01T00:00:03Z",
+      });
+    });
+
+    expect(result.current.stepStates.get("analyze")?.status).toBe("cancelled");
+    expect(result.current.workflowStatus).toBe("cancelled");
+  });
+
   it("tags a server error event as kind 'server'", () => {
     const { result } = renderHook(() => useWorkflowStream("run-1"));
 

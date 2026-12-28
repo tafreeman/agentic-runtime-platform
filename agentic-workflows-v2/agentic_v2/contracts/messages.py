@@ -45,6 +45,7 @@ class StepStatus(str, Enum):
     FAILED = "failed"
     SKIPPED = "skipped"
     RETRYING = "retrying"
+    CANCELLED = "cancelled"
 
 
 class ReviewStatus(str, Enum):
@@ -422,11 +423,12 @@ class StepResult(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def is_complete(self) -> bool:
-        """Check if step finished (success or failure)."""
+        """Check if step finished (success, failure, skipped, or cancelled)."""
         return self.status in (
             StepStatus.SUCCESS,
             StepStatus.FAILED,
             StepStatus.SKIPPED,
+            StepStatus.CANCELLED,
         )
 
     @computed_field  # type: ignore[prop-decorator]
