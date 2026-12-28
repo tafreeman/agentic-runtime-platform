@@ -4,7 +4,7 @@
 
 Nothing yet.
 
-## [0.4.0-rc.1] - date set when tagged
+## [0.4.0-rc.1] - 2026-12-28
 
 This preview covers everything since v0.3.0. The bundle holds
 `agentic-workflows-v2` 0.1.0, `agentic-runtime-tools` 0.1.0 and
@@ -28,6 +28,10 @@ None of the three is on PyPI.
 - The judges in `agentic-v2-eval` have no default model.
 - The `agentic_v2.rag` package is gone. GroundKit replaces it.
 - GitHub Models is out of the tier chains.
+- Every tier names newer models, so a pinned model id may need an update. With
+  `OLLAMA_API_KEY` set, tiers 2 to 4 try Ollama Cloud first, and each call uses
+  credits from your Ollama plan.
+- Four old import paths, `core.MemoryStore` and `tools.evaluation_agent` are gone.
 
 ### Added
 
@@ -38,7 +42,8 @@ None of the three is on PyPI.
   support.
 - **Dashboard:** the Evidence Ledger design, named model packs, and a chat
   playground that takes images. A setting changes the keyboard shortcuts or turns
-  them off, and screen readers get better labels and status messages.
+  them off, and screen readers get better labels and status messages. The
+  workflow editor and the model packs warn before unsaved changes are lost.
 - **Server:** sign-in through an OIDC provider, separate data for each tenant, an
   audit log, rate limits and a Prometheus metrics endpoint.
 - **MCP:** the client speaks the 2026-07-28 revision and streamable HTTP, and
@@ -56,10 +61,14 @@ None of the three is on PyPI.
   model is reported as degraded.
 - **LangGraph:** a step that waits on several others runs once, after all of
   them. A failed stream no longer runs the workflow a second time.
-- **MCP:** the client connects to servers that follow the specification.
+- **MCP:** the client connects to servers that follow the specification, and one
+  slow server no longer holds up calls to the others.
+- **Dashboard:** a failed request shows its error with a Retry button, and a page
+  that crashes no longer takes the header and sidebar with it.
 - **Server:** the dataset and run lists are cached, and reading them no longer
   holds up other requests.
-- **Models:** retired NVIDIA, GitHub and OpenAI model names are replaced.
+- **Models:** retired NVIDIA, GitHub, OpenAI and Gemini model names are replaced,
+  and the newer Claude models no longer reject the settings that ARP sends.
 
 ### Security
 
