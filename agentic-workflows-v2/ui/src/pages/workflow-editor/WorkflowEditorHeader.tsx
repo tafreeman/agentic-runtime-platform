@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { ArrowLeft, CheckCircle2, Loader2, Save } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/button";
@@ -43,6 +44,7 @@ export interface WorkflowEditorHeaderProps {
   onModeSwitch: (next: EditorMode) => void;
   onValidate: () => void;
   onSave: () => void;
+  onRequestLeave?: (to: string) => void;
 }
 
 export default function WorkflowEditorHeader({
@@ -61,17 +63,37 @@ export default function WorkflowEditorHeader({
   onModeSwitch,
   onValidate,
   onSave,
+  onRequestLeave,
 }: Readonly<WorkflowEditorHeaderProps>) {
   const apiActionProps = apiDown
     ? ({ "aria-describedby": API_REASON_ID } as const)
     : {};
   const detailPath = `/workflows/${encodeURIComponent(name ?? "")}`;
 
+  const handleLeaveClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!isDirty || !onRequestLeave) return;
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0
+    ) {
+      return;
+    }
+    event.preventDefault();
+    onRequestLeave(detailPath);
+  };
+
   return (
     <div className="p-4 pb-0">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border border-el-divider bg-el-surface px-4 py-3.5">
         <Button asChild variant="ghost" size="icon" className="size-9">
-          <Link to={detailPath} aria-label="Back to workflow detail">
+          <Link
+            to={detailPath}
+            aria-label="Back to workflow detail"
+            onClick={handleLeaveClick}
+          >
             <ArrowLeft aria-hidden="true" />
           </Link>
         </Button>
@@ -159,7 +181,9 @@ export default function WorkflowEditorHeader({
             {isSaving ? "Saving…" : "Save"}
           </Button>
           <Button asChild variant="outline" size="sm" className="h-9">
-            <Link to={detailPath}>run config →</Link>
+            <Link to={detailPath} onClick={handleLeaveClick}>
+              run config →
+            </Link>
           </Button>
         </div>
         {apiDown && (
