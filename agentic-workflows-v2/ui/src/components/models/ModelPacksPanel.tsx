@@ -184,7 +184,9 @@ export default function ModelPacksPanel() {
             ref={importRef}
             type="file"
             accept="application/json,.json"
-            className="sr-only"
+            hidden
+            tabIndex={-1}
+            aria-hidden="true"
             aria-label="Import model pack"
             onChange={(event) => void actions.handleImport(event.target.files?.[0])}
           />

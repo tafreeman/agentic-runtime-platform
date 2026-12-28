@@ -1,10 +1,15 @@
-import { useMemo, useId } from "react";
+import { useMemo } from "react";
 import { ChevronDown, ChevronRight, Cpu, Timer } from "lucide-react";
 import StatusBadge from "../common/StatusBadge";
 import TierMark from "../common/TierMark";
 import DurationDisplay from "../common/DurationDisplay";
 import JsonViewer from "../common/JsonViewer";
 import NoData from "../states/NoData";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "../ui/collapsible";
 import type { StepState } from "../../hooks/useWorkflowStream";
 import type { StepStatus } from "../../api/types";
 
@@ -92,73 +97,72 @@ function StepPanel({
   isOpen: boolean;
   onToggle: () => void;
 }>) {
-  const regionId = useId();
-
   return (
-    <div className="overflow-hidden rounded-md border border-el-divider bg-el-surface">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={isOpen}
-        aria-controls={regionId}
-        className="focus-ring-inset flex min-h-9 w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-el-hover"
-      >
-        {isOpen ? (
-          <ChevronDown className="h-4 w-4 text-el-muted" />
-        ) : (
-          <ChevronRight className="h-4 w-4 text-el-muted" />
-        )}
-
-        <span className="flex-1 truncate font-mono text-[13px] font-semibold text-el-ink">
-          {stepName}
-        </span>
-
-        <div className="flex items-center gap-2 text-micro tabular-nums text-el-muted">
-          {step.durationMs != null && (
-            <span className="flex items-center gap-1">
-              <Timer className="h-3 w-3" />
-              <DurationDisplay ms={step.durationMs} />
-            </span>
+    <Collapsible
+      open={isOpen}
+      onOpenChange={onToggle}
+      className="overflow-hidden rounded-md border border-el-divider bg-el-surface"
+    >
+      <CollapsibleTrigger asChild>
+        <button
+          type="button"
+          className="focus-ring-inset flex min-h-9 w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-el-hover"
+        >
+          {isOpen ? (
+            <ChevronDown className="h-4 w-4 text-el-muted" />
+          ) : (
+            <ChevronRight className="h-4 w-4 text-el-muted" />
           )}
-          {step.tokensUsed != null && (
-            <span className="flex items-center gap-1">
-              <Cpu className="h-3 w-3" />
-              {step.tokensUsed.toLocaleString()}
-            </span>
-          )}
-        </div>
 
-        <StatusBadge status={step.status} size="sm" />
-      </button>
+          <span className="flex-1 truncate font-mono text-[13px] font-semibold text-el-ink">
+            {stepName}
+          </span>
 
-      {isOpen && (
-        <div id={regionId} className="border-t border-el-divider px-3 py-3">
-          <LiveStepDetails
-            step={{
-              step_name: stepName,
-              status: step.status,
-              duration_ms: step.durationMs,
-              input: step.input,
-              output: step.output,
-              error: step.error ?? undefined,
-            }}
-          />
-
-          <div className="mt-3 flex flex-wrap gap-3 text-xs text-el-muted">
-            {step.tier != null && <TierMark tier={step.tier} />}
-            {step.modelUsed && (
+          <div className="flex items-center gap-2 text-micro tabular-nums text-el-muted">
+            {step.durationMs != null && (
               <span className="flex items-center gap-1">
-                Model: {step.modelUsed}
-                {step.modelInferred && (
-                  <span className="text-micro italic text-el-warning">(inferred)</span>
-                )}
+                <Timer className="h-3 w-3" />
+                <DurationDisplay ms={step.durationMs} />
               </span>
             )}
-            {step.tokensUsed != null && <span>Tokens: {step.tokensUsed.toLocaleString()}</span>}
+            {step.tokensUsed != null && (
+              <span className="flex items-center gap-1">
+                <Cpu className="h-3 w-3" />
+                {step.tokensUsed.toLocaleString()}
+              </span>
+            )}
           </div>
+
+          <StatusBadge status={step.status} size="sm" />
+        </button>
+      </CollapsibleTrigger>
+
+      <CollapsibleContent className="border-t border-el-divider px-3 py-3 data-[state=closed]:hidden">
+        <LiveStepDetails
+          step={{
+            step_name: stepName,
+            status: step.status,
+            duration_ms: step.durationMs,
+            input: step.input,
+            output: step.output,
+            error: step.error ?? undefined,
+          }}
+        />
+
+        <div className="mt-3 flex flex-wrap gap-3 text-xs text-el-muted">
+          {step.tier != null && <TierMark tier={step.tier} />}
+          {step.modelUsed && (
+            <span className="flex items-center gap-1">
+              Model: {step.modelUsed}
+              {step.modelInferred && (
+                <span className="text-micro italic text-el-warning">(inferred)</span>
+              )}
+            </span>
+          )}
+          {step.tokensUsed != null && <span>Tokens: {step.tokensUsed.toLocaleString()}</span>}
         </div>
-      )}
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

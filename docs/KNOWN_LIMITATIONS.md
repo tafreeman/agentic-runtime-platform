@@ -148,7 +148,7 @@ The `slowapi` global rate limiter and the `AuthThrottle` per-IP auth throttle st
 
 ### 4.3 Human approval gates are programmatic only (no UI pause/resume yet)
 
-An injectable `ApprovalProvider` (`agentic_v2/governance/approval.py`) is consulted at **both** dispatch points before any high-impact tool runs, and the gate **fails closed**: a gated tool with no provider registered is denied, never executed. High-impact builtins (`shell`/`shell_exec`/`execute_python`, `file_write`/`file_delete`/`file_move`/`file_copy`/`directory_create`, `http`/`http_post`, `build_app`) are gated by default.
+An injectable `ApprovalProvider` (`agentic_v2/governance/approval.py`) is consulted at **both** dispatch points before any high-impact tool runs, and the gate **fails closed**: a gated tool with no provider registered is denied, never executed. High-impact builtins (`shell`/`shell_exec`/`execute_python`, `file_write`/`file_delete`/`file_move`/`file_copy`/`directory_create`, `http`/`http_post`, `build_app`) and all MCP tools are gated by default.
 
 What is **not** built yet is the UI-driven *pause-and-resume* flow: suspending a run, showing an approval prompt to an operator in the web UI, and resuming on their click.
 

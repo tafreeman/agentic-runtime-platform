@@ -290,4 +290,13 @@ describe("FilterBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Running" }));
     expect(screen.getByTestId("state")).toHaveTextContent("c71|code_review|running");
   });
+
+  it("outlines the active segment with --el-control-border for >= 3:1 contrast", () => {
+    render(<Harness />);
+    const active = screen.getByRole("button", { name: "All" });
+    const inactive = screen.getByRole("button", { name: "Passed" });
+    expect(active.className).toContain("rgb(var(--el-control-border))");
+    expect(active.className).not.toContain("rgb(var(--el-divider))");
+    expect(inactive.className).not.toContain("rgb(var(--el-control-border))");
+  });
 });

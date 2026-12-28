@@ -153,7 +153,10 @@ describe("RunsPage", () => {
     renderPage();
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    // RunsFilterBar keeps an empty live-status container mounted for filter counts;
+    // no outage banner status text should be rendered while the shell owns it.
+    const statusRegions = screen.getAllByRole("status");
+    expect(statusRegions.every((el) => el.textContent === "")).toBe(true);
     expect(screen.getByRole("link", { name: "stale_flow" })).toBeInTheDocument();
     // Starting a run needs the API: the action is disabled with a visible,
     // programmatically associated reason (no dead link to /workflows).
@@ -176,9 +179,10 @@ describe("RunsPage", () => {
     renderPage();
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      /couldn't load runs\. the api server is unreachable/i,
-    );
+    const unreachableStatus = screen
+      .getAllByRole("status")
+      .find((el) => /couldn't load runs\. the api server is unreachable/i.test(el.textContent ?? ""));
+    expect(unreachableStatus).toBeDefined();
   });
 
   it("renders em-dash KPIs (with a no-data label) instead of fake zeros when nothing loaded", () => {

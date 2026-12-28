@@ -21,6 +21,7 @@ Provides:
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import logging
 from typing import Annotated, Any, Final
@@ -61,6 +62,9 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["evaluation"])
+
+_FILTER_MAX_CONCURRENCY: Final[int] = 4
+_REPOSITORY_FILTER_TIMEOUT_SECONDS: Final[float] = 5.0
 
 
 def _call_with_supported_kwargs(func: Any, /, *args: Any, **kwargs: Any) -> Any:
@@ -260,6 +264,58 @@ def _filter_datasets_for_workflow(
     return filtered
 
 
+async def _filter_datasets_for_workflow_async(
+    datasets: list[dict[str, Any]],
+    workflow_def: Any,
+    load_first_sample: Any,
+    *,
+    max_concurrency: int = _FILTER_MAX_CONCURRENCY,
+    per_dataset_timeout: float | None = None,
+) -> list[dict[str, Any]]:
+    """Filter datasets concurrently in worker threads with bounded parallelism.
+
+    ``load_first_sample`` is a synchronous callable taking the dataset id and
+    returning a ``(sample, meta)`` tuple. Datasets that fail to load or exceed
+    ``per_dataset_timeout`` are skipped while preserving input order.
+    """
+    if not datasets:
+        return []
+
+    semaphore = asyncio.Semaphore(max(1, max_concurrency))
+
+    async def _check_dataset(dataset: dict[str, Any]) -> dict[str, Any] | None:
+        async with semaphore:
+            try:
+                load_coro = asyncio.to_thread(load_first_sample, dataset["id"])
+                if per_dataset_timeout is not None:
+                    sample, _ = await asyncio.wait_for(
+                        load_coro, timeout=per_dataset_timeout
+                    )
+                else:
+                    sample, _ = await load_coro
+            except TimeoutError:
+                logger.warning(
+                    "Skipping dataset %r (timed out after %.2fs)",
+                    dataset.get("id"),
+                    per_dataset_timeout,
+                )
+                return None
+            except (OSError, ValueError) as exc:
+                logger.debug(
+                    "Skipping dataset %r (load failed): %s", dataset.get("id"), exc
+                )
+                return None
+            except Exception:
+                logger.exception("Skipping dataset %r (load failed)", dataset.get("id"))
+                return None
+
+            compatible, _ = match_workflow_dataset(workflow_def, sample)
+            return dataset if compatible else None
+
+    results = await asyncio.gather(*(_check_dataset(dataset) for dataset in datasets))
+    return [dataset for dataset in results if dataset is not None]
+
+
 @router.get(
     "/eval/datasets",
     response_model=ListEvaluationDatasetsResponse,
@@ -276,34 +332,38 @@ async def list_evaluation_datasets(
     """List repository and local dataset options for workflow evaluation."""
     if workflow:
         _require_langchain()
-    repository = list_repository_datasets()
-    local = _call_with_supported_kwargs(
+    repository = await asyncio.to_thread(list_repository_datasets)
+    local = await asyncio.to_thread(
+        _call_with_supported_kwargs,
         list_local_datasets,
         tenant_id=tenant.tenant_id,
     )
-    eval_sets = list_eval_sets()
+    eval_sets = await asyncio.to_thread(list_eval_sets)
 
     if workflow:
         try:
-            workflow_def: Any = load_workflow_config(workflow)
+            workflow_def: Any = await asyncio.to_thread(load_workflow_config, workflow)
         except Exception as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-        local = _filter_datasets_for_workflow(
-            local,
-            workflow_def,
-            lambda dataset_id: _call_with_supported_kwargs(
-                load_local_dataset_sample,
-                dataset_id,
-                sample_index=0,
-                tenant_id=tenant.tenant_id,
+        local, repository = await asyncio.gather(
+            _filter_datasets_for_workflow_async(
+                local,
+                workflow_def,
+                lambda dataset_id: _call_with_supported_kwargs(
+                    load_local_dataset_sample,
+                    dataset_id,
+                    sample_index=0,
+                    tenant_id=tenant.tenant_id,
+                ),
             ),
-        )
-        repository = _filter_datasets_for_workflow(
-            repository,
-            workflow_def,
-            lambda dataset_id: load_repository_dataset_sample(
-                dataset_id, sample_index=0
+            _filter_datasets_for_workflow_async(
+                repository,
+                workflow_def,
+                lambda dataset_id: load_repository_dataset_sample(
+                    dataset_id, sample_index=0
+                ),
+                per_dataset_timeout=_REPOSITORY_FILTER_TIMEOUT_SECONDS,
             ),
         )
 
@@ -337,7 +397,7 @@ async def preview_dataset_inputs(
     """Preview how dataset sample fields will map to workflow inputs."""
     _require_langchain()
     try:
-        workflow_def: Any = load_workflow_config(workflow_name)
+        workflow_def: Any = await asyncio.to_thread(load_workflow_config, workflow_name)
     except Exception as exc:
         raise HTTPException(
             status_code=404, detail=f"Workflow not found: {exc}"
@@ -345,12 +405,14 @@ async def preview_dataset_inputs(
 
     try:
         if dataset_source == "repository":
-            dataset_sample, dataset_meta = load_repository_dataset_sample(
+            dataset_sample, dataset_meta = await asyncio.to_thread(
+                load_repository_dataset_sample,
                 dataset_id,
                 sample_index=sample_index,
             )
         elif dataset_source == "local":
-            dataset_sample, dataset_meta = _call_with_supported_kwargs(
+            dataset_sample, dataset_meta = await asyncio.to_thread(
+                _call_with_supported_kwargs,
                 load_local_dataset_sample,
                 dataset_id,
                 sample_index=sample_index,
@@ -373,12 +435,15 @@ async def preview_dataset_inputs(
             "dataset_meta": dataset_meta,
         }
 
-    adapted_inputs = adapt_sample_to_workflow_inputs(
-        workflow_def.inputs,
-        dataset_sample,
-        run_id="preview",
-        artifacts_dir=tenant_dataset_dir(tenant.tenant_id) / "_inputs",
-    )
+    def _adapt_preview_inputs() -> dict[str, Any]:
+        return adapt_sample_to_workflow_inputs(
+            workflow_def.inputs,
+            dataset_sample,
+            run_id="preview",
+            artifacts_dir=tenant_dataset_dir(tenant.tenant_id) / "_inputs",
+        )
+
+    adapted_inputs = await asyncio.to_thread(_adapt_preview_inputs)
 
     await audit_request_event(
         request,
@@ -597,7 +662,9 @@ async def list_dataset_samples_path_based(
     """
     _validate_sample_list_params(source, offset, limit)
 
-    batch = _load_sample_batch(source, dataset_id, offset, limit, tenant.tenant_id)
+    batch = await asyncio.to_thread(
+        _load_sample_batch, source, dataset_id, offset, limit, tenant.tenant_id
+    )
 
     sample_count = _resolve_sample_count(batch)
 
@@ -653,8 +720,8 @@ async def get_dataset_sample_detail_path_based(
     """
     _validate_sample_detail_source(source)
 
-    sample, meta = _load_single_sample(
-        source, dataset_id, sample_index, tenant.tenant_id
+    sample, meta = await asyncio.to_thread(
+        _load_single_sample, source, dataset_id, sample_index, tenant.tenant_id
     )
 
     field_names = list(sample.keys())
@@ -663,7 +730,9 @@ async def get_dataset_sample_detail_path_based(
 
     summary = _extract_sample_summary_text(sample, field_names)
 
-    workflow_preview = _build_workflow_preview(workflow, sample, tenant.tenant_id)
+    workflow_preview = await asyncio.to_thread(
+        _build_workflow_preview, workflow, sample, tenant.tenant_id
+    )
 
     await audit_request_event(
         request,

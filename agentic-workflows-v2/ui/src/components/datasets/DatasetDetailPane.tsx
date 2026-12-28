@@ -1,10 +1,15 @@
 import { CircleAlert } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useDatasetSampleDetail } from "../../hooks/useDatasets";
 import { useWorkflows } from "../../hooks/useWorkflows";
 import StatusBadge from "../common/StatusBadge";
 import JsonViewer from "../common/JsonViewer";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "../ui/collapsible";
 import { describeApiError } from "../../lib/apiErrors";
 
 interface DatasetDetailPaneProps {
@@ -110,7 +115,6 @@ export default function DatasetDetailPane({
   sampleIndex,
 }: Readonly<DatasetDetailPaneProps>) {
   const [metaOpen, setMetaOpen] = useState(false);
-  const metaPanelId = useId();
   const { data, isLoading, error } = useDatasetSampleDetail(
     datasetSource,
     datasetId,
@@ -196,26 +200,20 @@ export default function DatasetDetailPane({
       />
 
       {/* Dataset meta (collapsed by default) */}
-      <div>
-        <button
-          type="button"
-          aria-label="Toggle dataset metadata"
-          aria-expanded={metaOpen}
-          aria-controls={metaPanelId}
-          onClick={() => setMetaOpen((v) => !v)}
-          className="focus-ring inline-flex min-h-9 items-center rounded-md px-1 text-xs text-el-muted transition-colors hover:text-el-ink"
-        >
-          {metaOpen ? "Hide dataset metadata" : "Show dataset metadata"}
-        </button>
-        {metaOpen && (
-          <div
-            id={metaPanelId}
-            className="mt-1.5 rounded-md border border-el-divider-soft bg-el-subtle p-2.5"
+      <Collapsible open={metaOpen} onOpenChange={setMetaOpen}>
+        <CollapsibleTrigger asChild>
+          <button
+            type="button"
+            aria-label="Toggle dataset metadata"
+            className="focus-ring inline-flex min-h-9 items-center rounded-md px-1 text-xs text-el-muted transition-colors hover:text-el-ink"
           >
-            <JsonViewer data={data.dataset_meta} />
-          </div>
-        )}
-      </div>
+            {metaOpen ? "Hide dataset metadata" : "Show dataset metadata"}
+          </button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="mt-1.5 rounded-md border border-el-divider-soft bg-el-subtle p-2.5 data-[state=closed]:hidden">
+          <JsonViewer data={data.dataset_meta} />
+        </CollapsibleContent>
+      </Collapsible>
 
       {/* Workflow preview */}
       {data.workflow_preview != null && (

@@ -709,4 +709,18 @@ describe("ModelPacksPanel", () => {
     expect(chainList("1")).toHaveTextContent("ollama:llama3");
     expect(screen.queryByText("Unsaved changes")).toBeNull();
   });
+
+  it("excludes the programmatic import file input from tab order and opens it via the Import button", async () => {
+    renderPanel();
+    await screen.findByLabelText("Active");
+
+    const fileInput = screen.getByLabelText("Import model pack") as HTMLInputElement;
+    expect(fileInput).toHaveAttribute("hidden");
+    expect(fileInput).toHaveAttribute("tabindex", "-1");
+    expect(fileInput).toHaveAttribute("aria-hidden", "true");
+
+    const clickSpy = vi.spyOn(fileInput, "click");
+    fireEvent.click(screen.getByRole("button", { name: /^import$/i }));
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
 });

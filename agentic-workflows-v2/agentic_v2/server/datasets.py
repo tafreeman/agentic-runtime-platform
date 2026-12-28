@@ -26,9 +26,12 @@ for backward compatibility.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
-from dataclasses import asdict
+import threading
+from collections import OrderedDict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +64,33 @@ from ..scoring.scoring_criteria import (
 # Refuse to inline goldens beyond this size: the text is copied into every
 # loaded sample and persisted into run logs.
 _GOLDEN_MAX_BYTES = 5 * 1024 * 1024
+
+# Bounded thread-safe LRU cache for local JSON dataset metadata keyed by
+# (resolved_path, st_mtime_ns, st_size).
+_LOCAL_METADATA_CACHE_MAX_ENTRIES = 256
+
+
+@dataclass(frozen=True)
+class _LocalDatasetCacheEntry:
+    """Cached metadata and first-sample snapshot from a single local JSON parse."""
+
+    sample_count: int | None
+    first_sample: dict[str, Any] | None
+    first_task_id: str | None
+    first_sample_error: str | None = None
+
+
+_LOCAL_METADATA_CACHE: OrderedDict[tuple[str, int, int], _LocalDatasetCacheEntry] = (
+    OrderedDict()
+)
+_LOCAL_METADATA_CACHE_LOCK = threading.Lock()
+
+
+def _clear_local_dataset_cache() -> None:
+    """Clear the in-memory local dataset metadata cache."""
+    with _LOCAL_METADATA_CACHE_LOCK:
+        _LOCAL_METADATA_CACHE.clear()
+
 
 __all__ = [
     "_dataset_value_for_input",
@@ -194,6 +224,84 @@ def _safe_relative_id(path: Path) -> str:
         return path.as_posix()
 
 
+def _sample_count_from_payload(data: Any) -> int | None:
+    """Compute the number of samples from an already-parsed JSON payload."""
+    if isinstance(data, list):
+        return len(data)
+    if isinstance(data, dict):
+        for key in ("tasks", "samples", "items"):
+            value = data.get(key)
+            if isinstance(value, list):
+                return len(value)
+        return 1
+    return None
+
+
+def _build_local_metadata_entry(payload: Any) -> _LocalDatasetCacheEntry:
+    """Build a cache entry (sample count + first sample) from a parsed payload."""
+    sample_count = _sample_count_from_payload(payload)
+    try:
+        first_sample, first_task_id = _extract_sample(payload, 0)
+    except ValueError as exc:
+        return _LocalDatasetCacheEntry(
+            sample_count=sample_count,
+            first_sample=None,
+            first_task_id=None,
+            first_sample_error=str(exc),
+        )
+    return _LocalDatasetCacheEntry(
+        sample_count=sample_count,
+        first_sample=first_sample,
+        first_task_id=first_task_id,
+        first_sample_error=None,
+    )
+
+
+def _store_local_metadata_entry(
+    key: tuple[str, int, int],
+    entry: _LocalDatasetCacheEntry,
+) -> None:
+    """Insert or update a cache entry while enforcing the bounded LRU limit."""
+    with _LOCAL_METADATA_CACHE_LOCK:
+        _LOCAL_METADATA_CACHE[key] = entry
+        _LOCAL_METADATA_CACHE.move_to_end(key)
+        while len(_LOCAL_METADATA_CACHE) > _LOCAL_METADATA_CACHE_MAX_ENTRIES:
+            _LOCAL_METADATA_CACHE.popitem(last=False)
+
+
+def _local_metadata_cache_key(path: Path) -> tuple[str, int, int]:
+    """Return the mtime-and-size cache key for a local JSON dataset file."""
+    resolved = path.resolve()
+    stat = resolved.stat()
+    return (str(resolved), stat.st_mtime_ns, stat.st_size)
+
+
+def _get_local_dataset_metadata(path: Path) -> _LocalDatasetCacheEntry:
+    """Return cached metadata + first sample for ``path``, parsing at most once."""
+    key = _local_metadata_cache_key(path)
+    with _LOCAL_METADATA_CACHE_LOCK:
+        cached = _LOCAL_METADATA_CACHE.get(key)
+        if cached is not None:
+            _LOCAL_METADATA_CACHE.move_to_end(key)
+            return cached
+
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        entry = _LocalDatasetCacheEntry(
+            sample_count=None,
+            first_sample=None,
+            first_task_id=None,
+            first_sample_error=str(exc),
+        )
+        _store_local_metadata_entry(key, entry)
+        return entry
+
+    entry = _build_local_metadata_entry(payload)
+    _store_local_metadata_entry(key, entry)
+    return entry
+
+
 def _estimate_sample_count(path: Path) -> int | None:
     """Estimate the number of samples in a local JSON dataset file.
 
@@ -204,18 +312,9 @@ def _estimate_sample_count(path: Path) -> int | None:
         Sample count, or None if the file cannot be parsed.
     """
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, list):
-            return len(data)
-        if isinstance(data, dict):
-            for key in ("tasks", "samples", "items"):
-                value = data.get(key)
-                if isinstance(value, list):
-                    return len(value)
-            return 1
+        return _get_local_dataset_metadata(path).sample_count
     except (OSError, ValueError):
         return None
-    return None
 
 
 def list_local_datasets(tenant_id: str | None = None) -> list[dict[str, Any]]:
@@ -312,15 +411,23 @@ def _resolve_local_dataset(dataset_ref: str, tenant_id: str | None = None) -> Pa
     Raises:
         ValueError: If the dataset is not found or is outside allowed roots.
     """
-    for option in list_local_datasets(tenant_id):
-        if option["id"] == dataset_ref:
-            option_path: Path = (_WORKSPACE_ROOT / option["id"]).resolve()
-            if (
-                option_path.exists()
-                and option_path.is_file()
-                and _is_under_allowed_root(option_path, tenant_id)
-            ):
-                return option_path
+    if not dataset_ref or "\x00" in dataset_ref:
+        raise ValueError(f"Local dataset not found or not allowed: {dataset_ref}")
+
+    try:
+        candidate = (_WORKSPACE_ROOT / dataset_ref).resolve()
+    except (OSError, ValueError) as exc:
+        raise ValueError(
+            f"Local dataset not found or not allowed: {dataset_ref}"
+        ) from exc
+
+    if (
+        candidate.exists()
+        and candidate.is_file()
+        and candidate.suffix == ".json"
+        and _is_under_allowed_root(candidate, tenant_id)
+    ):
+        return candidate
 
     raise ValueError(f"Local dataset not found or not allowed: {dataset_ref}")
 
@@ -533,9 +640,19 @@ def load_local_dataset_sample(
         ValueError: If the dataset is not found or the format is unsupported.
     """
     path = _resolve_local_dataset(dataset_ref, tenant_id)
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    sample, task_id = _extract_sample(payload, sample_index)
-    sample_count = _estimate_sample_count(path)
+    if sample_index == 0:
+        entry = _get_local_dataset_metadata(path)
+        if entry.first_sample is None:
+            raise ValueError(entry.first_sample_error or "Dataset has no samples")
+        sample = copy.deepcopy(entry.first_sample)
+        task_id = entry.first_task_id
+        sample_count = entry.sample_count
+    else:
+        cache_key = _local_metadata_cache_key(path)
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        sample, task_id = _extract_sample(payload, sample_index)
+        sample_count = _sample_count_from_payload(payload)
+        _store_local_metadata_entry(cache_key, _build_local_metadata_entry(payload))
     meta = {
         "source": "local",
         "dataset_id": dataset_ref,

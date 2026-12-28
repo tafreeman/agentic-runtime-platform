@@ -188,7 +188,7 @@ at import time, so you set them before the first import:
 ```python
 from tools.core.config import default_config
 
-default_config.models.generator_model   # GEN_MODEL, default "gpt-4o-mini"
+default_config.models.generator_model   # GEN_MODEL, default "gpt-6-luna"
 default_config.models.reviewer_model    # REV_MODEL
 default_config.models.refiner_model     # REF_MODEL
 default_config.models.generator_temp    # 0.7

@@ -258,7 +258,7 @@ export default function Sidebar() {
           aria-pressed={collapsed}
           aria-label={collapsed ? "expand sidebar" : "collapse sidebar"}
           title={collapsed ? "expand sidebar" : "collapse sidebar"}
-          className="mt-1 flex min-h-9 w-full items-center gap-2.5 rounded-md border border-el-divider bg-el-surface px-2.5 text-left text-micro text-el-secondary transition-colors hover:bg-el-hover hover:text-el-ink focus-ring"
+          className="mt-1 flex min-h-9 w-full items-center gap-2.5 rounded-md border border-el-control-border bg-el-surface px-2.5 text-left text-micro text-el-secondary transition-colors hover:bg-el-hover hover:text-el-ink focus-ring"
         >
           <span className="w-4 flex-none text-center text-[13px]" aria-hidden="true">
             {collapsed ? "»" : "«"}

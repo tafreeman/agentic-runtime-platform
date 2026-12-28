@@ -7,6 +7,7 @@ import { useRuns } from "../hooks/useRuns";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import { describeApiError, formatApiError } from "../lib/apiErrors";
 import BTopBar from "../components/layout/BTopBar";
+import { LiveStatus } from "../components/el/LiveStatus";
 import StatusBadge from "../components/common/StatusBadge";
 import BAsciiBar from "../components/common/BAsciiBar";
 import EmptyState from "../components/states/EmptyState";
@@ -102,15 +103,54 @@ export default function EvaluationsPage() {
 
   // Score histogram — 20 buckets 0..100
   const histogram = useMemo(() => {
-    const buckets = new Array(20).fill(0);
+    const buckets = new Array<number>(20).fill(0);
     evaluatedRuns.forEach((r) => {
       const normalized = scoreToPercent(r.evaluation_score) ?? 0;
       const idx = Math.min(19, Math.max(0, Math.floor(normalized / 5)));
-      buckets[idx] += 1;
+      buckets[idx] = (buckets[idx] ?? 0) + 1;
     });
     return buckets;
   }, [evaluatedRuns]);
   const maxBucket = Math.max(1, ...histogram);
+
+  const histogramMeta = useMemo(() => {
+    let failCount = 0;
+    let reviewCount = 0;
+    let passCount = 0;
+    const nonZeroBuckets: Array<{
+      index: number;
+      range: string;
+      count: number;
+      band: "failing" | "review" | "passing";
+    }> = [];
+
+    histogram.forEach((count, i) => {
+      const mid = i * 5 + 2.5;
+      let band: "failing" | "review" | "passing";
+      if (mid < 50) {
+        failCount += count;
+        band = "failing";
+      } else if (mid < 75) {
+        reviewCount += count;
+        band = "review";
+      } else {
+        passCount += count;
+        band = "passing";
+      }
+      if (count > 0) {
+        nonZeroBuckets.push({
+          index: i,
+          range: `${i * 5}–${i * 5 + 5}`,
+          count,
+          band,
+        });
+      }
+    });
+
+    const total = evaluatedRuns.length;
+    const summary = `Score distribution across ${total} evaluated ${total === 1 ? "run" : "runs"}: ${passCount} passing (75–100), ${reviewCount} review (50–74), ${failCount} failing (0–49).`;
+    return { summary, nonZeroBuckets };
+  }, [histogram, evaluatedRuns.length]);
 
   // Pass rate by workflow — pass = S/A/B grade or normalized score ≥ 75
   // (shared isPassingScore handles the 0..1 vs 0..100 normalization).
@@ -234,7 +274,11 @@ export default function EvaluationsPage() {
                 <h3 className="m-0 font-sans text-xs font-semibold text-el-ink">Score distribution</h3>
                 <span className="text-micro text-el-muted">20 buckets of 5 points</span>
               </div>
-              <div className="flex h-[120px] items-end gap-[3px]">
+              <div
+                role="img"
+                aria-label={histogramMeta.summary}
+                className="flex h-[120px] items-end gap-[3px]"
+              >
                 {histogram.map((c, i) => {
                   const h = (c / maxBucket) * 100;
                   const mid = i * 5 + 2.5;
@@ -251,6 +295,7 @@ export default function EvaluationsPage() {
                   return (
                     <div
                       key={`histogram-${i}-${c}`}
+                      aria-hidden="true"
                       className="flex flex-1 flex-col justify-end"
                       title={`${i * 5}–${i * 5 + 5}: ${c} run${c === 1 ? "" : "s"}`}
                     >
@@ -263,7 +308,17 @@ export default function EvaluationsPage() {
                   );
                 })}
               </div>
-              <div className="mt-2 flex justify-between text-micro tabular-nums text-el-muted">
+              <ul className="sr-only" aria-label="Score distribution buckets">
+                {histogramMeta.nonZeroBuckets.map((bucket) => (
+                  <li key={bucket.index}>
+                    {bucket.range}: {bucket.count} {bucket.count === 1 ? "run" : "runs"} ({bucket.band})
+                  </li>
+                ))}
+              </ul>
+              <div
+                aria-hidden="true"
+                className="mt-2 flex justify-between text-micro tabular-nums text-el-muted"
+              >
                 <span>0</span>
                 <span>50</span>
                 <span>100</span>
@@ -561,13 +616,15 @@ export default function EvaluationsPage() {
                     Pick a run to score it.
                   </p>
                 )}
-                {evalMutation.isSuccess && (
-                  <div className="mt-2 text-micro text-el-success">
-                    {evalMutation.data?.evaluation
-                      ? `Scored ${evalMutation.data.evaluation.weighted_score.toFixed(1)} · ${evalMutation.data.evaluation.grade}`
-                      : "Scored — refresh to see details"}
-                  </div>
-                )}
+                <LiveStatus tone="status">
+                  {evalMutation.isSuccess && (
+                    <div className="mt-2 text-micro text-el-success">
+                      {evalMutation.data?.evaluation
+                        ? `Scored ${evalMutation.data.evaluation.weighted_score.toFixed(1)} · ${evalMutation.data.evaluation.grade}`
+                        : "Scored — refresh to see details"}
+                    </div>
+                  )}
+                </LiveStatus>
                 {evalMutation.isError && (
                   <div
                     role="alert"

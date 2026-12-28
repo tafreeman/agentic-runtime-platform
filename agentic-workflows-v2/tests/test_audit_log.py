@@ -6,8 +6,10 @@ import asyncio
 import importlib.util
 import json
 import sys
+import time
 import types
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -27,6 +29,10 @@ def _load_module(module_name: str, path: Path):
 
 def _load_audit_module():
     """Load audit_log without executing the broad agentic_v2 package exports."""
+    existing = sys.modules.get("agentic_v2.server.audit_log")
+    if existing is not None:
+        return existing
+
     package = types.ModuleType("agentic_v2")
     package.__path__ = [str(_PACKAGE_ROOT)]  # type: ignore[attr-defined]
     sys.modules.setdefault("agentic_v2", package)
@@ -249,3 +255,123 @@ async def test_build_audit_logger_disabled_uses_noop_store() -> None:
 
     assert logger.enabled is False
     assert record["prev_hash"] == _GENESIS_HASH
+    assert record["event_type"] == "auth.failed"
+    assert record["outcome"] == "failure"
+
+
+@pytest.mark.asyncio
+async def test_disabled_audit_logger_short_circuits_lock_store_and_hashing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When disabled, AuditLogger.audit() skips locking, store reads, and hashing."""
+
+    class _ForbiddenStore:
+        async def append(self, record: dict[str, Any]) -> str:
+            raise AssertionError("store.append must not be called when disabled")
+
+        async def get_last_hash(self) -> str | None:
+            raise AssertionError("store.get_last_hash must not be called when disabled")
+
+        async def close(self) -> None:
+            return None
+
+    class _ForbiddenLock:
+        async def __aenter__(self) -> None:
+            raise AssertionError("_lock must not be acquired when disabled")
+
+        async def __aexit__(self, *args: Any) -> None:
+            return None
+
+    def _forbidden_hash(record: dict[str, Any]) -> str:
+        raise AssertionError("compute_audit_hash must not be called when disabled")
+
+    monkeypatch.setattr(audit_module, "compute_audit_hash", _forbidden_hash)
+
+    logger = AuditLogger(_ForbiddenStore(), enabled=False)
+    logger._lock = _ForbiddenLock()
+
+    record = await logger.audit(
+        "data.accessed",
+        outcome="success",
+        target={"type": "run.list"},
+        metadata={"count": 50},
+    )
+
+    assert record == {
+        "event_type": "data.accessed",
+        "outcome": "success",
+        "prev_hash": _GENESIS_HASH,
+    }
+
+
+@pytest.mark.asyncio
+async def test_audit_request_event_short_circuits_when_disabled() -> None:
+    """audit_request_event() returns early without reading headers when disabled."""
+
+    class _ExplodingRequest:
+        def __init__(self, audit_logger: Any) -> None:
+            self.app = SimpleNamespace(state=SimpleNamespace(audit_logger=audit_logger))
+
+        @property
+        def headers(self) -> Any:
+            raise AssertionError("request.headers must not be read when disabled")
+
+        @property
+        def client(self) -> Any:
+            raise AssertionError("request.client must not be read when disabled")
+
+    disabled_logger = AuditLogger(NullAuditStore(), enabled=False)
+
+    async def _forbidden_audit(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        raise AssertionError("audit_logger.audit must not be called when disabled")
+
+    disabled_logger.audit = _forbidden_audit  # type: ignore[method-assign]
+    request = _ExplodingRequest(disabled_logger)
+
+    await audit_module.audit_request_event(
+        request,
+        "data.accessed",
+        outcome="success",
+        target={"type": "run.list"},
+        metadata={"count": 5},
+    )
+
+
+@pytest.mark.asyncio
+async def test_batched_summary_append_faster_than_50_sequential_file_appends(
+    tmp_path: Path,
+) -> None:
+    """One batched run.list summary append avoids 50 sequential fsync flushes."""
+    sequential_path = tmp_path / "sequential.jsonl"
+    batched_path = tmp_path / "batched.jsonl"
+
+    seq_logger = AuditLogger(FileAuditStore(sequential_path), enabled=True)
+    run_ids = [f"run-{i:03d}" for i in range(50)]
+
+    t0 = time.perf_counter()
+    for run_id in run_ids:
+        await seq_logger.audit(
+            "data.accessed",
+            outcome="success",
+            target={"type": "run.list"},
+            run_id=run_id,
+        )
+    sequential_elapsed = time.perf_counter() - t0
+
+    batch_logger = AuditLogger(FileAuditStore(batched_path), enabled=True)
+    t1 = time.perf_counter()
+    await batch_logger.audit(
+        "data.accessed",
+        outcome="success",
+        target={"type": "run.list"},
+        metadata={"count": len(run_ids), "run_ids": run_ids, "limit": 50},
+    )
+    batched_elapsed = time.perf_counter() - t1
+
+    seq_records = _read_jsonl(sequential_path)
+    batch_records = _read_jsonl(batched_path)
+    assert len(seq_records) == 50
+    assert len(batch_records) == 1
+    assert verify_audit_chain(seq_records) is True
+    assert verify_audit_chain(batch_records) is True
+    assert batched_elapsed < sequential_elapsed

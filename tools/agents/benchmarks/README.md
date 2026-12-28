@@ -20,10 +20,10 @@ python -m tools.agents.benchmarks.runner `
   --limit 5
 ```
 
-Always pass `--model` and `--workflow`. The default model, `gh:gpt-4o-mini`, is a
-GitHub Models ID, and that service was retired on 2026-07-30. The default
-workflow, `multi-agent`, imports an orchestrator module that is not in the
-repository, so it fails before the first task. All four presets use it too.
+Always pass `--model` and `--workflow`. There is no default model, so a run
+without `--model` stops with a configuration error. The default workflow,
+`multi-agent`, imports an orchestrator module that is not in the repository, so
+it fails before the first task. All four presets use it too.
 
 Running the module with no options starts its interactive configuration flow.
 

@@ -47,7 +47,7 @@ export default function ConsoleHeader() {
         type="button"
         onClick={openPalette}
         aria-label="Search pages"
-        className="relative ml-auto inline-flex h-9 flex-none items-center gap-1.5 rounded-md border border-el-divider bg-el-canvas px-3 text-xs text-el-secondary transition-colors after:absolute after:-inset-1 hover:text-el-ink focus-ring sm:hidden"
+        className="relative ml-auto inline-flex h-9 flex-none items-center gap-1.5 rounded-md border border-el-control-border bg-el-canvas px-3 text-xs text-el-secondary transition-colors after:absolute after:-inset-1 hover:text-el-ink focus-ring sm:hidden"
       >
         <Search size={15} aria-hidden="true" className="flex-none" />
         <span>Search</span>
@@ -62,7 +62,7 @@ export default function ConsoleHeader() {
         aria-label="Jump to page (search runs, workflows, actions)"
         // min-w-0 + flex-1 (not flex-none): at narrow widths / 200% zoom the
         // box shrinks to fit beside the brand instead of being clipped.
-        className="mx-auto hidden h-9 w-full max-w-md min-w-0 flex-1 items-center gap-2 rounded-md border border-el-divider bg-el-canvas px-2.5 text-xs text-el-muted transition-colors hover:border-el-muted hover:text-el-ink focus-ring sm:flex"
+        className="mx-auto hidden h-9 w-full max-w-md min-w-0 flex-1 items-center gap-2 rounded-md border border-el-control-border bg-el-canvas px-2.5 text-xs text-el-muted transition-colors hover:border-el-muted hover:text-el-ink focus-ring sm:flex"
       >
         <Search size={12} aria-hidden="true" className="flex-none" />
         <span className="min-w-0 flex-1 truncate text-left">

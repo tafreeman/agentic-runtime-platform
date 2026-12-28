@@ -174,7 +174,7 @@ export function FilterSegments<Value extends string>({
             className={cn(
               "focus-ring flex h-[34px] items-center justify-center rounded-sm px-3 text-[13px] leading-none font-medium transition-colors duration-150 max-[760px]:flex-1",
               pressed
-                ? "bg-el-raised text-el-ink shadow-[0_0_0_1px_rgb(var(--el-divider))]"
+                ? "bg-el-raised text-el-ink shadow-[0_0_0_1px_rgb(var(--el-control-border))]"
                 : "text-el-muted hover:text-el-ink",
             )}
           >

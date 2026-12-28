@@ -5,9 +5,9 @@ filesystem paths, and temperature settings.  Values are loaded from
 environment variables at import time, falling back to sensible defaults.
 
 Environment variables:
-    GEN_MODEL: Override the generator model (default ``gpt-4o-mini``).
-    REV_MODEL: Override the reviewer model (default ``gpt-4o-mini``).
-    REF_MODEL: Override the refiner model (default ``gpt-4o-mini``).
+    GEN_MODEL: Override the generator model (default :data:`DEFAULT_MODEL`).
+    REV_MODEL: Override the reviewer model (default :data:`DEFAULT_MODEL`).
+    REF_MODEL: Override the refiner model (default :data:`DEFAULT_MODEL`).
 
 Example::
 
@@ -19,6 +19,10 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+
+# OpenAI's listed replacement for gpt-4o-mini, which it shuts down on 2027-01-14:
+# https://developers.openai.com/api/docs/deprecations
+DEFAULT_MODEL = "gpt-6-luna"
 
 
 @dataclass
@@ -34,9 +38,9 @@ class ModelConfig:
         refiner_temp: Sampling temperature for the refiner.
     """
 
-    generator_model: str = "gpt-4o-mini"
-    reviewer_model: str = "gpt-4o-mini"
-    refiner_model: str = "gpt-4o-mini"
+    generator_model: str = DEFAULT_MODEL
+    reviewer_model: str = DEFAULT_MODEL
+    refiner_model: str = DEFAULT_MODEL
     generator_temp: float = 0.7
     reviewer_temp: float = 0.0
     refiner_temp: float = 0.5
@@ -61,7 +65,7 @@ class Config:
     """Centralized configuration aggregating model and path settings.
 
     Reads ``GEN_MODEL``, ``REV_MODEL``, and ``REF_MODEL`` from the
-    environment at construction time, falling back to ``gpt-4o-mini``.
+    environment at construction time, falling back to :data:`DEFAULT_MODEL`.
 
     Attributes:
         models: An instance of :class:`ModelConfig`.
@@ -70,9 +74,9 @@ class Config:
 
     def __init__(self):
         self.models = ModelConfig(
-            generator_model=os.getenv("GEN_MODEL", "gpt-4o-mini"),
-            reviewer_model=os.getenv("REV_MODEL", "gpt-4o-mini"),
-            refiner_model=os.getenv("REF_MODEL", "gpt-4o-mini"),
+            generator_model=os.getenv("GEN_MODEL", DEFAULT_MODEL),
+            reviewer_model=os.getenv("REV_MODEL", DEFAULT_MODEL),
+            refiner_model=os.getenv("REF_MODEL", DEFAULT_MODEL),
         )
         self.paths = PathConfig()
 
