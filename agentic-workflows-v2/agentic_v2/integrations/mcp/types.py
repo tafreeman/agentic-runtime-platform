@@ -109,9 +109,7 @@ class McpSSEConfig(BaseModel):
 
 
 # Union type for transport configs (for backward compatibility)
-McpTransportConfig = (
-    McpStdioConfig | McpWebSocketConfig | McpHttpConfig | McpSSEConfig
-)
+McpTransportConfig = McpStdioConfig | McpWebSocketConfig | McpHttpConfig | McpSSEConfig
 
 
 class McpServerConfig(BaseModel):
