@@ -409,16 +409,18 @@ class TestModelRouterCostLaneCeiling:
     def test_get_fallback_for_model_skips_above_ceiling(
         self, monkeypatch: pytest.MonkeyPatch
     ):
+        from agentic_v2.models.model_registry import load_registry
+
         monkeypatch.setenv("AGENTIC_MAX_COST_LANE", "free")
+        local_tail = load_registry().special.tier_ultimate_fallback
         router = ModelRouter()
         router.register_chain(
             ModelTier.TIER_2,
-            FallbackChain((self._LOCAL, self._PAID, "ollama:qwen3-coder:30b"), "test"),
+            FallbackChain((self._LOCAL, self._PAID, local_tail), "test"),
         )
         # The paid model in between is skipped; the next local one is returned.
         assert (
-            router.get_fallback_for_model(self._LOCAL, ModelTier.TIER_2)
-            == "ollama:qwen3-coder:30b"
+            router.get_fallback_for_model(self._LOCAL, ModelTier.TIER_2) == local_tail
         )
 
     def test_get_fallback_for_model_raises_when_ceiling_exhausts_the_chain(

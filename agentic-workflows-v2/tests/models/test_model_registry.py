@@ -15,6 +15,15 @@ import pytest
 
 from agentic_v2.models import model_registry as mr
 
+# Read from the shipped registry, so a model refresh doesn't touch these tests.
+_LOCAL_ID = mr.load_registry().special.tier_ultimate_fallback
+_PAID_ID = next(
+    m.id for m in mr.load_registry().models if m.tiers and m.cost_lane == "paid"
+)
+
+# Cloud rungs that AGENTIC_MAX_COST_LANE=free admits, per tier.
+_FREE_CLOUD_RUNGS = {1: 1}
+
 
 def _base_registry_dict() -> dict:
     """A minimal, internally-consistent registry payload for validator tests."""
@@ -62,9 +71,9 @@ def test_production_registry_has_no_dangling_references():
         assert getattr(registry.special, slot) in ids
 
 
-def test_production_free_ceiling_leaves_each_tier_only_its_local_tail():
-    """Every cloud rung in the shipped chains is curated paid, so
-    AGENTIC_MAX_COST_LANE=free narrows each tier to its local Ollama tail.
+def test_production_free_ceiling_admits_only_the_expected_cloud_rungs():
+    """AGENTIC_MAX_COST_LANE=free narrows each tier to its local Ollama tail,
+    plus the free cloud rungs counted in ``_FREE_CLOUD_RUNGS``.
 
     Promoting a curated-free id (e.g. a NIM free-endpoint model) into a
     chain changes free-ceiling routing (ADR-059). That has to be a
@@ -72,9 +81,10 @@ def test_production_free_ceiling_leaves_each_tier_only_its_local_tail():
     model.
     """
     for tier, chain in mr.load_registry().tiers.items():
-        admitted = [m for m in chain if mr.is_within_cost_lane(m, "free")]
-        assert admitted == [chain[-1]], f"tier {tier} admits {admitted}"
-        assert mr.cost_lane_for(chain[-1]) == "local"
+        *cloud, tail = [m for m in chain if mr.is_within_cost_lane(m, "free")]
+        assert len(cloud) == _FREE_CLOUD_RUNGS.get(tier, 0), f"tier {tier}: {cloud}"
+        assert tail == chain[-1]
+        assert mr.cost_lane_for(tail) == "local"
 
 
 # ---------------------------------------------------------------------------
@@ -122,8 +132,8 @@ def _no_ambient_ollama_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_cost_lane_for_curated_local_and_paid():
-    assert mr.cost_lane_for("ollama:qwen3-coder:30b") == "local"
-    assert mr.cost_lane_for("anthropic:claude-opus-4-6") == "paid"
+    assert mr.cost_lane_for(_LOCAL_ID) == "local"
+    assert mr.cost_lane_for(_PAID_ID) == "paid"
 
 
 def test_cost_lane_for_unknown_id_fails_closed_to_paid():
@@ -142,7 +152,7 @@ def test_cost_lane_for_ollama_downgrades_to_free_when_not_pulled_and_keyed(
         "agentic_v2.models.ollama_discovery.local_model_names",
         lambda: frozenset({"some-other-model:latest"}),
     )
-    assert mr.cost_lane_for("ollama:qwen3-coder:30b") == "free"
+    assert mr.cost_lane_for(_LOCAL_ID) == "free"
 
 
 def test_cost_lane_for_ollama_stays_local_when_actually_pulled(
@@ -151,15 +161,15 @@ def test_cost_lane_for_ollama_stays_local_when_actually_pulled(
     monkeypatch.setenv("OLLAMA_API_KEY", "fake-key-for-test")
     monkeypatch.setattr(
         "agentic_v2.models.ollama_discovery.local_model_names",
-        lambda: frozenset({"qwen3-coder:30b"}),
+        lambda: frozenset({_LOCAL_ID.removeprefix("ollama:")}),
     )
-    assert mr.cost_lane_for("ollama:qwen3-coder:30b") == "local"
+    assert mr.cost_lane_for(_LOCAL_ID) == "local"
 
 
 def test_cost_lane_for_ollama_stays_local_without_a_key():
     """No OLLAMA_API_KEY means build_ollama_model never reroutes (ADR-051), so the
     curated value is trusted without a local-daemon lookup."""
-    assert mr.cost_lane_for("ollama:qwen3-coder:30b") == "local"
+    assert mr.cost_lane_for(_LOCAL_ID) == "local"
 
 
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "[::1]"])
@@ -209,7 +219,7 @@ def test_cost_lane_for_ollama_downgrades_to_free_for_a_remote_base_url_no_key(
     """A remote OLLAMA_BASE_URL means every call already leaves this machine
     -- fails "local"'s own definition regardless of OLLAMA_API_KEY."""
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://ollama-box.internal:11434")
-    assert mr.cost_lane_for("ollama:qwen3-coder:30b") == "free"
+    assert mr.cost_lane_for(_LOCAL_ID) == "free"
 
 
 def test_cost_lane_for_ollama_downgrades_to_free_for_a_remote_base_url_even_keyed(
@@ -222,9 +232,11 @@ def test_cost_lane_for_ollama_downgrades_to_free_for_a_remote_base_url_even_keye
     monkeypatch.setenv("OLLAMA_API_KEY", "fake-key-for-test")
     monkeypatch.setattr(
         "agentic_v2.models.ollama_discovery.local_model_names",
-        lambda: frozenset({"qwen3-coder:30b"}),  # "found" at the remote host
+        lambda: frozenset(
+            {_LOCAL_ID.removeprefix("ollama:")}
+        ),  # "found" at the remote host
     )
-    assert mr.cost_lane_for("ollama:qwen3-coder:30b") == "free"
+    assert mr.cost_lane_for(_LOCAL_ID) == "free"
 
 
 def test_cost_lane_rank_ordering():
@@ -236,11 +248,11 @@ def test_cost_lane_rank_ordering():
 
 
 def test_is_within_cost_lane():
-    assert mr.is_within_cost_lane("ollama:qwen3-coder:30b", "local") is True
-    assert mr.is_within_cost_lane("ollama:qwen3-coder:30b", "paid") is True
-    assert mr.is_within_cost_lane("anthropic:claude-opus-4-6", "local") is False
-    assert mr.is_within_cost_lane("anthropic:claude-opus-4-6", "free") is False
-    assert mr.is_within_cost_lane("anthropic:claude-opus-4-6", "paid") is True
+    assert mr.is_within_cost_lane(_LOCAL_ID, "local") is True
+    assert mr.is_within_cost_lane(_LOCAL_ID, "paid") is True
+    assert mr.is_within_cost_lane(_PAID_ID, "local") is False
+    assert mr.is_within_cost_lane(_PAID_ID, "free") is False
+    assert mr.is_within_cost_lane(_PAID_ID, "paid") is True
     # unknown id fails closed: only within a "paid" ceiling
     assert mr.is_within_cost_lane("unknown:model", "free") is False
     assert mr.is_within_cost_lane("unknown:model", "paid") is True

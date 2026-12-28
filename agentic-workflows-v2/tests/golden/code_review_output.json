@@ -95,7 +95,7 @@
       "metadata": {
         "tokens_used": 511
       },
-      "model_used": "nvidia:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "model_used": "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
       "output_data": {
         "complexity_report": {
           "average": 1,

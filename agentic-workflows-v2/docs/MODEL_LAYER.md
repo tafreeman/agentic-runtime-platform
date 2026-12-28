@@ -17,7 +17,7 @@ Give each model ID a provider prefix, which tells the runtime which client to us
 ```text
 gh:openai/gpt-4o
 openai:gpt-4.1
-anthropic:claude-sonnet-4-6
+anthropic:claude-sonnet-5-6
 gemini:gemini-helium
 nvidia:openai/gpt-oss-20b
 openrouter:publisher/model

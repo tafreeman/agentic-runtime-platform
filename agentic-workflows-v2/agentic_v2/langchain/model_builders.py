@@ -101,7 +101,7 @@ def _resolve_notebooklm_model_name(model_name: str) -> str:
     from ..models.model_registry import special
 
     value = special("notebooklm_fallback")
-    fallback = value if isinstance(value, str) else "gemini:gemini-4-neon"
+    fallback = value if isinstance(value, str) else "gemini:gemini-helium"
     return fallback.split(":", 1)[-1]
 
 

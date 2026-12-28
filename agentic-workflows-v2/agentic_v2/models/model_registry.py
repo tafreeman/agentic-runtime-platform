@@ -57,7 +57,7 @@ _LANE_RANK: dict[CostLane, int] = {"local": 0, "free": 1, "paid": 2}
 # Default ultimate fallback if the registry is missing/empty (mirrors the
 # registry's special.tier_ultimate_fallback; must be a model actually kept
 # pulled on the local daemon).
-_DEFAULT_ULTIMATE_FALLBACK = "ollama:qwen3-coder:30b"
+_DEFAULT_ULTIMATE_FALLBACK = "ollama:qwen4:35b-a3b"
 
 
 # ---------------------------------------------------------------------------

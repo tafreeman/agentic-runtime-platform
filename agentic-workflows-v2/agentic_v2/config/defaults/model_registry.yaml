@@ -105,10 +105,12 @@ models:
 
   # --- tier 2-3: balanced (code review, moderate reasoning) ---
   # Replaces gemini-2.5-flash. Google shut it down on 2026-12-01 and serves its
-  # requests from gemini-3.5-flash-lite, the tier-1 model.
+  # requests from gemini-3.5-flash-lite, the tier-1 model. Helium is Google's
+  # newest model (2026-12-18) and costs half as much as gemini-4-neon, so it also
+  # replaces gemini-2.5-pro in tier 4.
   - id: gemini:gemini-helium
     provider: gemini
-    tiers: [2, 3]
+    tiers: [2, 3, 4]
     capability: balanced
     status: active
     cost_lane: paid
@@ -167,11 +169,12 @@ models:
 
   # --- tier 4-5: capability escalation (hard problems, deep analysis) ---
   # Replaces gemini-2.5-pro, which Google also shut down on 2026-12-01 and serves
-  # from gemini-3.8-flash. It is newer than gemini-4-carbon, costs less per token
-  # and per task, and scores at least as high. It needs a paid Gemini API account.
+  # from gemini-3.8-flash. Neon scores higher than Helium and costs about twice as
+  # much, so it is only in tier 5. It is newer and cheaper than gemini-4-carbon
+  # and scores at least as high. It needs a paid Gemini API account.
   - id: gemini:gemini-4-neon
     provider: gemini
-    tiers: [4, 5]
+    tiers: [5]
     capability: reasoning
     status: active
     cost_lane: paid
@@ -368,7 +371,7 @@ models:
 # Ordered fallback chains per tier. Reconciled from the previously divergent
 # router.DEFAULT_CHAINS (escalating, cloud-only) and langchain._TIER_FALLBACK_CHAINS
 # (flat, +local). Resolution = cloud-capability-first then a local Ollama tail;
-# tiers 4-5 escalate to Gemini 4 Neon and tier 5 to Claude Opus (ADR-040). The local
+# tier 5 escalates to gemini-4-neon and Claude Opus (ADR-040). The local
 # tail is the last candidate get_model_candidates_for_tier returns -- nothing
 # is appended after it, so a failover never crosses back out of the local lane.
 #
@@ -393,7 +396,7 @@ tiers:
     - nvidia:z-ai/glm-5.3-flash
     - ollama:qwen4:35b-a3b
   4:
-    - gemini:gemini-4-neon
+    - gemini:gemini-helium
     - anthropic:claude-sonnet-5-6
     - nvidia:z-ai/glm-5.3-flash
     - ollama:qwen4:35b-a3b
@@ -418,5 +421,5 @@ tiers:
 # judge model each result records.
 special:
   judge_default: nvidia:z-ai/glm-5.3-flash
-  notebooklm_fallback: gemini:gemini-4-neon
+  notebooklm_fallback: gemini:gemini-helium
   tier_ultimate_fallback: ollama:qwen4:35b-a3b

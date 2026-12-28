@@ -14,7 +14,7 @@ Provides the foundational routing layer for LLM model selection:
   Ollama tail.
 
 Model identifiers use a ``provider:model_name`` format, e.g.
-``"gemini:gemini-helium"`` or ``"ollama:qwen3-coder:30b"``.
+``"gemini:gemini-helium"`` or ``"ollama:qwen4:35b-a3b"``.
 """
 
 import asyncio
@@ -76,7 +76,7 @@ class FallbackChain:
             chain = FallbackChain.build("my-chain")
                 .add("ollama:phi4")
                 .add("gemini:gemini-helium")
-                .add("anthropic:claude-sonnet-4-6")
+                .add("anthropic:claude-sonnet-5-6")
                 .done()
         """
         return ChainBuilder(name)

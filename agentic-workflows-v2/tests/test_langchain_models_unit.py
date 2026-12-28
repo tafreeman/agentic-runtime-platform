@@ -16,7 +16,11 @@ from agentic_v2.langchain.models import (
     get_model_candidates_for_tier,
     is_retryable_model_error,
 )
-from agentic_v2.models.model_registry import CostLaneCeilingExceededError, cost_lane_for
+from agentic_v2.models.model_registry import (
+    CostLaneCeilingExceededError,
+    cost_lane_for,
+    load_registry,
+)
 from agentic_v2.models.ollama_discovery import OllamaModelInfo
 
 
@@ -446,12 +450,13 @@ class TestEnumerateKnownModelsMerge:
     ) -> None:
         """A discovered model already in a tier chain keeps its tier but gains
         availability + metadata (no duplicate tier-0 entry)."""
+        tail = load_registry().special.tier_ultimate_fallback
         monkeypatch.setattr(
             "agentic_v2.langchain.models.discover_ollama_models",
             lambda: [
                 OllamaModelInfo(
-                    id="ollama:qwen3-coder:30b",
-                    name="qwen3-coder:30b",
+                    id=tail,
+                    name=tail.removeprefix("ollama:"),
                     cloud=False,
                     capabilities=("tools", "thinking"),
                     running=False,
@@ -459,7 +464,7 @@ class TestEnumerateKnownModelsMerge:
             ],
         )
         models = enumerate_known_models()
-        matches = [m for m in models if m["id"] == "ollama:qwen3-coder:30b"]
+        matches = [m for m in models if m["id"] == tail]
         assert len(matches) == 1, "must enrich in place, not duplicate as tier-0"
         entry = matches[0]
         assert entry["tier"] >= 1, "keeps its original tier-chain tier"
@@ -485,12 +490,13 @@ class TestEnumerateKnownModelsMerge:
     ) -> None:
         """A catalog model that is NOT discovered must not gain spurious
         cloud/capabilities/running keys (guards against blanket enrichment)."""
+        tail = load_registry().special.tier_ultimate_fallback
         monkeypatch.setattr(
             "agentic_v2.langchain.models.discover_ollama_models",
             lambda: [],
         )
         models = enumerate_known_models()
-        entry = next((m for m in models if m["id"] == "ollama:qwen3-coder:30b"), None)
+        entry = next((m for m in models if m["id"] == tail), None)
         assert entry is not None, "tier-chain ollama model must be present"
         assert "cloud" not in entry
         assert "capabilities" not in entry
