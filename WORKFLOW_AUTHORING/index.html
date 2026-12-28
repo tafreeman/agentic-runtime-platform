@@ -3792,7 +3792,7 @@ configuration fields control what the node runs and when it runs.</p>
 <td><code>model_override</code></td>
 <td>No</td>
 <td>string</td>
-<td>Pin a model, for example <code>gemini:gemini-2.5-flash</code> (LangGraph engine only)</td>
+<td>Pin a model, for example <code>gemini:gemini-helium</code> (LangGraph engine only)</td>
 </tr>
 <tr>
 <td><code>model_params</code></td>
@@ -4177,7 +4177,7 @@ which can read an environment variable and fall back to a fixed model. The
 native engine ignores this field:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">review_code</span>
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="nt">agent</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tier3_reviewer</span>
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span><span class="nt">model_override</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">env:REVIEW_MODEL|gemini:gemini-2.5-flash</span>
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">  </span><span class="nt">model_override</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">env:REVIEW_MODEL|gemini:gemini-helium</span>
 </span></code></pre></div>
 <p>The expected format is <code>env:ENV_VAR_NAME|provider:model_name</code>. If the
 environment variable is set, the runtime uses its value, and otherwise it uses
@@ -4387,7 +4387,7 @@ reworked code, and the final step picks the best available code with
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 00:05:02 UTC">December 28, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 14:05:24 UTC">December 28, 2026</span>
   </span>
 
     
