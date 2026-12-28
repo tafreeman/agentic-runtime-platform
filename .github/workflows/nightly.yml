@@ -39,7 +39,7 @@ jobs:
       - name: Install backend
         run: |
           pip install -e "." -c ci-constraints.txt
-          pip install -e "agentic-workflows-v2/[dev,server]" -c ci-constraints.txt
+          pip install -e "agentic-workflows-v2/[dev,server,langchain]" -c ci-constraints.txt
 
       - name: Install UI deps
         run: npm --prefix agentic-workflows-v2/ui ci
