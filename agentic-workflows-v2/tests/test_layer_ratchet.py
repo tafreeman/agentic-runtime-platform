@@ -134,10 +134,14 @@ _ALLOWED_EDGES: frozenset[tuple[str, str]] = frozenset(
         ("server", "contracts"),
         ("server", "core"),
         ("server", "engine"),
+        # Opt-in approval queue registers as ApprovalProvider and routes decisions (ADR-067).
+        ("server", "governance"),
         ("server", "install_hints"),
         ("server", "integrations"),
         ("server", "langchain"),
         ("server", "logging_config"),
+        # ApprovalQueue masks secrets in pending tool arguments via SecretDetector (ADR-067).
+        ("server", "middleware"),
         ("server", "models"),
         ("server", "scoring"),
         ("server", "security"),

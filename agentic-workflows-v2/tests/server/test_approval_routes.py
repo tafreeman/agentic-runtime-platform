@@ -44,6 +44,7 @@ def _clean_env_and_state(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setenv("AGENTIC_RATE_LIMIT_DISABLED", "1")
     monkeypatch.setenv("AGENTIC_DEFAULT_ADAPTER", "native")
     monkeypatch.setenv("AGENTIC_NO_LLM", "1")
+    monkeypatch.setenv("REPLAY_STORE_BACKEND", "memory")
     get_settings.cache_clear()
     yield
     set_approval_provider(None)
