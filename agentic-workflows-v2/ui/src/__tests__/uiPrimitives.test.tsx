@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import BAsciiBar from "../components/common/BAsciiBar";
 import BPill from "../components/common/BPill";
 import { Button } from "../components/ui/button";
+import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import { Switch } from "../components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "../components/ui/tabs";
@@ -54,11 +55,12 @@ describe("UI primitives — focus, motion and geometry", () => {
     expect(button.className).not.toContain("text-white");
   });
 
-  it("gives text inputs, switch and tabs a compliant focus ring", () => {
+  it("gives text inputs, checkbox, switch and tabs a compliant focus ring", () => {
     render(
       <>
         <Input aria-label="name" />
         <Textarea aria-label="notes" />
+        <Checkbox aria-label="agree" />
         <Switch aria-label="enabled" />
         <Tabs defaultValue="a">
           <TabsList>
@@ -70,6 +72,7 @@ describe("UI primitives — focus, motion and geometry", () => {
     for (const el of [
       screen.getByRole("textbox", { name: "name" }),
       screen.getByRole("textbox", { name: "notes" }),
+      screen.getByRole("checkbox", { name: "agree" }),
       screen.getByRole("switch", { name: "enabled" }),
       screen.getByRole("tab", { name: "Alpha" }),
     ]) {
@@ -82,8 +85,16 @@ describe("UI primitives — focus, motion and geometry", () => {
     );
   });
 
-  it("expands the switch hit area to at least 36px", () => {
-    render(<Switch aria-label="enabled" />);
+  it("expands the checkbox and switch hit areas to at least 36px", () => {
+    render(
+      <>
+        <Checkbox aria-label="agree" />
+        <Switch aria-label="enabled" />
+      </>,
+    );
+    expect(screen.getByRole("checkbox", { name: "agree" }).className).toContain(
+      "after:-inset-2.5",
+    );
     expect(screen.getByRole("switch", { name: "enabled" }).className).toContain(
       "after:-inset-3",
     );
