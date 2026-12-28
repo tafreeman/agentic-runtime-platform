@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsPage from "../pages/SettingsPage";
@@ -14,6 +14,13 @@ const mockGetTierSettings = vi.fn();
 const mockPutTierSettings = vi.fn();
 const mockHealthCheck = vi.fn();
 const mockProbeProvider = vi.fn();
+
+const toastSpy = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({ toast: toastSpy }));
 
 vi.mock("../api/client", async () => {
   const actual = await vi.importActual("../api/client");
@@ -562,5 +569,223 @@ describe("SettingsPage", () => {
       expect(mockGetProviderSettings).toHaveBeenCalledTimes(2);
       expect(mockGetTierSettings).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("scopes probing state to the active provider card only", async () => {
+    let resolveProbe!: (value: {
+      provider_id: string;
+      status: string;
+      latency_ms: number;
+      discovered_model_count: number;
+      detail: string;
+    }) => void;
+    mockProbeProvider.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveProbe = resolve;
+        }),
+    );
+    mockGetProviderSettings.mockResolvedValue(
+      makeProviderResponse({
+        providers: [
+          makeProvider({ id: "anthropic-main", label: "Anthropic" }),
+          makeProvider({
+            id: "ollama-local",
+            type: "ollama",
+            label: "Ollama Local",
+            base_url: "http://localhost:11434",
+            api_key_env: null,
+            default_model: "qwen3:8b",
+          }),
+        ],
+      }),
+    );
+
+    renderPage();
+    const anthropicProbe = await screen.findByRole("button", {
+      name: "Probe provider anthropic-main",
+    });
+    const ollamaProbe = screen.getByRole("button", {
+      name: "Probe provider ollama-local",
+    });
+
+    fireEvent.click(anthropicProbe);
+
+    await waitFor(() => {
+      expect(anthropicProbe).toHaveTextContent("Probing...");
+      expect(anthropicProbe).toHaveAttribute("aria-busy", "true");
+      expect(anthropicProbe).toBeDisabled();
+    });
+    expect(ollamaProbe).toHaveTextContent("probe");
+    expect(ollamaProbe).not.toHaveAttribute("aria-busy", "true");
+    expect(ollamaProbe).not.toBeDisabled();
+
+    resolveProbe({
+      provider_id: "anthropic-main",
+      status: "available",
+      latency_ms: 19,
+      discovered_model_count: 2,
+      detail: "ok",
+    });
+
+    await waitFor(() => {
+      expect(anthropicProbe).toHaveTextContent("probe");
+      expect(anthropicProbe).not.toHaveAttribute("aria-busy", "true");
+      expect(anthropicProbe).not.toBeDisabled();
+    });
+  });
+
+  it("shows an inline card alert, error toast, and Retry action when a probe rejects", async () => {
+    mockProbeProvider
+      .mockRejectedValueOnce(new Error('API 502: {"detail":"upstream timeout"}'))
+      .mockResolvedValueOnce({
+        provider_id: "anthropic-main",
+        status: "available",
+        latency_ms: 31,
+        discovered_model_count: 4,
+        detail: "recovered",
+      });
+    mockGetProviderSettings.mockResolvedValue(
+      makeProviderResponse({
+        providers: [
+          makeProvider({ id: "anthropic-main", label: "Anthropic" }),
+          makeProvider({
+            id: "ollama-local",
+            type: "ollama",
+            label: "Ollama Local",
+            base_url: "http://localhost:11434",
+            api_key_env: null,
+            default_model: "qwen3:8b",
+          }),
+        ],
+      }),
+    );
+
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Probe provider anthropic-main" }),
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Probe failed:/);
+    expect(alert).toHaveTextContent(/upstream timeout/);
+    expect(toastSpy.error).toHaveBeenCalledTimes(1);
+
+    // Only the failed card contains the alert.
+    const ollamaCard = screen
+      .getByRole("button", { name: "Probe provider ollama-local" })
+      .closest(".rounded-lg") as HTMLElement;
+    expect(within(ollamaCard).queryByRole("alert")).not.toBeInTheDocument();
+
+    // Retrying clears the alert and shows the probe result.
+    fireEvent.click(
+      within(alert).getByRole("button", { name: "Retry probe for anthropic-main" }),
+    );
+    expect(await screen.findByText(/31 ms · 4 models/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows pending button states and Sonner toasts for tier mutations", async () => {
+    let resolvePut!: (value: TierSettingsResponse) => void;
+    mockPutTierSettings.mockImplementation(
+      () =>
+        new Promise<TierSettingsResponse>((resolve) => {
+          resolvePut = resolve;
+        }),
+    );
+
+    renderPage();
+    await screen.findByText("T2");
+
+    // 1. Reset tier to default -> pending "Resetting..." + aria-busy + success toast
+    const resetBtn = screen.getByRole("button", { name: "Reset tier 2 to default" });
+    fireEvent.click(resetBtn);
+    await waitFor(() => {
+      expect(resetBtn).toHaveTextContent("Resetting...");
+      expect(resetBtn).toHaveAttribute("aria-busy", "true");
+    });
+    resolvePut(makeTierResponse());
+    await waitFor(() =>
+      expect(toastSpy.success).toHaveBeenCalledWith("Reset tier 2 to default."),
+    );
+
+    // 2. Save capabilities -> pending "Saving..." + aria-busy + success toast
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Edit capabilities for anthropic:haiku in tier 1",
+      }),
+    );
+    const saveCapBtn = screen.getByRole("button", { name: "save capabilities" });
+    fireEvent.click(saveCapBtn);
+    await waitFor(() => {
+      expect(saveCapBtn).toHaveTextContent("Saving...");
+      expect(saveCapBtn).toHaveAttribute("aria-busy", "true");
+    });
+    resolvePut(makeTierResponse());
+    await waitFor(() =>
+      expect(toastSpy.success).toHaveBeenCalledWith(
+        "Saved capabilities for anthropic:haiku.",
+      ),
+    );
+
+    // 3. Clear capability override -> pending "Resetting..." + aria-busy + success toast
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Edit capabilities for ollama:qwen in tier 1",
+      }),
+    );
+    const clearCapBtn = screen.getByRole("button", { name: "clear override" });
+    fireEvent.click(clearCapBtn);
+    await waitFor(() => {
+      expect(clearCapBtn).toHaveTextContent("Resetting...");
+      expect(clearCapBtn).toHaveAttribute("aria-busy", "true");
+    });
+    resolvePut(makeTierResponse());
+    await waitFor(() =>
+      expect(toastSpy.success).toHaveBeenCalledWith(
+        "Cleared capability override for ollama:qwen.",
+      ),
+    );
+
+    // 4. Reorder tier -> aria-busy on active move button + success toast
+    const moveDownBtn = screen.getByRole("button", {
+      name: "Move anthropic:haiku down in tier 1",
+    });
+    fireEvent.click(moveDownBtn);
+    await waitFor(() =>
+      expect(moveDownBtn).toHaveAttribute("aria-busy", "true"),
+    );
+    resolvePut(makeTierResponse());
+    await waitFor(() =>
+      expect(toastSpy.success).toHaveBeenCalledWith("Saved tier 1 order."),
+    );
+
+    // 5. Failed tier mutation -> error toast
+    mockPutTierSettings.mockRejectedValueOnce(new Error("API 500: disk full"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reset tier 2 to default" }),
+    );
+    await waitFor(() => expect(toastSpy.error).toHaveBeenCalledTimes(1));
+  });
+
+  it("renders complete dry-run guidance for empty tiers with or without a capability", async () => {
+    renderPage();
+    await screen.findByTestId("routing-dry-run");
+
+    const tierSelect = screen.getByLabelText("Dry run tier");
+    const capSelect = screen.getByLabelText("Dry run capability");
+
+    // Tier 0 with "Any capability" (empty string)
+    fireEvent.change(tierSelect, { target: { value: "0" } });
+    fireEvent.change(capSelect, { target: { value: "" } });
+    expect(
+      screen.getByText("No models are configured for tier 0."),
+    ).toBeInTheDocument();
+
+    // Tier 0 with a specific capability
+    fireEvent.change(capSelect, { target: { value: "vision" } });
+    expect(
+      screen.getByText("No tier 0 candidate advertises vision."),
+    ).toBeInTheDocument();
   });
 });

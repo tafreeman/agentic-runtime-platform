@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { getTierSettings, putTierSettings } from "../../api/client";
 import type {
   TierChain,
@@ -10,6 +11,7 @@ import type {
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import BPill from "../common/BPill";
 import { apiErrorText } from "../common/apiErrorText";
+import { toastFailure } from "../common/toastError";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 
@@ -40,6 +42,30 @@ interface CapabilityEditorState {
   tags: string[];
 }
 
+type TierMutationAction =
+  | { readonly kind: "reorder"; readonly tier: number; readonly modelId: string; readonly direction: "up" | "down" }
+  | { readonly kind: "reset-tier"; readonly tier: number }
+  | { readonly kind: "save-capabilities"; readonly modelId: string }
+  | { readonly kind: "clear-capabilities"; readonly modelId: string };
+
+interface TierMutationInput {
+  readonly update: TierSettingsUpdateRequest;
+  readonly action: TierMutationAction;
+}
+
+function tierSuccessMessage(action: TierMutationAction): string {
+  switch (action.kind) {
+    case "reorder":
+      return `Saved tier ${action.tier} order.`;
+    case "reset-tier":
+      return `Reset tier ${action.tier} to default.`;
+    case "save-capabilities":
+      return `Saved capabilities for ${action.modelId}.`;
+    case "clear-capabilities":
+      return `Cleared capability override for ${action.modelId}.`;
+  }
+}
+
 function ModelChipRow({
   tier,
   modelId,
@@ -48,6 +74,7 @@ function ModelChipRow({
   info,
   expanded,
   disabled,
+  busyDirection,
   describedBy,
   onMoveUp,
   onMoveDown,
@@ -60,6 +87,7 @@ function ModelChipRow({
   info: TierModelInfo | undefined;
   expanded: boolean;
   disabled: boolean;
+  busyDirection?: "up" | "down";
   /** id of the visible reason the move buttons are disabled (API down). */
   describedBy?: string;
   onMoveUp: () => void;
@@ -115,6 +143,7 @@ function ModelChipRow({
           variant="outline"
           size="icon-sm"
           aria-label={`Move ${modelId} up in tier ${tier}`}
+          aria-busy={busyDirection === "up" || undefined}
           aria-describedby={describedBy}
           disabled={disabled || index === 0}
           onClick={onMoveUp}
@@ -127,6 +156,7 @@ function ModelChipRow({
           variant="outline"
           size="icon-sm"
           aria-label={`Move ${modelId} down in tier ${tier}`}
+          aria-busy={busyDirection === "down" || undefined}
           aria-describedby={describedBy}
           disabled={disabled || index === count - 1}
           onClick={onMoveDown}
@@ -157,12 +187,20 @@ export default function TierBoard() {
   const describedBy = apiDown ? apiHintId : undefined;
 
   const saveMutation = useMutation({
-    mutationFn: (update: TierSettingsUpdateRequest) => putTierSettings(update),
-    onSuccess: (fresh: TierSettingsResponse) => {
+    mutationFn: ({ update }: TierMutationInput) => putTierSettings(update),
+    onSuccess: (fresh: TierSettingsResponse, variables: TierMutationInput) => {
       queryClient.setQueryData(["tier-settings"], fresh);
       setEditor(null);
+      toast.success(tierSuccessMessage(variables.action));
+    },
+    onError: (err) => {
+      toastFailure(err);
     },
   });
+
+  const pendingAction = saveMutation.isPending
+    ? saveMutation.variables?.action ?? null
+    : null;
 
   const modelById = useMemo(() => {
     const map = new Map<string, TierModelInfo>();
@@ -170,8 +208,16 @@ export default function TierBoard() {
     return map;
   }, [data]);
 
-  const rerank = (tier: number, order: string[]) => {
-    saveMutation.mutate({ tier_overrides: { [String(tier)]: order } });
+  const rerank = (
+    tier: number,
+    order: string[],
+    modelId: string,
+    direction: "up" | "down",
+  ) => {
+    saveMutation.mutate({
+      update: { tier_overrides: { [String(tier)]: order } },
+      action: { kind: "reorder", tier, modelId, direction },
+    });
   };
 
   const toggleEditor = (tier: TierChain, modelId: string) => {
@@ -260,6 +306,8 @@ export default function TierBoard() {
             <div className="min-w-0 flex-1 border-l-2 border-el-accent px-4 py-2 text-xs leading-5 text-el-secondary">
               {dryCandidates.length > 0 ? (
                 <><strong className="text-el-ink">Routes first to {dryCandidates[0]}</strong><br />Candidates: {dryCandidates.join(" → ")}</>
+              ) : dryCapability === "" ? (
+                <strong className="text-el-danger">No models are configured for tier {dryTier}.</strong>
               ) : (
                 <strong className="text-el-danger">No tier {dryTier} candidate advertises {dryCapability}.</strong>
               )}
@@ -294,16 +342,27 @@ export default function TierBoard() {
                     variant="outline"
                     size="xs"
                     aria-label={`Reset tier ${tier.tier} to default`}
+                    aria-busy={
+                      (pendingAction?.kind === "reset-tier" &&
+                        pendingAction.tier === tier.tier) ||
+                      undefined
+                    }
                     aria-describedby={describedBy}
                     disabled={saveMutation.isPending || apiDown}
                     onClick={() =>
                       saveMutation.mutate({
-                        tier_overrides: { [String(tier.tier)]: [] },
+                        update: {
+                          tier_overrides: { [String(tier.tier)]: [] },
+                        },
+                        action: { kind: "reset-tier", tier: tier.tier },
                       })
                     }
                     className="ml-auto text-xs font-medium text-el-secondary"
                   >
-                    reset to default
+                    {pendingAction?.kind === "reset-tier" &&
+                    pendingAction.tier === tier.tier
+                      ? "Resetting..."
+                      : "reset to default"}
                   </Button>
                 )}
               </div>
@@ -329,9 +388,20 @@ export default function TierBoard() {
                           info={modelById.get(modelId)}
                           expanded={expanded}
                           disabled={saveMutation.isPending || apiDown}
+                          busyDirection={
+                            pendingAction?.kind === "reorder" &&
+                            pendingAction.tier === tier.tier &&
+                            pendingAction.modelId === modelId
+                              ? pendingAction.direction
+                              : undefined
+                          }
                           describedBy={describedBy}
-                          onMoveUp={() => rerank(tier.tier, moveDown(order, index - 1))}
-                          onMoveDown={() => rerank(tier.tier, moveDown(order, index))}
+                          onMoveUp={() =>
+                            rerank(tier.tier, moveDown(order, index - 1), modelId, "up")
+                          }
+                          onMoveDown={() =>
+                            rerank(tier.tier, moveDown(order, index), modelId, "down")
+                          }
                           onToggleEditor={() => toggleEditor(tier, modelId)}
                         />
                         {expanded && editor && (
@@ -369,33 +439,55 @@ export default function TierBoard() {
                               <Button
                                 type="button"
                                 size="xs"
+                                aria-busy={
+                                  (pendingAction?.kind === "save-capabilities" &&
+                                    pendingAction.modelId === modelId) ||
+                                  undefined
+                                }
                                 aria-describedby={describedBy}
                                 disabled={saveMutation.isPending || apiDown}
                                 onClick={() =>
                                   saveMutation.mutate({
-                                    model_capabilities: {
-                                      [modelId]: editor.tags,
+                                    update: {
+                                      model_capabilities: {
+                                        [modelId]: editor.tags,
+                                      },
                                     },
+                                    action: { kind: "save-capabilities", modelId },
                                   })
                                 }
                                 className="font-mono"
                               >
-                                save capabilities
+                                {pendingAction?.kind === "save-capabilities" &&
+                                pendingAction.modelId === modelId
+                                  ? "Saving..."
+                                  : "save capabilities"}
                               </Button>
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="xs"
+                                aria-busy={
+                                  (pendingAction?.kind === "clear-capabilities" &&
+                                    pendingAction.modelId === modelId) ||
+                                  undefined
+                                }
                                 aria-describedby={describedBy}
                                 disabled={saveMutation.isPending || apiDown}
                                 onClick={() =>
                                   saveMutation.mutate({
-                                    model_capabilities: { [modelId]: [] },
+                                    update: {
+                                      model_capabilities: { [modelId]: [] },
+                                    },
+                                    action: { kind: "clear-capabilities", modelId },
                                   })
                                 }
                                 className="font-mono font-normal text-el-secondary"
                               >
-                                clear override
+                                {pendingAction?.kind === "clear-capabilities" &&
+                                pendingAction.modelId === modelId
+                                  ? "Resetting..."
+                                  : "clear override"}
                               </Button>
                             </div>
                           </div>

@@ -38,10 +38,19 @@ const PULSE_DOT =
 /** Server-side default sampling temperature (contracts/chat.py). */
 const DEFAULT_TEMPERATURE = 0.2;
 
+/** Distance from bottom (px) within which streaming auto-scroll stays active. */
+const AUTO_SCROLL_THRESHOLD_PX = 24;
+
 interface PlaygroundError {
   readonly message: string;
   /** ErrorCode value from the error frame (e.g. "auth_error"), when present. */
   readonly category: string | null;
+}
+
+interface RetryPayload {
+  readonly baseTranscript: readonly PlaygroundMessage[];
+  readonly prompt: string;
+  readonly attachments: readonly MediaAsset[];
 }
 
 interface MediaAsset {
@@ -298,11 +307,14 @@ export default function ChatPlaygroundPanel({
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<PlaygroundError | null>(null);
+  const [retryPayload, setRetryPayload] = useState<RetryPayload | null>(null);
   const [verifications, setVerifications] = useState<VerificationMap>(() =>
     loadVerifications(),
   );
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const shouldAutoScrollRef = useRef(true);
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const blockedHintId = useId();
 
@@ -343,6 +355,21 @@ export default function ChatPlaygroundPanel({
   // Abort any in-flight stream when the panel unmounts (e.g. tab switch).
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  // Keep streamed tokens in view while the user is near the bottom; never
+  // fight manual upward scrolling during long responses.
+  useEffect(() => {
+    const el = transcriptRef.current;
+    if (!el || !shouldAutoScrollRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages]);
+
+  const handleTranscriptScroll = () => {
+    const el = transcriptRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    shouldAutoScrollRef.current = distanceFromBottom <= AUTO_SCROLL_THRESHOLD_PX;
+  };
+
   const recordOutcome = (
     modelId: string,
     status: "ok" | "error",
@@ -353,46 +380,35 @@ export default function ChatPlaygroundPanel({
     setVerifications(loadVerifications());
   };
 
-  const failStream = (modelId: string, message: string, category: string | null) => {
-    recordOutcome(modelId, "error", message);
+  const failStream = (
+    modelId: string,
+    message: string,
+    category: string | null,
+    recovery?: RetryPayload,
+    recordFailure = true,
+  ) => {
+    if (recordFailure) {
+      recordOutcome(modelId, "error", message);
+    }
     setMessages((prev) => withoutEmptyAssistantTail(prev));
+    if (recovery) {
+      setInput(recovery.prompt);
+      setAttachments(recovery.attachments);
+      setRetryPayload(recovery);
+    } else {
+      setRetryPayload(null);
+    }
     setError({ message, category });
     setStreaming(false);
   };
 
-  const handleEvent = (modelId: string, event: ChatStreamEvent) => {
-    if (event.type === "route") {
-      // The Playground uses the explicit-model overload, but tolerate routed
-      // clients sharing this handler without treating routing metadata as an
-      // inference failure.
-      return;
-    } else if (event.type === "token") {
-      setMessages((prev) => withDelta(prev, event.delta));
-    } else if (event.type === "media") {
-      // Drop an unsafe URL here too, so it is never echoed back to the
-      // model in a later turn's history.
-      if (!isSafeMediaUrl(event.url)) return;
-      setMessages((prev) =>
-        withMedia(prev, {
-          id: `${modelId}-${event.url.slice(-32)}`,
-          name: event.alt,
-          mimeType: event.mime_type,
-          url: event.url,
-        }),
-      );
-    } else if (event.type === "done") {
-      // A completed stream is the strongest liveness signal the UI has.
-      recordOutcome(modelId, "ok");
-      setStreaming(false);
-    } else {
-      failStream(modelId, event.message, event.category);
-    }
-  };
-
-  const handleSend = () => {
-    const content = input.trim();
+  const dispatchTurn = (
+    baseTranscript: readonly PlaygroundMessage[],
+    prompt: string,
+    media: readonly MediaAsset[],
+  ) => {
     if (
-      (content === "" && attachments.length === 0) ||
+      (prompt === "" && media.length === 0) ||
       effectiveModel === "" ||
       streaming ||
       apiDown
@@ -402,15 +418,22 @@ export default function ChatPlaygroundPanel({
     // refetch (rescan) could re-derive the default and silently retarget an
     // in-progress conversation to a different model.
     if (model === "") setModel(effectiveModel);
+    shouldAutoScrollRef.current = true;
     const transcript: PlaygroundMessage[] = [
-      ...messages,
-      { role: "user", content, media: attachments },
+      ...baseTranscript,
+      { role: "user", content: prompt, media },
     ];
     const request: ChatRequest = {
       model: effectiveModel,
       messages: transcript.map(toWireMessage),
       temperature: parseTemperature(temperature),
     };
+    const recoveryPayload: RetryPayload = {
+      baseTranscript,
+      prompt,
+      attachments: media,
+    };
+    let receivedOutput = false;
     setMessages([
       ...transcript,
       { role: "assistant", content: "", media: [] },
@@ -419,12 +442,51 @@ export default function ChatPlaygroundPanel({
     setAttachments([]);
     setAttachmentError(null);
     setError(null);
+    setRetryPayload(null);
     setStreaming(true);
     const controller = new AbortController();
     abortRef.current = controller;
-    sendChat(request, (event) => handleEvent(request.model, event), {
-      signal: controller.signal,
-    })
+    sendChat(
+      request,
+      (event: ChatStreamEvent) => {
+        if (event.type === "route") {
+          // The Playground uses the explicit-model overload, but tolerate routed
+          // clients sharing this handler without treating routing metadata as an
+          // inference failure.
+          return;
+        } else if (event.type === "token") {
+          receivedOutput = true;
+          setMessages((prev) => withDelta(prev, event.delta));
+        } else if (event.type === "media") {
+          // Drop an unsafe URL here too, so it is never echoed back to the
+          // model in a later turn's history.
+          if (!isSafeMediaUrl(event.url)) return;
+          receivedOutput = true;
+          setMessages((prev) =>
+            withMedia(prev, {
+              id: `${request.model}-${event.url.slice(-32)}`,
+              name: event.alt,
+              mimeType: event.mime_type,
+              url: event.url,
+            }),
+          );
+        } else if (event.type === "done") {
+          // A completed stream is the strongest liveness signal the UI has.
+          recordOutcome(request.model, "ok");
+          setStreaming(false);
+        } else {
+          failStream(
+            request.model,
+            event.message,
+            event.category,
+            receivedOutput ? undefined : recoveryPayload,
+          );
+        }
+      },
+      {
+        signal: controller.signal,
+      },
+    )
       .then(() => {
         // Defensive: unlock if the server closed without a terminal frame.
         if (!controller.signal.aborted) setStreaming(false);
@@ -433,14 +495,28 @@ export default function ChatPlaygroundPanel({
         if (controller.signal.aborted) return;
         // An unreachable API says nothing about the model, so it must not
         // be recorded as a failed liveness probe for it.
-        if (describeApiError(err).unreachable) {
-          setMessages((prev) => withoutEmptyAssistantTail(prev));
-          setError({ message: apiErrorText(err), category: null });
-          setStreaming(false);
-          return;
-        }
-        failStream(request.model, apiErrorText(err), null);
+        const unreachable = describeApiError(err).unreachable;
+        failStream(
+          request.model,
+          apiErrorText(err),
+          null,
+          receivedOutput ? undefined : recoveryPayload,
+          !unreachable,
+        );
       });
+  };
+
+  const handleSend = () => {
+    dispatchTurn(messages, input.trim(), attachments);
+  };
+
+  const handleRetry = () => {
+    if (!retryPayload) return;
+    dispatchTurn(
+      retryPayload.baseTranscript,
+      retryPayload.prompt,
+      retryPayload.attachments,
+    );
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -463,6 +539,7 @@ export default function ChatPlaygroundPanel({
   const handleClear = () => {
     setMessages([]);
     setError(null);
+    setRetryPayload(null);
     setInput("");
     setAttachments([]);
     setAttachmentError(null);
@@ -604,6 +681,8 @@ export default function ChatPlaygroundPanel({
           )}
         </div>
         <div
+          ref={transcriptRef}
+          onScroll={handleTranscriptScroll}
           aria-live="polite" aria-relevant="additions text" aria-label="Chat transcript"
           className="flex max-h-[520px] min-h-[280px] flex-col gap-3 overflow-y-auto rounded-lg border border-el-divider bg-el-surface p-4 sm:p-6"
         >
@@ -634,7 +713,20 @@ export default function ChatPlaygroundPanel({
               {error.category}
             </span>
           )}
-          <span className="min-w-0 wrap-break-word">{error.message}</span>
+          <span className="min-w-0 flex-1 wrap-break-word">{error.message}</span>
+          {retryPayload && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              data-testid="chat-retry"
+              onClick={handleRetry}
+              disabled={streaming || apiDown || effectiveModel === ""}
+              className="ml-auto border-el-danger/60 text-el-danger hover:bg-el-danger/10"
+            >
+              Retry
+            </Button>
+          )}
         </div>
       )}
 

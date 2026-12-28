@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ChatPlaygroundPanel from "../components/models/ChatPlaygroundPanel";
@@ -952,5 +952,125 @@ describe("ChatPlaygroundPanel", () => {
     const clickSpy = vi.spyOn(fileInput, "click");
     fireEvent.click(screen.getByRole("button", { name: /attach image/i }));
     expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves prompt and image attachments on pre-token error and retries without duplicating turns", async () => {
+    mockSendChat
+      .mockImplementationOnce(
+        async (_request: ChatRequest, onEvent: ChatEventHandler) => {
+          onEvent({
+            type: "error",
+            message: "rate limited",
+            category: "transient",
+          });
+        },
+      )
+      .mockImplementationOnce(
+        async (_request: ChatRequest, onEvent: ChatEventHandler) => {
+          onEvent({ type: "token", delta: "Looks like a chart." });
+          onEvent({ type: "done", model: "anthropic:claude-haiku-4-5" });
+        },
+      );
+
+    renderPanel(makeChatProbe());
+    await pickerWithDefault("anthropic:claude-haiku-4-5");
+
+    const file = new File(["image-bytes"], "diagram.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Attach images"), {
+      target: { files: [file] },
+    });
+    expect(
+      await screen.findByAltText("Attached image diagram.png"),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("chat-input"), {
+      target: { value: "Explain this diagram" },
+    });
+    fireEvent.click(screen.getByTestId("chat-send"));
+
+    const alert = await screen.findByTestId("chat-error");
+    expect(alert).toHaveTextContent("rate limited");
+    // Prompt and image attachment are preserved in the composer.
+    expect(screen.getByTestId("chat-input")).toHaveValue("Explain this diagram");
+    expect(
+      screen.getByAltText("Attached image diagram.png"),
+    ).toBeInTheDocument();
+
+    // Clicking Retry resends the exact prompt + image without duplicating the user turn.
+    const retryBtn = screen.getByTestId("chat-retry");
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => expect(mockSendChat).toHaveBeenCalledTimes(2));
+    const retryRequest = mockSendChat.mock.calls[1]?.[0] as ChatRequest;
+    expect(retryRequest.messages).toHaveLength(1);
+    expect(retryRequest.messages[0]?.content).toEqual([
+      { type: "text", text: "Explain this diagram" },
+      expect.objectContaining({
+        type: "image_url",
+        url: expect.stringMatching(/^data:image\/png;base64,/),
+      }),
+    ]);
+
+    const rows = screen.getAllByTestId("chat-message");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveAttribute("data-role", "user");
+    expect(rows[1]).toHaveTextContent("Looks like a chart.");
+    expect(screen.queryByTestId("chat-error")).not.toBeInTheDocument();
+  });
+
+  it("auto-scrolls transcript on streamed tokens and pauses when the user scrolls up", async () => {
+    let emitEvent!: ChatEventHandler;
+    let finishStream!: () => void;
+    mockSendChat.mockImplementation(
+      (_request: ChatRequest, onEvent: ChatEventHandler) => {
+        emitEvent = onEvent;
+        return new Promise<void>((resolve) => {
+          finishStream = resolve;
+        });
+      },
+    );
+
+    renderPanel(makeChatProbe());
+    await pickerWithDefault("anthropic:claude-haiku-4-5");
+
+    const transcript = screen.getByLabelText("Chat transcript");
+    let scrollHeight = 600;
+    Object.defineProperty(transcript, "scrollHeight", {
+      configurable: true,
+      get: () => scrollHeight,
+    });
+    Object.defineProperty(transcript, "clientHeight", {
+      configurable: true,
+      get: () => 280,
+    });
+
+    fireEvent.change(screen.getByTestId("chat-input"), {
+      target: { value: "stream long output" },
+    });
+    fireEvent.click(screen.getByTestId("chat-send"));
+
+    await waitFor(() => expect(transcript.scrollTop).toBe(600));
+
+    // Stream grows the transcript while user is at the bottom -> auto-scrolls.
+    scrollHeight = 800;
+    act(() => {
+      emitEvent({ type: "token", delta: "First chunk\n" });
+    });
+    await waitFor(() => expect(transcript.scrollTop).toBe(800));
+
+    // User scrolls up away from the bottom -> auto-scroll pauses.
+    transcript.scrollTop = 100;
+    fireEvent.scroll(transcript);
+
+    scrollHeight = 1000;
+    act(() => {
+      emitEvent({ type: "token", delta: "Second chunk\n" });
+    });
+    await screen.findByText(/Second chunk/);
+    expect(transcript.scrollTop).toBe(100);
+
+    await act(async () => {
+      finishStream();
+    });
   });
 });
