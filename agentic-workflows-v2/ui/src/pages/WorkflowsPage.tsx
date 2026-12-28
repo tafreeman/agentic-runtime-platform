@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight, Pencil, CircleAlert, Search } from "lucide-react";
+import { ChevronRight, Pencil, Search } from "lucide-react";
 import { useWorkflows } from "../hooks/useWorkflows";
 import { useRuns } from "../hooks/useRuns";
 import BTopBar from "../components/layout/BTopBar";
 import StatusBadge from "../components/common/StatusBadge";
+import InlineError from "../components/states/InlineError";
 import NoData from "../components/states/NoData";
 import { isWorkflowBuilderEnabled } from "../config/featureFlags";
 import { describeApiError, formatApiError } from "../lib/apiErrors";
@@ -22,7 +23,7 @@ function latestRunFor(runs: RunSummary[] | undefined, name: string) {
 }
 
 export default function WorkflowsPage() {
-  const { data: workflows, isLoading, isError, error } = useWorkflows();
+  const { data: workflows, isLoading, isError, error, refetch } = useWorkflows();
   const { data: runs } = useRuns();
   const workflowBuilderEnabled = isWorkflowBuilderEnabled();
   const [query, setQuery] = useState("");
@@ -116,29 +117,13 @@ export default function WorkflowsPage() {
             </div>
           )}
 
-          {showLoadError &&
-            !isLoading &&
-            (loadFailure.unreachable ? (
-              // The shell's offline banner already announces an unreachable
-              // API; keep this to a quiet note instead of a second alert.
-              <p className="py-6 text-center text-xs text-el-muted">
-                Workflows can't load while the API is unreachable.
-              </p>
-            ) : (
-              <div
-                role="alert"
-                className="rounded-md border border-el-danger/40 bg-el-danger-soft px-3 py-3 text-xs text-el-danger"
-              >
-                <span className="flex items-start gap-1.5">
-                  <CircleAlert
-                    aria-hidden="true"
-                    className="mt-0.5 size-3.5 flex-none"
-                  />
-                  <span>{loadFailure.summary}</span>
-                </span>
-                <span className="block pl-5 text-el-ink">{loadFailure.remedy}</span>
-              </div>
-            ))}
+          {showLoadError && !isLoading && (
+            <InlineError
+              message="Couldn't load workflows."
+              error={error}
+              onRetry={() => void refetch()}
+            />
+          )}
 
           {loadFailure && !showLoadError && (
             <p role="status" className="text-xs text-el-muted">

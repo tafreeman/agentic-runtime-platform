@@ -6,6 +6,7 @@ import BTopBar from "../components/layout/BTopBar";
 import Scoreline from "../components/common/Scoreline";
 import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import { apiErrorText } from "../components/common/apiErrorText";
+import InlineError from "../components/states/InlineError";
 import ChatPlaygroundPanel from "../components/models/ChatPlaygroundPanel";
 import HardwareOverrideForm from "../components/models/HardwareOverrideForm";
 import ProviderProbeList from "../components/models/ProviderProbeList";
@@ -15,7 +16,6 @@ import TierBoard from "../components/settings/TierBoard";
 import { Button } from "../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { getModelRecommendations, probeModels } from "../api/client";
-import { describeApiError } from "../lib/apiErrors";
 import type {
   ModelCandidate,
   ModelSortField,
@@ -334,6 +334,7 @@ export default function ModelFinderPage() {
             probe={probe}
             probeLoading={probing}
             probeError={probeError ?? null}
+            onRetryProbe={() => void refetchProbe()}
             initialModel={initialPlaygroundModel}
           />
         </TabsContent>
@@ -413,20 +414,12 @@ export default function ModelFinderPage() {
             </div>
           </div>
 
-          {error && describeApiError(error).unreachable && (
-            // The shell banner already reports the outage — a quiet note.
-            <p className="text-xs text-el-muted">
-              model recommendations unavailable —{" "}
-              {describeApiError(error).summary}
-            </p>
-          )}
-          {error && !describeApiError(error).unreachable && (
-            <div
-              role="alert"
-              className="rounded-lg border border-el-danger/40 bg-el-danger-soft p-4 text-sm text-el-danger"
-            >
-              failed to load model recommendations: {apiErrorText(error)}
-            </div>
+          {error && (
+            <InlineError
+              message="Couldn't load model recommendations."
+              error={error}
+              onRetry={() => void refetch()}
+            />
           )}
 
           {/* ─── SYSTEM PROFILE ─── */}

@@ -6,7 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from agentic_v2.utils.path_safety import ensure_within_base, is_within_base
+from agentic_v2.utils import resolve_prompt_path as exported_resolve_prompt_path
+from agentic_v2.utils.path_safety import (
+    ensure_within_base,
+    is_within_base,
+    resolve_prompt_path,
+)
 
 
 class TestIsWithinBase:
@@ -133,3 +138,90 @@ class TestPathInputValidation:
 
         result = ensure_within_base(spaced, tmp_path)
         assert result.name.startswith(" ")
+
+
+class TestResolvePromptPath:
+    """Tests for resolve_prompt_path."""
+
+    def test_reexported_from_utils_package(self) -> None:
+        """resolve_prompt_path is re-exported from agentic_v2.utils."""
+        assert exported_resolve_prompt_path is resolve_prompt_path
+
+    @pytest.mark.parametrize("bad", ["", "   ", "\t", "\n"])
+    def test_rejects_blank_strings(self, bad: str, tmp_path: Path) -> None:
+        """Empty or whitespace-only prompt paths raise ValueError."""
+        with pytest.raises(
+            ValueError, match="Prompt path must not be empty or whitespace-only."
+        ):
+            resolve_prompt_path(bad, tmp_path)
+
+    def test_rejects_null_bytes(self, tmp_path: Path) -> None:
+        """Prompt paths containing null bytes raise ValueError."""
+        with pytest.raises(
+            ValueError, match="Prompt path must not contain null bytes."
+        ):
+            resolve_prompt_path("coder\0.md", tmp_path)
+
+    def test_rejects_absolute_paths(self, tmp_path: Path) -> None:
+        """Absolute prompt paths are rejected even when inside base_dir."""
+        inside_file = tmp_path / "coder.md"
+        inside_file.write_text("prompt", encoding="utf-8")
+        outside_file = tmp_path.parent / "secret.md"
+
+        with pytest.raises(ValueError, match="Prompt path must be relative"):
+            resolve_prompt_path(str(inside_file), tmp_path)
+        with pytest.raises(ValueError, match="Prompt path must be relative"):
+            resolve_prompt_path(str(outside_file), tmp_path)
+
+    @pytest.mark.parametrize(
+        "traversal",
+        ["../secret.md", "nested/../coder.md", "../../etc/passwd"],
+    )
+    def test_rejects_parent_traversal(self, traversal: str, tmp_path: Path) -> None:
+        """Prompt paths containing '..' parts raise ValueError."""
+        with pytest.raises(
+            ValueError, match="Prompt path must not contain parent traversal"
+        ):
+            resolve_prompt_path(traversal, tmp_path)
+
+    def test_rejects_symlink_escape(self, tmp_path: Path) -> None:
+        """A symlink inside base_dir pointing outside raises ValueError."""
+        prompts_dir = tmp_path / "prompts"
+        prompts_dir.mkdir()
+        outside_file = tmp_path / "secret.md"
+        outside_file.write_text("secret", encoding="utf-8")
+
+        link = prompts_dir / "escape.md"
+        try:
+            link.symlink_to(outside_file)
+        except OSError:
+            pytest.skip("Cannot create symlinks on this platform")
+
+        with pytest.raises(ValueError, match="Path escapes base directory"):
+            resolve_prompt_path("escape.md", prompts_dir)
+
+    @pytest.mark.parametrize("base_ref", [".", "./"])
+    def test_rejects_base_directory_equality(
+        self, base_ref: str, tmp_path: Path
+    ) -> None:
+        """Paths that resolve to base_dir itself raise ValueError."""
+        with pytest.raises(
+            ValueError,
+            match="Prompt path must reference a file inside prompts directory",
+        ):
+            resolve_prompt_path(base_ref, tmp_path)
+
+    def test_resolves_valid_top_level_and_nested_paths(self, tmp_path: Path) -> None:
+        """Valid relative top-level and nested prompt paths resolve inside base_dir."""
+        nested = tmp_path / "judges" / "plan_judge_verification.md"
+        nested.parent.mkdir(parents=True)
+        nested.write_text("Nested prompt", encoding="utf-8")
+
+        resolved_nested = resolve_prompt_path(
+            "judges/plan_judge_verification.md", tmp_path
+        )
+        assert isinstance(resolved_nested, Path)
+        assert resolved_nested == nested.resolve()
+
+        resolved_future = resolve_prompt_path("judges/future_prompt.md", tmp_path)
+        assert resolved_future == (tmp_path / "judges" / "future_prompt.md").resolve()

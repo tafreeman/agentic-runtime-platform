@@ -8,6 +8,7 @@ import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
 import { describeApiError } from "../../lib/apiErrors";
 import { UnsavedChangesDialog } from "../common/UnsavedChangesDialog";
 import { apiErrorText } from "../common/apiErrorText";
+import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 import {
   draftFromPack,
@@ -252,20 +253,13 @@ export default function ModelPacksPanel({
         />
       )}
 
-      {packsQuery.isError &&
-        (describeApiError(packsQuery.error).unreachable ? (
-          // The shell banner already reports the outage — stay quiet here.
-          <p className="text-micro text-el-muted">
-            Model packs unavailable — {describeApiError(packsQuery.error).summary}
-          </p>
-        ) : (
-          <div
-            role="alert"
-            className="rounded-lg border border-el-danger bg-el-surface p-4 text-sm text-el-danger"
-          >
-            Could not load model packs: {apiErrorText(packsQuery.error)}
-          </div>
-        ))}
+      {packsQuery.isError && (
+        <InlineError
+          message="Couldn't load model packs."
+          error={packsQuery.error}
+          onRetry={() => void packsQuery.refetch()}
+        />
+      )}
 
       <div className="grid min-h-[520px] gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
         <PackList

@@ -4,6 +4,7 @@ import Sidebar from "./components/layout/Sidebar";
 import ConsoleHeader from "./components/layout/ConsoleHeader";
 import { isWorkflowBuilderEnabled } from "./config/featureFlags";
 import NotFoundPage from "./components/states/NotFoundPage";
+import RouteErrorBoundary from "./components/states/RouteErrorBoundary";
 import ApiOfflineBanner from "./components/states/ApiOfflineBanner";
 import CliStrip from "./components/layout/CliStrip";
 import CommandPalette from "./components/common/CommandPalette";
@@ -89,6 +90,7 @@ export default function App() {
         className="min-w-0 flex-1 overflow-hidden pb-14 focus:outline-hidden md:pb-0"
         tabIndex={-1}
       >
+        <RouteErrorBoundary key={location.pathname}>
         <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<DashboardPage />} />
@@ -111,6 +113,7 @@ export default function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
         </Suspense>
+        </RouteErrorBoundary>
       </main>
       </div>
       <CommandPalette />

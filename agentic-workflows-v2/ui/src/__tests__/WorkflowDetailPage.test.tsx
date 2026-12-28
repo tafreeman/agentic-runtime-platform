@@ -149,12 +149,14 @@ describe("WorkflowDetailPage", () => {
     expect(screen.getByText(/loading workflow graph/i)).toBeInTheDocument();
   });
 
-  it("shows an API error state when the DAG fails to load", () => {
+  it("renders a DAG error alert with a Retry button", () => {
+    const refetchDag = vi.fn();
     mockUseWorkflowDAG.mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: true,
       error: new Error("dag unavailable"),
+      refetch: refetchDag,
     });
 
     renderPage();
@@ -164,22 +166,28 @@ describe("WorkflowDetailPage", () => {
     // Status is carried by an icon plus words, not an ASCII glyph.
     expect(alert).not.toHaveTextContent("[!]");
     expect(alert.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(refetchDag).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps an unreachable-API DAG failure to a quiet note", () => {
+  it("keeps an unreachable-API DAG failure to a quiet note with Retry", () => {
+    const refetchDag = vi.fn();
     mockUseWorkflowDAG.mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: true,
       error: new Error("API 503: "),
+      refetch: refetchDag,
     });
 
     renderPage();
 
-    expect(
-      screen.getByText(/workflow graph unavailable while the API is unreachable/i)
-    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Couldn't load the workflow graph. The API server is unreachable.",
+    );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(refetchDag).toHaveBeenCalledTimes(1);
   });
 
   it("disables run and demo run with a visible reason while the API is down", () => {

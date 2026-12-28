@@ -112,32 +112,40 @@ describe("DatasetDetailPane", () => {
     expectLabelInName(container);
   });
 
-  it("explains a failed sample load with the server detail and a remedy", () => {
+  it("explains a failed sample load with the server detail, remedy, and Retry button", () => {
+    const refetch = vi.fn();
     mockUseDatasetSampleDetail.mockReturnValue({
       data: undefined,
       isLoading: false,
       error: new Error('API 404: {"detail": "sample 2 out of range"}'),
+      refetch,
     });
 
     renderPane();
 
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent(/failed to load sample: Not found: sample 2 out of range/);
+    expect(alert).toHaveTextContent(/Couldn't load sample\. Not found: sample 2 out of range/);
     expect(alert).toHaveTextContent(/check the name or link/i);
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps an unreachable API to a quiet note", () => {
+  it("keeps an unreachable API to a quiet note with Retry", () => {
+    const refetch = vi.fn();
     mockUseDatasetSampleDetail.mockReturnValue({
       data: undefined,
       isLoading: false,
       error: new TypeError("Failed to fetch"),
+      refetch,
     });
 
     renderPane();
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/sample unavailable while the API is unreachable/)
-    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Couldn't load sample. The API server is unreachable.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

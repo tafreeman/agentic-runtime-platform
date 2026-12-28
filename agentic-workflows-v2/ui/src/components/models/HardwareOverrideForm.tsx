@@ -10,9 +10,9 @@ import type {
   HardwareOverride,
 } from "../../api/hardware";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
-import { describeApiError } from "../../lib/apiErrors";
 import { Button } from "../ui/button";
 import { apiErrorText } from "../common/apiErrorText";
+import InlineError from "../states/InlineError";
 
 // Inline "[edit specs]" form for the SYSTEM PROFILE section — lets the user
 // pin RAM/CPU/TOPS/accelerator values so recommendations can be previewed for
@@ -291,7 +291,7 @@ interface HardwareOverrideFormProps {
 export default function HardwareOverrideForm({
   onClose,
 }: HardwareOverrideFormProps) {
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["hardware-override"],
     queryFn: getHardwareOverride,
   });
@@ -304,21 +304,12 @@ export default function HardwareOverrideForm({
     );
   }
   if (error) {
-    // Unreachable API: the shell banner already says so — keep this quiet.
-    if (describeApiError(error).unreachable) {
-      return (
-        <div className={`${CARD_CLASS} text-sm text-el-muted`}>
-          hardware override unavailable — {describeApiError(error).summary}
-        </div>
-      );
-    }
     return (
-      <div
-        role="alert"
-        className="rounded-lg border border-el-danger/40 bg-el-danger-soft p-4 text-sm text-el-danger"
-      >
-        failed to load hardware override: {apiErrorText(error)}
-      </div>
+      <InlineError
+        message="Couldn't load hardware override."
+        error={error}
+        onRetry={() => void refetch()}
+      />
     );
   }
   return (

@@ -349,14 +349,33 @@ describe("ModelPacksPanel", () => {
     ).toHaveTextContent(/Saving is unavailable: The API server is unreachable/);
   });
 
-  it("keeps an unreachable-API list failure to a quiet note", async () => {
+  it("keeps an unreachable-API list failure to a quiet note with Retry", async () => {
     api.listModelPacks.mockRejectedValue(new TypeError("Failed to fetch"));
     renderPanel();
 
     expect(
-      await screen.findByText(/Model packs unavailable — Can't reach the API server\./),
+      await screen.findByText(/Couldn't load model packs\. The API server is unreachable\./),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
+  });
+
+  it("renders an alert with Retry on HTTP load error and recovers on retry", async () => {
+    api.listModelPacks
+      .mockRejectedValueOnce(new Error("API 500: pack store error"))
+      .mockResolvedValueOnce(RESPONSE);
+    renderPanel();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Couldn't load model packs\./);
+    expect(alert).toHaveTextContent(/pack store error/);
+
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    await waitFor(() => {
+      expect(api.listModelPacks).toHaveBeenCalledTimes(2);
+    });
+    expect((await screen.findAllByText("Review stable")).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Couldn't load model packs\./)).not.toBeInTheDocument();
   });
 
   it("replaces the JSON fields with the builder", async () => {

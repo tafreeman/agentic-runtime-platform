@@ -57,7 +57,7 @@ function makeChatProbe(
 function renderPanel(
   probe: ModelProbeResponse | undefined,
   probeLoading = false,
-  extraProps: { initialModel?: string; probeError?: Error | null } = {},
+  extraProps: { initialModel?: string; probeError?: Error | null; onRetryProbe?: () => void } = {},
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -882,27 +882,38 @@ describe("ChatPlaygroundPanel", () => {
     );
   });
 
-  it("surfaces a page-level probe failure inside the playground", () => {
+  it("surfaces a page-level probe failure inside the playground with a Retry button", () => {
+    const onRetryProbe = vi.fn();
     renderPanel(undefined, false, {
       probeError: new Error("API 500: probe exploded"),
+      onRetryProbe,
     });
 
     const alert = screen.getByTestId("playground-probe-error");
     expect(alert).toHaveAttribute("role", "alert");
-    expect(alert).toHaveTextContent(
-      "probe failed: The API failed (HTTP 500): probe exploded. Check the API server log, then retry.",
-    );
+    expect(alert).toHaveTextContent("Couldn't probe models.");
+    expect(alert).toHaveTextContent("The API failed (HTTP 500): probe exploded");
+    expect(alert).toHaveTextContent("Check the API server log, then retry.");
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(onRetryProbe).toHaveBeenCalledTimes(1);
   });
 
   it("keeps an unreachable-API probe failure to a quiet note (no second alert)", () => {
+    const onRetryProbe = vi.fn();
     renderPanel(undefined, false, {
       probeError: new TypeError("Failed to fetch"),
+      onRetryProbe,
     });
 
     const note = screen.getByTestId("playground-probe-error");
+    expect(note).toHaveAttribute("role", "status");
     expect(note).not.toHaveAttribute("role", "alert");
-    expect(note).toHaveTextContent("probe unavailable — Can't reach the API server.");
+    expect(note).toHaveTextContent(
+      "Couldn't probe models. The API server is unreachable.",
+    );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(onRetryProbe).toHaveBeenCalledTimes(1);
   });
 
   it("gives every image a meaningful alt, including an empty model alt", async () => {

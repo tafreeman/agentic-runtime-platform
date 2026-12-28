@@ -1,16 +1,15 @@
-import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useDatasetSampleDetail } from "../../hooks/useDatasets";
 import { useWorkflows } from "../../hooks/useWorkflows";
 import StatusBadge from "../common/StatusBadge";
 import JsonViewer from "../common/JsonViewer";
+import InlineError from "../states/InlineError";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "../ui/collapsible";
-import { describeApiError } from "../../lib/apiErrors";
 
 interface DatasetDetailPaneProps {
   datasetSource: string;
@@ -115,7 +114,7 @@ export default function DatasetDetailPane({
   sampleIndex,
 }: Readonly<DatasetDetailPaneProps>) {
   const [metaOpen, setMetaOpen] = useState(false);
-  const { data, isLoading, error } = useDatasetSampleDetail(
+  const { data, isLoading, error, refetch } = useDatasetSampleDetail(
     datasetSource,
     datasetId,
     sampleIndex
@@ -130,22 +129,13 @@ export default function DatasetDetailPane({
   }
 
   if (error && !data) {
-    const failure = describeApiError(error);
-    // An unreachable API is already announced by the shell's offline banner.
-    if (failure.unreachable) {
-      return (
-        <div className="p-3 text-xs text-el-muted">
-          sample unavailable while the API is unreachable
-        </div>
-      );
-    }
     return (
-      <div role="alert" className="p-3 text-sm text-el-danger">
-        <span className="flex items-start gap-1.5">
-          <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 flex-none" />
-          <span>failed to load sample: {failure.summary}</span>
-        </span>
-        <span className="block pl-5 text-el-secondary">{failure.remedy}</span>
+      <div className="p-3">
+        <InlineError
+          message="Couldn't load sample."
+          error={error}
+          onRetry={() => void refetch()}
+        />
       </div>
     );
   }

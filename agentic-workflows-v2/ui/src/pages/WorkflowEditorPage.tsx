@@ -18,10 +18,11 @@ import {
 import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import { LiveStatus } from "../components/el/LiveStatus";
 import { Button } from "../components/ui/button";
+import InlineError from "../components/states/InlineError";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard";
 import { useWorkflowEditor } from "../hooks/useWorkflows";
-import { formatApiError } from "../lib/apiErrors";
+import { describeApiError } from "../lib/apiErrors";
 import WorkflowEditorCanvas from "./workflow-editor/WorkflowEditorCanvas";
 import WorkflowEditorHeader from "./workflow-editor/WorkflowEditorHeader";
 import WorkflowEditorInspector from "./workflow-editor/WorkflowEditorInspector";
@@ -78,38 +79,39 @@ function EditorStatusNotice({
   isLoading,
   isError,
   error,
-}: Readonly<{ isLoading: boolean; isError: boolean; error: unknown }>) {
+  onRetry,
+}: Readonly<{
+  isLoading: boolean;
+  isError: boolean;
+  error: unknown;
+  onRetry: () => void;
+}>) {
   const showEmpty = !isLoading && !isError;
+  const isUnreachable = isError && describeApiError(error).unreachable;
   return (
-    <div className="flex flex-1 flex-col items-center justify-center">
-      <LiveStatus
-        tone="status"
-        className={isLoading || showEmpty ? "text-sm text-el-muted" : undefined}
-      >
-        {isLoading
-          ? "Loading workflow editor..."
-          : showEmpty
-            ? "No workflow editor data available."
-            : null}
-      </LiveStatus>
-      <LiveStatus
-        tone="alert"
-        className={
-          isError
-            ? "flex flex-col items-center justify-center gap-2 px-6 text-center text-sm text-el-danger"
-            : undefined
-        }
-      >
-        {isError ? (
-          <>
-            <TriangleAlert aria-hidden="true" className="h-5 w-5" />
-            <div>Unable to load workflow editor.</div>
-            <div className="text-xs text-el-secondary">
-              {formatApiError(error)}
-            </div>
-          </>
-        ) : null}
-      </LiveStatus>
+    <div className="flex flex-1 flex-col items-center justify-center px-6">
+      {!isUnreachable && (
+        <LiveStatus
+          tone="status"
+          className={isLoading || showEmpty ? "text-sm text-el-muted" : undefined}
+        >
+          {isLoading
+            ? "Loading workflow editor..."
+            : showEmpty
+              ? "No workflow editor data available."
+              : null}
+        </LiveStatus>
+      )}
+      {isError ? (
+        <InlineError
+          message="Unable to load workflow editor."
+          error={error}
+          onRetry={onRetry}
+          className="w-full max-w-lg"
+        />
+      ) : (
+        <LiveStatus tone="alert" />
+      )}
     </div>
   );
 }
@@ -117,7 +119,7 @@ function EditorStatusNotice({
 export default function WorkflowEditorPage() {
   const { name } = useParams<{ name: string }>();
   const navigate = useNavigate();
-  const { data, isLoading, isError, error } = useWorkflowEditor(name, true);
+  const { data, isLoading, isError, error, refetch } = useWorkflowEditor(name, true);
   const { apiDown, reason: apiReason } = useApiAvailability();
 
   const [state, dispatch] = useWorkflowEditorState(data);
@@ -249,6 +251,7 @@ export default function WorkflowEditorPage() {
           isLoading={isLoading}
           isError={isError}
           error={error}
+          onRetry={() => void refetch()}
         />
       ) : (
         <div className="grid flex-1 grid-cols-1 items-start gap-4 p-4 xl:grid-cols-[1.12fr_0.98fr]">
