@@ -487,7 +487,7 @@ class WorkflowEditorRequest(BaseModel):
     )
 
     @model_validator(mode="after")
-    def _normalize_document(self) -> "WorkflowEditorRequest":
+    def _normalize_document(self) -> WorkflowEditorRequest:
         if self.document is not None:
             return self
 

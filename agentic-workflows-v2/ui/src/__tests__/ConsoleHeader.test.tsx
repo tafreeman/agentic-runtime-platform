@@ -242,6 +242,8 @@ describe("useGoNav", () => {
             <Route path="/runs" element={<div>runs page</div>} />
             <Route path="/workflows" element={<div>workflows page</div>} />
             <Route path="/models" element={<ModelsProbe />} />
+            <Route path="/playground" element={<div>playground page</div>} />
+            <Route path="/settings" element={<div>settings page</div>} />
           </Routes>
         </MemoryRouter>
       </CliProvider>
@@ -275,14 +277,20 @@ describe("useGoNav", () => {
     expect(screen.getByText("workflows page")).toBeInTheDocument();
   });
 
-  it("jumps g s straight to the Model Router's providers tab", () => {
+  it("jumps g s to /settings and g p to /playground", () => {
     renderWithRouter();
 
     fireEvent.keyDown(window, { key: "g" });
     fireEvent.keyDown(window, { key: "s" });
 
-    expect(screen.getByText("models page ?tab=providers")).toBeInTheDocument();
-    expect(GO_TARGETS.s?.path).toBe("/models?tab=providers");
+    expect(screen.getByText("settings page")).toBeInTheDocument();
+    expect(GO_TARGETS.s?.path).toBe("/settings");
+
+    fireEvent.keyDown(window, { key: "g" });
+    fireEvent.keyDown(window, { key: "p" });
+
+    expect(screen.getByText("playground page")).toBeInTheDocument();
+    expect(GO_TARGETS.p?.path).toBe("/playground");
   });
 
   it("covers every sidebar shortcut key", () => {

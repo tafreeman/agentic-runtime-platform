@@ -630,7 +630,6 @@ class TestMetricsEndpointIntegration:
         orig_tokens = m._llm_tokens
         orig_req = m._http_requests
         orig_wf = m._active_workflows
-        orig_state = m._circuit_breaker_state
 
         try:
             m._meter_provider = None
@@ -641,7 +640,6 @@ class TestMetricsEndpointIntegration:
             m._llm_tokens = None
             m._http_requests = None
             m._active_workflows = None
-            m._circuit_breaker_state = None
 
             metrics_asgi = m.get_metrics_app()
             if metrics_asgi is None:
@@ -668,5 +666,4 @@ class TestMetricsEndpointIntegration:
             m._llm_tokens = orig_tokens
             m._http_requests = orig_req
             m._active_workflows = orig_wf
-            m._circuit_breaker_state = orig_state
             m.shutdown_metrics()

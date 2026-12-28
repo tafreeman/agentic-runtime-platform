@@ -5,13 +5,13 @@ protocol types. Follows the patterns from claude-code-main but adapted
 for Python/Pydantic.
 """
 
-from enum import Enum
-from typing import Any, Literal, Union
+from enum import StrEnum
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 
-class TransportType(str, Enum):
+class TransportType(StrEnum):
     """Supported MCP transport types."""
 
     STDIO = "stdio"
@@ -20,7 +20,7 @@ class TransportType(str, Enum):
     HTTP = "http"
 
 
-class McpConnectionState(str, Enum):
+class McpConnectionState(StrEnum):
     """MCP connection lifecycle states."""
 
     CONNECTING = "connecting"
@@ -109,9 +109,7 @@ class McpSSEConfig(BaseModel):
 
 
 # Union type for transport configs (for backward compatibility)
-McpTransportConfig = Union[
-    McpStdioConfig, McpWebSocketConfig, McpHttpConfig, McpSSEConfig
-]
+McpTransportConfig = McpStdioConfig | McpWebSocketConfig | McpHttpConfig | McpSSEConfig
 
 
 class McpServerConfig(BaseModel):
@@ -197,7 +195,7 @@ class JsonRpcRequest(BaseModel):
     """JSON-RPC 2.0 request message."""
 
     jsonrpc: Literal["2.0"] = "2.0"
-    id: Union[str, int] = Field(..., description="Request ID")
+    id: str | int = Field(..., description="Request ID")
     method: str = Field(..., description="Method name")
     params: dict[str, Any] | None = Field(None, description="Method parameters")
 
@@ -206,7 +204,7 @@ class JsonRpcResponse(BaseModel):
     """JSON-RPC 2.0 response message."""
 
     jsonrpc: Literal["2.0"] = "2.0"
-    id: Union[str, int] = Field(..., description="Request ID")
+    id: str | int = Field(..., description="Request ID")
     result: Any | None = Field(None, description="Result (if success)")
     error: dict[str, Any] | None = Field(None, description="Error (if failed)")
 
@@ -220,4 +218,4 @@ class JsonRpcNotification(BaseModel):
 
 
 # Union type for all JSON-RPC messages
-JsonRpcMessage = Union[JsonRpcRequest, JsonRpcResponse, JsonRpcNotification]
+JsonRpcMessage = JsonRpcRequest | JsonRpcResponse | JsonRpcNotification

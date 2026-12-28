@@ -14,7 +14,7 @@ estimate.
 from __future__ import annotations
 
 import re
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
@@ -24,7 +24,7 @@ from ..models import ModelTier
 from .base import AgentConfig, BaseAgent
 
 
-class TestType(str, Enum):
+class TestType(StrEnum):
     """Enumeration of test categories that :class:`TestAgent` can generate."""
 
     __test__ = False  # Not a pytest test class

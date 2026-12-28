@@ -39,11 +39,12 @@ import logging
 import os
 import sys
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
 from tools.core._encoding import _is_already_wrapped as _is_already_wrapped
 from tools.core._encoding import _is_pytest_running as _is_pytest_running
@@ -84,7 +85,7 @@ logger = logging.getLogger(__name__)
 class LogEntry:
     """Context manager for logging a single item's processing."""
 
-    init: "ToolInit"
+    init: ToolInit
     item: str
     start_time: float = field(default_factory=time.time)
     _logged: bool = False
@@ -156,7 +157,7 @@ class ToolInit:
     """
 
     name: str
-    log_file: Optional[Path] = None
+    log_file: Path | None = None
     verbose: bool = False
 
     # Internal state

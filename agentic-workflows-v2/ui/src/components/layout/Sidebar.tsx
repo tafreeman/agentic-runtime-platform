@@ -39,16 +39,17 @@ export default function Sidebar() {
         collapsed ? "w-16" : "w-[216px]"
       }`}
     >
-      {/* Section label. The brand lives once, in ConsoleHeader. */}
-      {!collapsed && (
-        <div className={`px-[18px] pt-4 pb-2 ${OVERLINE}`}>CONSOLE</div>
-      )}
+      <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+        {/* Section label. The brand lives once, in ConsoleHeader. */}
+        {!collapsed && (
+          <div className={`px-[18px] pt-4 pb-2 ${OVERLINE}`}>CONSOLE</div>
+        )}
 
-      {/* Navigation */}
-      <nav
-        aria-label="Primary"
-        className={`flex flex-col gap-0.5 px-2.5 ${collapsed ? "pt-4" : ""}`}
-      >
+        {/* Navigation */}
+        <nav
+          aria-label="Primary"
+          className={`flex flex-col gap-0.5 px-2.5 ${collapsed ? "pt-4" : ""}`}
+        >
         {NAV_ITEMS.map((link) => {
           const isActive = isNavItemActive(link, pathname);
           const Icon = link.icon;
@@ -149,9 +150,10 @@ export default function Sidebar() {
           </div>
         </div>
       )}
+      </div>
 
       {/* Footer: shortcut preference, theme toggle, collapse */}
-      <div className="mx-2 mt-auto mb-0 flex flex-col gap-1 rounded-md border-t border-el-divider bg-el-canvas p-2.5">
+      <div className="mx-2 mb-0 flex flex-none flex-col gap-1 rounded-md border-t border-el-divider bg-el-canvas p-2.5">
         {/* Character-key shortcut preference (WCAG 2.2 SC 2.1.4) */}
         <ShortcutModeControl variant="sidebar" collapsed={collapsed} />
 

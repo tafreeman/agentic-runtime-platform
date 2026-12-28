@@ -48,7 +48,7 @@ class _NullSafe:
 
     __slots__ = ()
 
-    def __getattr__(self, name: str) -> "_NullSafe":
+    def __getattr__(self, name: str) -> _NullSafe:
         return _NullSafe()
 
     def __bool__(self) -> bool:

@@ -39,8 +39,9 @@ import enum
 import inspect
 import logging
 import threading
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from ..settings import get_settings
 
@@ -51,7 +52,7 @@ logger = logging.getLogger(__name__)
 _MAX_ARG_REPR_CHARS = 200
 
 
-class ApprovalDecision(str, enum.Enum):
+class ApprovalDecision(enum.StrEnum):
     """Outcome of an approval request."""
 
     APPROVED = "approved"

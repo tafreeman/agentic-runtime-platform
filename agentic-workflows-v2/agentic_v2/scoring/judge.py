@@ -377,7 +377,7 @@ def check_swapped_order_consistency(
 
 def evaluate_calibration_set(
     *,
-    judge: "LLMJudge",
+    judge: LLMJudge,
     fixtures: list[dict[str, Any]],
     tolerance: float = 0.5,
 ) -> dict[str, Any]:

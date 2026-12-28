@@ -41,8 +41,9 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 KIT_ROOT = Path(__file__).resolve().parent.parent
 CASES_DIR = KIT_ROOT / "dataset" / "rebench_cases"

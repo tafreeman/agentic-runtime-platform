@@ -8,7 +8,7 @@ and ``get_provider`` utility.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Callable
+from collections.abc import Callable
 
 from tools.core import ErrorCode
 from tools.llm.probe_config import (
