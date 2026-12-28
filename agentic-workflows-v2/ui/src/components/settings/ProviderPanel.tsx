@@ -140,6 +140,7 @@ export default function ProviderPanel() {
   const [validationError, setValidationError] = useState<string | null>(null);
   const [probeResults, setProbeResults] = useState<Record<string, ProviderProbeResponse>>({});
   const [probeErrors, setProbeErrors] = useState<Record<string, string>>({});
+  const [probingIds, setProbingIds] = useState<ReadonlySet<string>>(new Set());
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -167,6 +168,7 @@ export default function ProviderPanel() {
   const probeMutation = useMutation({
     mutationFn: probeProvider,
     onMutate: (providerId: string) => {
+      setProbingIds((current) => new Set(current).add(providerId));
       setProbeErrors((current) => {
         if (!(providerId in current)) return current;
         const next = { ...current };
@@ -196,9 +198,14 @@ export default function ProviderPanel() {
       }));
       toastFailure(err);
     },
+    onSettled: (_result, _err, providerId) => {
+      setProbingIds((current) => {
+        const next = new Set(current);
+        next.delete(providerId);
+        return next;
+      });
+    },
   });
-
-  const activeProbeId = probeMutation.isPending ? probeMutation.variables : null;
 
   const providers = data?.providers ?? [];
 
@@ -301,7 +308,7 @@ export default function ProviderPanel() {
             </div>
           )}
           {providers.map((p) => {
-            const isProbingThis = activeProbeId === p.id;
+            const isProbingThis = probingIds.has(p.id);
             return (
             <div key={p.id} className={`${CARD_CLASS} px-4 py-3.5`}>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -319,9 +326,7 @@ export default function ProviderPanel() {
                     aria-busy={isProbingThis || undefined}
                     aria-describedby={apiDown ? listHintId : undefined}
                     disabled={isProbingThis || !p.enabled || apiDown}
-                    onClick={() => {
-                      if (!probeMutation.isPending) probeMutation.mutate(p.id);
-                    }}
+                    onClick={() => probeMutation.mutate(p.id)}
                     className={`${CARD_ACTION_CLASS} text-el-secondary`}
                   >
                     {isProbingThis ? "Probing..." : "probe"}
@@ -429,7 +434,7 @@ export default function ProviderPanel() {
                     size="xs"
                     aria-label={`Retry probe for ${p.id}`}
                     aria-describedby={apiDown ? listHintId : undefined}
-                    disabled={probeMutation.isPending || !p.enabled || apiDown}
+                    disabled={isProbingThis || !p.enabled || apiDown}
                     onClick={() => probeMutation.mutate(p.id)}
                     className={CARD_ACTION_CLASS}
                   >

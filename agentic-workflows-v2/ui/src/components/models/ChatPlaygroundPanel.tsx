@@ -392,8 +392,12 @@ export default function ChatPlaygroundPanel({
     }
     setMessages((prev) => withoutEmptyAssistantTail(prev));
     if (recovery) {
-      setInput(recovery.prompt);
-      setAttachments(recovery.attachments);
+      // The composer stays editable while streaming, so keep anything typed or
+      // attached since the send.
+      setInput((current) => (current.trim() === "" ? recovery.prompt : current));
+      setAttachments((current) =>
+        current.length === 0 ? recovery.attachments : current,
+      );
       setRetryPayload(recovery);
     } else {
       setRetryPayload(null);
@@ -507,7 +511,13 @@ export default function ChatPlaygroundPanel({
   };
 
   const handleSend = () => {
-    dispatchTurn(messages, input.trim(), attachments);
+    // After a failed send the transcript still shows the unanswered turn, so
+    // an edited resend replaces it instead of adding a second user turn.
+    dispatchTurn(
+      retryPayload?.baseTranscript ?? messages,
+      input.trim(),
+      attachments,
+    );
   };
 
   const handleRetry = () => {

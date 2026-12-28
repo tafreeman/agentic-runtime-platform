@@ -728,7 +728,7 @@ describe("SettingsPage", () => {
       ),
     );
 
-    // 3. Clear capability override -> pending "Resetting..." + aria-busy + success toast
+    // 3. Clear capability override -> pending "Clearing..." + aria-busy + success toast
     fireEvent.click(
       screen.getByRole("button", {
         name: "Edit capabilities for ollama:qwen in tier 1",
@@ -737,7 +737,7 @@ describe("SettingsPage", () => {
     const clearCapBtn = screen.getByRole("button", { name: "clear override" });
     fireEvent.click(clearCapBtn);
     await waitFor(() => {
-      expect(clearCapBtn).toHaveTextContent("Resetting...");
+      expect(clearCapBtn).toHaveTextContent("Clearing...");
       expect(clearCapBtn).toHaveAttribute("aria-busy", "true");
     });
     resolvePut(makeTierResponse());

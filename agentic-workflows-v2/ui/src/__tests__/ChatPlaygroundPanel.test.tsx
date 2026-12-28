@@ -1018,6 +1018,71 @@ describe("ChatPlaygroundPanel", () => {
     expect(screen.queryByTestId("chat-error")).not.toBeInTheDocument();
   });
 
+  it("replaces the failed turn when the restored prompt is edited and sent again", async () => {
+    mockSendChat
+      .mockImplementationOnce(
+        async (_request: ChatRequest, onEvent: ChatEventHandler) => {
+          onEvent({
+            type: "error",
+            message: "rate limited",
+            category: "transient",
+          });
+        },
+      )
+      .mockResolvedValueOnce(undefined);
+
+    renderPanel(makeChatProbe());
+    await pickerWithDefault("anthropic:claude-haiku-4-5");
+
+    fireEvent.change(screen.getByTestId("chat-input"), {
+      target: { value: "first wording" },
+    });
+    fireEvent.click(screen.getByTestId("chat-send"));
+    await screen.findByTestId("chat-error");
+
+    fireEvent.change(screen.getByTestId("chat-input"), {
+      target: { value: "second wording" },
+    });
+    fireEvent.click(screen.getByTestId("chat-send"));
+
+    await waitFor(() => expect(mockSendChat).toHaveBeenCalledTimes(2));
+    const resent = mockSendChat.mock.calls[1]?.[0] as ChatRequest;
+    expect(resent.messages.map((message) => message.content)).toEqual([
+      "second wording",
+    ]);
+  });
+
+  it("keeps a draft typed while the failed send was in flight", async () => {
+    let emitEvent!: ChatEventHandler;
+    mockSendChat.mockImplementationOnce(
+      (_request: ChatRequest, onEvent: ChatEventHandler) => {
+        emitEvent = onEvent;
+        return new Promise<void>(() => {});
+      },
+    );
+
+    renderPanel(makeChatProbe());
+    await pickerWithDefault("anthropic:claude-haiku-4-5");
+
+    fireEvent.change(screen.getByTestId("chat-input"), {
+      target: { value: "sent prompt" },
+    });
+    fireEvent.click(screen.getByTestId("chat-send"));
+    fireEvent.change(screen.getByTestId("chat-input"), {
+      target: { value: "next draft" },
+    });
+    act(() => {
+      emitEvent({
+        type: "error",
+        message: "rate limited",
+        category: "transient",
+      });
+    });
+
+    await screen.findByTestId("chat-retry");
+    expect(screen.getByTestId("chat-input")).toHaveValue("next draft");
+  });
+
   it("auto-scrolls transcript on streamed tokens and pauses when the user scrolls up", async () => {
     let emitEvent!: ChatEventHandler;
     let finishStream!: () => void;

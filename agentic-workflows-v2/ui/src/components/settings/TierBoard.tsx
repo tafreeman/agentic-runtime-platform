@@ -486,7 +486,7 @@ export default function TierBoard() {
                               >
                                 {pendingAction?.kind === "clear-capabilities" &&
                                 pendingAction.modelId === modelId
-                                  ? "Resetting..."
+                                  ? "Clearing..."
                                   : "clear override"}
                               </Button>
                             </div>
