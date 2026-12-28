@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import type {
   EvaluationDatasetOption,
   EvaluationDatasetsResponse,
+  EvaluationSetOption,
 } from "../../api/types";
 import SampleIndexGrid from "./SampleIndexGrid";
 import DatasetDetailPane from "./DatasetDetailPane";
@@ -15,6 +16,22 @@ interface DatasetBrowserProps {
 }
 
 type SelectedSource = "repository" | "local" | null;
+
+interface ResolvedLinkedDataset {
+  source: "repository" | "local";
+  dataset: EvaluationDatasetOption;
+}
+
+function resolveLinkedDataset(
+  datasets: EvaluationDatasetsResponse,
+  datasetId: string
+): ResolvedLinkedDataset | null {
+  const repoMatch = datasets.repository.find((d) => d.id === datasetId);
+  if (repoMatch) return { source: "repository", dataset: repoMatch };
+  const localMatch = datasets.local.find((d) => d.id === datasetId);
+  if (localMatch) return { source: "local", dataset: localMatch };
+  return null;
+}
 
 function SectionLabel({ children }: Readonly<{ children: ReactNode }>) {
   return (
@@ -70,6 +87,93 @@ function DatasetRow({ dataset, active, onSelect }: Readonly<DatasetRowProps>) {
   );
 }
 
+interface EvalSetDetailPaneProps {
+  evalSet: EvaluationSetOption;
+  datasets: EvaluationDatasetsResponse;
+  onSelectDataset: (
+    source: "repository" | "local",
+    id: string,
+    trigger: HTMLButtonElement
+  ) => void;
+}
+
+function EvalSetDetailPane({
+  evalSet,
+  datasets,
+  onSelectDataset,
+}: Readonly<EvalSetDetailPaneProps>) {
+  return (
+    <div
+      className="flex h-full flex-col overflow-y-auto p-4"
+      data-testid="eval-set-detail"
+    >
+      <div className="border-b border-el-divider-soft pb-3">
+        <h2 className="font-display text-lg font-semibold text-el-ink">
+          {evalSet.name}
+        </h2>
+        <div className="mt-0.5 font-mono text-xs text-el-muted">
+          {evalSet.id}
+        </div>
+        <p className="mt-2 text-xs leading-5 text-el-secondary">
+          {evalSet.description || "No description provided."}
+        </p>
+      </div>
+
+      <div className="mt-4">
+        <div className="text-micro font-semibold uppercase tracking-wider text-el-muted">
+          Linked datasets ({evalSet.datasets.length})
+        </div>
+        {evalSet.datasets.length === 0 ? (
+          <p className="mt-2 text-xs text-el-muted">
+            No linked datasets in this evaluation set.
+          </p>
+        ) : (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {evalSet.datasets.map((datasetId) => {
+              const resolved = resolveLinkedDataset(datasets, datasetId);
+              if (!resolved) {
+                return (
+                  <button
+                    key={datasetId}
+                    type="button"
+                    disabled
+                    aria-label={`${datasetId} (not in catalog)`}
+                    title="Dataset not found in repository or local catalog"
+                    className="inline-flex min-h-8 cursor-not-allowed items-center gap-1.5 rounded-sm border border-el-divider-soft bg-el-subtle px-2 py-1 font-mono text-micro text-el-muted opacity-60"
+                  >
+                    <span>{datasetId}</span>
+                    <span className="font-sans text-micro">missing</span>
+                  </button>
+                );
+              }
+              return (
+                <button
+                  key={datasetId}
+                  type="button"
+                  aria-label={`Open dataset ${datasetId}`}
+                  onClick={(event) =>
+                    onSelectDataset(
+                      resolved.source,
+                      resolved.dataset.id,
+                      event.currentTarget
+                    )
+                  }
+                  className="focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-sm border border-el-divider bg-el-canvas px-2 py-1 font-mono text-micro text-el-ink transition-colors hover:border-el-ink hover:bg-el-hover"
+                >
+                  <span>{datasetId}</span>
+                  <span className="font-sans text-micro text-el-muted">
+                    {resolved.source}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProps>) {
   const [params, setParams] = useSearchParams();
   const datasetTrigger = useRef<HTMLButtonElement | null>(null);
@@ -82,9 +186,15 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
   const selectedSource: SelectedSource = source === "repository" || source === "local" ? source : null;
   const selectedDatasetId = selectedSource && datasets[selectedSource].some((dataset) => dataset.id === params.get("dataset"))
     ? params.get("dataset") : null;
+  const evalSetParam = params.get("eval_set");
+  const selectedEvalSet =
+    !selectedDatasetId && evalSetParam
+      ? datasets.eval_sets.find((es) => es.id === evalSetParam) ?? null
+      : null;
   const sample = params.get("sample");
   const selectedSampleIndex = selectedDatasetId && sample !== null && /^\d+$/.test(sample) && Number.isSafeInteger(Number(sample))
     ? Number(sample) : null;
+  const hasMiddleSelection = Boolean(selectedDatasetId || selectedEvalSet);
 
   function selectDataset(source: SelectedSource, id: string, trigger: HTMLButtonElement) {
     datasetTrigger.current = trigger;
@@ -92,6 +202,19 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
       const next = new URLSearchParams(previous);
       next.set("source", source!);
       next.set("dataset", id);
+      next.delete("eval_set");
+      next.delete("sample");
+      return next;
+    });
+  }
+
+  function selectEvalSet(evalSetId: string, trigger: HTMLButtonElement) {
+    datasetTrigger.current = trigger;
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set("eval_set", evalSetId);
+      next.delete("source");
+      next.delete("dataset");
       next.delete("sample");
       return next;
     });
@@ -103,7 +226,11 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
     setParams((previous) => {
       const next = new URLSearchParams(previous);
       next.delete("sample");
-      if (toCatalog) { next.delete("source"); next.delete("dataset"); }
+      if (toCatalog) {
+        next.delete("source");
+        next.delete("dataset");
+        next.delete("eval_set");
+      }
       return next;
     }, { replace: true });
     requestAnimationFrame(() => {
@@ -113,12 +240,21 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
   }
 
   return (
-    <div className="flex h-full min-h-80 min-w-0 border-y border-el-divider bg-el-surface" onKeyDown={(event) => { if (event.key === "Escape" && selectedDatasetId) { event.stopPropagation(); goBack(selectedSampleIndex === null); } }}>
+    <div
+      className="flex h-full min-h-80 min-w-0 border-y border-el-divider bg-el-surface"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && hasMiddleSelection) {
+          event.stopPropagation();
+          goBack(selectedSampleIndex === null);
+        }
+      }}
+    >
       {/* Left pane — dataset list */}
       <section
         ref={catalogPane}
         tabIndex={-1}
-        aria-label="Dataset catalog" className={`min-w-0 flex-1 overflow-y-auto lg:w-1/4 lg:flex-none lg:border-r lg:border-el-divider ${selectedDatasetId ? "hidden lg:block" : "block"}`}
+        aria-label="Dataset catalog"
+        className={`min-w-0 flex-1 overflow-y-auto lg:w-1/4 lg:flex-none lg:border-r lg:border-el-divider ${hasMiddleSelection ? "hidden lg:block" : "block"}`}
       >
         {datasets.repository.length > 0 && (
           <div>
@@ -153,28 +289,77 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
         {datasets.eval_sets.length > 0 && (
           <div>
             <SectionLabel>eval sets · {datasets.eval_sets.length}</SectionLabel>
-            {datasets.eval_sets.map((es) => (
-              <div key={es.id} className="border-b border-el-divider-soft px-3 py-2">
-                <div className="truncate font-mono text-micro text-el-ink">
-                  {es.name}
+            {datasets.eval_sets.map((es) => {
+              const active = selectedEvalSet?.id === es.id;
+              return (
+                <div
+                  key={es.id}
+                  className={`relative border-b border-el-divider-soft transition-colors ${
+                    active ? "bg-el-subtle" : ""
+                  }`}
+                >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-y-0 left-0 w-[2px] bg-el-accent-strong"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Select evaluation set ${es.name}`}
+                    data-testid={`eval-set-row-${es.id}`}
+                    aria-pressed={active}
+                    onClick={(event) => selectEvalSet(es.id, event.currentTarget)}
+                    className="focus-ring-inset block w-full px-3 pt-2 pb-1 text-left transition-colors hover:bg-el-hover"
+                  >
+                    <span className="block truncate font-mono text-micro text-el-ink">
+                      {es.name}
+                    </span>
+                    <span className="block text-xs text-el-muted">
+                      {es.datasets.length} linked datasets
+                    </span>
+                  </button>
+                  {es.datasets.length > 0 && (
+                    <div className="flex flex-wrap gap-1 px-3 pb-2">
+                      {es.datasets.map((d) => {
+                        const resolved = resolveLinkedDataset(datasets, d);
+                        if (!resolved) {
+                          return (
+                            <button
+                              key={d}
+                              type="button"
+                              disabled
+                              aria-label={`${d} (not in catalog)`}
+                              title="Dataset not found in repository or local catalog"
+                              className="inline-flex cursor-not-allowed items-center rounded-sm bg-el-subtle px-1.5 py-px font-mono text-micro text-el-muted opacity-60"
+                            >
+                              {d}
+                            </button>
+                          );
+                        }
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            aria-label={`Open dataset ${d}`}
+                            onClick={(event) =>
+                              selectDataset(
+                                resolved.source,
+                                resolved.dataset.id,
+                                event.currentTarget
+                              )
+                            }
+                            className="focus-ring inline-flex items-center rounded-sm bg-el-hover px-1.5 py-px font-mono text-micro text-el-secondary transition-colors hover:bg-el-subtle hover:text-el-ink"
+                          >
+                            {d}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-                <div className="text-xs text-el-muted">
-                  {es.datasets.length} linked datasets
-                </div>
-                {es.datasets.length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {es.datasets.map((d) => (
-                      <span
-                        key={d}
-                        className="inline-flex items-center rounded-sm bg-el-hover px-1.5 py-px font-mono text-micro text-el-secondary"
-                      >
-                        {d}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -187,8 +372,13 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
           )}
       </section>
 
-      {/* Middle pane — sample index */}
-      <section ref={samplePane} tabIndex={-1} aria-label="Dataset samples" className={`min-w-0 flex-1 flex-col lg:flex lg:w-1/3 lg:flex-none lg:border-r lg:border-el-divider ${selectedDatasetId && selectedSampleIndex === null ? "flex" : "hidden"}`}>
+      {/* Middle pane — sample index or evaluation set detail */}
+      <section
+        ref={samplePane}
+        tabIndex={-1}
+        aria-label="Dataset samples"
+        className={`min-w-0 flex-1 flex-col lg:flex lg:w-1/3 lg:flex-none lg:border-r lg:border-el-divider ${hasMiddleSelection && selectedSampleIndex === null ? "flex" : "hidden"}`}
+      >
         <div className="border-b border-el-divider-soft p-2 lg:hidden">
           <Button variant="ghost" onClick={() => goBack(true)}><ArrowLeft aria-hidden="true" />All datasets</Button>
         </div>
@@ -203,6 +393,12 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
               sampleTrigger.current = trigger;
               setParams((previous) => { const next = new URLSearchParams(previous); next.set("sample", String(index)); return next; });
             }}
+          />
+        ) : selectedEvalSet ? (
+          <EvalSetDetailPane
+            evalSet={selectedEvalSet}
+            datasets={datasets}
+            onSelectDataset={selectDataset}
           />
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-el-muted">
