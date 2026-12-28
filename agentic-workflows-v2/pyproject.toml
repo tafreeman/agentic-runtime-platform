@@ -58,7 +58,7 @@ eval = [
 # (EVIDENCE.md §2.12).
 swe-ab = ["pandas>=3.0.5,<4"]
 dev = [
-    "agentic-runtime-tools[langchain,llm,media]",
+    "agentic-runtime-tools[langchain,llm]",
     "pytest>=7.0",
     "hypothesis>=6,<7",
     "pytest-asyncio>=0.21",

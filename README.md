@@ -131,7 +131,7 @@ What gets installed:
 - `ci-constraints.txt` pins the package versions CI uses, so your environment
   matches the one the tests run in.
 - The `dev` extra adds the test and lint tools, plus the optional `openai`,
-  `anthropic`, `langchain-core` and `numpy` packages that `tools/` uses.
+  `anthropic`, and `langchain-core` packages that `tools/` uses.
 - The `langchain` extra adds LangGraph and the provider packages the default
   engine needs. If you leave it out, the CLI prints an install hint, and you
   can add it from the repository root with:
@@ -422,13 +422,12 @@ workarounds, is in [Known limitations](docs/KNOWN_LIMITATIONS.md).
 
 ## Project status
 
-- `main` is well ahead of the last tag, `v0.3.0`, and that tag has no GitHub
-  release, so the releases page still shows `v0.1.0`.
+- The latest release is the preview `v0.4.0-rc.1`, a bundle of the three packages
+  on the [releases page](https://github.com/tafreeman/agentic-runtime-platform/releases).
 - The project is in active development, and the package versions are
   `agentic-workflows-v2` 0.1.0, `agentic-runtime-tools` 0.1.0 and
-  `agentic-v2-eval` 0.3.0. The next platform release is planned as
-  `v0.4.0-rc.1` (see [`release-manifest.toml`](release-manifest.toml) and the
-  [changelog](CHANGELOG.md)).
+  `agentic-v2-eval` 0.3.0 (see [`release-manifest.toml`](release-manifest.toml)
+  and the [changelog](CHANGELOG.md)).
 - CI enforces an 84% coverage floor (lines and branches) on the runtime, and
   only the modules that need the `ek` or `claude` extra sit outside that
   number. For current test results, see the

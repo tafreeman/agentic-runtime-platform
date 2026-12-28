@@ -40,7 +40,7 @@ you use:
 
 | Extra | Adds |
 |---|---|
-| `dev` | Test, lint and type-check tools, plus the `llm`, `langchain` and `media` extras of `agentic-runtime-tools` |
+| `dev` | Test, lint and type-check tools, plus the `llm` and `langchain` extras of `agentic-runtime-tools` |
 | `server` | FastAPI backend and Uvicorn |
 | `langchain` | LangGraph engine, the default for named YAML workflows, and its provider packages |
 | `ek` | ExecutionKit integration |

@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import sys
 import threading
-import types
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -106,7 +104,6 @@ ROUTES = [
 @pytest.fixture
 def remote_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PROMPTEVAL_ALLOW_REMOTE", "1")
-    monkeypatch.setenv("PROMPTS_CACHE_ENABLED", "0")
 
 
 def _fake_adapter(name: str):
@@ -186,7 +183,6 @@ def ollama(monkeypatch: pytest.MonkeyPatch):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setenv("OLLAMA_HOST", f"http://127.0.0.1:{server.server_port}")
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
-    monkeypatch.setenv("PROMPTS_CACHE_ENABLED", "0")
     monkeypatch.delenv("PROMPTEVAL_ALLOW_REMOTE", raising=False)
     yield server
     server.shutdown()
@@ -206,70 +202,6 @@ class TestOllamaOverHttp:
 
         with pytest.raises(LLMClientError, match=r"Ollama API error \(500\).*boom"):
             LLMClient.generate_text("ollama:llama3", "hi")
-
-
-@pytest.fixture
-def cache(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    """Provide the optional ``cache`` module the client looks for."""
-    stored: dict[str, str] = {}
-    module = types.ModuleType("cache")
-    module.get_cached_response = lambda model, prompt, system, **_: stored.get(prompt)
-    module.cache_response = lambda model, prompt, result, system, **_: (
-        stored.__setitem__(prompt, result)
-    )
-    monkeypatch.setitem(sys.modules, "cache", module)
-    monkeypatch.setenv("PROMPTS_CACHE_ENABLED", "1")
-    return stored
-
-
-class TestResponseCache:
-    def test_a_repeat_is_answered_from_the_cache(
-        self, cache: dict[str, str], monkeypatch: pytest.MonkeyPatch
-    ):
-        replies = iter(["first", "second"])
-        monkeypatch.setattr(
-            "tools.llm.provider_adapters.call_github_models",
-            lambda *_: next(replies),
-        )
-
-        assert LLMClient.generate_text("gh:m", "q") == "first"
-        assert LLMClient.generate_text("gh:m", "q") == "first"
-
-    def test_a_failed_call_is_not_cached(
-        self, cache: dict[str, str], monkeypatch: pytest.MonkeyPatch
-    ):
-        def fail(*_):
-            raise ConnectionError("network down")
-
-        monkeypatch.setattr("tools.llm.provider_adapters.call_github_models", fail)
-
-        with pytest.raises(LLMClientError):
-            LLMClient.generate_text("gh:m", "q")
-
-        assert cache == {}
-
-    def test_an_empty_reply_is_not_cached(
-        self, cache: dict[str, str], monkeypatch: pytest.MonkeyPatch
-    ):
-        monkeypatch.setattr(
-            "tools.llm.provider_adapters.call_github_models", lambda *_: ""
-        )
-
-        assert LLMClient.generate_text("gh:m", "q") == ""
-        assert cache == {}
-
-    def test_a_failed_cache_write_still_returns_the_reply(
-        self, cache: dict[str, str], monkeypatch: pytest.MonkeyPatch
-    ):
-        def disk_full(*_args, **_options):
-            raise OSError("disk full")
-
-        monkeypatch.setattr(sys.modules["cache"], "cache_response", disk_full)
-        monkeypatch.setattr(
-            "tools.llm.provider_adapters.call_github_models", lambda *_: "reply"
-        )
-
-        assert LLMClient.generate_text("gh:m", "q") == "reply"
 
 
 class TestStrictWeightVerification:

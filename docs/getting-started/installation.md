@@ -107,10 +107,9 @@ dependencies are extras:
 |---|---|
 | `llm` | `anthropic` and `openai` |
 | `langchain` | `langchain-core` |
-| `media` | `numpy` |
 
-The `dev` extra of `agentic-workflows-v2` and of `agentic-v2-eval` asks for all
-three, so the commands above install them. Without `dev`, add the ones you need,
+The `dev` extra of `agentic-workflows-v2` and of `agentic-v2-eval` asks for both,
+so the commands above install them. Without `dev`, add the ones you need,
 for example `python -m pip install -e ".[llm]" -c ci-constraints.txt`.
 
 ## Runtime extras
