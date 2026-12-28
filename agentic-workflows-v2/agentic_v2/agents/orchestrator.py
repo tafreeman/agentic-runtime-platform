@@ -22,6 +22,7 @@ import logging
 from typing import Any, Callable
 
 from ..contracts import StepStatus, TaskOutput, WorkflowResult
+from ..core.protocols import ExecutionEngine
 from ..engine import (
     DAG,
     CycleDetectedError,
@@ -31,7 +32,6 @@ from ..engine import (
     StepDefinition,
     run_pipeline,
 )
-from ..engine.protocol import ExecutionEngine
 from ..engine.step import StepFunction
 from ..models import ModelTier
 from .base import AgentConfig, BaseAgent, agent_to_step

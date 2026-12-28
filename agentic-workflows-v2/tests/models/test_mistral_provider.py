@@ -19,12 +19,6 @@ import httpx
 import pytest
 
 from agentic_v2.langchain.model_builders import build_mistral_model
-from agentic_v2.langchain.model_utils import (
-    PROVIDER_ENV_KEYS,
-    is_provider_available,
-    probe_available_providers,
-    provider_prefix,
-)
 from agentic_v2.langchain.models import (
     _KNOWN_PREFIXES,
     _PREFIX_BUILDERS,
@@ -39,6 +33,12 @@ from agentic_v2.models.cloud_discovery import (
     discover_mistral_models,
     mistral_base_is_documented,
     resolve_mistral_base_url,
+)
+from agentic_v2.models.model_utils import (
+    PROVIDER_ENV_KEYS,
+    is_provider_available,
+    probe_available_providers,
+    provider_prefix,
 )
 
 _MODELS_URL = "https://api.mistral.ai/v1/models"

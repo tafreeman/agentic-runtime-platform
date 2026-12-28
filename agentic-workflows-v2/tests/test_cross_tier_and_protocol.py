@@ -7,15 +7,15 @@ from unittest.mock import AsyncMock
 import pytest
 
 from agentic_v2.contracts.messages import StepStatus, WorkflowResult
-from agentic_v2.engine.context import ExecutionContext
-from agentic_v2.engine.dag import DAG
-from agentic_v2.engine.dag_executor import DAGExecutor
-from agentic_v2.engine.pipeline import PipelineExecutor
-from agentic_v2.engine.protocol import (
+from agentic_v2.core.protocols import (
     ExecutionEngine,
     SupportsCheckpointing,
     SupportsStreaming,
 )
+from agentic_v2.engine.context import ExecutionContext
+from agentic_v2.engine.dag import DAG
+from agentic_v2.engine.dag_executor import DAGExecutor
+from agentic_v2.engine.pipeline import PipelineExecutor
 from agentic_v2.models.model_stats import CircuitState
 from agentic_v2.models.router import FallbackChain, ModelTier
 from agentic_v2.models.smart_router import SmartModelRouter

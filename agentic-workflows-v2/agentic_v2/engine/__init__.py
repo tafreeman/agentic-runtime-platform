@@ -110,9 +110,9 @@ _LAZY_EXPORTS: dict[str, str] = {
     "PipelineExecutor": ".pipeline",
     "PipelineStatus": ".pipeline",
     "run_pipeline": ".pipeline",
-    "ExecutionEngine": ".protocol",
-    "SupportsCheckpointing": ".protocol",
-    "SupportsStreaming": ".protocol",
+    "ExecutionEngine": "..core.protocols",
+    "SupportsCheckpointing": "..core.protocols",
+    "SupportsStreaming": "..core.protocols",
     "DockerRuntime": ".runtime",
     "IsolatedTaskRuntime": ".runtime",
     "RuntimeExecutionError": ".runtime",
@@ -167,6 +167,11 @@ def __dir__() -> list[str]:
 
 
 if TYPE_CHECKING:
+    from ..core.protocols import (
+        ExecutionEngine,
+        SupportsCheckpointing,
+        SupportsStreaming,
+    )
     from .consensus import (
         ConsensusResult,
         canonical_key,
@@ -203,7 +208,6 @@ if TYPE_CHECKING:
         PipelineStatus,
         run_pipeline,
     )
-    from .protocol import ExecutionEngine, SupportsCheckpointing, SupportsStreaming
     from .runtime import (
         DockerRuntime,
         IsolatedTaskRuntime,

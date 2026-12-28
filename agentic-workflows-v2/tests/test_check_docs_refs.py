@@ -62,6 +62,7 @@ def test_path_check_skips_snapshot_and_decision_record_trees(checker):
     assert not any(f.startswith("docs/inventory/") for f in files)
     assert "docs/adr/ADR-057-remove-rag-package.md" not in files
     assert not any(f.startswith("docs/adr/drafts/") for f in files)
+    assert not any(f.startswith("agentic-workflows-v2/docs/adr/") for f in files)
 
 
 def test_broken_reference_in_a_nested_doc_is_reported(checker, workspace):

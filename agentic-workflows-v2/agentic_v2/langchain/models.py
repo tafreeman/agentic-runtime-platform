@@ -43,7 +43,7 @@ DEEP_RESEARCH_* (optional)
 Implementation notes
 --------------------
 Builder functions live in :mod:`agentic_v2.langchain.model_builders`.
-Provider detection utilities live in :mod:`agentic_v2.langchain.model_utils`.
+Provider detection utilities live in :mod:`agentic_v2.models.model_utils`.
 Both are re-exported here so that ``from agentic_v2.langchain.models import X``
 continues to work unchanged.
 """
@@ -66,7 +66,19 @@ from ..models.local_discovery import (
     discover_lmstudio_models,
     discover_onnx_models,
 )
-from ..models.model_utils import SAMPLING_PARAMS, claude_accepts_sampling
+from ..models.model_utils import (
+    PROVIDER_ENV_KEYS,
+    SAMPLING_PARAMS,
+    claude_accepts_sampling,
+    dedupe_keep_order,
+    is_model_available,
+    is_provider_available,
+    is_retryable_model_error,
+    lacks_ollama_cloud_key,
+    probe_available_providers,
+    provider_prefix,
+    resolve_model_override,
+)
 from ..models.ollama_discovery import discover_ollama_models
 from ..models.price_annotation import annotate_price_labels
 from .model_builders import (
@@ -88,17 +100,6 @@ from .model_builders import (
     build_openai_model,
     build_openrouter_model,
     build_placeholder_model,
-)
-from .model_utils import (
-    PROVIDER_ENV_KEYS,
-    dedupe_keep_order,
-    is_model_available,
-    is_provider_available,
-    is_retryable_model_error,
-    lacks_ollama_cloud_key,
-    probe_available_providers,
-    provider_prefix,
-    resolve_model_override,
 )
 
 logger = logging.getLogger(__name__)

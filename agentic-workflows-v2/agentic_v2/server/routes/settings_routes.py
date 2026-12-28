@@ -74,7 +74,7 @@ _API_KEY_ENV_DETAIL = (
 
 def _env_configured_providers() -> list[str]:
     """Providers currently usable through environment credentials."""
-    from ...langchain.model_utils import PROVIDER_ENV_KEYS, is_provider_available
+    from ...models.model_utils import PROVIDER_ENV_KEYS, is_provider_available
 
     return sorted(
         provider for provider in PROVIDER_ENV_KEYS if is_provider_available(provider)

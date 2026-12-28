@@ -159,7 +159,7 @@ async def test_split_panel_does_not_clear_gate():
 
 
 def test_optional_env_override_resolves_to_no_override(monkeypatch):
-    from agentic_v2.langchain.model_utils import resolve_model_override
+    from agentic_v2.models.model_utils import resolve_model_override
 
     monkeypatch.delenv("TRIBUNAL_TEST_MODEL", raising=False)
     assert resolve_model_override("env:TRIBUNAL_TEST_MODEL|") == ""
@@ -168,7 +168,7 @@ def test_optional_env_override_resolves_to_no_override(monkeypatch):
 
 
 def test_required_and_inline_fallback_overrides_are_unchanged(monkeypatch):
-    from agentic_v2.langchain.model_utils import resolve_model_override
+    from agentic_v2.models.model_utils import resolve_model_override
 
     monkeypatch.delenv("TRIBUNAL_TEST_MODEL", raising=False)
     with pytest.raises(ValueError, match="requires environment variable"):

@@ -1016,8 +1016,8 @@ class TestModelRegistry:
         ``"free"`` in ``cost_lane_for`` (ADR-051); neither is a
         ``PROVIDER_ENV_KEYS`` entry, so both are cleared by name.
         """
-        from agentic_v2.langchain.model_utils import PROVIDER_ENV_KEYS
         from agentic_v2.models import ollama_discovery
+        from agentic_v2.models.model_utils import PROVIDER_ENV_KEYS
 
         for keys in PROVIDER_ENV_KEYS.values():
             for key in keys:

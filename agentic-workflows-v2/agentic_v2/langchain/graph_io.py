@@ -27,13 +27,13 @@ from ..artifact_contracts import (
     json_key_instructions,
     output_key_instructions,
 )
-from ..engine.llm_output_parsing import (
+from ..engine.prompt_assembly import ARTIFACT_NAME_RULE, SENTINEL_OUTPUT_INSTRUCTIONS
+from ..llm_output_parsing import (
     parse_json_step_output,
     parse_llm_json_output,
     parse_sentinel_output,
     select_json_dict,
 )
-from ..engine.prompt_assembly import ARTIFACT_NAME_RULE, SENTINEL_OUTPUT_INSTRUCTIONS
 from .config import StepConfig
 from .expressions import resolve_expression
 from .state import WorkflowState
@@ -256,8 +256,8 @@ def parse_json_dict_from_text(
 ) -> dict[str, Any] | None:
     """Best-effort JSON object extraction from model text output.
 
-    Delegates to the native engine's
-    :func:`agentic_v2.engine.llm_output_parsing.select_json_dict`, so both
+    Delegates to
+    :func:`agentic_v2.llm_output_parsing.select_json_dict`, so both
     engines pick the same object from the same reply.
     """
     raw = text.strip()

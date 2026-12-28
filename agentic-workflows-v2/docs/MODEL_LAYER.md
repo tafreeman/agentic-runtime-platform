@@ -214,7 +214,7 @@ client path while you diagnose that integration.
 | --- | --- |
 | Tier registry | `agentic_v2/config/defaults/model_registry.yaml` |
 | Tier selection and LangChain dispatch | `agentic_v2/langchain/models.py` |
-| Provider gate and override parsing | `agentic_v2/langchain/model_utils.py` |
+| Provider gate and override parsing | `agentic_v2/models/model_utils.py` |
 | Provider-specific LangChain builders | `agentic_v2/langchain/model_builders.py` |
 | Native backends | `agentic_v2/models/backends*.py` |
 | Local discovery | [Ollama discovery source](../agentic_v2/models/ollama_discovery.py), [other local discovery source](../agentic_v2/models/local_discovery.py) |

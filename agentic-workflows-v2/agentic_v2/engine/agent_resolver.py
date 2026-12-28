@@ -37,18 +37,18 @@ from ..artifact_contracts import ArtifactContract, reask_note
 from ..artifact_overlay import overlay_code_artifacts
 from ..integrations.otel import agent_span
 from ..integrations.otel import get_tracer as _get_tracer
-from ..models.router import ModelTier
-from .code_parsing import parse_code
-from .consensus import coerce_min_agreement, majority_vote
-from .context import ExecutionContext
-from .integrity_step import run_integrity_audit
-from .llm_output_parsing import (
+from ..llm_output_parsing import (
     extract_files_from_artifact,
     extract_json_candidates,
     normalize_expected_structure,
     parse_llm_json_output,
     parse_sentinel_output,
 )
+from ..models.router import ModelTier
+from .code_parsing import parse_code
+from .consensus import coerce_min_agreement, majority_vote
+from .context import ExecutionContext
+from .integrity_step import run_integrity_audit
 from .llm_placeholder import LLM_UNAVAILABLE_STATUS, classify_failure
 from .prompt_assembly import (
     SENTINEL_OUTPUT_INSTRUCTIONS,

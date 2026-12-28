@@ -1,4 +1,4 @@
-"""Tests for input-cap guards in agentic_v2.engine.llm_output_parsing.
+"""Tests for input-cap guards in agentic_v2.llm_output_parsing.
 
 The 256 KB cap guard lines are executed on every call to the functions below.
 These tests call the functions with small, valid inputs so the cap lines are
@@ -11,7 +11,7 @@ Targets (~lines 33-47, 109, 280 of llm_output_parsing.py):
 
 from __future__ import annotations
 
-from agentic_v2.engine.llm_output_parsing import (
+from agentic_v2.llm_output_parsing import (
     extract_files_from_artifact,
     parse_sentinel_output,
 )
