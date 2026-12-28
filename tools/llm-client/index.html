@@ -2127,28 +2127,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#response-cache" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Response cache
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#minimal-langchain-adapter" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Minimal LangChain adapter
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -3254,28 +3232,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#response-cache" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Response cache
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#minimal-langchain-adapter" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Minimal LangChain adapter
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -3502,24 +3458,6 @@ Windows AI (<code>[ERROR]</code>).</p>
 <p>Do not log prompts, credentials or complete provider responses by default,
 because they can contain user data and secrets that should not reach a log
 store.</p>
-<h2 id="response-cache">Response cache<a class="headerlink" href="#response-cache" title="Permanent link">&para;</a></h2>
-<p>The client imports a top-level module named <code>cache</code>, which resolves to
-<code>tools/core/cache.py</code> only when <code>tools/core</code> is on <code>sys.path</code>. In a normal
-install that import fails and caching stays off. When the cache does load, a
-cached reply returns before the remote-provider gate runs, so set
-<code>PROMPTS_CACHE_ENABLED=0</code> when every call must reach the provider.</p>
-<p>A cache hit is not proof that a provider is currently available. Disable or
-clear caches for availability probes and time-sensitive comparisons.</p>
-<h2 id="minimal-langchain-adapter">Minimal LangChain adapter<a class="headerlink" href="#minimal-langchain-adapter" title="Permanent link">&para;</a></h2>
-<p><code>tools.llm.langchain_adapter.LangChainAdapter</code> exposes <code>predict()</code>,
-<code>generate()</code>, and <code>__call__()</code> over <code>LLMClient</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">tools.llm.langchain_adapter</span><span class="w"> </span><span class="kn">import</span> <span class="n">LangChainAdapter</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">LangChainAdapter</span><span class="p">(</span><span class="s2">"ollama:llama3"</span><span class="p">)</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="s2">"Summarize this change."</span><span class="p">))</span>
-</span></code></pre></div>
-<p>This is a small compatibility shim, not the runtime's LangGraph execution
-adapter. Test it against the exact LangChain version used by the caller.</p>
 
 
 
@@ -3542,7 +3480,7 @@ adapter. Test it against the exact LangChain version used by the caller.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 13:13:40 UTC">December 27, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 17:23:18 UTC">December 28, 2026</span>
   </span>
 
     

@@ -533,15 +533,6 @@
 </nav>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#response-cache">
-<span class="md-ellipsis">
-      
-        Response cache
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
 <a class="md-nav__link" href="#model-probing-and-bakeoff">
 <span class="md-ellipsis">
       
@@ -1011,15 +1002,6 @@
 </li>
 </ul>
 </nav>
-</li>
-<li class="md-nav__item">
-<a class="md-nav__link" href="#response-cache">
-<span class="md-ellipsis">
-      
-        Response cache
-      
-    </span>
-</a>
 </li>
 <li class="md-nav__item">
 <a class="md-nav__link" href="#model-probing-and-bakeoff">
@@ -1521,15 +1503,6 @@
 </nav>
 </li>
 <li class="md-nav__item">
-<a class="md-nav__link" href="#response-cache">
-<span class="md-ellipsis">
-      
-        Response cache
-      
-    </span>
-</a>
-</li>
-<li class="md-nav__item">
 <a class="md-nav__link" href="#model-probing-and-bakeoff">
 <span class="md-ellipsis">
       
@@ -1589,9 +1562,9 @@
 </a>
 <h1 id="architecture-agentic-runtime-tools">Architecture: agentic-runtime-tools<a class="headerlink" href="#architecture-agentic-runtime-tools" title="Permanent link">¶</a></h1>
 <p><code>agentic-runtime-tools</code> is the shared utility layer of the monorepo. It provides
-a multi-provider LLM client, a disk-backed response cache, model probing and
-discovery, a model bakeoff runner, a benchmark and LLM-as-judge framework, an
-error taxonomy, and script bootstrap helpers.</p>
+a multi-provider LLM client, model probing and discovery, a model bakeoff
+runner, a benchmark and LLM-as-judge framework, an error taxonomy, and script
+bootstrap helpers.</p>
 <p>The repo-root <code>pyproject.toml</code> defines the package (<code>agentic-runtime-tools</code>) and is
 also the <code>uv</code> workspace root, and there is no <code>tools/pyproject.toml</code>. The members
 <code>agentic-workflows-v2</code> and <code>agentic-v2-eval</code> declare <code>agentic-runtime-tools</code> as a
@@ -1599,15 +1572,15 @@ workspace dependency, while the dependency ranges live in the root
 <code>pyproject.toml</code> and <code>uv.lock</code>.</p>
 <p>This page explains how its parts fit together, so to learn how to use the
 package, start with the <a href="../tools/">tools guides</a> instead.</p>
-<p>The central design combines a <strong>static facade, provider adapters, and a shared
-disk cache</strong>. Callers never build a client object, and instead call
+<p>The central design combines a <strong>static facade and provider adapters</strong>. Callers
+never build a client object, and instead call
 <code>LLMClient.generate_text(model_name, prompt)</code>, which picks a backend from the
 prefix of the model name.</p>
 <hr/>
 <h2 id="dependency-diagram">Dependency diagram<a class="headerlink" href="#dependency-diagram" title="Permanent link">¶</a></h2>
 <pre class="mermaid"><code>graph TD
     subgraph workspace["agentic-runtime-tools (tools/, defined by the repo-root pyproject.toml)"]
-        core["tools/core\nconfig · errors · cache\nresponse_cache · prompt_db"]
+        core["tools/core\nconfig · errors · _encoding\ntool_init · model_availability"]
         llm["tools/llm\nLLMClient · provider_adapters\nModelProbe · model_inventory\nbakeoff · rank_models"]
         bench["tools/agents/benchmarks\nBenchmarkRunner · llm_evaluator\nevaluation_pipeline · registry"]
         core --&gt; llm
@@ -1639,17 +1612,13 @@ prefix of the model name.</p>
 </span><span id="__span-0-8"><a href="#__codelineno-0-8" id="__codelineno-0-8" name="__codelineno-0-8"></a>    <span class="n">max_tokens</span><span class="o">=</span><span class="mi">4096</span><span class="p">,</span>                                           <span class="c1"># default</span>
 </span><span id="__span-0-9"><a href="#__codelineno-0-9" id="__codelineno-0-9" name="__codelineno-0-9"></a><span class="p">)</span>
 </span></code></pre></div>
-<p><code>LLMClient</code> is a pure static-method facade with no instance state, so thread
-safety belongs to the <code>ResponseCache</code>, which holds a <code>threading.Lock</code> on every
-read and write.</p>
+<p><code>LLMClient</code> is a pure static-method facade with no instance state.</p>
 <h3 id="call-flow">Call flow<a class="headerlink" href="#call-flow" title="Permanent link">¶</a></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a>LLMClient.generate_text(model_name, prompt, ...)
-</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>  1. ResponseCache.get(sha256_key)  -&gt; hit: return the cached string
-</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>  2. miss: apply the remote-provider gate
-</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>  3. dispatch on the model-name prefix (provider_adapters.py)
-</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>       local:* · ollama:* · windows-ai:* · azure-foundry:* · azure-openai:*
-</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>       gh:* · openai:* · gemini:* · claude:*   (bare gpt*, gemini*, claude* are inferred)
-</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>  4. ResponseCache.set(sha256_key, response)
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>  1. apply the remote-provider gate
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>  2. dispatch on the model-name prefix (provider_adapters.py)
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>       local:* · ollama:* · windows-ai:* · azure-foundry:* · azure-openai:*
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>       gh:* · openai:* · gemini:* · claude:*   (bare gpt*, gemini*, claude* are inferred)
 </span></code></pre></div>
 <p><a href="../tools/llm-client/#model-names">Shared LLM client</a> has the prefix table, the
 credentials, and the notes for each provider. The provider credentials that the
@@ -1664,49 +1633,6 @@ on 2026-07-30, so <code>gh:</code> calls now fail
 (<a href="../adr/ADR-016-github-token-as-default-e2e-llm/">ADR-016</a>). The gate is not
 authorization, budget control, or network isolation, as
 <a href="../tools/llm-client/#remote-provider-gate">Remote-provider gate</a> explains.</p>
-<hr/>
-<h2 id="response-cache">Response cache<a class="headerlink" href="#response-cache" title="Permanent link">¶</a></h2>
-<table>
-<thead>
-<tr>
-<th>Property</th>
-<th>Value</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Key</td>
-<td>SHA-256 of the model, system prompt, and prompt content (callers fold temperature and <code>max_tokens</code> into the prompt content)</td>
-</tr>
-<tr>
-<td>TTL</td>
-<td>24 hours (configurable)</td>
-</tr>
-<tr>
-<td>Storage</td>
-<td><code>~/.cache/prompts-eval/responses/&lt;first-2-hex&gt;/&lt;sha256_hex&gt;.json</code> plus <code>cache_index.json</code></td>
-</tr>
-<tr>
-<td>Size limit</td>
-<td><code>MAX_CACHE_SIZE_MB = 500</code> is defined but not enforced; entries expire by TTL only (<code>cleanup_expired()</code>)</td>
-</tr>
-<tr>
-<td>Switch</td>
-<td><code>PROMPTS_CACHE_ENABLED</code> (default <code>1</code>; <code>0</code> disables); re-read on every call</td>
-</tr>
-</tbody>
-</table>
-<p>When the cache is enabled, <code>generate_text()</code> checks it first and stores every
-successful response.</p>
-<div class="admonition warning">
-<p class="admonition-title">Known defect</p>
-<p><code>llm_client.py</code> imports the cache as top-level modules (<code>from cache import ...</code>),
-and <code>core/cache.py</code> does <code>from response_cache import ...</code>. Those names resolve
-only when <code>tools/core</code> is itself on <code>sys.path</code>. In a normal editable install
-the import raises <code>ImportError</code>. <code>generate_text()</code> catches it and treats it as
-"caching unavailable", so the cache is silently skipped even though
-<code>PROMPTS_CACHE_ENABLED</code> defaults to on.</p>
-</div>
 <hr/>
 <h2 id="model-probing-and-bakeoff">Model probing and bakeoff<a class="headerlink" href="#model-probing-and-bakeoff" title="Permanent link">¶</a></h2>
 <p><code>ModelProbe</code> (<code>tools/llm/model_probe.py</code>) checks that a model is usable before
@@ -1826,7 +1752,7 @@ root pytest configuration registers the <code>slow</code> and <code>e2e</code> m
 <span class="md-icon" title="Last update">
 <svg viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
 </span>
-<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 23:32:03 UTC">December 27, 2026</span>
+<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 28, 2026 17:23:18 UTC">December 28, 2026</span>
 </span>
 <span class="md-source-file__fact">
 <span class="md-icon" title="Created">
