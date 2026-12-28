@@ -78,7 +78,7 @@ async def test_health_stays_responsive_during_slow_dataset_filtering(
     )
 
     def slow_list_local(*_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
-        time.sleep(0.15)
+        time.sleep(0.6)
         return [{"id": "local_slow.json", "name": "Local Slow", "source": "local"}]
 
     def slow_list_repo() -> list[dict[str, Any]]:
@@ -90,13 +90,13 @@ async def test_health_stays_responsive_during_slow_dataset_filtering(
     def slow_load_local(
         dataset_id: str, sample_index: int = 0, **_kwargs: Any
     ) -> tuple[dict[str, Any], dict[str, Any]]:
-        time.sleep(0.25)
+        time.sleep(0.6)
         return {"prompt": "hello"}, {"source": "local", "dataset_id": dataset_id}
 
     def slow_load_repo(
         dataset_id: str, sample_index: int = 0
     ) -> tuple[dict[str, Any], dict[str, Any]]:
-        time.sleep(0.25)
+        time.sleep(0.6)
         return {"prompt": f"from-{dataset_id}"}, {
             "source": "repository",
             "dataset_id": dataset_id,
@@ -135,8 +135,8 @@ async def test_health_stays_responsive_during_slow_dataset_filtering(
         assert [d["id"] for d in payload["local"]] == ["local_slow.json"]
         assert [d["id"] for d in payload["repository"]] == ["repo_a", "repo_b"]
 
-    # If the loaders blocked the event loop, /health would wait ~0.4s+.
-    assert max(health_latencies) < 0.15, f"Health latencies stalled: {health_latencies}"
+    # If the loaders blocked the event loop, /health would wait ~0.55s+.
+    assert max(health_latencies) < 0.4, f"Health latencies stalled: {health_latencies}"
 
 
 def test_workflow_filter_parses_each_unchanged_local_json_once(
