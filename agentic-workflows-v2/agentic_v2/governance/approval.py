@@ -244,6 +244,15 @@ class ApprovalOutcome:
     provider_label: str
 
 
+def _run_stopped_outcome(tool_name: str) -> ApprovalOutcome:
+    return ApprovalOutcome(
+        allowed=False,
+        decision=ApprovalDecision.DENIED,
+        error_message=f"Tool '{tool_name}' was not run: {RUN_STOPPED_MESSAGE}.",
+        provider_label="run stopped",
+    )
+
+
 async def evaluate_tool_approval(
     tool: Any,
     tool_name: str,
@@ -260,12 +269,7 @@ async def evaluate_tool_approval(
     denied once the run is stopped, whether or not the tool needs approval.
     """
     if is_run_stopped():
-        return ApprovalOutcome(
-            allowed=False,
-            decision=ApprovalDecision.DENIED,
-            error_message=f"Tool '{tool_name}' was not run: {RUN_STOPPED_MESSAGE}.",
-            provider_label="run stopped",
-        )
+        return _run_stopped_outcome(tool_name)
     if not tool_requires_approval(tool, tool_name):
         return ApprovalOutcome(
             allowed=True,
@@ -351,6 +355,9 @@ async def evaluate_tool_approval(
         label,
     )
 
+    if is_run_stopped():
+        # The run was stopped while the provider was deciding.
+        return _run_stopped_outcome(tool_name)
     if decision is ApprovalDecision.APPROVED:
         return ApprovalOutcome(
             allowed=True,

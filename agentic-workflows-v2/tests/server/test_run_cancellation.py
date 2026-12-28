@@ -16,7 +16,14 @@ from agentic_v2.core.tenant import TenantContext, get_tenant_context
 from agentic_v2.engine.dag import DAG
 from agentic_v2.engine.dag_executor import DAGExecutor
 from agentic_v2.engine.step import StepDefinition
-from agentic_v2.governance.approval import evaluate_tool_approval
+from agentic_v2.governance.approval import (
+    ApprovalDecision,
+    CallbackApprovalProvider,
+    evaluate_tool_approval,
+    get_approval_provider,
+    run_stop_event,
+    set_approval_provider,
+)
 from agentic_v2.server import execution
 from agentic_v2.server.app import create_app
 from agentic_v2.server.lifespan import lifespan
@@ -320,6 +327,28 @@ async def test_stopped_run_denies_tool_calls_still_running_on_a_worker_thread() 
 
     assert allowed == [True, False]
     assert "the run was stopped" in (denials[1] or "")
+
+
+@pytest.mark.asyncio
+async def test_approval_that_arrives_after_a_stop_does_not_run_the_tool() -> None:
+    """A person can approve a call whose run was stopped while it waited."""
+    event = threading.Event()
+
+    async def approve_after_stop(_request: Any) -> ApprovalDecision:
+        event.set()
+        return ApprovalDecision.APPROVED
+
+    token = run_stop_event.set(event)
+    previous = get_approval_provider()
+    set_approval_provider(CallbackApprovalProvider(approve_after_stop))
+    try:
+        tool = SimpleNamespace(requires_approval=True)
+        outcome = await evaluate_tool_approval(tool, "shell", {}, "c1", None)
+    finally:
+        set_approval_provider(previous)
+        run_stop_event.reset(token)
+
+    assert outcome.allowed is False
 
 
 @pytest.mark.asyncio
