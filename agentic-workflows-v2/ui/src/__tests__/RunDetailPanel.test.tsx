@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -231,17 +231,23 @@ describe("RunDetailPanel characterization", () => {
     mockGetWorkflowEditor.mockResolvedValueOnce({ source: "name: x\n" });
     setup(makeRun());
     expect(mockGetWorkflowEditor).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("tab", { name: "YAML" }));
+    const spansTab = screen.getByRole("tab", { name: "Spans" });
+    const yamlTab = screen.getByRole("tab", { name: "YAML" });
+    const spansPanel = screen.getByRole("tabpanel");
+    expect(spansPanel).toHaveAttribute("aria-labelledby", spansTab.id);
+    expect(spansTab).toHaveAttribute("aria-controls", spansPanel.id);
+
+    fireEvent.mouseDown(yamlTab, { button: 0 });
     await waitFor(() => expect(screen.getByText("name: x")).toBeInTheDocument());
     expect(mockGetWorkflowEditor).toHaveBeenCalledWith("review_flow");
-    fireEvent.click(screen.getByRole("tab", { name: "Spans" }));
+    fireEvent.mouseDown(spansTab, { button: 0 });
     expect(screen.getByTestId("run-detail-aside-layout")).toBeInTheDocument();
   });
 
   it("reports an unavailable YAML source", async () => {
     mockGetWorkflowEditor.mockResolvedValueOnce({ source: "" });
     setup(makeRun());
-    fireEvent.click(screen.getByRole("tab", { name: "YAML" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "YAML" }), { button: 0 });
     await waitFor(() =>
       expect(screen.getByText("Workflow YAML unavailable")).toBeInTheDocument()
     );
@@ -250,9 +256,28 @@ describe("RunDetailPanel characterization", () => {
   it("explains a failed YAML load", async () => {
     mockGetWorkflowEditor.mockRejectedValueOnce(new Error("nope"));
     setup(makeRun());
-    fireEvent.click(screen.getByRole("tab", { name: "YAML" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "YAML" }), { button: 0 });
     await waitFor(() =>
       expect(screen.getByText("Couldn't load the workflow YAML.")).toBeInTheDocument()
     );
+  });
+
+  it("switches between Spans and YAML tabs with arrow keys", async () => {
+    mockGetWorkflowEditor.mockResolvedValueOnce({ source: "name: x\n" });
+    setup(makeRun());
+    const spansTab = screen.getByRole("tab", { name: "Spans" });
+    const yamlTab = screen.getByRole("tab", { name: "YAML" });
+
+    act(() => {
+      spansTab.focus();
+    });
+    fireEvent.keyDown(spansTab, { key: "ArrowRight" });
+    await waitFor(() => expect(yamlTab).toHaveFocus());
+    expect(yamlTab).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(screen.getByText("name: x")).toBeInTheDocument());
+
+    fireEvent.keyDown(yamlTab, { key: "ArrowLeft" });
+    await waitFor(() => expect(spansTab).toHaveFocus());
+    expect(spansTab).toHaveAttribute("aria-selected", "true");
   });
 });

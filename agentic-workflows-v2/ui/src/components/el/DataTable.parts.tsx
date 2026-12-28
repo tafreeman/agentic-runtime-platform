@@ -1,7 +1,10 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { cn } from "@/lib/utils";
+
+/** Conveys active row state to cell links inside a static HTML `<table>`. */
+export const RowSelectedContext = createContext(false);
 
 /**
  * Pieces of DataTable: the column type, class recipes, the group / loading /
@@ -107,14 +110,14 @@ export function rowClass(opts: {
 }): string {
   const { hover, stack, interactive } = opts;
   return cn(
-    "focus-ring-inset border-b border-el-divider-soft aria-selected:bg-el-select-soft",
+    "focus-ring-inset border-b border-el-divider-soft data-[selected=true]:bg-el-select-soft",
     hover && "hover:bg-el-select-soft",
     interactive && "cursor-pointer",
     // The 3px select rail rides on the first cell (inset, so nothing shifts).
     // In the phone block layout the row itself is the box, so the rail moves.
     stack
-      ? "min-[760px]:[&[aria-selected=true]>td:first-child]:shadow-[inset_3px_0_0_rgb(var(--el-select))] max-[760px]:flex max-[760px]:flex-wrap max-[760px]:items-center max-[760px]:gap-x-3 max-[760px]:gap-y-2 max-[760px]:p-3 max-[760px]:aria-selected:shadow-[inset_3px_0_0_rgb(var(--el-select))]"
-      : "[&[aria-selected=true]>td:first-child]:shadow-[inset_3px_0_0_rgb(var(--el-select))]",
+      ? "min-[760px]:[&[data-selected=true]>td:first-child]:shadow-[inset_3px_0_0_rgb(var(--el-select))] max-[760px]:flex max-[760px]:flex-wrap max-[760px]:items-center max-[760px]:gap-x-3 max-[760px]:gap-y-2 max-[760px]:p-3 max-[760px]:data-[selected=true]:shadow-[inset_3px_0_0_rgb(var(--el-select))]"
+      : "[&[data-selected=true]>td:first-child]:shadow-[inset_3px_0_0_rgb(var(--el-select))]",
   );
 }
 
@@ -210,16 +213,18 @@ export interface EntityCellProps {
  * the row's tab stop. With neither `to` nor `href` the name is plain text.
  */
 export function EntityCell({ name, to, href, id }: Readonly<EntityCellProps>) {
+  const rowSelected = useContext(RowSelectedContext);
+  const ariaCurrent = rowSelected ? "true" : undefined;
   let label: ReactNode = name;
   if (to !== undefined) {
     label = (
-      <Link to={to} className={ENTITY_LINK}>
+      <Link to={to} aria-current={ariaCurrent} className={ENTITY_LINK}>
         {name}
       </Link>
     );
   } else if (href !== undefined) {
     label = (
-      <a href={href} className={ENTITY_LINK}>
+      <a href={href} aria-current={ariaCurrent} className={ENTITY_LINK}>
         {name}
       </a>
     );

@@ -82,6 +82,10 @@ describe("LiveStepDetailsList", () => {
 
     const toggleA = screen.getByRole("button", { name: /^a\b/ });
     expect(toggleA).toHaveAttribute("aria-expanded", "false");
+    const closedControlsId = toggleA.getAttribute("aria-controls");
+    if (closedControlsId) {
+      expect(document.getElementById(closedControlsId)).not.toBeNull();
+    }
     fireEvent.click(toggleA);
     expect(onSelectStep).toHaveBeenCalledWith("a");
 
@@ -93,10 +97,11 @@ describe("LiveStepDetailsList", () => {
         onSelectStep={onSelectStep}
       />
     );
-    expect(screen.getByRole("button", { name: /^a\b/ })).toHaveAttribute(
-      "aria-expanded",
-      "true"
-    );
+    const expandedToggleA = screen.getByRole("button", { name: /^a\b/ });
+    expect(expandedToggleA).toHaveAttribute("aria-expanded", "true");
+    const openControlsId = expandedToggleA.getAttribute("aria-controls");
+    expect(openControlsId).toBeTruthy();
+    expect(document.getElementById(openControlsId!)).not.toBeNull();
     expect(screen.getByText(/Model: gh:gpt-4o/)).toBeInTheDocument();
     expect(screen.getByText("(inferred)")).toBeInTheDocument();
   });

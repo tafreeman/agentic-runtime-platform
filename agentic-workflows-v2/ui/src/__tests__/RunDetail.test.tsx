@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import RunDetailSteps from "../components/runs/RunDetail";
 import type { StepResult } from "../api/types";
@@ -46,11 +46,48 @@ describe("RunDetailSteps", () => {
     expect(screen.getByTitle("Tier 1 — capability tier")).toHaveTextContent("T1");
     expect(screen.getByText('"files"')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Input" }));
+    const outputTab = screen.getByRole("tab", { name: "Output" });
+    const inputTab = screen.getByRole("tab", { name: "Input" });
+    expect(outputTab).toHaveAttribute("aria-selected", "true");
+    const panel = screen.getByRole("tabpanel");
+    expect(panel).toHaveAttribute("aria-labelledby", outputTab.id);
+    expect(outputTab).toHaveAttribute("aria-controls", panel.id);
+
+    fireEvent.mouseDown(inputTab, { button: 0 });
+    expect(inputTab).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText('"source"')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /review/i }));
     expect(onSelectStep).toHaveBeenCalledWith("review");
+  });
+
+  it("supports arrow-key navigation across step detail tabs", async () => {
+    render(
+      <RunDetailSteps
+        steps={steps}
+        selectedStep="ingest"
+        onSelectStep={() => undefined}
+      />
+    );
+
+    const outputTab = screen.getByRole("tab", { name: "Output" });
+    const inputTab = screen.getByRole("tab", { name: "Input" });
+    const metadataTab = screen.getByRole("tab", { name: "Metadata" });
+
+    act(() => {
+      outputTab.focus();
+    });
+    fireEvent.keyDown(outputTab, { key: "ArrowRight" });
+    await waitFor(() => expect(inputTab).toHaveFocus());
+    expect(inputTab).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(inputTab, { key: "End" });
+    await waitFor(() => expect(metadataTab).toHaveFocus());
+    expect(metadataTab).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(metadataTab, { key: "Home" });
+    await waitFor(() => expect(outputTab).toHaveFocus());
+    expect(outputTab).toHaveAttribute("aria-selected", "true");
   });
 
   it("renders errors for failed steps", () => {

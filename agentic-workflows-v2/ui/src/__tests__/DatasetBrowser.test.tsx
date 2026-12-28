@@ -62,7 +62,7 @@ describe("Dataset browser navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to samples" }));
     await waitFor(() => expect(screen.getByRole("region", { name: "Dataset samples" })).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "All datasets" }));
-    await waitFor(() => expect(screen.getByLabelText("Dataset catalog", { selector: "div" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("region", { name: "Dataset catalog" })).toHaveFocus());
   });
 
   it("opens on the page that holds a deep-linked sample", () => {
