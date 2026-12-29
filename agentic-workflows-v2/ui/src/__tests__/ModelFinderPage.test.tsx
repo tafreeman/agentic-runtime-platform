@@ -12,6 +12,7 @@ const mockGetModelRecommendations = vi.fn();
 const mockHealthCheck = vi.fn();
 const mockListModelPacks = vi.fn();
 const mockGetTierSettings = vi.fn();
+const mockProbeModels = vi.fn();
 
 vi.mock("../api/client", async () => {
   const actual = await vi.importActual("../api/client");
@@ -21,6 +22,7 @@ vi.mock("../api/client", async () => {
       mockGetModelRecommendations(...args),
     listModelPacks: (...args: unknown[]) => mockListModelPacks(...args),
     getTierSettings: (...args: unknown[]) => mockGetTierSettings(...args),
+    probeModels: (...args: unknown[]) => mockProbeModels(...args),
     // Mutating actions are gated on the shared backend-health cache.
     healthCheck: () => mockHealthCheck(),
   };
@@ -143,6 +145,13 @@ describe("ModelFinderPage", () => {
       tiers: [],
       models: [],
       known_capabilities: [],
+    });
+    mockProbeModels.mockResolvedValue({
+      available_providers: [],
+      unavailable_providers: [],
+      tier_defaults: {},
+      no_llm_mode: false,
+      models: [],
     });
   });
 
@@ -271,6 +280,64 @@ describe("ModelFinderPage", () => {
 
     await waitFor(() => {
       expect(mockGetModelRecommendations).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("rescan on the Packs tab refreshes packs, tier settings, probe, and recommendations while showing busy state", async () => {
+    renderPage("/models?tab=packs");
+
+    const rescanButton = await screen.findByRole("button", {
+      name: "Rescan model recommendations",
+    });
+    await waitFor(() => {
+      expect(mockGetModelRecommendations).toHaveBeenCalledTimes(1);
+      expect(mockListModelPacks).toHaveBeenCalledTimes(1);
+      expect(mockGetTierSettings).toHaveBeenCalledTimes(1);
+      expect(mockProbeModels).toHaveBeenCalledTimes(1);
+      expect(rescanButton).not.toBeDisabled();
+    });
+
+    mockGetModelRecommendations.mockClear();
+    mockListModelPacks.mockClear();
+    mockGetTierSettings.mockClear();
+    mockProbeModels.mockClear();
+
+    let resolveProbe!: (value: {
+      available_providers: string[];
+      unavailable_providers: string[];
+      tier_defaults: Record<string, string>;
+      no_llm_mode: boolean;
+      models: [];
+    }) => void;
+    mockProbeModels.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveProbe = resolve;
+        }),
+    );
+
+    fireEvent.click(rescanButton);
+
+    await waitFor(() => {
+      expect(rescanButton).toBeDisabled();
+      expect(rescanButton).toHaveAttribute("aria-busy", "true");
+      expect(mockGetModelRecommendations).toHaveBeenCalledTimes(1);
+      expect(mockListModelPacks).toHaveBeenCalledTimes(1);
+      expect(mockGetTierSettings).toHaveBeenCalledTimes(1);
+      expect(mockProbeModels).toHaveBeenCalledTimes(1);
+    });
+
+    resolveProbe({
+      available_providers: [],
+      unavailable_providers: [],
+      tier_defaults: {},
+      no_llm_mode: false,
+      models: [],
+    });
+
+    await waitFor(() => {
+      expect(rescanButton).not.toBeDisabled();
+      expect(rescanButton).toHaveAttribute("aria-busy", "false");
     });
   });
 
