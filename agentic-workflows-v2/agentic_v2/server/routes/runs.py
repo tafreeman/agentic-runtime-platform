@@ -1968,10 +1968,8 @@ async def fork_run(
     validation = await asyncio.to_thread(
         _validate_fork_step, run_id, run_data, body.from_step
     )
-    workflow_name = checkpoints.workflow_name
-    workflow_def = await run_blocking_io(
-        _load_workflow_definition_optional, workflow_name
-    )
+    workflow_name = validation.workflow_name
+    workflow_def = validation.workflow_def
 
     if workflow_def is not None:
         try:
