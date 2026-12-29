@@ -9,8 +9,7 @@ import { describe, expect, it } from "vitest";
  *   - colour literals in TS/TSX — use el-* / --el-graph-* tokens instead
  *   - `transition-all` and transitions on layout properties
  *
- * tokens.css defines the palette and prototype-lab.css is an intentional lab
- * page (documented in DESIGN.md), so both are exempt.
+ * tokens.css defines the palette (documented in DESIGN.md), so it is exempt.
  */
 
 const SOURCES = import.meta.glob<string>("../**/*.{ts,tsx,css}", {
@@ -24,7 +23,6 @@ const EXEMPT = [
   /\.test\.tsx?$/,
   /\/test\//,
   /\/styles\/tokens\.css$/,
-  /\/styles\/prototype-lab\.css$/,
 ];
 
 const TYPE_FLOOR_PX = 11;

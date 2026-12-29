@@ -42,8 +42,6 @@ separate theme.
 | `SettingsPage` | Provider endpoints, live probe, and hardware override |
 | `NotFoundPage` | Unknown-route recovery |
 
-`PrototypeLabPage` is not imported by production code.
-
 ## Model Router, Playground, and Settings
 
 | Component | Behavior |
