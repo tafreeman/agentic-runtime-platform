@@ -135,6 +135,30 @@ def _step_end_event(
         direction="output",
         tenant_id=tenant_id,
     )
+    input_dict = stream_dict(
+        broadcast_step_data.get("inputs"),
+        run_id=run_id,
+        step_name=step_name,
+        direction="input",
+        tenant_id=tenant_id,
+    )
+    raw_diagnostics = metadata.get("contract_diagnostics")
+    contract_diagnostics = (
+        list(raw_diagnostics) if isinstance(raw_diagnostics, list) else None
+    )
+    raw_response = broadcast_step_data.get("raw_response")
+    if not isinstance(raw_response, str):
+        outputs_raw = broadcast_step_data.get("outputs")
+        if isinstance(outputs_raw, Mapping) and isinstance(
+            outputs_raw.get("raw_response"), str
+        ):
+            raw_response = outputs_raw["raw_response"]
+        else:
+            raw_response = None
+    event_metadata: dict[str, Any] = dict(metadata)
+    if tokens_used is not None and "tokens_used" not in event_metadata:
+        event_metadata["tokens_used"] = tokens_used
+
     return {
         "type": "step_end",
         "run_id": run_id,
@@ -144,15 +168,13 @@ def _step_end_event(
         "model_used": model_used,
         "tokens_used": tokens_used,
         "tier": broadcast_step_data.get("tier"),
-        "input": stream_dict(
-            broadcast_step_data.get("inputs"),
-            run_id=run_id,
-            step_name=step_name,
-            direction="input",
-            tenant_id=tenant_id,
-        ),
+        "input": input_dict,
+        "resolved_inputs": input_dict,
         "output": output_dict,
         "outputs": output_dict,
+        "raw_response": raw_response,
+        "contract_diagnostics": contract_diagnostics,
+        "metadata": event_metadata or None,
         "error": str(error_val) if error_val else None,
         "timestamp": now,
     }

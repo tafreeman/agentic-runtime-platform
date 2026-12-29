@@ -1021,3 +1021,63 @@ export type ChatStreamEvent =
 
 /** The discriminator values carried by `ChatStreamEvent`. */
 export type ChatStreamEventType = ChatStreamEvent["type"];
+
+// ---------------------------------------------------------------------------
+// Single-step replay — POST /api/workflows/{name}/steps/{step_name}/replay
+// ---------------------------------------------------------------------------
+
+export interface StepContractDiagnostic {
+  artifact?: string;
+  field?: string;
+  code?: string;
+  message?: string;
+  [key: string]: unknown;
+}
+
+export interface StepReplayRequest {
+  document?: Record<string, unknown> | null;
+  yaml_text?: string | null;
+  source_run_id?: string | null;
+  workflow_inputs?: Record<string, unknown>;
+  pinned_steps?: Record<string, Record<string, unknown>>;
+  step_output_overrides?: Record<string, Record<string, unknown>>;
+  evaluate_when?: boolean;
+  run_id?: string | null;
+  model_override?: string | null;
+}
+
+export interface StepTestResult {
+  step_name: string;
+  status: StepStatus;
+  outputs: Record<string, unknown>;
+  resolved_inputs: Record<string, unknown>;
+  raw_response?: string | null;
+  model_used?: string | null;
+  metadata?: Record<string, unknown>;
+  contract_diagnostics: StepContractDiagnostic[];
+  duration_ms: number;
+  error?: string | null;
+}
+
+export interface StepReplayStreamEvent {
+  type: string;
+  run_id?: string;
+  step?: string;
+  status?: string;
+  duration_ms?: number;
+  elapsed_seconds?: number;
+  model_used?: string | null;
+  tokens_used?: number | null;
+  input?: Record<string, unknown> | null;
+  resolved_inputs?: Record<string, unknown> | null;
+  output?: Record<string, unknown> | null;
+  outputs?: Record<string, unknown> | null;
+  raw_response?: string | null;
+  contract_diagnostics?: StepContractDiagnostic[] | null;
+  metadata?: Record<string, unknown> | null;
+  step_result?: StepTestResult | null;
+  ephemeral?: boolean;
+  error?: string | null;
+  errors?: string[];
+  timestamp?: string;
+}

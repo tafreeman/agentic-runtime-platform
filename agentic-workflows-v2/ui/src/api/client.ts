@@ -43,6 +43,8 @@ import type {
   RunSummary,
   RunsSummary,
   StepModelParams,
+  StepReplayRequest,
+  StepReplayStreamEvent,
   TierSettingsResponse,
   TierSettingsUpdateRequest,
   WorkflowEditorDocument,
@@ -902,4 +904,90 @@ export function submitApprovalDecision(
       body: JSON.stringify({ decision }),
     },
   );
+}
+
+// ---------------------------------------------------------------------------
+// Single-step replay — POST /api/workflows/{name}/steps/{step_name}/replay
+// ---------------------------------------------------------------------------
+
+/** Start an asynchronous single-step replay from a draft workflow document. */
+export function replayWorkflowStep(
+  workflowName: string,
+  stepName: string,
+  request: StepReplayRequest,
+): Promise<WorkflowRunResponse> {
+  return fetchJSON(
+    `${BASE}/workflows/${encodeURIComponent(workflowName)}/steps/${encodeURIComponent(stepName)}/replay`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    },
+  );
+}
+
+/** Stream SSE execution events for an active run via GET /api/runs/{run_id}/stream. */
+export async function streamRunEvents(
+  runId: string,
+  onEvent: (event: StepReplayStreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch(
+    resolveRequestUrl(`${BASE}/runs/${encodeURIComponent(runId)}/stream`),
+    {
+      headers: { Accept: "text/event-stream" },
+      signal,
+    },
+  );
+  if (!res.ok) {
+    throw await toApiError(res);
+  }
+  if (!res.body) {
+    const text = await res.text();
+    for (const line of text.split(/\r?\n/)) {
+      if (line.startsWith("data: ")) {
+        try {
+          onEvent(JSON.parse(line.slice(6)) as StepReplayStreamEvent);
+        } catch {
+          // ignore malformed SSE frame
+        }
+      }
+    }
+    return;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.startsWith("data: ")) continue;
+        const raw = line.slice(6).trim();
+        if (!raw) continue;
+        try {
+          onEvent(JSON.parse(raw) as StepReplayStreamEvent);
+        } catch {
+          // ignore malformed SSE frame
+        }
+      }
+    }
+    if (buffer.startsWith("data: ")) {
+      const raw = buffer.slice(6).trim();
+      if (raw) {
+        try {
+          onEvent(JSON.parse(raw) as StepReplayStreamEvent);
+        } catch {
+          // ignore malformed trailing frame
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }

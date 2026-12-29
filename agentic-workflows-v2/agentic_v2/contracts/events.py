@@ -39,6 +39,11 @@ class StepEndEvent(BaseModel):
     tier: int | None = None
     input: dict[str, Any] | None = None
     output: dict[str, Any] | None = None
+    outputs: dict[str, Any] | None = None
+    resolved_inputs: dict[str, Any] | None = None
+    raw_response: str | None = None
+    contract_diagnostics: list[dict[str, Any]] | None = None
+    metadata: dict[str, Any] | None = None
     error: str | None = None
     timestamp: str
 
@@ -100,6 +105,11 @@ class WorkflowEndEvent(BaseModel):
     run_id: str
     status: str
     evaluation_enabled: bool = False
+    outputs: dict[str, Any] | None = None
+    elapsed_seconds: float | None = None
+    errors: list[str] | None = None
+    step_result: dict[str, Any] | None = None
+    ephemeral: bool | None = None
     timestamp: str
 
 

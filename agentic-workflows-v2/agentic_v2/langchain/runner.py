@@ -41,7 +41,7 @@ from .config import (
 )
 from .expressions import resolve_expression
 from .graph import compile_workflow
-from .graph_wiring import is_loop_exit_node
+from .graph_wiring import is_loop_exit_node, make_step_node, wrap_with_skip_check
 from .result_builder import (
     build_workflow_result,
     extract_metadata,
@@ -876,6 +876,100 @@ class WorkflowRunner:
             # sync should use run(), which receives the final state from ainvoke().
             self._trace_adapter.emit_workflow_end(
                 workflow_name,
+                run_id,
+                "failed" if stream_failed else "success",
+                {"errors": [stream_error]} if stream_failed else {},
+            )
+
+    async def astream_step(
+        self,
+        config: WorkflowConfig,
+        step_name: str,
+        *,
+        workflow_inputs: Mapping[str, Any] | None = None,
+        seeded_steps: Mapping[str, Mapping[str, Any]] | None = None,
+        evaluate_when: bool = True,
+        thread_id: str | None = None,
+        run_config: dict[str, Any] | None = None,
+        model_override: str | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Compile and stream a one-node StateGraph for a single workflow step.
+
+        Seeds ``WorkflowState`` with *workflow_inputs* and upstream
+        *seeded_steps* outputs without executing earlier steps in the DAG.
+        When *evaluate_when* is True and the step declares a ``when``
+        expression, wraps the node with ``wrap_with_skip_check``.
+        """
+        from langgraph.graph import END, START, StateGraph
+
+        effective_config_obj = (
+            _apply_model_override(config, model_override)
+            if model_override is not None
+            else config
+        )
+        target_step = next(
+            (s for s in effective_config_obj.steps if s.name == step_name), None
+        )
+        if target_step is None:
+            raise ValueError(
+                f"Step {step_name!r} not found in workflow {effective_config_obj.name!r}"
+            )
+
+        graph: StateGraph[WorkflowState] = StateGraph(WorkflowState)
+        node_fn = make_step_node(
+            target_step,
+            effective_config_obj,
+            self._trace_adapter,
+        )
+        if evaluate_when and target_step.when:
+            node_fn = wrap_with_skip_check(target_step, node_fn)
+        graph.add_node(target_step.name, node_fn)
+        graph.add_edge(START, target_step.name)
+        graph.add_edge(target_step.name, END)
+        compiled = graph.compile()
+
+        run_id = thread_id or str(uuid.uuid4())
+        langgraph_config = self._build_langgraph_config(None, run_config)
+
+        inputs_dict = dict(workflow_inputs or {})
+        state = initial_state(workflow_inputs=inputs_dict)
+        state["context"]["inputs"] = inputs_dict
+        state["context"]["workflow_run_id"] = run_id
+
+        for upstream_name, upstream_entry in (seeded_steps or {}).items():
+            if upstream_name == target_step.name:
+                continue
+            if isinstance(upstream_entry, Mapping):
+                raw_outputs = upstream_entry.get("outputs", upstream_entry)
+                outputs_dict = (
+                    dict(raw_outputs) if isinstance(raw_outputs, Mapping) else {}
+                )
+                status = str(upstream_entry.get("status", "success"))
+            else:
+                outputs_dict = {}
+                status = "success"
+            state["steps"][upstream_name] = {
+                "status": status,
+                "outputs": outputs_dict,
+            }
+
+        self._trace_adapter.emit_workflow_start(
+            effective_config_obj.name, run_id, inputs_dict
+        )
+        stream_failed = False
+        stream_error = ""
+        try:
+            with _tool_recording_session(run_id, langgraph_config) as effective_config:
+                async for event in compiled.astream(state, config=effective_config):
+                    if not _is_loop_exit_event(event):
+                        yield event
+        except Exception as exc:
+            stream_failed = True
+            stream_error = str(exc)
+            raise
+        finally:
+            self._trace_adapter.emit_workflow_end(
+                effective_config_obj.name,
                 run_id,
                 "failed" if stream_failed else "success",
                 {"errors": [stream_error]} if stream_failed else {},

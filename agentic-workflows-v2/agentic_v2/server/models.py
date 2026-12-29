@@ -522,6 +522,101 @@ class WorkflowValidationResponse(BaseModel):
     yaml_text: str
 
 
+class StepReplayRequest(BaseModel):
+    """Request body for ``POST /api/workflows/{name}/steps/{step_name}/replay``.
+
+    Allows executing a single step from a draft workflow document using
+    upstream step outputs hydrated from a historical run, session-pinned
+    outputs, and/or explicit JSON overrides.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    document: dict[str, Any] | None = Field(
+        default=None,
+        description="Draft workflow YAML document expressed as JSON.",
+    )
+    yaml_text: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("yaml_text", "source"),
+        description="Draft workflow YAML document as text.",
+    )
+    source_run_id: str | None = Field(
+        default=None,
+        description="Optional run ID or filename to hydrate upstream outputs and inputs from.",
+    )
+    workflow_inputs: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Optional workflow-level inputs (merged over historical run inputs).",
+    )
+    pinned_steps: dict[str, dict[str, Any]] = Field(
+        default_factory=dict,
+        description="Session-pinned upstream step outputs keyed by step name.",
+    )
+    step_output_overrides: dict[str, dict[str, Any]] = Field(
+        default_factory=dict,
+        description="Explicit upstream step output overrides keyed by step name.",
+    )
+    evaluate_when: bool = Field(
+        default=True,
+        description="When True, evaluate the step's 'when' condition before running.",
+    )
+    run_id: str | None = Field(
+        default=None,
+        description="Optional caller-supplied run identifier for the ephemeral test run.",
+    )
+    model_override: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Optional model override for the replayed step.",
+    )
+
+    @field_validator("run_id")
+    @classmethod
+    def _validate_run_id(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", v):
+            raise ValueError(
+                "run_id must be 1-128 characters using only letters, digits, hyphens, and underscores"
+            )
+        return v
+
+    @field_validator("model_override")
+    @classmethod
+    def _normalize_model_override(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip()
+        return stripped or None
+
+    @model_validator(mode="after")
+    def _normalize_document(self) -> StepReplayRequest:
+        if self.document is not None:
+            return self
+        if self.yaml_text and self.yaml_text.strip():
+            parsed = yaml.safe_load(self.yaml_text)
+            if not isinstance(parsed, dict):
+                raise ValueError("Workflow YAML must deserialize to a mapping.")
+            self.document = parsed
+        return self
+
+
+class StepTestResultModel(BaseModel):
+    """Structured single-step replay result payload."""
+
+    step_name: str
+    status: StepStatus
+    outputs: dict[str, Any] = Field(default_factory=dict)
+    resolved_inputs: dict[str, Any] = Field(default_factory=dict)
+    raw_response: str | None = None
+    model_used: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    contract_diagnostics: list[dict[str, Any]] = Field(default_factory=list)
+    duration_ms: float = 0.0
+    error: str | None = None
+
+
 class RunSummaryModel(BaseModel):
     """Lightweight summary of a single workflow run for list views.
 

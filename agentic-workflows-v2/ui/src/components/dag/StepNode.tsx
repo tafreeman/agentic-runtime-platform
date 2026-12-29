@@ -1,5 +1,6 @@
 import { memo, useEffect, useState, type ReactNode } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Pin } from "lucide-react";
 import type { StepStatus } from "../../api/types";
 import { usePrefersReducedMotion } from "../../hooks/usePrefersReducedMotion";
 import { statusMeta } from "../common/StatusBadge";
@@ -17,6 +18,8 @@ export interface StepNodeData {
   model?: string | null;
   /** True when this node is the editor's current selection. */
   selected?: boolean;
+  /** True when this node has session-pinned outputs in the workflow editor. */
+  pinned?: boolean;
   status: StepStatus;
   startTime?: string;
   durationMs?: number;
@@ -182,12 +185,22 @@ function StepNodeComponent({ id, data }: NodeProps) {
           </div>
         )}
 
-        {/* Row 3b: per-step persona/model config badges (editor surface) */}
-        {(nodeData.persona || nodeData.model) && (
+        {/* Row 3b: per-step persona/model/pinned config badges (editor surface) */}
+        {(nodeData.persona || nodeData.model || nodeData.pinned) && (
           <div
             data-testid="step-node-config-badges"
-            className="mt-1 flex gap-1 overflow-hidden"
+            className="mt-1 flex flex-wrap gap-1 overflow-hidden"
           >
+            {nodeData.pinned && (
+              <span
+                data-testid={`dag-node-pinned-${id}`}
+                title="Output pinned for step testing"
+                className="inline-flex items-center gap-0.5 rounded-md border border-el-info/50 bg-el-info-soft px-1 text-el-info"
+              >
+                <Pin aria-hidden="true" className="size-2.5 flex-none" />
+                <span>pinned</span>
+              </span>
+            )}
             {nodeData.persona && (
               <span
                 title={`persona: ${nodeData.persona}`}

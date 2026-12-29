@@ -27,6 +27,7 @@ import WorkflowEditorCanvas from "./workflow-editor/WorkflowEditorCanvas";
 import WorkflowEditorHeader from "./workflow-editor/WorkflowEditorHeader";
 import WorkflowEditorInspector from "./workflow-editor/WorkflowEditorInspector";
 import WorkflowEditorValidation from "./workflow-editor/WorkflowEditorValidation";
+import StepTestDrawer from "./workflow-editor/StepTestDrawer";
 import { getValidationBadge } from "./workflow-editor/styles";
 import { useEditorStepActions } from "./workflow-editor/useEditorStepActions";
 import type { EditorMode } from "./workflowEditor/editorState";
@@ -123,6 +124,7 @@ export default function WorkflowEditorPage() {
   const { apiDown, reason: apiReason } = useApiAvailability();
 
   const [state, dispatch] = useWorkflowEditorState(data);
+  const [isTestDrawerOpen, setIsTestDrawerOpen] = useState(false);
   const [pendingConfirmation, setPendingConfirmation] =
     useState<PendingConfirmation | null>(null);
   const {
@@ -135,7 +137,14 @@ export default function WorkflowEditorPage() {
     issues,
     lastSavedAt,
     hasRemoteUpdate,
+    pinnedOutputs,
+    lastStepTestResults,
   } = state;
+
+  const pinnedStepIds = useMemo(
+    () => new Set(Object.keys(pinnedOutputs)),
+    [pinnedOutputs]
+  );
 
   const catalogs = useEditorCatalogs();
 
@@ -215,6 +224,8 @@ export default function WorkflowEditorPage() {
         apiReason={apiReason}
         isValidating={validateMutation.isPending}
         isSaving={saveMutation.isPending}
+        isTestDrawerOpen={isTestDrawerOpen}
+        onToggleTestDrawer={() => setIsTestDrawerOpen((open) => !open)}
         onModeSwitch={actions.handleModeSwitch}
         onValidate={() => validateMutation.mutate()}
         onSave={() => saveMutation.mutate()}
@@ -260,6 +271,7 @@ export default function WorkflowEditorPage() {
             mode={mode}
             isReadOnly={isReadOnly}
             selection={selection}
+            pinnedStepIds={pinnedStepIds}
             onAddStep={actions.handleAddStep}
             onSelect={actions.setSelection}
             onConnect={actions.handleConnect}
@@ -291,6 +303,29 @@ export default function WorkflowEditorPage() {
             validateError={validateMutation.isError ? validateMutation.error : null}
             saveError={saveMutation.isError ? saveMutation.error : null}
           />
+
+          {isTestDrawerOpen && name && (
+            <StepTestDrawer
+              workflowName={name}
+              draftDocument={draftDocument}
+              draftSource={draftSource}
+              mode={mode}
+              selectedStep={selectedStep}
+              apiDown={apiDown}
+              pinnedOutputs={pinnedOutputs}
+              lastStepTestResults={lastStepTestResults}
+              onPinOutput={(stepName, outputs) =>
+                dispatch({ type: "pinStepOutput", stepName, outputs })
+              }
+              onUnpinOutput={(stepName) =>
+                dispatch({ type: "unpinStepOutput", stepName })
+              }
+              onClearAllPins={() => dispatch({ type: "clearPinnedOutputs" })}
+              onRecordResult={(stepName, result) =>
+                dispatch({ type: "recordStepTestResult", stepName, result })
+              }
+            />
+          )}
         </div>
       )}
 

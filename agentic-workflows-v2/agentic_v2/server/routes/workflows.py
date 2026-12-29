@@ -55,9 +55,14 @@ from ...workflows.run_logger import RunLogger
 from ...workflows.workflow_io import validate_workflow_inputs
 from .. import websocket
 from ..audit_log import audit_request_event
-from ..execution import _run_and_evaluate, invalidate_compiled_workflow
+from ..execution import (
+    _run_and_evaluate,
+    _run_single_step_replay,
+    invalidate_compiled_workflow,
+)
 from ..models import (
     ListWorkflowsResponse,
+    StepReplayRequest,
     WorkflowEditorRequest,
     WorkflowEditorResponse,
     WorkflowRunRequest,
@@ -67,6 +72,7 @@ from ..models import (
 from ..pack_validation import pack_error_issues
 from ..result_normalization import _resolve_evaluation_inputs
 from ..run_registry import run_registry
+from .runs import _resolve_run_or_404
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["workflows"])
@@ -83,11 +89,13 @@ def _resolved_tenant_context(
     return get_tenant_context(http_request)
 
 
-async def _sanitize_inputs(
-    request_obj: WorkflowRunRequest,
+async def _sanitize_payload(
+    payload: Any,
     app_state: Any,
+    *,
+    source: str = "api_run_workflow",
 ) -> None:
-    """Sanitize workflow inputs if middleware is available.
+    """Sanitize arbitrary request payloads if middleware is available.
 
     Raises HTTPException 400 if inputs are blocked. Raises HTTPException
     503 if sanitization failed to initialize (fail-closed).
@@ -108,8 +116,8 @@ async def _sanitize_inputs(
 
     import json
 
-    input_text = json.dumps(request_obj.input_data, default=str)
-    result = await sanitization.process(input_text, {"source": "api_run_workflow"})
+    input_text = json.dumps(payload, default=str)
+    result = await sanitization.process(input_text, {"source": source})
 
     if not result.is_safe:
         logger.warning(
@@ -121,6 +129,18 @@ async def _sanitize_inputs(
             status_code=400,
             detail=f"Input blocked by security policy: {result.classification.value}",
         )
+
+
+async def _sanitize_inputs(
+    request_obj: WorkflowRunRequest,
+    app_state: Any,
+) -> None:
+    """Sanitize workflow inputs if middleware is available."""
+    await _sanitize_payload(
+        request_obj.input_data,
+        app_state,
+        source="api_run_workflow",
+    )
 
 
 def _require_langchain_runtime() -> None:
@@ -654,3 +674,205 @@ async def run_workflow(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+def _hydrate_step_replay_seed(
+    workflow_def: WorkflowConfig,
+    request: StepReplayRequest,
+    tenant_ctx: TenantContext,
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """Build merged ``(workflow_inputs, seeded_steps)`` for a step replay.
+
+    Precedence (lowest to highest):
+    1. Historical run record (when ``source_run_id`` is provided), verified
+       against tenant ownership via ``_resolve_run_or_404`` and matching
+       ``workflow_name``.
+    2. Session-pinned upstream step outputs (``pinned_steps``).
+    3. Explicit per-step overrides (``step_output_overrides``) and
+       ``workflow_inputs`` from the request body.
+    """
+    hydrated_inputs: dict[str, Any] = {}
+    seeded_steps: dict[str, dict[str, Any]] = {}
+
+    if request.source_run_id:
+        run_path = _resolve_run_or_404(request.source_run_id, tenant_ctx)
+        tenant_logger = run_logger.for_tenant(tenant_ctx.tenant_id)
+        run_record = tenant_logger.load_run(run_path)
+        recorded_workflow = run_record.get("workflow_name")
+        if recorded_workflow and recorded_workflow != workflow_def.name:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"source_run_id {request.source_run_id!r} belongs to workflow "
+                    f"{recorded_workflow!r}, expected {workflow_def.name!r}"
+                ),
+            )
+        raw_wf_inputs = run_record.get("workflow_inputs")
+        if not isinstance(raw_wf_inputs, dict):
+            raw_wf_inputs = run_record.get("inputs")
+        if isinstance(raw_wf_inputs, dict):
+            hydrated_inputs.update(raw_wf_inputs)
+
+        for raw_step in run_record.get("steps") or []:
+            if not isinstance(raw_step, dict):
+                continue
+            s_name = raw_step.get("step_name")
+            if not isinstance(s_name, str) or not s_name:
+                continue
+            raw_out = raw_step.get("output")
+            if not isinstance(raw_out, dict):
+                raw_out = raw_step.get("outputs")
+            outputs_dict = dict(raw_out) if isinstance(raw_out, dict) else {}
+            seeded_steps[s_name] = {
+                "status": str(raw_step.get("status", "success")),
+                "outputs": outputs_dict,
+            }
+
+    # Merge workflow_inputs on top of historical run inputs
+    hydrated_inputs.update(request.workflow_inputs)
+
+    # Apply session-pinned outputs on top of historical run step outputs
+    for pinned_step_name, pinned_outputs in request.pinned_steps.items():
+        if isinstance(pinned_outputs, dict):
+            seeded_steps[pinned_step_name] = {
+                "status": "success",
+                "outputs": dict(pinned_outputs),
+            }
+
+    # Apply explicit step_output_overrides on top of historical + pinned outputs
+    for override_step_name, override_outputs in request.step_output_overrides.items():
+        if isinstance(override_outputs, dict):
+            existing = seeded_steps.get(override_step_name, {}).get("outputs", {})
+            merged_outputs = (
+                {**existing, **override_outputs}
+                if isinstance(existing, dict)
+                else dict(override_outputs)
+            )
+            seeded_steps[override_step_name] = {
+                "status": "success",
+                "outputs": merged_outputs,
+            }
+
+    return hydrated_inputs, seeded_steps
+
+
+def _safe_replay_run_id(workflow_name: str, step_name: str) -> str:
+    """Return a valid, unique ephemeral run_id for a single-step replay."""
+    safe_wf = re.sub(r"[^a-zA-Z0-9_-]+", "_", workflow_name)[:40] or "wf"
+    safe_step = re.sub(r"[^a-zA-Z0-9_-]+", "_", step_name)[:40] or "step"
+    return f"steptest-{safe_wf}-{safe_step}-{uuid.uuid4().hex[:8]}"
+
+
+@router.post(
+    "/workflows/{name}/steps/{step_name}/replay",
+    response_model=WorkflowRunResponse,
+    responses={
+        400: {"description": "Bad Request"},
+        404: {"description": "Not Found"},
+        409: {"description": "Conflict"},
+        422: {"description": "Unprocessable Entity"},
+        501: {"description": "Not Implemented"},
+        503: {"description": "Service Unavailable"},
+    },
+)
+async def replay_workflow_step(
+    name: str,
+    step_name: str,
+    request: StepReplayRequest,
+    http_request: Request,
+    tenant: Annotated[TenantContext | None, Depends(get_tenant_context)] = None,
+) -> WorkflowRunResponse:
+    """Execute a single draft workflow step asynchronously with seeded inputs."""
+    _require_langchain_runtime()
+    tenant_ctx = _resolved_tenant_context(tenant, http_request)
+
+    try:
+        if request.document is not None:
+            workflow_def = validate_workflow_document(
+                request.document, expected_name=name
+            )
+        else:
+            workflow_def = _load_run_workflow(name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    target_step = next((s for s in workflow_def.steps if s.name == step_name), None)
+    if target_step is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Step not found in workflow {workflow_def.name!r}: {step_name!r}",
+        )
+
+    hydrated_inputs, seeded_steps = _hydrate_step_replay_seed(
+        workflow_def, request, tenant_ctx
+    )
+
+    # Sanitize all hydrated, pinned, and overridden inputs before launching task.
+    await _sanitize_payload(
+        {
+            "workflow_inputs": hydrated_inputs,
+            "seeded_steps": seeded_steps,
+        },
+        http_request.app.state,
+        source="api_replay_step",
+    )
+
+    # Enforce file-base path safety on hydrated workflow inputs and any
+    # step output overrides that could feed a tier0_parser step.
+    _reject_files_outside_base(workflow_def, hydrated_inputs)
+    for seeded_entry in seeded_steps.values():
+        outputs_map = seeded_entry.get("outputs")
+        if isinstance(outputs_map, dict) and outputs_map:
+            _reject_files_outside_base(workflow_def, outputs_map)
+
+    run_id = request.run_id or _safe_replay_run_id(workflow_def.name, step_name)
+    if not websocket.manager.bind_run_tenant(run_id, tenant_ctx.tenant_id):
+        raise HTTPException(status_code=409, detail=f"Run id already in use: {run_id}")
+    if run_registry.get(run_id) is not None:
+        raise HTTPException(status_code=409, detail=f"Run id already active: {run_id}")
+
+    # Resolve ambient model pack if configured (drop invalid ambient packs gracefully).
+    model_pack, _ = _resolve_run_model_pack(
+        WorkflowRunRequest(
+            workflow=workflow_def.name,
+            model_override=request.model_override,
+        ),
+        workflow_def.name,
+        "langchain",
+        run_id,
+    )
+
+    run_registry.submit(
+        run_id,
+        tenant_ctx.tenant_id,
+        _run_single_step_replay(
+            workflow_def,
+            step_name,
+            run_id,
+            hydrated_inputs,
+            seeded_steps,
+            evaluate_when=request.evaluate_when,
+            source_run_id=request.source_run_id,
+            tenant_id=tenant_ctx.tenant_id,
+            model_override=request.model_override,
+            model_pack=model_pack,
+        ),
+    )
+
+    await audit_request_event(
+        http_request,
+        "workflow.step_replay_requested",
+        outcome="success",
+        target={"workflow": workflow_def.name, "step": step_name},
+        run_id=run_id,
+        tenant_id=tenant_ctx.tenant_id,
+        metadata={
+            "source_run_id": request.source_run_id,
+            "evaluate_when": request.evaluate_when,
+            "pinned_step_count": len(request.pinned_steps),
+            "override_step_count": len(request.step_output_overrides),
+            "ephemeral": True,
+            "tenant_source": tenant_ctx.source,
+        },
+    )
+    return WorkflowRunResponse(run_id=run_id, status=StepStatus.PENDING)

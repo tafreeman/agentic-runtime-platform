@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { ArrowLeft, CheckCircle2, Loader2, Save } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Loader2, Play, Save } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/button";
 import type { EditorMode } from "../workflowEditor/editorState";
@@ -41,6 +41,8 @@ export interface WorkflowEditorHeaderProps {
   apiReason: string | null | undefined;
   isValidating: boolean;
   isSaving: boolean;
+  isTestDrawerOpen?: boolean;
+  onToggleTestDrawer?: () => void;
   onModeSwitch: (next: EditorMode) => void;
   onValidate: () => void;
   onSave: () => void;
@@ -60,6 +62,8 @@ export default function WorkflowEditorHeader({
   apiReason,
   isValidating,
   isSaving,
+  isTestDrawerOpen = false,
+  onToggleTestDrawer,
   onModeSwitch,
   onValidate,
   onSave,
@@ -180,6 +184,25 @@ export default function WorkflowEditorHeader({
             )}
             {isSaving ? "Saving…" : "Save"}
           </Button>
+          {onToggleTestDrawer && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onToggleTestDrawer}
+              disabled={apiDown}
+              aria-pressed={isTestDrawerOpen}
+              className={`h-9 ${
+                isTestDrawerOpen
+                  ? "border-el-info bg-el-info-soft text-el-info hover:bg-el-info-soft"
+                  : ""
+              }`}
+              {...apiActionProps}
+            >
+              <Play aria-hidden="true" className="size-3.5" />
+              Test step
+            </Button>
+          )}
           <Button asChild variant="outline" size="sm" className="h-9">
             <Link to={detailPath} onClick={handleLeaveClick}>
               run config →

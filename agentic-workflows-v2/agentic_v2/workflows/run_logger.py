@@ -55,6 +55,7 @@ class _RunFileMetadata:
     evaluation_grade: str | None = None
     total_tokens: int = 0
     start_time_utc: datetime | None = None
+    is_ephemeral: bool = False
 
     def to_summary_dict(self) -> dict[str, Any]:
         """Return a ``RunSummaryModel``-compatible dictionary."""
@@ -151,8 +152,17 @@ def _build_metadata_from_record(
         )
 
     extra = record.get("extra")
-    evaluation = extra.get("evaluation") if isinstance(extra, dict) else None
+    extra_dict = extra if isinstance(extra, dict) else {}
+    evaluation = extra_dict.get("evaluation")
     eval_dict = evaluation if isinstance(evaluation, dict) else {}
+    record_metadata = record.get("metadata")
+    meta_dict = record_metadata if isinstance(record_metadata, dict) else {}
+    is_ephemeral = bool(
+        extra_dict.get("ephemeral") is True
+        or extra_dict.get("execution_kind") == "step_test"
+        or meta_dict.get("ephemeral") is True
+        or meta_dict.get("execution_kind") == "step_test"
+    )
 
     total_tokens = 0
     raw_steps = record.get("steps")
@@ -182,6 +192,7 @@ def _build_metadata_from_record(
         evaluation_grade=_as_optional_str(eval_dict.get("grade")),
         total_tokens=total_tokens,
         start_time_utc=_parse_start_time_utc(start_time),
+        is_ephemeral=is_ephemeral,
     )
 
 
@@ -841,7 +852,7 @@ class RunLogger:
                 path_key=path_key,
                 stat_result=st,
             )
-            if meta is None or not meta.is_valid_run:
+            if meta is None or not meta.is_valid_run or meta.is_ephemeral:
                 continue
             if needs_name_confirm and meta.workflow_name != workflow_name:
                 continue
@@ -1091,7 +1102,7 @@ class RunLogger:
                             meta = parsed
                             updates[path_key] = meta
 
-                        if not meta.is_valid_run:
+                        if not meta.is_valid_run or meta.is_ephemeral:
                             continue
                         if needs_name_confirm and meta.workflow_name != workflow_name:
                             continue
