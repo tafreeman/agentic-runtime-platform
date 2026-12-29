@@ -576,23 +576,29 @@ export function loadLmStudioModel(model: string): Promise<LmStudioLoadResponse> 
 }
 
 // ---------------------------------------------------------------------------
-// Chat playground streaming — POST /api/chat (SSE over fetch)
+// Shared Server-Sent Events (SSE) stream reader
 // ---------------------------------------------------------------------------
 
-/** SSE frame delimiter used by the chat stream ("data: <json>\n\n"). */
+/** SSE frame delimiter ("data: <json>\n\n"). */
 const SSE_FRAME_SEPARATOR = "\n\n";
 
 /** Line prefix carrying the JSON payload inside one SSE frame ("data:"). */
 const SSE_DATA_PREFIX = "data:";
 
+/** Normalize CRLF and CR line endings to LF per the SSE specification. */
+function normalizeSseLineEndings(text: string): string {
+  return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+}
+
 /**
- * Parse one SSE frame and forward its JSON payload to the handler.
- * Malformed frames are logged and dropped rather than crashing the stream
- * (mirrors the WebSocket channel's malformed-frame convention).
+ * Parse one SSE frame and forward its JSON payload to `onEvent`.
+ * Malformed JSON payloads are delegated to `onParseError` (or dropped silently
+ * when omitted) rather than crashing the stream.
  */
-function emitChatFrame(
+function emitSseFrame<T>(
   frame: string,
-  onEvent: (event: ChatStreamEvent) => void
+  onEvent: (event: T) => void,
+  onParseError?: (error: unknown, payload: string) => void,
 ): void {
   const payload = frame
     .split("\n")
@@ -604,18 +610,87 @@ function emitChatFrame(
     })
     .join("\n");
   if (payload.trim() === "") return;
+  let parsed: T;
   try {
-    onEvent(JSON.parse(payload) as ChatStreamEvent);
+    parsed = JSON.parse(payload) as T;
   } catch (error) {
-    // Malformed stream frame — log & drop rather than crash the stream.
-    console.warn(
-      "[chat] parse error:",
-      error,
-      "payload preview:",
-      payload.slice(0, 200)
-    );
+    onParseError?.(error, payload);
+    return;
+  }
+  onEvent(parsed);
+}
+
+/** Drain all complete `\n\n`-delimited SSE frames from a normalized buffer. */
+function drainSseFrames<T>(
+  buffer: string,
+  onEvent: (event: T) => void,
+  onParseError?: (error: unknown, payload: string) => void,
+): string {
+  let remaining = buffer;
+  let boundary = remaining.indexOf(SSE_FRAME_SEPARATOR);
+  while (boundary !== -1) {
+    emitSseFrame(remaining.slice(0, boundary), onEvent, onParseError);
+    remaining = remaining.slice(boundary + SSE_FRAME_SEPARATOR.length);
+    boundary = remaining.indexOf(SSE_FRAME_SEPARATOR);
+  }
+  return remaining;
+}
+
+/** Parse a complete SSE text payload, including any trailing unterminated frame. */
+function emitSseText<T>(
+  text: string,
+  onEvent: (event: T) => void,
+  onParseError?: (error: unknown, payload: string) => void,
+): void {
+  const remaining = drainSseFrames(
+    normalizeSseLineEndings(text),
+    onEvent,
+    onParseError,
+  );
+  if (remaining.trim() !== "") {
+    emitSseFrame(remaining, onEvent, onParseError);
   }
 }
+
+/**
+ * Consume an SSE `ReadableStream<Uint8Array>`, emitting parsed JSON events as
+ * frames arrive, flushing the UTF-8 decoder at EOF, and releasing the reader
+ * lock in `finally`.
+ */
+async function readSseStream<T>(
+  body: ReadableStream<Uint8Array>,
+  onEvent: (event: T) => void,
+  onParseError?: (error: unknown, payload: string) => void,
+): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      // Normalize CRLF/CR to LF (the SSE spec allows all three line endings,
+      // and a rewriting proxy may re-terminate lines) before frame splitting.
+      // A CRLF pair split across chunks still converges: the trailing "\r"
+      // becomes "\n" now and the next chunk's leading "\n" completes the
+      // separator, leaving only an ignorable blank line.
+      buffer += decoder.decode(value, { stream: true });
+      buffer = normalizeSseLineEndings(buffer);
+      buffer = drainSseFrames(buffer, onEvent, onParseError);
+    }
+
+    // Flush the decoder remainder plus any final unterminated frame.
+    buffer += decoder.decode();
+    emitSseText(buffer, onEvent, onParseError);
+  } finally {
+    reader.releaseLock?.();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Chat playground streaming — POST /api/chat (SSE over fetch)
+// ---------------------------------------------------------------------------
 
 /**
  * Stream a direct chat completion from POST /api/chat.
@@ -645,34 +720,16 @@ export async function sendChat(
     throw new Error("API chat stream: response has no readable body");
   }
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder("utf-8");
-  let buffer = "";
-
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    // Normalize CRLF/CR to LF (the SSE spec allows all three line endings,
-    // and a rewriting proxy may re-terminate lines) before frame splitting.
-    // A CRLF pair split across chunks still converges: the trailing "\r"
-    // becomes "\n" now and the next chunk's leading "\n" completes the
-    // separator, leaving only an ignorable blank line.
-    buffer += decoder.decode(value, { stream: true });
-    buffer = buffer.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-    let boundary = buffer.indexOf(SSE_FRAME_SEPARATOR);
-    while (boundary !== -1) {
-      emitChatFrame(buffer.slice(0, boundary), onEvent);
-      buffer = buffer.slice(boundary + SSE_FRAME_SEPARATOR.length);
-      boundary = buffer.indexOf(SSE_FRAME_SEPARATOR);
-    }
-  }
-
-  // Flush the decoder remainder plus any final unterminated frame.
-  buffer += decoder.decode();
-  buffer = buffer.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  if (buffer.trim() !== "") {
-    emitChatFrame(buffer, onEvent);
-  }
+  await readSseStream(res.body, onEvent, (error, payload) => {
+    // Malformed stream frame — log & drop rather than crash the stream
+    // (mirrors the WebSocket channel's malformed-frame convention).
+    console.warn(
+      "[chat] parse error:",
+      error,
+      "payload preview:",
+      payload.slice(0, 200),
+    );
+  });
 }
 
 /** List pre-canned personas for the node persona picker. */
@@ -959,51 +1016,9 @@ export async function streamRunEvents(
     throw await toApiError(res);
   }
   if (!res.body) {
-    const text = await res.text();
-    for (const line of text.split(/\r?\n/)) {
-      if (line.startsWith("data: ")) {
-        try {
-          onEvent(JSON.parse(line.slice(6)) as StepReplayStreamEvent);
-        } catch {
-          // ignore malformed SSE frame
-        }
-      }
-    }
+    emitSseText(await res.text(), onEvent);
     return;
   }
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split(/\r?\n/);
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.startsWith("data: ")) continue;
-        const raw = line.slice(6).trim();
-        if (!raw) continue;
-        try {
-          onEvent(JSON.parse(raw) as StepReplayStreamEvent);
-        } catch {
-          // ignore malformed SSE frame
-        }
-      }
-    }
-    if (buffer.startsWith("data: ")) {
-      const raw = buffer.slice(6).trim();
-      if (raw) {
-        try {
-          onEvent(JSON.parse(raw) as StepReplayStreamEvent);
-        } catch {
-          // ignore malformed trailing frame
-        }
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
+  await readSseStream(res.body, onEvent);
 }

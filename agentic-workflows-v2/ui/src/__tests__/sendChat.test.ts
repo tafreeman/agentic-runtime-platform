@@ -143,6 +143,65 @@ describe("sendChat", () => {
     );
   });
 
+  it("joins multi-line data: payloads within a single SSE frame", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      makeStreamResponse([
+        'data: {"type":"token",\ndata: "delta":"multi"}\n\n',
+        'data:{"type":"done",\ndata:"model":"m"}\n\n',
+      ]),
+    );
+
+    const events = await collectEvents();
+
+    expect(events).toEqual([
+      { type: "token", delta: "multi" },
+      { type: "done", model: "m" },
+    ]);
+  });
+
+  it("releases the reader lock on normal completion and on stream read error", async () => {
+    const releaseLockOk = vi.fn();
+    const encoder = new TextEncoder();
+    let reads = 0;
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read: () => {
+            reads += 1;
+            return reads === 1
+              ? Promise.resolve({
+                  done: false,
+                  value: encoder.encode('data: {"type":"done","model":"m"}\n\n'),
+                })
+              : Promise.resolve({ done: true, value: undefined });
+          },
+          releaseLock: releaseLockOk,
+        }),
+      },
+    } as unknown as Response);
+
+    const events = await collectEvents();
+    expect(events).toEqual([{ type: "done", model: "m" }]);
+    expect(releaseLockOk).toHaveBeenCalledTimes(1);
+
+    const releaseLockErr = vi.fn();
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read: () => Promise.reject(new Error("stream aborted")),
+          releaseLock: releaseLockErr,
+        }),
+      },
+    } as unknown as Response);
+
+    await expect(collectEvents()).rejects.toThrow("stream aborted");
+    expect(releaseLockErr).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects when the response has no readable body", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
