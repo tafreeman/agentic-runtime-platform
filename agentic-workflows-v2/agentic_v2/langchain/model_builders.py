@@ -31,6 +31,8 @@ import logging
 import os
 from typing import Any
 
+from tools.llm.openai_settings import openai_chat_settings
+
 from ..models.model_utils import claude_accepts_sampling
 
 logger = logging.getLogger(__name__)
@@ -198,7 +200,7 @@ def build_openai_model(model_name: str, temperature: float) -> Any:
     kwargs: dict[str, Any] = {
         "model": model_name,
         "api_key": api_key,
-        "temperature": temperature,
+        **openai_chat_settings(model_name, {"temperature": temperature}),
     }
 
     base_url = os.environ.get("OPENAI_BASE_URL") or os.environ.get("OPENAI_API_BASE")
