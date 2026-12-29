@@ -8,11 +8,22 @@ const mockUseRuns = vi.fn();
 const mockUseRunsSummary = vi.fn();
 const mockSetCli = vi.fn();
 const mockApiAvailability = vi.fn();
+const mockExportRuns = vi.fn();
+const mockTriggerBlobDownload = vi.fn();
 
 vi.mock("../hooks/useRuns", () => ({
   useRuns: (...args: unknown[]) => mockUseRuns(...args),
   useRunsSummary: () => mockUseRunsSummary(),
 }));
+
+vi.mock("../api/client", async () => {
+  const actual = await vi.importActual<typeof import("../api/client")>("../api/client");
+  return {
+    ...actual,
+    exportRuns: (...args: unknown[]) => mockExportRuns(...args),
+    triggerBlobDownload: (...args: unknown[]) => mockTriggerBlobDownload(...args),
+  };
+});
 
 vi.mock("../hooks/useCli", () => ({
   useCli: () => ({ cli: null, setCli: mockSetCli, syncRoute: vi.fn() }),
@@ -737,6 +748,70 @@ describe("RunsPage", () => {
       fireEvent.keyDown(searchInput, { key: "Enter" });
 
       expect(screen.queryByText(/^Inspector for /)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("pagination, cancelled & date filters, and export", () => {
+    it("supports filtering by Cancelled status and date range", () => {
+      mockUseRuns.mockReturnValue({
+        data: [
+          makeRun({ filename: "a.json", run_id: "a1", workflow_name: "alpha_flow", status: "success" }),
+          makeRun({ filename: "c.json", run_id: "c1", workflow_name: "cancel_flow", status: "cancelled" }),
+        ],
+        totalMatched: 2,
+        isLoading: false,
+      });
+      renderPage();
+
+      const statusSelect = screen.getByLabelText("Filter by status");
+      expect(within(statusSelect).getByRole("option", { name: /^Cancelled · 1$/ })).toBeInTheDocument();
+      fireEvent.change(statusSelect, { target: { value: "cancelled" } });
+      expect(screen.getByRole("link", { name: "cancel_flow" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "alpha_flow" })).not.toBeInTheDocument();
+
+      const dateSelect = screen.getByLabelText("Filter by date range");
+      expect(within(dateSelect).getByRole("option", { name: "Any time" })).toBeInTheDocument();
+      expect(within(dateSelect).getByRole("option", { name: "Last 24h" })).toBeInTheDocument();
+      expect(within(dateSelect).getByRole("option", { name: "Last 7d" })).toBeInTheDocument();
+      expect(within(dateSelect).getByRole("option", { name: "Last 30d" })).toBeInTheDocument();
+
+      fireEvent.change(dateSelect, { target: { value: "30d" } });
+      expect(mockUseRuns).toHaveBeenLastCalledWith(
+        undefined,
+        expect.objectContaining({
+          status: "cancelled",
+          since: expect.any(String),
+        }),
+      );
+    });
+
+    it("renders pagination footer with matching total and Load more button", () => {
+      const fetchNextPage = vi.fn();
+      mockUseRuns.mockReturnValue({
+        data: [makeRun({ filename: "a.json", run_id: "a1" })],
+        totalMatched: 184,
+        hasNextPage: true,
+        fetchNextPage,
+        isFetchingNextPage: false,
+        isLoading: false,
+      });
+      renderPage();
+
+      expect(screen.getByText(/matching runs/)).toHaveTextContent("Showing 1 of 184 matching runs");
+      const loadMore = screen.getByRole("button", { name: "Load more" });
+      fireEvent.click(loadMore);
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("renders Export dropdown button in filter bar", () => {
+      mockUseRuns.mockReturnValue({
+        data: [makeRun()],
+        totalMatched: 1,
+        isLoading: false,
+      });
+      renderPage();
+
+      expect(screen.getByRole("button", { name: /Export/i })).toBeEnabled();
     });
   });
 });

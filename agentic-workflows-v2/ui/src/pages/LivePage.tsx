@@ -22,7 +22,10 @@ import TokenCounter from "../components/live/TokenCounter";
 import StatusBadge from "../components/common/StatusBadge";
 import Scoreline from "../components/common/Scoreline";
 import TierMark from "../components/common/TierMark";
-import { ApprovalGate } from "../components/el/ApprovalGate";
+import {
+  ApprovalGate,
+  type ApprovalGateState,
+} from "../components/el/ApprovalGate";
 import { ScrollableRegion } from "../components/ui/scrollable-region";
 import BTopBar from "../components/layout/BTopBar";
 import InlineError from "../components/states/InlineError";
@@ -160,12 +163,23 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
     reconnect,
     pendingApprovals = [],
     resolvedApproval = null,
-    submittingApprovalId = null,
+    submittingApproval = null,
+    approvalError = null,
     decideApproval,
   } = useWorkflowStream(
     runId ?? null
   );
   const activeApproval = pendingApprovals[0] ?? null;
+  const activeApprovalState: ApprovalGateState =
+    activeApproval && submittingApproval?.id === activeApproval.approval_id
+      ? submittingApproval.decision === "denied"
+        ? "denying"
+        : "approving"
+      : "waiting";
+  const activeApprovalError =
+    activeApproval && approvalError?.approvalId === activeApproval.approval_id
+      ? approvalError
+      : null;
 
   const workflowName = events.find((e) => e.type === "workflow_start");
   const inferredName = useMemo(() => inferWorkflowName(runId), [runId]);
@@ -336,10 +350,24 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
                 pendingCount={pendingApprovals.length}
                 expiresAt={activeApproval.expires_at}
                 stepName={activeApproval.step_name}
-                state={
-                  submittingApprovalId === activeApproval.approval_id
-                    ? "approving"
-                    : "waiting"
+                state={activeApprovalState}
+                error={activeApprovalError?.error}
+                errorMessage={
+                  activeApprovalError
+                    ? activeApprovalError.decision === "denied"
+                      ? "Couldn't deny tool call."
+                      : "Couldn't approve tool call."
+                    : undefined
+                }
+                onRetry={
+                  activeApprovalError
+                    ? () => {
+                        void decideApproval?.(
+                          activeApprovalError.approvalId,
+                          activeApprovalError.decision,
+                        );
+                      }
+                    : undefined
                 }
                 onApprove={() => {
                   void decideApproval?.(activeApproval.approval_id, "approved");

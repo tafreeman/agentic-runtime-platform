@@ -22,8 +22,7 @@ for values; `docs/ui/evidence-ledger-design-system.md` for component rules.
   ring and 2px badge radius.
 
 Fix the code, not the guard. Exempt files are listed in `designDrift.test.ts`
-(`tokens.css`, the intentional `prototype-lab.css`); don't add to that list to
-get a change through.
+(`tokens.css`); don't add to that list to get a change through.
 
 ## Conventions the tests can't see
 

@@ -57,31 +57,19 @@ async function _initOtel(): Promise<void> {
   // when VITE_OTEL_ENABLED is absent.
   const [otelSdkWeb, otelOtlpHttp, otelFetch, otelResources, otelSemconv, otelInstrumentation] =
     await Promise.all([
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      import("@opentelemetry/sdk-trace-web") as Promise<any>,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      import("@opentelemetry/exporter-trace-otlp-http") as Promise<any>,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      import("@opentelemetry/instrumentation-fetch") as Promise<any>,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      import("@opentelemetry/resources") as Promise<any>,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      import("@opentelemetry/semantic-conventions") as Promise<any>,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      import("@opentelemetry/instrumentation") as Promise<any>,
+      import("@opentelemetry/sdk-trace-web"),
+      import("@opentelemetry/exporter-trace-otlp-http"),
+      import("@opentelemetry/instrumentation-fetch"),
+      import("@opentelemetry/resources"),
+      import("@opentelemetry/semantic-conventions"),
+      import("@opentelemetry/instrumentation"),
     ]);
 
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
   const { WebTracerProvider, BatchSpanProcessor } = otelSdkWeb;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
   const { OTLPTraceExporter } = otelOtlpHttp;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
   const { FetchInstrumentation } = otelFetch;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-  const { Resource } = otelResources;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+  const { resourceFromAttributes } = otelResources;
   const { ATTR_SERVICE_NAME } = otelSemconv;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
   const { registerInstrumentations } = otelInstrumentation;
 
   const otlpEndpoint =
@@ -91,14 +79,12 @@ async function _initOtel(): Promise<void> {
   const processor = new BatchSpanProcessor(exporter);
 
   const provider = new WebTracerProvider({
-    resource: new Resource({
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: "agentic-ui",
     }),
     spanProcessors: [processor],
   });
 
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
   provider.register();
 
   registerInstrumentations({
@@ -107,12 +93,13 @@ async function _initOtel(): Promise<void> {
         // Propagate traceparent on all /api/ requests
         propagateTraceHeaderCorsUrls: [/\/api\//],
         // Capture response headers so we can read traceparent back
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        applyCustomAttributesOnSpan: (_span: unknown, _request: unknown, response: any) => {
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call
-          if (typeof response?.headers?.get === "function") {
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-            const tp: string | null = response.headers.get("traceparent");
+        applyCustomAttributesOnSpan: (_span, _request, response) => {
+          if (
+            response &&
+            "headers" in response &&
+            typeof response.headers?.get === "function"
+          ) {
+            const tp = response.headers.get("traceparent");
             if (tp) {
               _lastTraceparent = tp;
             }

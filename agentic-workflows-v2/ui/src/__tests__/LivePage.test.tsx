@@ -715,7 +715,8 @@ describe("LivePage", () => {
         },
       ],
       resolvedApproval: null,
-      submittingApprovalId: null,
+      submittingApproval: null,
+      approvalError: null,
       decideApproval,
     });
     mockUseWorkflowDAG.mockReturnValue({ data: undefined });
@@ -744,6 +745,157 @@ describe("LivePage", () => {
     expect(decideApproval).toHaveBeenCalledWith("apr-1", "denied");
   });
 
+  it("maps submittingApproval decision to denying or approving state on ApprovalGate", () => {
+    const pendingApproval = {
+      approval_id: "apr-1",
+      run_id: "review_flow-1234abcd",
+      tool_name: "shell_exec",
+      call_id: "call-1",
+      step_name: "apply_patch",
+      arguments: { command: "rm -rf /tmp/x" },
+      arguments_truncated: false,
+      truncated_keys: [],
+      created_at: "2026-01-01T00:00:00Z",
+      expires_at: null,
+    };
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map([
+        ["apply_patch", { status: "running", needsApproval: true }],
+      ]),
+      events: [],
+      evaluation: null,
+      pendingApprovals: [pendingApproval],
+      resolvedApproval: null,
+      submittingApproval: { id: "apr-1", decision: "denied" },
+      approvalError: null,
+      decideApproval: vi.fn(),
+    });
+
+    const { rerender } = renderPage();
+    const gate = screen.getByTestId("approval-gate");
+    expect(gate).toHaveAttribute("data-state", "denying");
+    expect(within(gate).getByTestId("approval-deny-btn")).toHaveTextContent("Denying…");
+    expect(within(gate).getByTestId("approval-deny-btn")).toBeDisabled();
+    expect(within(gate).getByTestId("approval-approve-btn")).toHaveTextContent("Approve tool call");
+    expect(within(gate).getByTestId("approval-approve-btn")).toBeDisabled();
+    expect(within(gate).getByRole("status")).toHaveTextContent("Denying shell_exec");
+
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map([
+        ["apply_patch", { status: "running", needsApproval: true }],
+      ]),
+      events: [],
+      evaluation: null,
+      pendingApprovals: [pendingApproval],
+      resolvedApproval: null,
+      submittingApproval: { id: "apr-1", decision: "approved" },
+      approvalError: null,
+      decideApproval: vi.fn(),
+    });
+
+    rerender(
+      <MemoryRouter initialEntries={["/live/review_flow-1234abcd"]}>
+        <Routes>
+          <Route path="/live/:runId" element={<LivePage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId("approval-gate")).toHaveAttribute("data-state", "approving");
+    expect(within(gate).getByTestId("approval-approve-btn")).toHaveTextContent("Approving…");
+    expect(within(gate).getByTestId("approval-deny-btn")).toHaveTextContent("Deny");
+    expect(within(gate).getByRole("status")).toHaveTextContent("Approving shell_exec");
+  });
+
+  it("renders InlineError inside ApprovalGate and retries the exact failed decision", () => {
+    const decideApproval = vi.fn();
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map([
+        ["apply_patch", { status: "running", needsApproval: true }],
+      ]),
+      events: [],
+      evaluation: null,
+      pendingApprovals: [
+        {
+          approval_id: "apr-1",
+          run_id: "review_flow-1234abcd",
+          tool_name: "file_write",
+          call_id: "call-1",
+          step_name: "apply_patch",
+          arguments: { path: "src/app.py" },
+          arguments_truncated: false,
+          truncated_keys: [],
+          created_at: "2026-01-01T00:00:00Z",
+          expires_at: null,
+        },
+      ],
+      resolvedApproval: null,
+      submittingApproval: null,
+      approvalError: {
+        approvalId: "apr-1",
+        decision: "denied",
+        error: new Error("API 500: approval service unavailable"),
+      },
+      decideApproval,
+    });
+
+    renderPage();
+
+    const gate = screen.getByTestId("approval-gate");
+    const errBanner = within(gate).getByTestId("approval-error");
+    expect(errBanner).toHaveTextContent("Couldn't deny tool call.");
+    expect(errBanner).toHaveTextContent(/approval service unavailable/i);
+    expect(within(gate).getByTestId("approval-deny-btn")).toBeEnabled();
+    expect(within(gate).getByTestId("approval-approve-btn")).toBeEnabled();
+
+    fireEvent.click(within(errBanner).getByRole("button", { name: "Retry" }));
+    expect(decideApproval).toHaveBeenCalledWith("apr-1", "denied");
+  });
+
+  it("does not display approvalError belonging to a different approval", () => {
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map(),
+      events: [],
+      evaluation: null,
+      pendingApprovals: [
+        {
+          approval_id: "apr-2",
+          run_id: "review_flow-1234abcd",
+          tool_name: "file_write",
+          call_id: "call-2",
+          step_name: "apply_patch",
+          arguments: {},
+          arguments_truncated: false,
+          truncated_keys: [],
+          created_at: "2026-01-01T00:00:00Z",
+          expires_at: null,
+        },
+      ],
+      resolvedApproval: null,
+      submittingApproval: null,
+      approvalError: {
+        approvalId: "apr-1",
+        decision: "denied",
+        error: new Error("API 500: stale error"),
+      },
+      decideApproval: vi.fn(),
+    });
+
+    renderPage();
+    expect(screen.queryByTestId("approval-error")).toBeNull();
+  });
+
   it("renders collapsed resolved approval state after a denial", () => {
     mockUseWorkflowStream.mockReturnValue({
       workflowStatus: "running",
@@ -753,7 +905,8 @@ describe("LivePage", () => {
       evaluation: null,
       pendingApprovals: [],
       resolvedApproval: { toolName: "shell_exec", state: "denied" },
-      submittingApprovalId: null,
+      submittingApproval: null,
+      approvalError: null,
       decideApproval: vi.fn(),
     });
     mockUseWorkflowDAG.mockReturnValue({ data: undefined });

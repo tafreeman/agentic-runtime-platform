@@ -208,4 +208,4 @@ The rules are guarded by tests in `agentic-workflows-v2/ui/src/__tests__/`:
 
 ## Exemptions
 
-- `styles/prototype-lab.css` is an intentional lab page exempt from these rules (Inter, grid background, its own transitions).
+- `styles/tokens.css` defines the canonical palette and token values, so it is exempt from `designDrift.test.ts`.

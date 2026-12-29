@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { ChevronDown, GitBranch, Play, RotateCcw, X } from "lucide-react";
+import { ChevronDown, Download, GitBranch, Play, RotateCcw, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRunDetail } from "../../hooks/useRuns";
@@ -7,13 +7,17 @@ import { useWorkflowDAG } from "../../hooks/useWorkflows";
 import { useCli } from "../../hooks/useCli";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import {
+  exportRunTrace,
   forkRun,
   getRunCheckpoints,
   getRunResumePlan,
   getWorkflowEditor,
   resumeRun,
   runWorkflow,
+  triggerBlobDownload,
+  type RunExportFormat,
 } from "../../api/client";
+import { toastFailure } from "../common/toastError";
 import type { RunCheckpointsResponse } from "../../api/types";
 import RunDetailSteps, { type StepForkabilityInfo } from "./RunDetail";
 import { ReRunSheet } from "../el/ReRunSheet";
@@ -237,6 +241,20 @@ export default function RunDetailPanel({
     }
     return Array.from(seen);
   }, [resolvedForkCheckpoints, runSteps]);
+
+  const [isExportingTrace, setIsExportingTrace] = useState(false);
+
+  async function handleExportTrace(format: RunExportFormat): Promise<void> {
+    setIsExportingTrace(true);
+    try {
+      const result = await exportRunTrace(filename, format);
+      triggerBlobDownload(result.blob, result.filename);
+    } catch (err) {
+      toastFailure(err);
+    } finally {
+      setIsExportingTrace(false);
+    }
+  }
 
   // "Fork from <step>" — forks from live checkpoint or persisted run log on a fresh run_id.
   const fork = useMutation({
@@ -737,6 +755,34 @@ export default function RunDetailPanel({
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
+                  Start replay
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={apiDown || isExportingTrace}
+                className="h-9"
+              >
+                <Download aria-hidden="true" className="size-3.5" />
+                <span>{isExportingTrace ? "Exporting…" : "Export"}</span>
+                <ChevronDown aria-hidden="true" className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-40">
+              <DropdownMenuItem onSelect={() => void handleExportTrace("json")}>
+                Download JSON
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void handleExportTrace("csv")}>
+                Download CSV
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <TabsList
             aria-label="Run detail views"
             className="ml-auto flex items-center gap-1 border-b-0"

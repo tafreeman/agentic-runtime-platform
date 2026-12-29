@@ -1,16 +1,26 @@
 import { useId, type RefObject } from "react";
 import { Link } from "react-router-dom";
-import { Search } from "lucide-react";
+import { ChevronDown, Download, Search } from "lucide-react";
 import { LiveStatus } from "../../components/el/LiveStatus";
 import { Button } from "../../components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../components/ui/dropdown-menu";
 import {
   formatAriaKeyShortcuts,
   useShortcutMode,
 } from "../../hooks/useShortcutMode";
+import type { RunExportFormat } from "../../api/client";
 import type { RunSummary } from "../../api/types";
 import {
+  DATE_RANGE_FILTERS,
+  DATE_RANGE_LABEL,
   STATUS_FILTERS,
   STATUS_FILTER_LABEL,
+  type DateRangeFilter,
   type RunCounts,
   type StatusFilter,
 } from "./useRunsFilters";
@@ -21,14 +31,20 @@ const selectClass =
 export interface RunsFilterBarProps {
   runs: RunSummary[] | undefined;
   counts: RunCounts;
+  totalMatched?: number;
   filter: StatusFilter;
   onFilterChange: (next: StatusFilter) => void;
   workflowFilter: string;
   onWorkflowFilterChange: (next: string) => void;
   workflowNames: string[];
+  dateRange?: DateRangeFilter;
+  onDateRangeChange?: (next: DateRangeFilter) => void;
   liveTail: boolean;
+  livePaused?: boolean;
   onLiveTailChange: (next: boolean) => void;
   apiDown: boolean;
+  isExporting?: boolean;
+  onExport?: (format: RunExportFormat) => void;
   query: string;
   onQueryChange: (next: string) => void;
   filteredCount: number;
@@ -39,23 +55,36 @@ function statusOptionText(
   status: StatusFilter,
   runs: RunSummary[] | undefined,
   counts: RunCounts,
+  totalMatched: number | undefined,
+  activeFilter: StatusFilter,
 ): string {
   if (!runs) return STATUS_FILTER_LABEL[status];
-  const count = status === "all" ? runs.length : counts[status];
-  return `${STATUS_FILTER_LABEL[status]} · ${count}`;
+  if (status === "all") {
+    const count = activeFilter === "all" && totalMatched !== undefined
+      ? totalMatched
+      : runs.length;
+    return `${STATUS_FILTER_LABEL[status]} · ${count}`;
+  }
+  return `${STATUS_FILTER_LABEL[status]} · ${counts[status] ?? 0}`;
 }
 
 export default function RunsFilterBar({
   runs,
   counts,
+  totalMatched,
   filter,
   onFilterChange,
   workflowFilter,
   onWorkflowFilterChange,
   workflowNames,
+  dateRange = "all",
+  onDateRangeChange,
   liveTail,
+  livePaused = false,
   onLiveTailChange,
   apiDown,
+  isExporting = false,
+  onExport,
   query,
   onQueryChange,
   filteredCount,
@@ -66,7 +95,7 @@ export default function RunsFilterBar({
   const [shortcutMode] = useShortcutMode();
   return (
     <>
-      {/* Filter row — status/workflow selects, live tail, trigger run */}
+      {/* Filter row — status/workflow/date selects, live tail, export, trigger run */}
       <div className="flex flex-wrap items-center gap-2.5">
         <label className="flex items-center text-micro text-el-muted">
           <span className="sr-only">status filter</span>
@@ -78,7 +107,7 @@ export default function RunsFilterBar({
           >
             {STATUS_FILTERS.map((f) => (
               <option key={f} value={f}>
-                {statusOptionText(f, runs, counts)}
+                {statusOptionText(f, runs, counts, totalMatched, filter)}
               </option>
             ))}
           </select>
@@ -101,8 +130,31 @@ export default function RunsFilterBar({
           </select>
         </label>
 
+        <label className="flex items-center text-micro text-el-muted">
+          <span className="sr-only">date range filter</span>
+          <select
+            value={dateRange}
+            onChange={(e) => onDateRangeChange?.(e.target.value as DateRangeFilter)}
+            aria-label="Filter by date range"
+            className={selectClass}
+          >
+            {DATE_RANGE_FILTERS.map((range) => (
+              <option key={range} value={range}>
+                {DATE_RANGE_LABEL[range]}
+              </option>
+            ))}
+          </select>
+        </label>
+
         {/* The whole 36px label is the hit target for the checkbox. */}
-        <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs text-el-secondary">
+        <label
+          className="flex min-h-9 cursor-pointer items-center gap-2 text-xs text-el-secondary"
+          title={
+            livePaused
+              ? "Live tail is paused while viewing older pages or a date filter"
+              : undefined
+          }
+        >
           <input
             type="checkbox"
             role="switch"
@@ -111,32 +163,65 @@ export default function RunsFilterBar({
             aria-label="Live tail"
             className="focus-ring size-4 accent-el-action"
           />
-          Live tail
+          <span>
+            Live tail
+            {livePaused ? (
+              <span className="ml-1 text-micro text-el-muted">(paused)</span>
+            ) : null}
+          </span>
         </label>
 
-        {/* Runs start from /workflows. While the API is down the action
-            is disabled with a visible reason, matching the dashboard's
-            "New run" and the shell banner ("run actions are disabled"). */}
-        {apiDown ? (
-          <div className="ml-auto flex items-center gap-2.5">
-            <p id={triggerReasonId} className="text-micro text-el-muted">
-              New runs are unavailable while the API is unreachable.
-            </p>
-            <Button
-              type="button"
-              size="sm"
-              disabled
-              aria-describedby={triggerReasonId}
-              className="h-9"
-            >
-              Trigger run
+        <div className="ml-auto flex items-center gap-2">
+          {onExport && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={apiDown || isExporting}
+                  className="h-9"
+                >
+                  <Download aria-hidden="true" className="size-3.5" />
+                  <span>{isExporting ? "Exporting…" : "Export"}</span>
+                  <ChevronDown aria-hidden="true" className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-40">
+                <DropdownMenuItem onSelect={() => onExport("csv")}>
+                  Export CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onExport("json")}>
+                  Export JSON
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+
+          {/* Runs start from /workflows. While the API is down the action
+              is disabled with a visible reason, matching the dashboard's
+              "New run" and the shell banner ("run actions are disabled"). */}
+          {apiDown ? (
+            <>
+              <p id={triggerReasonId} className="text-micro text-el-muted">
+                New runs are unavailable while the API is unreachable.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                disabled
+                aria-describedby={triggerReasonId}
+                className="h-9"
+              >
+                Trigger run
+              </Button>
+            </>
+          ) : (
+            <Button asChild size="sm" className="h-9">
+              <Link to="/workflows">Trigger run</Link>
             </Button>
-          </div>
-        ) : (
-          <Button asChild size="sm" className="ml-auto h-9">
-            <Link to="/workflows">Trigger run</Link>
-          </Button>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Search — the ring is drawn on the wrapper (focus-within) so it
