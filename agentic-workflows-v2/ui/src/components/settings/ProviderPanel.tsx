@@ -8,6 +8,7 @@ import type {
   ProviderType,
 } from "../../api/types";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
+import { invalidateModelContext } from "../../hooks/useModelProbeQuery";
 import BPill from "../common/BPill";
 import { apiErrorText } from "../common/apiErrorText";
 import { toastFailure } from "../common/toastError";
@@ -158,6 +159,7 @@ export default function ProviderPanel() {
       putProviderSettings(providers),
     onSuccess: (fresh: ProviderSettingsResponse) => {
       queryClient.setQueryData(["provider-settings"], fresh);
+      void invalidateModelContext(queryClient);
       setAddType(null);
       setEditId(null);
       setDraft(null);

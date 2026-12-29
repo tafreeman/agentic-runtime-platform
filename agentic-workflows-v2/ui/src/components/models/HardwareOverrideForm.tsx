@@ -11,6 +11,7 @@ import type {
   HardwareOverride,
 } from "../../api/hardware";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
+import { invalidateModelContext } from "../../hooks/useModelProbeQuery";
 import { Button } from "../ui/button";
 import { apiErrorText } from "../common/apiErrorText";
 import { toastFailure } from "../common/toastError";
@@ -72,12 +73,10 @@ function HardwareOverrideFields({
   );
   const [accelTops, setAccelTops] = useState(numToField(initialAccelerator?.tops));
 
-  // Both mutations change what the recommendation scorer and the probe see,
-  // so both server-derived queries are invalidated on success.
+  // Both mutations change what the recommendation scorer, probe, and dependent
+  // model views see, so the full model context is invalidated on success.
   const invalidateDerived = () => {
-    void queryClient.invalidateQueries({ queryKey: ["model-recommendations"] });
-    void queryClient.invalidateQueries({ queryKey: ["model-probe"] });
-    void queryClient.invalidateQueries({ queryKey: ["hardware-override"] });
+    void invalidateModelContext(queryClient);
   };
 
   const saveMutation = useMutation({

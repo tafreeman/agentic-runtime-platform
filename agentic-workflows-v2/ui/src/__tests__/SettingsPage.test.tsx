@@ -143,7 +143,7 @@ function renderPage(initialEntry = "/settings") {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const result = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
@@ -157,6 +157,7 @@ function renderPage(initialEntry = "/settings") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...result, queryClient };
 }
 
 describe("SettingsPage", () => {
@@ -310,7 +311,7 @@ describe("SettingsPage", () => {
     expect(await screen.findByText(/42 ms · 3 models/)).toBeInTheDocument();
   });
 
-  it("rescan refreshes both the probe and hardware recommendations", async () => {
+  it("rescan refreshes probe, recommendations, and provider settings while showing busy state", async () => {
     renderPage();
 
     const rescanButton = await screen.findByRole("button", {
@@ -319,17 +320,84 @@ describe("SettingsPage", () => {
     await waitFor(() => {
       expect(mockProbeModels).toHaveBeenCalledTimes(1);
       expect(mockGetModelRecommendations).toHaveBeenCalledTimes(1);
+      expect(mockGetProviderSettings).toHaveBeenCalledTimes(1);
       expect(rescanButton).not.toBeDisabled();
     });
     mockProbeModels.mockClear();
     mockGetModelRecommendations.mockClear();
+    mockGetProviderSettings.mockClear();
+
+    let resolveProviders!: (value: ProviderSettingsResponse) => void;
+    mockGetProviderSettings.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveProviders = resolve;
+        }),
+    );
 
     fireEvent.click(rescanButton);
 
     await waitFor(() => {
+      expect(rescanButton).toBeDisabled();
+      expect(rescanButton).toHaveAttribute("aria-busy", "true");
       expect(mockProbeModels).toHaveBeenCalledTimes(1);
       expect(mockGetModelRecommendations).toHaveBeenCalledTimes(1);
+      expect(mockGetProviderSettings).toHaveBeenCalledTimes(1);
     });
+
+    resolveProviders(makeProviderResponse());
+
+    await waitFor(() => {
+      expect(rescanButton).not.toBeDisabled();
+      expect(rescanButton).toHaveAttribute("aria-busy", "false");
+    });
+  });
+
+  it("rescan on the Hardware tab also refreshes hardware overrides", async () => {
+    renderPage("/settings?tab=hardware");
+
+    const rescanButton = await screen.findByRole("button", {
+      name: "Rescan providers",
+    });
+    await waitFor(() => {
+      expect(mockGetHardwareOverride).toHaveBeenCalledTimes(1);
+      expect(rescanButton).not.toBeDisabled();
+    });
+    mockGetHardwareOverride.mockClear();
+
+    fireEvent.click(rescanButton);
+
+    await waitFor(() => {
+      expect(mockGetHardwareOverride).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("invalidates all dependent model-context caches when toggling or saving a provider", async () => {
+    const { queryClient } = renderPage();
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    const toggle = await screen.findByRole("switch", {
+      name: "Toggle provider anthropic-main",
+    });
+    await waitFor(() => expect(mockProbeModels).toHaveBeenCalledTimes(1));
+    mockProbeModels.mockClear();
+    invalidateSpy.mockClear();
+
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(mockPutProviderSettings).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockProbeModels).toHaveBeenCalledTimes(1));
+
+    for (const queryKey of [
+      ["model-probe"],
+      ["tier-settings"],
+      ["model-packs"],
+      ["provider-settings"],
+      ["hardware-override"],
+      ["model-recommendations"],
+    ]) {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
+    }
   });
 
   it("scopes probing state to the active provider card only", async () => {

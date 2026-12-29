@@ -225,4 +225,46 @@ describe("HardwareOverrideForm", () => {
     expect(toastSpy.error).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("invalidates all dependent model-context caches on save and clear", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    render(
+      <QueryClientProvider client={queryClient}>
+        <HardwareOverrideForm onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByTestId("hardware-override-form");
+    fireEvent.click(screen.getByTestId("save-specs"));
+
+    await waitFor(() => expect(mockPutHardwareOverride).toHaveBeenCalledTimes(1));
+    for (const queryKey of [
+      ["model-probe"],
+      ["tier-settings"],
+      ["model-packs"],
+      ["provider-settings"],
+      ["hardware-override"],
+      ["model-recommendations"],
+    ]) {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
+    }
+
+    invalidateSpy.mockClear();
+    fireEvent.click(screen.getByTestId("clear-specs"));
+
+    await waitFor(() => expect(mockDeleteHardwareOverride).toHaveBeenCalledTimes(1));
+    for (const queryKey of [
+      ["model-probe"],
+      ["tier-settings"],
+      ["model-packs"],
+      ["provider-settings"],
+      ["hardware-override"],
+      ["model-recommendations"],
+    ]) {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
+    }
+  });
 });

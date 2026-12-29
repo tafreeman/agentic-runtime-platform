@@ -1,10 +1,9 @@
 import { SlidersHorizontal } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
 import ChatPlaygroundPanel from "../components/models/ChatPlaygroundPanel";
 import { Button } from "../components/ui/button";
-import { probeModels } from "../api/client";
+import { useModelProbeQuery } from "../hooks/useModelProbeQuery";
 
 /**
  * Standalone interactive chat playground (`/playground`, optional `?model=<id>`).
@@ -19,10 +18,7 @@ export default function PlaygroundPage() {
     isFetching: probing,
     error: probeError,
     refetch: refetchProbe,
-  } = useQuery({
-    queryKey: ["model-probe"],
-    queryFn: probeModels,
-  });
+  } = useModelProbeQuery();
 
   return (
     <div className="flex h-full flex-col">
