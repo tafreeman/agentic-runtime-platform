@@ -1,4 +1,4 @@
-"""Route-level tests for /api/eval/datasets/sample-list pagination.
+"""Route-level tests for /api/eval/datasets/{source}/{dataset_id}/samples pagination.
 
 Covers the two Sprint B #4 bugs:
 
@@ -16,12 +16,10 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from agentic_v2.server import datasets as datasets_module
 from agentic_v2.server.app import create_app
-from agentic_v2.server.routes.evaluation_routes import _safe_relative_redirect
 
 # ---------------------------------------------------------------------------
 # Test doubles
@@ -115,13 +113,8 @@ def test_sample_list_repository_page_has_correct_size_and_indexes(
     client = TestClient(app)
 
     response = client.get(
-        "/api/eval/datasets/sample-list",
-        params={
-            "dataset_source": "repository",
-            "dataset_id": "humaneval",
-            "offset": 0,
-            "limit": 20,
-        },
+        "/api/eval/datasets/repository/humaneval/samples",
+        params={"offset": 0, "limit": 20},
     )
     assert response.status_code == 200, response.text
 
@@ -143,13 +136,8 @@ def test_sample_list_repository_middle_page_indexes_are_absolute(
     client = TestClient(app)
 
     response = client.get(
-        "/api/eval/datasets/sample-list",
-        params={
-            "dataset_source": "repository",
-            "dataset_id": "humaneval",
-            "offset": 10,
-            "limit": 5,
-        },
+        "/api/eval/datasets/repository/humaneval/samples",
+        params={"offset": 10, "limit": 5},
     )
     assert response.status_code == 200, response.text
 
@@ -166,13 +154,8 @@ def test_sample_list_repository_calls_load_benchmark_exactly_once(
     client = TestClient(app)
 
     response = client.get(
-        "/api/eval/datasets/sample-list",
-        params={
-            "dataset_source": "repository",
-            "dataset_id": "humaneval",
-            "offset": 50,
-            "limit": 20,
-        },
+        "/api/eval/datasets/repository/humaneval/samples",
+        params={"offset": 50, "limit": 20},
     )
     assert response.status_code == 200, response.text
     assert len(fake_humaneval_env) == 1, (
@@ -228,13 +211,8 @@ def test_sample_list_humaneval_real_fetch() -> None:
     client = TestClient(app)
 
     response = client.get(
-        "/api/eval/datasets/sample-list",
-        params={
-            "dataset_source": "repository",
-            "dataset_id": "humaneval",
-            "offset": 0,
-            "limit": 5,
-        },
+        "/api/eval/datasets/repository/humaneval/samples",
+        params={"offset": 0, "limit": 5},
     )
     assert response.status_code == 200, response.text
 
@@ -322,82 +300,6 @@ def test_new_path_based_sample_detail_endpoint(
     assert payload["dataset_id"] == "humaneval"
 
 
-def test_old_sample_list_endpoint_redirects_to_new_path(
-    fake_humaneval_env: list[dict[str, Any]],
-) -> None:
-    """Old query-param endpoint returns 302 redirect to new path-based URL."""
-    app = create_app()
-    client = TestClient(app, follow_redirects=False)
-
-    response = client.get(
-        "/api/eval/datasets/sample-list",
-        params={
-            "dataset_source": "repository",
-            "dataset_id": "humaneval",
-            "offset": 10,
-            "limit": 5,
-        },
-    )
-    assert response.status_code == 302
-    assert "Location" in response.headers
-    location = response.headers["Location"]
-    assert "/api/eval/datasets/repository/humaneval/samples" in location
-    assert "offset=10" in location
-    assert "limit=5" in location
-
-
-def test_old_sample_detail_endpoint_redirects_to_new_path(
-    fake_humaneval_env: list[dict[str, Any]],
-) -> None:
-    """Old query-param detail endpoint returns 302 redirect to new path-based URL."""
-    app = create_app()
-    client = TestClient(app, follow_redirects=False)
-
-    response = client.get(
-        "/api/eval/datasets/sample-detail",
-        params={
-            "dataset_source": "repository",
-            "dataset_id": "humaneval",
-            "sample_index": 5,
-        },
-    )
-    assert response.status_code == 302
-    assert "Location" in response.headers
-    location = response.headers["Location"]
-    assert "/api/eval/datasets/repository/humaneval/samples/5" in location
-
-
-class TestSafeRelativeRedirect:
-    """The redirect targets must stay on this site."""
-
-    @pytest.mark.parametrize(
-        "url",
-        [
-            "/api/eval/datasets/repository/humaneval/samples",
-            "/api/eval/datasets/repository/humaneval/samples?offset=10",
-        ],
-    )
-    def test_site_relative_paths_pass_through(self, url: str) -> None:
-        """A normal in-app path is returned unchanged."""
-        assert _safe_relative_redirect(url) == url
-
-    @pytest.mark.parametrize(
-        "url",
-        [
-            "//evil.example.com/steal",  # protocol-relative → off-site
-            "https://evil.example.com/steal",  # absolute → off-site
-            "/\\evil.example.com/steal",  # backslash variant browsers accept
-            "api/eval/relative",  # not rooted
-            "",
-        ],
-    )
-    def test_off_site_targets_rejected(self, url: str) -> None:
-        """Anything that could leave the origin is a 400, not a redirect."""
-        with pytest.raises(HTTPException) as exc_info:
-            _safe_relative_redirect(url)
-        assert exc_info.value.status_code == 400
-
-
 def test_dataset_id_with_slashes_in_path_based_endpoint(
     fake_humaneval_env: list[dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
@@ -452,28 +354,3 @@ def test_dataset_id_with_slashes_in_path_based_endpoint(
             "load_repository_dataset_samples",
             original_loader,
         )
-
-
-def test_redirect_preserves_slashes_in_dataset_id(
-    fake_humaneval_env: list[dict[str, Any]],
-) -> None:
-    """Old query-param redirect preserves slashes in dataset_id."""
-    app = create_app()
-    client = TestClient(app, follow_redirects=False)
-
-    response = client.get(
-        "/api/eval/datasets/sample-list",
-        params={
-            "dataset_source": "repository",
-            "dataset_id": "openai/humaneval",
-            "offset": 0,
-            "limit": 10,
-        },
-    )
-    assert response.status_code == 302
-    assert "Location" in response.headers
-    location = response.headers["Location"]
-    # Verify slashes are preserved in the redirect URL
-    assert "/api/eval/datasets/repository/openai/humaneval/samples" in location
-    assert "offset=0" in location
-    assert "limit=10" in location

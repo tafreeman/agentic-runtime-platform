@@ -108,10 +108,6 @@ and the settings API never returns secret values.
 | `GET` | `/api/eval/datasets/{source}/{dataset_id:path}/samples` | List dataset samples (`offset`, `limit`) |
 | `GET` | `/api/eval/datasets/{source}/{dataset_id:path}/samples/{sample_index}` | Read one dataset sample |
 
-The query-string routes `/api/eval/datasets/sample-list` and
-`/api/eval/datasets/sample-detail` are deprecated, but they remain available for
-older clients. New clients should use the path-based routes instead.
-
 ---
 
 ## Endpoint notes

@@ -250,18 +250,6 @@ async def test_evaluation_routes_cover_redirects_filters_and_path_endpoints(
     assert [dataset.id for dataset in filtered.local] == ["good.json"]
     assert [dataset.id for dataset in filtered.repository] == ["repo.json"]
 
-    redirect = await evaluation_routes.list_dataset_samples(
-        "local", "dir/file.json", workflow="wf"
-    )
-    assert redirect.status_code == 302
-    assert "workflow=wf" in redirect.headers["location"]
-
-    detail_redirect = await evaluation_routes.get_dataset_sample_detail(
-        "local", "dir/file.json", sample_index=2
-    )
-    assert detail_redirect.status_code == 302
-    assert detail_redirect.headers["location"].endswith("/samples/2")
-
     monkeypatch.setattr(
         evaluation_routes,
         "load_local_dataset_samples",
@@ -759,14 +747,6 @@ async def test_evaluation_route_remaining_error_paths(monkeypatch: pytest.Monkey
             tenant=tenant,
         )
     assert exc_info.value.status_code == 500
-
-    redirect = await evaluation_routes.get_dataset_sample_detail(
-        "local",
-        "dir/file.json",
-        sample_index=2,
-        workflow="wf",
-    )
-    assert "workflow=wf" in redirect.headers["location"]
 
     with pytest.raises(HTTPException) as exc_info:
         await evaluation_routes.get_dataset_sample_detail_path_based(
