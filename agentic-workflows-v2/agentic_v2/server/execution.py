@@ -43,6 +43,7 @@ import asyncio
 import logging
 import os
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, is_dataclass, replace
 from datetime import UTC, datetime
@@ -1511,6 +1512,10 @@ def compute_fork_step_partition(
     run_steps: list[dict[str, Any]],
     workflow_cfg: Any,
     from_step: str,
+    *,
+    succeeded_names: set[str] | frozenset[str] | None = None,
+    ordered_names: list[str] | None = None,
+    dependents: Mapping[str, list[str]] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Partition workflow steps into ``(reused_steps, downstream_steps)`` for a fork.
 
@@ -1518,35 +1523,43 @@ def compute_fork_step_partition(
     on *from_step*, and any step that did not succeed in the parent run.
     *reused_steps* contains all remaining steps that succeeded in the parent run.
     """
-    succeeded_names: set[str] = {
-        str(s.get("step_name"))
-        for s in run_steps
-        if isinstance(s, Mapping)
-        and s.get("status") == StepStatus.SUCCESS.value
-        and s.get("step_name")
-    }
+    if succeeded_names is None:
+        succeeded_names = {
+            str(s.get("step_name"))
+            for s in run_steps
+            if isinstance(s, Mapping)
+            and s.get("status") == StepStatus.SUCCESS.value
+            and s.get("step_name")
+        }
 
-    cfg_steps = (
-        list(workflow_cfg.steps)
-        if workflow_cfg is not None and getattr(workflow_cfg, "steps", None)
-        else []
-    )
-    if cfg_steps:
-        ordered_names = [
-            str(getattr(step, "name", ""))
-            for step in cfg_steps
-            if getattr(step, "name", None)
-        ]
-        dependents: dict[str, list[str]] = {name: [] for name in ordered_names}
-        for step in cfg_steps:
-            name = str(getattr(step, "name", ""))
-            for dep in getattr(step, "depends_on", None) or []:
-                dependents.setdefault(str(dep), []).append(name)
+    if ordered_names is None or dependents is None:
+        cfg_steps = (
+            list(workflow_cfg.steps)
+            if workflow_cfg is not None and getattr(workflow_cfg, "steps", None)
+            else []
+        )
+        if cfg_steps:
+            if ordered_names is None:
+                ordered_names = [
+                    str(getattr(step, "name", ""))
+                    for step in cfg_steps
+                    if getattr(step, "name", None)
+                ]
+            if dependents is None:
+                built_dependents: dict[str, list[str]] = {
+                    name: [] for name in ordered_names
+                }
+                for step in cfg_steps:
+                    name = str(getattr(step, "name", ""))
+                    for dep in getattr(step, "depends_on", None) or []:
+                        built_dependents.setdefault(str(dep), []).append(name)
+                dependents = built_dependents
 
+    if ordered_names and dependents is not None:
         downstream_set: set[str] = {from_step}
-        queue = [from_step]
+        queue: deque[str] = deque([from_step])
         while queue:
-            current = queue.pop(0)
+            current = queue.popleft()
             for child in dependents.get(current, []):
                 if child not in downstream_set:
                     downstream_set.add(child)
@@ -1626,6 +1639,8 @@ def rehydrate_fork_state(
     live_checkpoint_values: Mapping[str, Any] | None = None,
     rehydrated_from: str = "run_log",
     input_overrides: Mapping[str, Any] | None = None,
+    step_partition: tuple[list[str], list[str]] | None = None,
+    changed_files_result: tuple[list[str], str] | None = None,
 ) -> RehydratedForkState:
     """Reconstruct ``ExecutionContext`` and LangGraph initial state for a fork.
 
@@ -1651,9 +1666,15 @@ def rehydrate_fork_state(
         if getattr(s, "name", None)
     }
 
-    reused_steps, downstream_steps = compute_fork_step_partition(
-        run_steps, workflow_cfg, from_step
-    )
+    if step_partition is not None:
+        reused_steps, downstream_steps = (
+            list(step_partition[0]),
+            list(step_partition[1]),
+        )
+    else:
+        reused_steps, downstream_steps = compute_fork_step_partition(
+            run_steps, workflow_cfg, from_step
+        )
     reused_set = set(reused_steps)
 
     captured_inputs = (
@@ -1812,9 +1833,15 @@ def rehydrate_fork_state(
         "errors": [],
     }
 
-    changed_files, changed_files_notice = detect_run_changed_files(
-        run_log_path, run_data
-    )
+    if changed_files_result is not None:
+        changed_files, changed_files_notice = (
+            list(changed_files_result[0]),
+            changed_files_result[1],
+        )
+    else:
+        changed_files, changed_files_notice = detect_run_changed_files(
+            run_log_path, run_data
+        )
 
     return RehydratedForkState(
         context=fork_ctx,
