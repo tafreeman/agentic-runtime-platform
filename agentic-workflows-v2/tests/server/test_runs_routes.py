@@ -265,3 +265,270 @@ def test_list_runs_serves_unchanged_runs_from_cache_across_requests(
     assert second.status_code == 200
     assert loads_calls == 0
     assert second.json() == first_body
+
+
+def test_list_runs_cursor_pagination_and_filters(monkeypatch, tmp_path):
+    """GET /api/runs returns X-Next-Cursor/X-Total-Matched and filters past 50 runs."""
+    from agentic_v2.workflows import run_logger as rl_mod
+
+    rl_mod.clear_metadata_cache()
+    tenant_dir = tmp_path / "default"
+    tenant_dir.mkdir(parents=True, exist_ok=True)
+
+    # 60 newer success runs + 2 older cancelled runs (both spellings).
+    for idx in range(60):
+        ts = f"20260520T00{idx:02d}00Z"
+        payload = {
+            "run_id": f"succ-{idx:02d}",
+            "workflow_name": "code_review",
+            "status": "success",
+            "start_time": f"2026-05-20T00:{idx:02d}:00+00:00",
+            "steps": [],
+        }
+        (tenant_dir / f"{ts}_code_review_succ-{idx:02d}_success.json").write_text(
+            json.dumps(payload), encoding="utf-8"
+        )
+
+    for fname, rid, st, start in [
+        (
+            "20260501T080000Z_doc_audit_can-1_cancelled.json",
+            "can-1",
+            "cancelled",
+            "2026-05-01T08:00:00+00:00",
+        ),
+        (
+            "20260502T080000Z_doc_audit_can-2_canceled.json",
+            "can-2",
+            "canceled",
+            "2026-05-02T08:00:00+00:00",
+        ),
+    ]:
+        (tenant_dir / fname).write_text(
+            json.dumps(
+                {
+                    "run_id": rid,
+                    "workflow_name": "doc_audit",
+                    "status": st,
+                    "start_time": start,
+                    "steps": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    monkeypatch.setattr(runs_routes, "run_logger", RunLogger(runs_dir=tmp_path))
+    client = TestClient(make_configured_app())
+
+    r1 = client.get("/api/runs", params={"limit": 50})
+    assert r1.status_code == 200
+    assert r1.headers["X-Total-Matched"] == "62"
+    cursor1 = r1.headers.get("X-Next-Cursor")
+    assert cursor1
+    page1_ids = [item["run_id"] for item in r1.json()]
+    assert len(page1_ids) == 50
+
+    r2 = client.get("/api/runs", params={"limit": 50, "cursor": cursor1})
+    assert r2.status_code == 200
+    assert r2.headers["X-Total-Matched"] == "62"
+    assert "X-Next-Cursor" not in r2.headers
+    page2_ids = [item["run_id"] for item in r2.json()]
+    assert len(page2_ids) == 12
+    assert len(set(page1_ids) | set(page2_ids)) == 62
+
+    # Status=cancelled finds both older runs past the 50-run boundary.
+    rc = client.get(
+        "/api/runs",
+        params={
+            "status": "cancelled",
+            "q": "can-",
+            "since": "2026-05-01T00:00:00Z",
+            "until": "2026-05-03T00:00:00Z",
+        },
+    )
+    assert rc.status_code == 200
+    assert rc.headers["X-Total-Matched"] == "2"
+    assert {item["run_id"] for item in rc.json()} == {"can-1", "can-2"}
+
+    # Invalid cursor or date returns 422.
+    assert client.get("/api/runs", params={"cursor": "bad!!!cursor"}).status_code == 422
+    assert client.get("/api/runs", params={"since": "not-a-date"}).status_code == 422
+
+
+def test_export_runs_json_csv_formula_escaping_truncation_and_audit(
+    monkeypatch, tmp_path
+):
+    """GET /api/runs/export exports JSON/CSV, escapes formulas, caps rows, and audits."""
+    import csv
+    import io
+
+    from agentic_v2.workflows import run_logger as rl_mod
+
+    rl_mod.clear_metadata_cache()
+    tenant_dir = tmp_path / "default"
+    tenant_dir.mkdir(parents=True, exist_ok=True)
+    audit_path = tmp_path / "audit.jsonl"
+
+    records_to_write = [
+        (
+            "20260520T010000Z_wf_a_run1_failed.json",
+            {
+                "run_id": "=CMD|'/C calc'!A0",
+                "workflow_name": "+dangerous_wf",
+                "status": "failed",
+                "start_time": "2026-05-20T01:00:00+00:00",
+                "total_duration_ms": 1200.0,
+                "steps": [],
+            },
+        ),
+        (
+            "20260520T020000Z_wf_b_run2_failed.json",
+            {
+                "run_id": "-negative-id",
+                "workflow_name": "@at_wf",
+                "status": "failed",
+                "start_time": "2026-05-20T02:00:00+00:00",
+                "total_duration_ms": 800.0,
+                "steps": [],
+            },
+        ),
+        (
+            "20260520T030000Z_wf_c_run3_success.json",
+            {
+                "run_id": "safe-run",
+                "workflow_name": "safe_wf",
+                "status": "success",
+                "start_time": "2026-05-20T03:00:00+00:00",
+                "total_duration_ms": 500.0,
+                "steps": [],
+            },
+        ),
+    ]
+    for fname, payload in records_to_write:
+        (tenant_dir / fname).write_text(json.dumps(payload), encoding="utf-8")
+
+    monkeypatch.setattr(runs_routes, "run_logger", RunLogger(runs_dir=tmp_path))
+    app = make_configured_app()
+    app.state.audit_logger = AuditLogger(FileAuditStore(audit_path), enabled=True)
+    client = TestClient(app)
+
+    # Filtered CSV export escapes formula prefixes.
+    csv_resp = client.get(
+        "/api/runs/export", params={"format": "csv", "status": "failed"}
+    )
+    assert csv_resp.status_code == 200
+    assert "attachment" in csv_resp.headers["Content-Disposition"]
+    assert csv_resp.headers["X-Total-Matched"] == "2"
+    assert csv_resp.headers["X-Export-Truncated"] == "false"
+
+    rows = list(csv.DictReader(io.StringIO(csv_resp.text)))
+    assert len(rows) == 2
+    by_wf = {row["workflow_name"]: row for row in rows}
+    assert "'+dangerous_wf" in by_wf
+    assert by_wf["'+dangerous_wf"]["run_id"] == "'=CMD|'/C calc'!A0"
+    assert "'@at_wf" in by_wf
+    assert by_wf["'@at_wf"]["run_id"] == "'-negative-id"
+
+    # Truncation header when matched rows exceed cap.
+    monkeypatch.setattr(runs_routes, "_MAX_EXPORT_ROWS", 2)
+    json_resp = client.get("/api/runs/export", params={"format": "json"})
+    assert json_resp.status_code == 200
+    assert "attachment" in json_resp.headers["Content-Disposition"]
+    assert json_resp.headers["X-Total-Matched"] == "3"
+    assert json_resp.headers["X-Export-Truncated"] == "true"
+    assert len(json.loads(json_resp.text)) == 2
+
+    audit_events = [
+        json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()
+    ]
+    assert [e["target"]["type"] for e in audit_events] == ["run.export", "run.export"]
+    assert audit_events[1]["metadata"]["truncated"] is True
+
+
+def test_export_single_run_trace_json_csv_and_tenant_isolation(monkeypatch, tmp_path):
+    """GET /api/runs/{filename}/export downloads JSON/CSV trace with tenant isolation."""
+    import csv
+    import io
+
+    from agentic_v2.workflows import run_logger as rl_mod
+
+    rl_mod.clear_metadata_cache()
+    tenant_a = tmp_path / "tenant-a"
+    tenant_b = tmp_path / "tenant-b"
+    tenant_a.mkdir(parents=True, exist_ok=True)
+    tenant_b.mkdir(parents=True, exist_ok=True)
+
+    run_filename = "20260520T040000Z_code_review_trace-1_failed.json"
+    payload = {
+        "run_id": "trace-1",
+        "workflow_name": "code_review",
+        "status": "failed",
+        "start_time": "2026-05-20T04:00:00+00:00",
+        "steps": [
+            {
+                "step_name": "fetch_diff",
+                "status": "success",
+                "duration_ms": 320.0,
+                "tokens_used": 150,
+                "model_used": "gpt-4o",
+                "tier": 1,
+                "error": None,
+            },
+            {
+                "step_name": "verify",
+                "status": "failed",
+                "duration_ms": 890.0,
+                "tokens_used": 420,
+                "model_used": "claude-sonnet",
+                "tier": 2,
+                "error": '=HYPERLINK("http://evil","click")',
+            },
+        ],
+    }
+    (tenant_a / run_filename).write_text(json.dumps(payload), encoding="utf-8")
+
+    monkeypatch.setattr(runs_routes, "run_logger", RunLogger(runs_dir=tmp_path))
+    app = make_configured_app()
+    app.dependency_overrides.pop(get_tenant_context, None)
+    client = TestClient(app)
+
+    # Tenant A can export JSON and CSV traces.
+    json_resp = client.get(
+        f"/api/runs/{run_filename}/export",
+        params={"format": "json"},
+        headers={"X-Tenant-ID": "tenant-a"},
+    )
+    assert json_resp.status_code == 200
+    assert 'filename="trace-1.json"' in json_resp.headers["Content-Disposition"]
+    parsed = json.loads(json_resp.text)
+    assert parsed["run_id"] == "trace-1"
+    assert len(parsed["steps"]) == 2
+
+    csv_resp = client.get(
+        f"/api/runs/{run_filename}/export",
+        params={"format": "csv"},
+        headers={"X-Tenant-ID": "tenant-a"},
+    )
+    assert csv_resp.status_code == 200
+    assert 'filename="trace-1-steps.csv"' in csv_resp.headers["Content-Disposition"]
+    rows = list(csv.DictReader(io.StringIO(csv_resp.text)))
+    assert len(rows) == 2
+    assert rows[0]["step_name"] == "fetch_diff"
+    assert rows[0]["tokens_used"] == "150"
+    assert rows[1]["step_name"] == "verify"
+    assert rows[1]["error"].startswith("'=")
+
+    # Tenant B cannot see or export Tenant A's run (list export or single trace export).
+    b_list = client.get(
+        "/api/runs/export",
+        params={"format": "json"},
+        headers={"X-Tenant-ID": "tenant-b"},
+    )
+    assert b_list.status_code == 200
+    assert json.loads(b_list.text) == []
+
+    b_trace = client.get(
+        f"/api/runs/{run_filename}/export",
+        params={"format": "json"},
+        headers={"X-Tenant-ID": "tenant-b"},
+    )
+    assert b_trace.status_code == 404

@@ -5,6 +5,7 @@ import {
   listRunApprovals,
   submitApprovalDecision,
 } from "../api/client";
+import { toastFailure } from "../components/common/toastError";
 import type {
   ApprovalDecisionKind,
   EvaluationCriterionScore,
@@ -36,6 +37,17 @@ export interface ResolvedApprovalNotice {
   state: "denied" | "timed_out";
 }
 
+export interface SubmittingApproval {
+  id: string;
+  decision: ApprovalDecisionKind;
+}
+
+export interface ApprovalDecisionError {
+  approvalId: string;
+  decision: ApprovalDecisionKind;
+  error: unknown;
+}
+
 export interface WorkflowStreamState {
   stepStates: Map<string, StepState>;
   events: ExecutionEvent[];
@@ -65,8 +77,10 @@ export interface WorkflowStreamState {
   pendingApprovals?: PendingApproval[];
   /** Most recent denied or timed-out approval so the gate can show its resolved line. */
   resolvedApproval?: ResolvedApprovalNotice | null;
-  /** Approval ID whose POST decision request is currently in flight. */
-  submittingApprovalId?: string | null;
+  /** Approval whose POST decision request is currently in flight, with its decision kind. */
+  submittingApproval?: SubmittingApproval | null;
+  /** Latest non-409 submission failure for an approval decision. */
+  approvalError?: ApprovalDecisionError | null;
   /** Submit an approve or deny decision for a pending approval. */
   decideApproval?: (
     approvalId: string,
@@ -137,9 +151,10 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
   const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
   const [resolvedApproval, setResolvedApproval] =
     useState<ResolvedApprovalNotice | null>(null);
-  const [submittingApprovalId, setSubmittingApprovalId] = useState<string | null>(
-    null
-  );
+  const [submittingApproval, setSubmittingApproval] =
+    useState<SubmittingApproval | null>(null);
+  const [approvalError, setApprovalError] =
+    useState<ApprovalDecisionError | null>(null);
   // Bumped by reconnect() to re-run the connect effect without resetting the
   // run's accumulated state (the server replays its buffer; duplicates are
   // dropped by seenEventsRef below).
@@ -299,7 +314,12 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
             setStepStates((stepPrev) => syncNeedsApprovalFlags(stepPrev, next));
             return next;
           });
-          setSubmittingApprovalId((prev) => (prev === decidedId ? null : prev));
+          setSubmittingApproval((prev) =>
+            prev?.id === decidedId ? null : prev
+          );
+          setApprovalError((prev) =>
+            prev?.approvalId === decidedId ? null : prev
+          );
           const normalized = event.decision.trim().toLowerCase();
           if (normalized === "denied" || normalized === "timed_out") {
             setResolvedApproval({
@@ -317,6 +337,8 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
         case "workflow_end": {
           const terminal = normaliseWorkflowTerminalStatus(event.status);
           setPendingApprovals([]);
+          setSubmittingApproval(null);
+          setApprovalError(null);
           setStepStates((prev) => syncNeedsApprovalFlags(prev, []));
           workflowStatusRef.current = terminal;
           setWorkflowStatus(terminal);
@@ -378,9 +400,11 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
       const target = pendingApprovals.find(
         (item) => item.approval_id === approvalId
       );
-      setSubmittingApprovalId(approvalId);
+      setApprovalError(null);
+      setSubmittingApproval({ id: approvalId, decision });
       try {
         await submitApprovalDecision(activeRunId, approvalId, decision);
+        if (runIdRef.current !== activeRunId) return;
         setPendingApprovals((prev) => {
           const next = prev.filter((item) => item.approval_id !== approvalId);
           setStepStates((stepPrev) => syncNeedsApprovalFlags(stepPrev, next));
@@ -397,6 +421,7 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
           setResolvedApproval(null);
         }
       } catch (err) {
+        if (runIdRef.current !== activeRunId) return;
         if (err instanceof ApiRequestError && err.status === 409) {
           const detailObj =
             typeof err.detail === "object" && err.detail !== null
@@ -420,10 +445,14 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
           }
           void refreshApprovals();
         } else {
+          setApprovalError({ approvalId, decision, error: err });
+          toastFailure(err);
           void refreshApprovals();
         }
       } finally {
-        setSubmittingApprovalId((prev) => (prev === approvalId ? null : prev));
+        setSubmittingApproval((prev) =>
+          prev?.id === approvalId ? null : prev
+        );
       }
     },
     [pendingApprovals, refreshApprovals]
@@ -444,7 +473,8 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
     setReconnectAttempt(0);
     setPendingApprovals([]);
     setResolvedApproval(null);
-    setSubmittingApprovalId(null);
+    setSubmittingApproval(null);
+    setApprovalError(null);
     void refreshApprovals();
   }, [runId, refreshApprovals]);
 
@@ -522,7 +552,8 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
     reconnect,
     pendingApprovals,
     resolvedApproval,
-    submittingApprovalId,
+    submittingApproval,
+    approvalError,
     decideApproval,
     refreshApprovals,
   };

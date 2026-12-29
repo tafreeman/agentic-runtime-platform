@@ -1,11 +1,18 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftRight } from "lucide-react";
+import { toast } from "sonner";
 import { useRuns, useRunsSummary } from "../hooks/useRuns";
 import { useHotkeys } from "../hooks/useHotkeys";
 import { formatShortcutHint, useShortcutMode } from "../hooks/useShortcutMode";
 import { useApiAvailability } from "../hooks/useApiAvailability";
+import {
+  exportRuns,
+  triggerBlobDownload,
+  type RunExportFormat,
+} from "../api/client";
 import BTopBar from "../components/layout/BTopBar";
 import Scoreline from "../components/common/Scoreline";
+import { toastFailure } from "../components/common/toastError";
 import InlineError from "../components/states/InlineError";
 import NoData from "../components/states/NoData";
 import RunDetailPanel from "../components/runs/RunDetailPanel";
@@ -37,10 +44,7 @@ function formatAvgDuration(avgMs: number | null | undefined): ReactNode {
 
 export default function RunsPage() {
   const [liveTail, setLiveTail] = useState(true);
-  const { data: runs, isLoading, isError, error, refetch } = useRuns(
-    undefined,
-    { live: liveTail },
-  );
+  const [isExporting, setIsExporting] = useState(false);
   const { data: summary } = useRunsSummary();
   const { apiDown } = useApiAvailability();
   const [shortcutMode] = useShortcutMode();
@@ -55,18 +59,71 @@ export default function RunsPage() {
   const compareReturnFocusRef = useRef<HTMLElement | null>(null);
   const diffAsideRef = useRef<HTMLElement>(null);
 
+  // Maintain filter state first so server-side queries receive active filters.
+  const [serverRuns, setServerRuns] = useState<RunSummary[] | undefined>(undefined);
   const {
     filter,
     setFilter,
     workflowFilter,
     setWorkflowFilter,
+    dateRange,
+    setDateRange,
+    since,
     query,
     setQuery,
+    debouncedQuery,
     workflowNames,
     filtered,
     counts,
     emptyMessage,
-  } = useRunsFilters(runs);
+  } = useRunsFilters(serverRuns, summary?.workflows);
+
+  const serverWorkflow = workflowFilter === "all" ? undefined : workflowFilter;
+  const runQueryOptions = {
+    live: liveTail,
+    ...(filter !== "all" ? { status: filter } : {}),
+    ...(debouncedQuery ? { q: debouncedQuery } : {}),
+    ...(since ? { since } : {}),
+  };
+
+  const {
+    data: runs,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    totalMatched,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+    livePaused,
+  } = useRuns(serverWorkflow, runQueryOptions);
+
+  useEffect(() => {
+    setServerRuns(runs);
+  }, [runs]);
+
+  async function handleExport(format: RunExportFormat): Promise<void> {
+    setIsExporting(true);
+    try {
+      const result = await exportRuns(format, {
+        workflow: serverWorkflow,
+        status: filter !== "all" ? filter : undefined,
+        q: query.trim() || undefined,
+        since,
+      });
+      triggerBlobDownload(result.blob, result.filename);
+      if (result.truncated) {
+        toast.warning(
+          `Export capped at 5,000 runs (${result.totalMatched?.toLocaleString() ?? "more"} matched). Narrow filters for a complete export.`,
+        );
+      }
+    } catch (err) {
+      toastFailure(err);
+    } finally {
+      setIsExporting(false);
+    }
+  }
 
   // Keep the keyboard cursor in range whenever the filtered set shrinks/grows
   // (e.g. a status filter or search query change), so `j`/`k` never point past
@@ -252,14 +309,20 @@ export default function RunsPage() {
               <RunsFilterBar
                 runs={runs}
                 counts={counts}
+                totalMatched={totalMatched}
                 filter={filter}
                 onFilterChange={setFilter}
                 workflowFilter={workflowFilter}
                 onWorkflowFilterChange={setWorkflowFilter}
                 workflowNames={workflowNames}
+                dateRange={dateRange}
+                onDateRangeChange={setDateRange}
                 liveTail={liveTail}
+                livePaused={livePaused}
                 onLiveTailChange={setLiveTail}
                 apiDown={apiDown}
+                isExporting={isExporting}
+                onExport={(fmt) => void handleExport(fmt)}
                 query={query}
                 onQueryChange={setQuery}
                 filteredCount={filtered.length}
@@ -289,6 +352,30 @@ export default function RunsPage() {
                 onToggleCompare={toggleCompareRun}
                 compact={sidePanelOpen}
               />
+
+              {!isLoading && runs !== undefined && (
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-xs text-el-muted">
+                    Showing{" "}
+                    <span className="tabular-nums">{filtered.length}</span> of{" "}
+                    <span className="tabular-nums">
+                      {totalMatched ?? filtered.length}
+                    </span>{" "}
+                    matching runs
+                  </span>
+                  {hasNextPage ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isFetchingNextPage}
+                      onClick={() => void fetchNextPage()}
+                    >
+                      {isFetchingNextPage ? "Loading…" : "Load more"}
+                    </Button>
+                  ) : null}
+                </div>
+              )}
             </div>
           </div>
 

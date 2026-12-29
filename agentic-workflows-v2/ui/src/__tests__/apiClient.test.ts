@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  exportRuns,
+  exportRunTrace,
   getDatasetSampleDetail,
   getRunCheckpoints,
   getWorkflowEditor,
@@ -7,6 +9,7 @@ import {
   listDatasetSamples,
   listEvaluationDatasets,
   listRuns,
+  listRunsPage,
   listWorkflows,
   saveWorkflowEditor,
   validateWorkflowEditor,
@@ -197,5 +200,75 @@ describe("API client", () => {
     } as Response);
 
     await expect(listWorkflows()).rejects.toThrow("API 404");
+  });
+
+  it("listRunsPage sends filter/cursor params and parses pagination headers", async () => {
+    const headers = new Headers({
+      "X-Next-Cursor": "Y3Vyc29yLTE=",
+      "X-Total-Matched": "184",
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      headers,
+      json: () => Promise.resolve([{ filename: "r1.json", run_id: "r1" }]),
+    } as Response);
+
+    const page = await listRunsPage({
+      workflow: "code_review",
+      status: "cancelled",
+      q: "9f4a",
+      since: "2026-05-01T00:00:00Z",
+      cursor: "cHJldg==",
+      limit: 50,
+    });
+
+    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    expect(url).toContain("workflow=code_review");
+    expect(url).toContain("status=cancelled");
+    expect(url).toContain("q=9f4a");
+    expect(url).toContain("since=2026-05-01T00%3A00%3A00Z");
+    expect(url).toContain("cursor=cHJldg%3D%3D");
+    expect(page.nextCursor).toBe("Y3Vyc29yLTE=");
+    expect(page.totalMatched).toBe(184);
+    expect(page.items).toHaveLength(1);
+  });
+
+  it("exportRuns downloads filtered runs and parses truncation header", async () => {
+    const headers = new Headers({
+      "Content-Disposition": 'attachment; filename="runs-export.csv"',
+      "X-Export-Truncated": "true",
+      "X-Total-Matched": "5200",
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      headers,
+      blob: () => Promise.resolve(new Blob(["run_id\nr1\n"], { type: "text/csv" })),
+    } as Response);
+
+    const res = await exportRuns("csv", { status: "failed", workflow: "code_review" });
+    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    expect(url).toContain("/api/runs/export?");
+    expect(url).toContain("format=csv");
+    expect(url).toContain("status=failed");
+    expect(res.filename).toBe("runs-export.csv");
+    expect(res.truncated).toBe(true);
+    expect(res.totalMatched).toBe(5200);
+  });
+
+  it("exportRunTrace requests single run trace export", async () => {
+    const headers = new Headers({
+      "Content-Disposition": 'attachment; filename="run-1-steps.csv"',
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      headers,
+      blob: () => Promise.resolve(new Blob(["step_name\nverify\n"], { type: "text/csv" })),
+    } as Response);
+
+    const res = await exportRunTrace("run-1.json", "csv");
+    expect(fetch).toHaveBeenCalledWith(
+      "http://localhost:3000/api/runs/run-1.json/export?format=csv",
+    );
+    expect(res.filename).toBe("run-1-steps.csv");
   });
 });

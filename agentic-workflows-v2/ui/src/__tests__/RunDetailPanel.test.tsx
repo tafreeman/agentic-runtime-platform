@@ -12,6 +12,8 @@ const mockGetRunResumePlan = vi.fn();
 const mockResumeRun = vi.fn();
 const mockGetRunCheckpoints = vi.fn();
 const mockForkRun = vi.fn();
+const mockExportRunTrace = vi.fn();
+const mockTriggerBlobDownload = vi.fn();
 const dagProps: Array<Record<string, unknown>> = [];
 
 vi.mock("../hooks/useRuns", () => ({
@@ -29,6 +31,8 @@ vi.mock("../api/client", () => ({
   resumeRun: (...a: unknown[]) => mockResumeRun(...a),
   getRunCheckpoints: (...a: unknown[]) => mockGetRunCheckpoints(...a),
   forkRun: (...a: unknown[]) => mockForkRun(...a),
+  exportRunTrace: (...a: unknown[]) => mockExportRunTrace(...a),
+  triggerBlobDownload: (...a: unknown[]) => mockTriggerBlobDownload(...a),
 }));
 vi.mock("../components/dag/WorkflowDAG", () => ({
   default: (props: Record<string, unknown> & { onNodeClick?: (s: string) => void }) => {
@@ -848,5 +852,11 @@ describe("RunDetailPanel characterization", () => {
   it("does not show Compare with parent for non-forked runs", () => {
     setup(makeRun({ extra: {} }));
     expect(screen.queryByTestId("compare-with-parent-button")).not.toBeInTheDocument();
+  });
+
+  it("renders an Export button in the inspector action bar", () => {
+    setup(makeRun({ status: "failed" }));
+    const exportBtn = screen.getByRole("button", { name: /Export/i });
+    expect(exportBtn).toBeEnabled();
   });
 });

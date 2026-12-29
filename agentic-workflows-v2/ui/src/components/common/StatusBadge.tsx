@@ -45,6 +45,7 @@ const STATUS_META: Record<string, StatusMeta> = {
   skipped: { label: "Skipped", ...WARNING },
   needs_approval: { label: "Needs approval", ...WARNING },
   cancelled: { label: "Cancelled", tone: "neutral", Icon: CircleSlash },
+  canceled: { label: "Cancelled", tone: "neutral", Icon: CircleSlash },
   // Live stream lifecycle (useWorkflowStream's workflowStatus).
   connecting: { label: "Connecting", ...NEUTRAL },
   evaluating: { label: "Evaluating", ...INFO },

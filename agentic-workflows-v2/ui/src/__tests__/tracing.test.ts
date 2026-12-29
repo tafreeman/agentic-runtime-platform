@@ -10,12 +10,10 @@
  * - captureTraceparentFromResponse() caches the last seen traceparent
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
-
-// ---------------------------------------------------------------------------
-// We test the pure helper functions directly without initialising the OTEL SDK
-// (which requires a browser environment and extra packages).
-// ---------------------------------------------------------------------------
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { context, propagation, trace } from "@opentelemetry/api";
+import { WebTracerProvider } from "@opentelemetry/sdk-trace-web";
+import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
 
 import {
   parseTraceparentId,
@@ -32,6 +30,13 @@ import {
 beforeEach(() => {
   _resetTracingState();
   vi.restoreAllMocks();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  trace.disable();
+  context.disable();
+  propagation.disable();
 });
 
 // ---------------------------------------------------------------------------
@@ -154,12 +159,59 @@ describe("initTracing — no-op when disabled", () => {
 });
 
 describe("initTracing — initialises when enabled", () => {
-  it("does not crash when VITE_OTEL_ENABLED=true but SDK is not available", () => {
-    // Simulate the enabled flag but let the require() fail gracefully
+  it("initialises WebTracerProvider with resourceFromAttributes and registers without warning", async () => {
     vi.stubEnv("VITE_OTEL_ENABLED", "true");
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const registerSpy = vi.spyOn(WebTracerProvider.prototype, "register");
 
-    // The _initOtel() uses require() — in vitest/jsdom those modules may be
-    // absent.  The try/catch in initTracing() must swallow the error.
     expect(() => initTracing()).not.toThrow();
+
+    await vi.waitFor(() => {
+      expect(registerSpy).toHaveBeenCalledTimes(1);
+      expect(infoSpy).toHaveBeenCalledWith(
+        "[tracing] OpenTelemetry web tracing initialised (service=agentic-ui)"
+      );
+    });
+
+    const provider = registerSpy.mock.instances[0] as unknown as {
+      _resource?: { attributes?: Record<string, unknown> };
+    };
+    expect(provider._resource?.attributes?.[ATTR_SERVICE_NAME]).toBe("agentic-ui");
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it("is idempotent on subsequent calls when VITE_OTEL_ENABLED=true", async () => {
+    vi.stubEnv("VITE_OTEL_ENABLED", "true");
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const registerSpy = vi.spyOn(WebTracerProvider.prototype, "register");
+
+    initTracing();
+    initTracing();
+
+    await vi.waitFor(() => {
+      expect(infoSpy).toHaveBeenCalledTimes(1);
+    });
+
+    expect(registerSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it("warns without crashing when provider registration fails", async () => {
+    vi.stubEnv("VITE_OTEL_ENABLED", "true");
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(WebTracerProvider.prototype, "register").mockImplementation(() => {
+      throw new Error("register failed");
+    });
+
+    expect(() => initTracing()).not.toThrow();
+
+    await vi.waitFor(() => {
+      expect(warnSpy).toHaveBeenCalledWith(
+        "[tracing] initTracing failed:",
+        expect.any(Error)
+      );
+    });
   });
 });
