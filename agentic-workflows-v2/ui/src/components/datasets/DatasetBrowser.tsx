@@ -158,7 +158,7 @@ function EvalSetDetailPane({
                       event.currentTarget
                     )
                   }
-                  className="focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-sm border border-el-divider bg-el-canvas px-2 py-1 font-mono text-micro text-el-ink transition-colors hover:border-el-ink hover:bg-el-hover"
+                  className="focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-sm border border-el-control-border bg-el-canvas px-2 py-1 font-mono text-micro text-el-ink transition-colors hover:border-el-ink hover:bg-el-hover"
                 >
                   <span>{datasetId}</span>
                   <span className="font-sans text-micro text-el-muted">

@@ -66,7 +66,7 @@ function describeRunError(error: unknown): { summary: string; remedy: string } {
  */
 const BAR_ACTION_CLASS =
   "focus-ring relative inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-xs transition-colors after:absolute after:-inset-1 disabled:cursor-not-allowed disabled:opacity-45";
-const BAR_GHOST_CLASS = `${BAR_ACTION_CLASS} border border-el-divider text-el-secondary hover:bg-el-hover hover:text-el-ink`;
+const BAR_GHOST_CLASS = `${BAR_ACTION_CLASS} border border-el-control-border text-el-secondary hover:bg-el-hover hover:text-el-ink`;
 const BAR_PRIMARY_CLASS = `${BAR_ACTION_CLASS} bg-el-action font-semibold text-el-action-ink hover:bg-el-action/90`;
 
 /** Panel section heading: sans, sentence case. */

@@ -176,7 +176,7 @@ export function ToggleChip({
       className={`${HIT_AREA} h-8 rounded-sm border px-2.5 font-mono text-xs transition-colors focus-ring disabled:opacity-45 ${
         pressed
           ? "border-el-ink/70 bg-el-subtle text-el-ink"
-          : "border-el-divider bg-el-surface text-el-muted hover:text-el-secondary"
+          : "border-el-control-border bg-el-surface text-el-muted hover:text-el-secondary"
       }`}
     >
       {pressed && <span aria-hidden="true">✓ </span>}

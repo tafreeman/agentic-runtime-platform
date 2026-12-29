@@ -116,7 +116,7 @@ function ModelChipRow({
         className={`flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-sm border px-2.5 py-1.5 text-left font-mono text-xs transition-colors hover:text-el-ink focus-ring ${
           isWinner
             ? "border-el-ink/70 bg-el-raised font-semibold text-el-ink"
-            : "border-el-divider bg-el-subtle text-el-secondary"
+            : "border-el-control-border bg-el-subtle text-el-secondary"
         }`}
       >
         <span className="truncate">{modelId}</span>
@@ -426,7 +426,7 @@ export default function TierBoard() {
                                     className={`${HIT_AREA} h-8 rounded-sm border px-2.5 font-mono text-micro transition-colors focus-ring ${
                                       active
                                         ? "border-el-ink/70 bg-el-subtle text-el-ink"
-                                        : "border-el-divider bg-el-surface text-el-muted hover:text-el-secondary"
+                                        : "border-el-control-border bg-el-surface text-el-muted hover:text-el-secondary"
                                     }`}
                                   >
                                     {active && <span aria-hidden="true">✓ </span>}

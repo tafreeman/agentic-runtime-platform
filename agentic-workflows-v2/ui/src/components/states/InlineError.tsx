@@ -63,7 +63,7 @@ export default function InlineError({
           <button
             type="button"
             onClick={onRetry}
-            className={`${RETRY_CLASS} border-el-divider text-el-secondary hover:bg-el-hover hover:text-el-ink`}
+            className={`${RETRY_CLASS} border-el-control-border text-el-secondary hover:bg-el-hover hover:text-el-ink`}
           >
             Retry
           </button>
@@ -93,7 +93,7 @@ export default function InlineError({
         <button
           type="button"
           onClick={onRetry}
-          className={`${RETRY_CLASS} border-el-danger/40 text-el-danger hover:bg-el-danger/10`}
+          className={`${RETRY_CLASS} border-el-danger-control-border text-el-danger hover:bg-el-danger/10`}
         >
           Retry
         </button>

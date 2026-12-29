@@ -85,7 +85,7 @@ export default function RunDetailSteps({
                 className={`focus-ring flex min-h-10 min-w-0 flex-1 items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-micro transition-colors ${
                   active
                     ? "border-el-accent-strong bg-el-accent-soft text-el-ink"
-                    : "border-el-divider bg-el-surface text-el-secondary hover:bg-el-subtle hover:text-el-ink"
+                    : "border-el-control-border bg-el-surface text-el-secondary hover:bg-el-subtle hover:text-el-ink"
                 }`}
               >
                 <span className="min-w-0 truncate font-mono">{step.step_name}</span>

@@ -59,6 +59,12 @@ const TINTED_PAIRS: readonly (readonly [string, string])[] = [
   ["action-ink", "action"],
 ];
 
+// Semantic control borders sit on their own soft status surfaces (>= 3:1 WCAG 1.4.11).
+const SEMANTIC_CONTROL_BORDERS: readonly (readonly [string, string])[] = [
+  ["danger-control-border", "danger-soft"],
+  ["warning-control-border", "warning-soft"],
+];
+
 // Mid-tone colours that read on both canvases, so dark need not override them.
 const SHARED_ACROSS_THEMES = new Set(["--el-chart-3"]);
 
@@ -186,6 +192,10 @@ describe.each(THEMES)("%s theme tokens", (theme) => {
     expect(
       failingPairs(tokens, cross(["control-border"], NEUTRAL_SURFACES), AA_UI),
     ).toEqual([]);
+  });
+
+  it("keeps semantic control boundaries at 3:1 on their soft surfaces", () => {
+    expect(failingPairs(tokens, SEMANTIC_CONTROL_BORDERS, AA_UI)).toEqual([]);
   });
 });
 

@@ -24,8 +24,10 @@
  *    Focus is blue, never orange.
  *  - control-border (inputs, selects, textareas, input groups, graph nodes)
  *    is >= 3:1 (WCAG 1.4.11) on canvas, surface, surface-raised, surface-hover
- *    and the graph canvas. The divider tiers are decorative hairlines (1.0 to
- *    1.5:1) and must not be the only boundary of an interactive control.
+ *    and the graph canvas. danger-control-border and warning-control-border
+ *    are >= 3:1 on danger-soft and warning-soft for alert/banner action
+ *    controls. The divider tiers are decorative hairlines (1.0 to 1.5:1) and
+ *    must not be the only boundary of an interactive control.
  *  - --el-accent is the signal orange: the brand mark, the replay playhead and
  *    the cascade marker only. It is NOT text-safe (3.2 to 4.0:1 in paper): use
  *    it for fills/rails paired with another cue, and --el-accent-strong for any
@@ -120,8 +122,10 @@
   --el-success-soft: 230 244 236;    /* #e6f4ec */
   --el-warning: 138 90 0;            /* #8a5a00 */
   --el-warning-soft: 251 240 217;    /* #fbf0d9 */
+  --el-warning-control-border: 138 90 0; /* #8a5a00: >= 3:1 (5.24:1) on warning-soft */
   --el-danger: 196 34 44;            /* #c4222c */
   --el-danger-soft: 253 236 236;     /* #fdecec */
+  --el-danger-control-border: 196 34 44; /* #c4222c: >= 3:1 (5.09:1) on danger-soft */
   --el-info: 15 98 168;              /* #0f62a8 */
   --el-info-soft: 231 240 251;       /* #e7f0fb */
   /* Categorical secondary hue (persona, cloud, kickback/rework). Never a status. */
@@ -224,8 +228,10 @@
   --el-success-soft: 15 42 28;       /* #0f2a1c */
   --el-warning: 233 180 76;          /* #e9b44c */
   --el-warning-soft: 46 35 12;       /* #2e230c */
+  --el-warning-control-border: 233 180 76; /* #e9b44c: >= 3:1 (8.15:1) on warning-soft */
   --el-danger: 237 93 93;            /* #ed5d5d (design system #e82c2c: 3.45:1 on surface-hover, 3.69:1 on danger-soft) */
   --el-danger-soft: 58 22 24;        /* #3a1618 */
+  --el-danger-control-border: 237 93 93;   /* #ed5d5d: >= 3:1 (4.84:1) on danger-soft */
   --el-info: 108 182 255;            /* #6cb6ff */
   --el-info-soft: 16 36 61;          /* #10243d */
   --el-plum: 192 166 255;            /* #c0a6ff */

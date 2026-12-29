@@ -60,7 +60,7 @@ function rateBarColor(ratio: number): BarColor {
 type ActionTab = "evaluate" | "compare";
 
 const ACTION_TAB_CLASS =
-  "h-auto flex-none rounded-md border border-transparent px-3 py-1.5 text-xs font-normal text-el-muted hover:text-el-ink data-[state=active]:border-el-divider data-[state=active]:bg-el-surface data-[state=active]:font-medium data-[state=active]:text-el-ink";
+  "h-auto flex-none rounded-md border border-transparent px-3 py-1.5 text-xs font-normal text-el-muted hover:text-el-ink data-[state=active]:border-el-control-border data-[state=active]:bg-el-surface data-[state=active]:font-medium data-[state=active]:text-el-ink";
 
 export default function EvaluationsPage() {
   const { data: runs, isLoading, isError, error, refetch } = useRuns();

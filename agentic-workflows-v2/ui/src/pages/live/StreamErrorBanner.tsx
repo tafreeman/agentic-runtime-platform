@@ -47,7 +47,7 @@ export default function StreamErrorBanner({
         <button
           type="button"
           onClick={reconnect}
-          className="focus-ring inline-flex min-h-9 flex-none items-center gap-1.5 rounded-md border border-el-warning/50 px-3 font-medium text-el-warning transition-colors hover:bg-el-warning/10"
+          className="focus-ring inline-flex min-h-9 flex-none items-center gap-1.5 rounded-md border border-el-warning-control-border px-3 font-medium text-el-warning transition-colors hover:bg-el-warning/10"
         >
           <RotateCw aria-hidden="true" className="size-3.5" />
           Reconnect
