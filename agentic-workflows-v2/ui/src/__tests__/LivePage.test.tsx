@@ -44,7 +44,11 @@ vi.mock("../components/dag/WorkflowDAG", () => ({
 }));
 
 vi.mock("../components/live/StepLogPanel", () => ({
-  default: () => <div>Step logs</div>,
+  default: ({ selectedStep }: { selectedStep?: string | null }) => (
+    <div data-testid="mock-step-log-panel" data-selected-step={selectedStep ?? ""}>
+      Step logs
+    </div>
+  ),
 }));
 
 vi.mock("../components/live/LiveStepDetails", () => ({
@@ -918,5 +922,35 @@ describe("LivePage", () => {
     expect(gate).toHaveTextContent(/Denied/);
     expect(gate).toHaveTextContent(/shell_exec/);
     expect(gate).toHaveTextContent(/did not run/);
+  });
+
+  it("passes selectedStep to StepLogPanel and updates it when a DAG node is clicked", () => {
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "failed",
+      error: null,
+      stepStates: new Map([
+        ["review", { status: "success", durationMs: 1200 }],
+        ["fix", { status: "failed", durationMs: 40 }],
+      ]),
+      events: [{ type: "workflow_start", workflow_name: "review_flow" }],
+      evaluation: null,
+    });
+    mockUseWorkflowDAG.mockReturnValue({
+      data: {
+        nodes: [
+          { id: "review", agent: "reviewer", description: "", depends_on: [], tier: null },
+          { id: "fix", agent: "fixer", description: "", depends_on: ["review"], tier: null },
+        ],
+        edges: [{ source: "review", target: "fix" }],
+      },
+    });
+
+    renderPage();
+
+    const logPanel = screen.getByTestId("mock-step-log-panel");
+    expect(logPanel).toHaveAttribute("data-selected-step", "");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mock DAG" }));
+    expect(logPanel).toHaveAttribute("data-selected-step", "review");
   });
 });
