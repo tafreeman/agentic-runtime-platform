@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -18,6 +18,12 @@ import {
 import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import { LiveStatus } from "../components/el/LiveStatus";
 import { Button } from "../components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "../components/ui/sheet";
 import InlineError from "../components/states/InlineError";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard";
@@ -125,6 +131,7 @@ export default function WorkflowEditorPage() {
 
   const [state, dispatch] = useWorkflowEditorState(data);
   const [isTestDrawerOpen, setIsTestDrawerOpen] = useState(false);
+  const testStepButtonRef = useRef<HTMLButtonElement | null>(null);
   const [pendingConfirmation, setPendingConfirmation] =
     useState<PendingConfirmation | null>(null);
   const {
@@ -226,6 +233,7 @@ export default function WorkflowEditorPage() {
         isSaving={saveMutation.isPending}
         isTestDrawerOpen={isTestDrawerOpen}
         onToggleTestDrawer={() => setIsTestDrawerOpen((open) => !open)}
+        testStepButtonRef={testStepButtonRef}
         onModeSwitch={actions.handleModeSwitch}
         onValidate={() => validateMutation.mutate()}
         onSave={() => saveMutation.mutate()}
@@ -303,14 +311,36 @@ export default function WorkflowEditorPage() {
             validateError={validateMutation.isError ? validateMutation.error : null}
             saveError={saveMutation.isError ? saveMutation.error : null}
           />
+        </div>
+      )}
 
-          {isTestDrawerOpen && name && (
+      {!showNotice && name && (
+        <Sheet open={isTestDrawerOpen} onOpenChange={setIsTestDrawerOpen}>
+          <SheetContent
+            side="right"
+            showCloseButton={false}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              testStepButtonRef.current?.focus();
+            }}
+            className="flex h-full flex-col gap-0 overflow-hidden bg-el-surface p-0 data-[side=right]:w-full sm:data-[side=right]:w-[92vw] sm:data-[side=right]:max-w-[1200px] xl:data-[side=right]:w-[78vw]"
+          >
+            <SheetTitle className="sr-only">Step Test Drawer</SheetTitle>
+            <SheetDescription className="sr-only">
+              Configure seed inputs, stream live step execution, and compare
+              outputs against a baseline run.
+            </SheetDescription>
             <StepTestDrawer
               workflowName={name}
               draftDocument={draftDocument}
               draftSource={draftSource}
               mode={mode}
               selectedStep={selectedStep}
+              stepNames={stepNames}
+              onSelectStep={(nextStepName) =>
+                actions.setSelection({ kind: "node", id: nextStepName })
+              }
+              onClose={() => setIsTestDrawerOpen(false)}
               apiDown={apiDown}
               pinnedOutputs={pinnedOutputs}
               lastStepTestResults={lastStepTestResults}
@@ -325,8 +355,8 @@ export default function WorkflowEditorPage() {
                 dispatch({ type: "recordStepTestResult", stepName, result })
               }
             />
-          )}
-        </div>
+          </SheetContent>
+        </Sheet>
       )}
 
       <UnsavedChangesDialog

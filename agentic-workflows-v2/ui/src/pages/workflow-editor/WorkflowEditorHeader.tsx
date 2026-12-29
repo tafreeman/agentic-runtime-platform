@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent, RefObject } from "react";
 import { ArrowLeft, CheckCircle2, Loader2, Play, Save } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/button";
@@ -43,6 +43,7 @@ export interface WorkflowEditorHeaderProps {
   isSaving: boolean;
   isTestDrawerOpen?: boolean;
   onToggleTestDrawer?: () => void;
+  testStepButtonRef?: RefObject<HTMLButtonElement | null>;
   onModeSwitch: (next: EditorMode) => void;
   onValidate: () => void;
   onSave: () => void;
@@ -64,6 +65,7 @@ export default function WorkflowEditorHeader({
   isSaving,
   isTestDrawerOpen = false,
   onToggleTestDrawer,
+  testStepButtonRef,
   onModeSwitch,
   onValidate,
   onSave,
@@ -186,6 +188,7 @@ export default function WorkflowEditorHeader({
           </Button>
           {onToggleTestDrawer && (
             <Button
+              ref={testStepButtonRef}
               type="button"
               variant="outline"
               size="sm"
