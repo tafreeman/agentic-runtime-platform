@@ -24,29 +24,46 @@ const LONG_STEP_OUTPUT = Array.from(
 ).join('\n');
 
 async function applyTheme(page: Page, theme: 'paper' | 'dark') {
-  if (theme === 'dark') {
-    await page.addInitScript(() => {
-      localStorage.setItem('el-theme', 'dark');
-      localStorage.setItem('ui_theme', 'dark');
-    });
-  }
+  await page.addInitScript((target) => {
+    localStorage.setItem('ui_theme', target);
+  }, theme);
 }
 
 async function ensureTheme(page: Page, theme: 'paper' | 'dark') {
-  const current = await page.evaluate(() => document.documentElement.dataset.theme ?? 'paper');
-  if (current !== theme) {
-    const toggle = page.getByRole('button', { name: /theme/i });
-    if (await toggle.isVisible()) {
-      await toggle.click();
-    } else {
-      await page.evaluate((target) => {
-        document.documentElement.dataset.theme = target;
-      }, theme);
-    }
-  }
   await expect
     .poll(() => page.evaluate(() => document.documentElement.dataset.theme ?? 'paper'))
     .toBe(theme);
+}
+
+async function waitForScrollToSettle(locator: Locator, minScrollTop = 0): Promise<number> {
+  return locator.evaluate(
+    (el, min) =>
+      new Promise<number>((resolve) => {
+        let last = el.scrollTop;
+        let stableFrames = 0;
+        const deadline = performance.now() + 5000;
+        const tick = () => {
+          const current = el.scrollTop;
+          if (current > min && current === last) {
+            stableFrames += 1;
+            if (stableFrames >= 6) {
+              resolve(current);
+              return;
+            }
+          } else {
+            stableFrames = 0;
+            last = current;
+          }
+          if (performance.now() >= deadline) {
+            resolve(current);
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    minScrollTop,
+  );
 }
 
 async function tabUntilFocused(page: Page, target: Locator, maxTabs = 40) {
@@ -296,11 +313,12 @@ for (const theme of ['paper', 'dark'] as const) {
       expect(outputOutline).not.toBe('none');
 
       await page.keyboard.press('PageDown');
-      await expect
-        .poll(() => activeOutput.evaluate((el) => el.scrollTop))
-        .toBeGreaterThan(0);
+      // Wait for Chromium's smooth PageDown scroll animation to finish before
+      // sampling scrollTop and sending PageUp; otherwise an in-flight downward
+      // scroll can finish after PageUp and leave scrollTop above the mid-flight sample.
+      const scrolledPos = await waitForScrollToSettle(activeOutput, 0);
+      expect(scrolledPos).toBeGreaterThan(0);
 
-      const scrolledPos = await activeOutput.evaluate((el) => el.scrollTop);
       await page.keyboard.press('PageUp');
       await expect
         .poll(() => activeOutput.evaluate((el) => el.scrollTop))
