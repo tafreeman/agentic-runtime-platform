@@ -2,6 +2,7 @@ import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { Gavel, TriangleAlert } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import InlineError from "../states/InlineError";
 import { ScrollableRegion } from "../ui/scrollable-region";
 
 import { Button } from "./Button";
@@ -18,11 +19,17 @@ export interface ApprovalFile {
 
 /**
  * - waiting: the run is held here.
- * - approving: the decision is in flight; both buttons are disabled.
+ * - approving: an approval decision is in flight; both buttons are disabled.
+ * - denying: a denial decision is in flight; both buttons are disabled.
  * - denied: collapsed to a status line.
  * - timed_out: nobody answered; collapsed to a status line. The gate fails closed.
  */
-export type ApprovalGateState = "waiting" | "approving" | "denied" | "timed_out";
+export type ApprovalGateState =
+  | "waiting"
+  | "approving"
+  | "denying"
+  | "denied"
+  | "timed_out";
 
 const ABSENT = "—";
 const DEFAULT_DETAIL =
@@ -84,6 +91,12 @@ export interface ApprovalGateProps
   /** "Approve tool call" or "Review and approve". */
   onApprove: () => void;
   onDeny: () => void;
+  /** Error from the most recent failed decision submission, if any. */
+  error?: unknown;
+  /** Optional contextual message displayed ahead of the error summary. */
+  errorMessage?: string;
+  /** Retry callback for the failed decision submission. */
+  onRetry?: () => void;
   /** Rename the approve button when the page has already shown the diff. */
   approveLabel?: string;
   /** The one plain sentence about what happens next. */
@@ -111,6 +124,9 @@ export function ApprovalGate({
   state = "waiting",
   onApprove,
   onDeny,
+  error,
+  errorMessage,
+  onRetry,
   approveLabel = "Approve tool call",
   detail = DEFAULT_DETAIL,
   autoFocus = true,
@@ -129,6 +145,7 @@ export function ApprovalGate({
       ? Object.entries(maskedArguments)
       : null;
   const resolved = state === "denied" || state === "timed_out";
+  const submitting = state === "approving" || state === "denying";
   const headline = fileList
     ? `wants to change ${plural(fileList.length, "file")}`
     : "is waiting for approval";
@@ -163,6 +180,7 @@ export function ApprovalGate({
       <p role="status" aria-live="polite" className="sr-only">
         {state === "waiting" ? `Approval required: ${toolName} ${headline}` : null}
         {state === "approving" ? `Approving ${toolName}` : null}
+        {state === "denying" ? `Denying ${toolName}` : null}
         {state === "denied" ? `Denied. ${toolName} did not run.` : null}
         {state === "timed_out" ? `Timed out. ${toolName} did not run.` : null}
       </p>
@@ -227,6 +245,15 @@ export function ApprovalGate({
             </div>
           )}
 
+          {error != null && (
+            <InlineError
+              data-testid="approval-error"
+              message={errorMessage ?? "Couldn't submit decision."}
+              error={error}
+              onRetry={onRetry}
+            />
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="m-0 text-xs leading-[18px] text-el-secondary">{detail}</p>
             <div className="flex items-center gap-2">
@@ -234,16 +261,16 @@ export function ApprovalGate({
                 variant="secondary"
                 data-testid="approval-deny-btn"
                 onClick={onDeny}
-                disabled={state === "approving"}
+                disabled={submitting}
                 className="text-el-danger hover:border-el-danger/50"
               >
-                Deny
+                {state === "denying" ? "Denying…" : "Deny"}
               </Button>
               <Button
                 variant="secondary"
                 data-testid="approval-approve-btn"
                 onClick={onApprove}
-                disabled={state === "approving"}
+                disabled={submitting}
                 className="border-el-info text-el-info hover:bg-el-info-soft"
               >
                 {state === "approving" ? "Approving…" : approveLabel}

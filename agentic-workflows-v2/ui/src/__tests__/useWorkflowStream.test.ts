@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useWorkflowStream } from "../hooks/useWorkflowStream";
 
+const { mockToastError } = vi.hoisted(() => ({ mockToastError: vi.fn() }));
+vi.mock("sonner", () => ({ toast: { error: mockToastError } }));
+
 // Mock WebSocket
 class MockWebSocket {
   static readonly instances: MockWebSocket[] = [];
@@ -33,6 +36,7 @@ class MockWebSocket {
 describe("useWorkflowStream", () => {
   beforeEach(() => {
     MockWebSocket.instances.length = 0;
+    mockToastError.mockReset();
     vi.stubGlobal("WebSocket", MockWebSocket);
   });
 
@@ -555,8 +559,10 @@ describe("useWorkflowStream", () => {
       await Promise.resolve();
     });
 
-    // 409 triggers a refresh which clears the stale item
+    // 409 triggers a refresh which clears the stale item without error state or toast
     expect(result.current.pendingApprovals).toHaveLength(0);
+    expect(result.current.approvalError).toBeNull();
+    expect(mockToastError).not.toHaveBeenCalled();
     expect(getCalls).toBeGreaterThan(getCallsBefore);
 
     // approval_decision event with denied sets resolvedApproval
@@ -579,5 +585,277 @@ describe("useWorkflowStream", () => {
       stepName: "run_cmd",
       state: "denied",
     });
+  });
+
+  it("tracks submittingApproval tuple with decision kind while in flight", async () => {
+    const pendingItem = {
+      approval_id: "apr-deny-1",
+      run_id: "run-1",
+      tool_name: "shell_exec",
+      call_id: "call-deny-1",
+      step_name: "run_cmd",
+      arguments: { command: "rm -rf /tmp/x" },
+      arguments_truncated: false,
+      truncated_keys: [],
+      created_at: "2025-01-01T00:00:01Z",
+      expires_at: null,
+    };
+
+    let resolvePost!: (res: Response) => void;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/runs/run-1/approvals")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ run_id: "run-1", approvals: [pendingItem] }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/api/runs/run-1/approvals/apr-deny-1") && init?.method === "POST") {
+        return new Promise<Response>((resolve) => {
+          resolvePost = resolve;
+        });
+      }
+      return Promise.resolve(new Response("Not Found", { status: 404 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useWorkflowStream("run-1"));
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    let pendingPromise!: Promise<void>;
+    act(() => {
+      pendingPromise = result.current.decideApproval!("apr-deny-1", "denied");
+    });
+
+    expect(result.current.submittingApproval).toEqual({
+      id: "apr-deny-1",
+      decision: "denied",
+    });
+
+    await act(async () => {
+      resolvePost(
+        new Response(
+          JSON.stringify({
+            approval_id: "apr-deny-1",
+            run_id: "run-1",
+            tool_name: "shell_exec",
+            step_name: "run_cmd",
+            decision: "denied",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+      await pendingPromise;
+    });
+
+    expect(result.current.submittingApproval).toBeNull();
+    expect(result.current.resolvedApproval).toMatchObject({
+      approvalId: "apr-deny-1",
+      state: "denied",
+    });
+  });
+
+  it.each([
+    {
+      label: "HTTP 500",
+      decision: "denied" as const,
+      makeFailure: () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ detail: "backend exploded" }), {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          })
+        ),
+    },
+    {
+      label: "HTTP 403",
+      decision: "approved" as const,
+      makeFailure: () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ detail: "forbidden" }), {
+            status: 403,
+            headers: { "Content-Type": "application/json" },
+          })
+        ),
+    },
+    {
+      label: "network error",
+      decision: "denied" as const,
+      makeFailure: () => Promise.reject(new TypeError("Failed to fetch")),
+    },
+  ])(
+    "stores approvalError, fires toastFailure, and refreshes approvals on $label",
+    async ({ decision, makeFailure }) => {
+      const pendingItem = {
+        approval_id: "apr-err",
+        run_id: "run-1",
+        tool_name: "file_write",
+        call_id: "call-err",
+        step_name: "apply_patch",
+        arguments: { path: "a.py" },
+        arguments_truncated: false,
+        truncated_keys: [],
+        created_at: "2025-01-01T00:00:01Z",
+        expires_at: null,
+      };
+      let getCalls = 0;
+      const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/api/runs/run-1/approvals")) {
+          getCalls += 1;
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ run_id: "run-1", approvals: [pendingItem] }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        if (url.endsWith("/api/runs/run-1/approvals/apr-err") && init?.method === "POST") {
+          return makeFailure();
+        }
+        return Promise.resolve(new Response("Not Found", { status: 404 }));
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      const { result } = renderHook(() => useWorkflowStream("run-1"));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      const getCallsBefore = getCalls;
+      await act(async () => {
+        await result.current.decideApproval!("apr-err", decision);
+      });
+
+      expect(result.current.submittingApproval).toBeNull();
+      expect(result.current.approvalError).toMatchObject({
+        approvalId: "apr-err",
+        decision,
+      });
+      expect(result.current.approvalError?.error).toBeInstanceOf(Error);
+      expect(mockToastError).toHaveBeenCalledTimes(1);
+      expect(getCalls).toBeGreaterThan(getCallsBefore);
+      expect(result.current.pendingApprovals).toHaveLength(1);
+    }
+  );
+
+  it("clears approvalError when retrying, when approval_decision resolves it, or when runId changes", async () => {
+    const pendingItem = {
+      approval_id: "apr-clear",
+      run_id: "run-1",
+      tool_name: "file_write",
+      call_id: "call-clear",
+      step_name: "apply_patch",
+      arguments: {},
+      arguments_truncated: false,
+      truncated_keys: [],
+      created_at: "2025-01-01T00:00:01Z",
+      expires_at: null,
+    };
+
+    let postCount = 0;
+    let resolveRetry!: (res: Response) => void;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/approvals")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ run_id: "run-1", approvals: [pendingItem] }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.endsWith("/approvals/apr-clear") && init?.method === "POST") {
+        postCount += 1;
+        if (postCount === 1) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ detail: "server error" }), {
+              status: 500,
+              headers: { "Content-Type": "application/json" },
+            })
+          );
+        }
+        return new Promise<Response>((resolve) => {
+          resolveRetry = resolve;
+        });
+      }
+      return Promise.resolve(new Response("Not Found", { status: 404 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result, rerender } = renderHook(
+      ({ id }: { id: string | null }) => useWorkflowStream(id),
+      { initialProps: { id: "run-1" as string | null } }
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // 1. First failure populates approvalError
+    await act(async () => {
+      await result.current.decideApproval!("apr-clear", "denied");
+    });
+    expect(result.current.approvalError?.approvalId).toBe("apr-clear");
+
+    // 2. Starting a retry immediately clears approvalError while in flight
+    let retryPromise!: Promise<void>;
+    act(() => {
+      retryPromise = result.current.decideApproval!("apr-clear", "denied");
+    });
+    expect(result.current.approvalError).toBeNull();
+    expect(result.current.submittingApproval).toEqual({
+      id: "apr-clear",
+      decision: "denied",
+    });
+
+    // Fail the retry too so we can test resolution clearing
+    await act(async () => {
+      resolveRetry(
+        new Response(JSON.stringify({ detail: "still failing" }), {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+      await retryPromise;
+    });
+    expect(result.current.approvalError?.approvalId).toBe("apr-clear");
+
+    // 3. approval_decision event clears approvalError
+    act(() => {
+      MockWebSocket.instances[0]!.simulateMessage({
+        type: "approval_decision",
+        run_id: "run-1",
+        approval_id: "apr-clear",
+        call_id: "call-clear",
+        tool_name: "file_write",
+        agent_or_step: "apply_patch",
+        decision: "denied",
+        timestamp: "2025-01-01T00:00:05Z",
+      });
+    });
+    expect(result.current.approvalError).toBeNull();
+
+    // 4. Trigger another error, then switch runId -> approvalError clears
+    postCount = 0;
+    await act(async () => {
+      await result.current.decideApproval!("apr-clear", "approved");
+    });
+    expect(result.current.approvalError?.approvalId).toBe("apr-clear");
+
+    await act(async () => {
+      rerender({ id: "run-2" });
+      await Promise.resolve();
+    });
+    expect(result.current.approvalError).toBeNull();
+    expect(result.current.submittingApproval).toBeNull();
   });
 });
