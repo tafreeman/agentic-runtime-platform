@@ -745,3 +745,237 @@ def test_fork_helpers_preserve_defaults_and_honor_precomputed_inputs(monkeypatch
     assert rehydrated.downstream_steps == ["synthesize_report", "publish_summary"]
     assert rehydrated.changed_files == ["/tmp/a.py"]
     assert rehydrated.changed_files_notice == "[Resume notice] /tmp/a.py"
+
+
+def _write_code_review_parent_run(
+    runs_dir: Path,
+    *,
+    run_id: str = "code_review-parent01",
+    workflow_name: str = "code_review",
+    code_file: str = "def ok():\n    return 1\n",
+) -> Path:
+    steps = [
+        {
+            "step_name": "parse_code",
+            "status": "success",
+            "duration_ms": 12.0,
+            "tier": 0,
+            "model_used": None,
+            "input": {"file_path": code_file},
+            "output": {
+                "source": code_file,
+                "parsed_ast": {"language": "python", "functions": ["ok"]},
+                "code_metrics": {"lines": 2, "chars": len(code_file)},
+            },
+            "error": None,
+        },
+        {
+            "step_name": "review_code",
+            "status": "success",
+            "duration_ms": 100.0,
+            "tier": 2,
+            "model_used": "anthropic:claude-sonnet",
+            "input": {"code": code_file},
+            "output": {"review": "looks ok"},
+            "error": None,
+        },
+    ]
+    return _write_run_log(
+        runs_dir,
+        run_id=run_id,
+        workflow_name=workflow_name,
+        status="success",
+        steps=steps,
+        inputs={"code_file": code_file},
+    )
+
+
+def test_fork_rejects_outside_file_overrides_and_allows_safe_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """POST /api/runs/{run_id}/fork enforces AGENTIC_FILE_BASE_DIR on overrides."""
+    from agentic_v2.settings import get_settings
+
+    runs_dir = tmp_path / "runs"
+    base_dir = tmp_path / "allowed_repo"
+    base_dir.mkdir()
+    inside_file = base_dir / "safe.py"
+    inside_file.write_text("def inside():\n    return 42\n", encoding="utf-8")
+
+    canary_secret = "CANARY_SECRET_DO_NOT_LEAK_9911"
+    canary_file = tmp_path / "canary_secret.py"
+    canary_file.write_text(f"SECRET = {canary_secret!r}\n", encoding="utf-8")
+
+    parent_run_id = "code_review-parent01"
+    _write_code_review_parent_run(runs_dir, run_id=parent_run_id)
+    run_logger = RunLogger(runs_dir=runs_dir)
+    monkeypatch.setattr(runs_routes, "run_logger", run_logger)
+    monkeypatch.setattr(server_execution, "run_logger", run_logger)
+    monkeypatch.setattr(
+        server_execution,
+        "_get_lc_runner",
+        lambda: SimpleNamespace(get_checkpoint_history=lambda *a, **kw: []),
+    )
+
+    async def _noop_fork_and_log(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    monkeypatch.setattr(server_execution, "_fork_and_log", _noop_fork_and_log)
+
+    # 1. With AGENTIC_FILE_BASE_DIR configured to base_dir.
+    monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(base_dir))
+    get_settings.cache_clear()
+
+    with TestClient(make_configured_app()) as client:
+        # Baseline: POST /api/run rejects outside canary file with HTTP 422.
+        baseline_resp = client.post(
+            "/api/run",
+            json={
+                "workflow": "code_review",
+                "input_data": {"code_file": str(canary_file)},
+            },
+        )
+        assert baseline_resp.status_code == 422
+        assert "AGENTIC_FILE_BASE_DIR" in baseline_resp.text
+
+        # Fork with code_file override outside base_dir (native adapter).
+        for payload in (
+            {
+                "from_step": "parse_code",
+                "adapter": "native",
+                "input_overrides": {"code_file": str(canary_file)},
+            },
+            {
+                "from_step": "parse_code",
+                "adapter": "langchain",
+                "input_overrides": {"file_path": str(canary_file)},
+            },
+            {
+                "from_step": "parse_code",
+                "adapter": "native",
+                "input_overrides": {
+                    "code_file": str(base_dir / ".." / canary_file.name)
+                },
+            },
+        ):
+            fork_resp = client.post(f"/api/runs/{parent_run_id}/fork", json=payload)
+            assert fork_resp.status_code == 422, fork_resp.text
+            assert "AGENTIC_FILE_BASE_DIR" in fork_resp.json()["detail"]
+            assert canary_secret not in fork_resp.text
+            assert str(canary_file) not in fork_resp.text
+
+        # Fork with file inside AGENTIC_FILE_BASE_DIR succeeds.
+        inside_resp = client.post(
+            f"/api/runs/{parent_run_id}/fork",
+            json={
+                "from_step": "parse_code",
+                "adapter": "native",
+                "input_overrides": {"code_file": str(inside_file)},
+            },
+        )
+        assert inside_resp.status_code == 200, inside_resp.text
+        _wait_until_idle()
+
+        # Fork with inline code succeeds.
+        inline_resp = client.post(
+            f"/api/runs/{parent_run_id}/fork",
+            json={
+                "from_step": "parse_code",
+                "adapter": "native",
+                "input_overrides": {"code_file": "def ok():\n    return 2\n"},
+            },
+        )
+        assert inline_resp.status_code == 200, inline_resp.text
+        _wait_until_idle()
+
+    # Canary contents must never appear in any persisted run log.
+    for log_file in runs_dir.rglob("*.json"):
+        assert canary_secret not in log_file.read_text(encoding="utf-8")
+
+    # 2. With AGENTIC_FILE_BASE_DIR unset: fail closed on file paths, allow inline code.
+    monkeypatch.delenv("AGENTIC_FILE_BASE_DIR", raising=False)
+    get_settings.cache_clear()
+
+    with TestClient(make_configured_app()) as client:
+        for override in (
+            {"code_file": str(inside_file)},
+            {"file_path": str(inside_file)},
+        ):
+            resp = client.post(
+                f"/api/runs/{parent_run_id}/fork",
+                json={
+                    "from_step": "parse_code",
+                    "adapter": "native",
+                    "input_overrides": override,
+                },
+            )
+            assert resp.status_code == 422, resp.text
+            assert "AGENTIC_FILE_BASE_DIR" in resp.json()["detail"]
+
+        inline_resp = client.post(
+            f"/api/runs/{parent_run_id}/fork",
+            json={
+                "from_step": "parse_code",
+                "adapter": "native",
+                "input_overrides": {"code_file": "def ok():\n    return 3\n"},
+            },
+        )
+        assert inline_resp.status_code == 200, inline_resp.text
+        _wait_until_idle()
+
+
+def test_fork_rejects_parser_overrides_when_workflow_def_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Outside parser file paths are rejected even when workflow_def is None."""
+    from agentic_v2.settings import get_settings
+
+    runs_dir = tmp_path / "runs"
+    base_dir = tmp_path / "allowed_repo"
+    base_dir.mkdir()
+    canary_file = tmp_path / "secret.py"
+    canary_file.write_text("SECRET = 1\n", encoding="utf-8")
+
+    parent_run_id = "missing_wf-parent01"
+    _write_code_review_parent_run(
+        runs_dir,
+        run_id=parent_run_id,
+        workflow_name="nonexistent_workflow_for_fork_test",
+    )
+    run_logger = RunLogger(runs_dir=runs_dir)
+    monkeypatch.setattr(runs_routes, "run_logger", run_logger)
+    monkeypatch.setattr(server_execution, "run_logger", run_logger)
+    monkeypatch.setattr(
+        server_execution,
+        "_get_lc_runner",
+        lambda: SimpleNamespace(get_checkpoint_history=lambda *a, **kw: []),
+    )
+
+    async def _noop_fork_and_log(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    monkeypatch.setattr(server_execution, "_fork_and_log", _noop_fork_and_log)
+    monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(base_dir))
+    get_settings.cache_clear()
+
+    with TestClient(make_configured_app()) as client:
+        for override in (
+            {"code_file": str(canary_file)},
+            {"file_path": str(canary_file)},
+        ):
+            resp = client.post(
+                f"/api/runs/{parent_run_id}/fork",
+                json={"from_step": "parse_code", "input_overrides": override},
+            )
+            assert resp.status_code == 422, resp.text
+            assert "AGENTIC_FILE_BASE_DIR" in resp.json()["detail"]
+
+        inline_resp = client.post(
+            f"/api/runs/{parent_run_id}/fork",
+            json={
+                "from_step": "parse_code",
+                "input_overrides": {"code_file": "def ok():\n    return 1\n"},
+            },
+        )
+        assert inline_resp.status_code == 200, inline_resp.text
+        _wait_until_idle()
