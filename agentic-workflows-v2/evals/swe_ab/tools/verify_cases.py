@@ -25,8 +25,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,8 +36,7 @@ from pathlib import Path
 KIT_ROOT = Path(__file__).resolve().parent.parent
 CASES_DIR = KIT_ROOT / "dataset" / "cases"
 SCRATCH = Path(
-    "C:/Users/tandf/AppData/Local/Temp/claude/"
-    "C--Users-tandf-source-agentic-evalkit/98683646-eaf6-4196-85d4-372846e7317f/scratchpad"
+    os.environ.get("SWE_AB_SCRATCH", Path(tempfile.gettempdir()) / "swe-ab-scratch")
 )
 
 #: Where each source repo's cases are exercised. These are the same throwaway

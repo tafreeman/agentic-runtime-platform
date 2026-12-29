@@ -31,7 +31,7 @@ next eval will hit the same wall.
 You are improving agentic-runtime-platform's model discovery and cost controls.
 
 REPO
-C:/Users/tandf/source/agentic-runtime-platform
+the repository root
 
 READ FIRST
 - docs/adr/ADR-040-curated-model-registry.md   — the registry is human-curated

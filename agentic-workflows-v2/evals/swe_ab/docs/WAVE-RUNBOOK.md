@@ -40,7 +40,7 @@ updates the weights behind a tag — nothing in the kit records that yet.
 ## One wave
 
 ```bash
-cd C:/Users/tandf/source/agentic-runtime-platform/agentic-workflows-v2/evals/swe_ab
+cd agentic-workflows-v2/evals/swe_ab
 uv run --extra swe-ab python tools/run_wave.py --wave <N> --size 16 --prune-images
 ```
 

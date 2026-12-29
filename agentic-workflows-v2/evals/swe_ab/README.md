@@ -194,7 +194,7 @@ needs ~200. The interval is the result, not the point estimate.
 ## How it runs
 
 ```bash
-cd C:/Users/tandf/source/agentic-runtime-platform/agentic-workflows-v2/evals/swe_ab
+cd agentic-workflows-v2/evals/swe_ab
 
 # preflight — do not proceed unless this prints READY
 uv run python -c "import sys; sys.path.insert(0,'.'); \

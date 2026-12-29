@@ -11,7 +11,7 @@ from the originating session is needed.
 You are continuing a running A/B experiment. Everything you need is on disk.
 
 WORKING DIRECTORY
-C:/Users/tandf/source/agentic-runtime-platform/agentic-workflows-v2/evals/swe_ab
+agentic-workflows-v2/evals/swe_ab
 
 READ FIRST, IN THIS ORDER
 1. docs/TEST-SETUP.md      — requirements, preflight, isolation, current state
