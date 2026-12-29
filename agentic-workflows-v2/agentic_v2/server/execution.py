@@ -105,6 +105,7 @@ from ._stream_merge import (  # noqa: F401
     _unfinished_steps_update,
 )
 from .evaluation import score_workflow_result
+from .io_pool import run_blocking_io
 from .result_normalization import as_dict, coerce_step_status, normalize_workflow_result
 
 logger = logging.getLogger(__name__)
@@ -1074,7 +1075,8 @@ async def _run_and_evaluate(
             model_pack=model_pack,
             model_pack_source=model_pack_source,
         )
-        run_logger.for_tenant(tenant_id).log(
+        await run_blocking_io(
+            run_logger.for_tenant(tenant_id).log,
             result,
             dataset_meta=dataset_meta,
             workflow_inputs=workflow_inputs,
@@ -1414,7 +1416,8 @@ async def _resume_and_log(
         log_extra["parent_run_id"] = parent_run_id
         if resumed_from_step:
             log_extra["resumed_from_step"] = resumed_from_step
-        run_logger.for_tenant(tenant_id).log(
+        await run_blocking_io(
+            run_logger.for_tenant(tenant_id).log,
             result,
             workflow_inputs=workflow_inputs,
             extra=log_extra,
@@ -2168,7 +2171,8 @@ async def _fork_and_log(
         if rehydrated.changed_files:
             log_extra["changed_files"] = list(rehydrated.changed_files)
             log_extra["changed_files_notice"] = rehydrated.changed_files_notice
-        run_logger.for_tenant(tenant_id).log(
+        await run_blocking_io(
+            run_logger.for_tenant(tenant_id).log,
             result,
             workflow_inputs=rehydrated.merged_inputs,
             extra=log_extra,
