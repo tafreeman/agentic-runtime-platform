@@ -12,8 +12,9 @@ This module provides three backends, selectable via ``Settings.replay_store_back
   requiring Redis.  The database path defaults to an ABSOLUTE path anchored at
   the repo root (:data:`DEFAULT_SQLITE_PATH`), never the process CWD -- see
   ADR context in ``Settings.replay_sqlite_path``.  Rows older than
-  ``retention_seconds`` are purged lazily (on ``append``/``get_events``/
-  ``_initialize``) rather than via a background sweep thread.
+  ``retention_seconds`` are purged at startup (``_initialize``) and via
+  throttled sweeps during ``append`` (inside the same commit), while
+  ``get_events`` stays read-only and filters out expired rows.
 
 * **InMemoryReplayStore** -- wraps a plain ``collections.deque``; zero
   dependencies, zero durability.  Used when neither Redis nor SQLite is
@@ -90,6 +91,8 @@ _REDIS_KEY_PREFIX = "agentic:replay:"
 _DEFAULT_MAX_EVENTS: int = 500
 _DEFAULT_TTL_SECONDS: int = 14400  # 4 hours — RedisReplayStore native EXPIRE
 _DEFAULT_RETENTION_SECONDS: int = 3600  # 1 hour — grace period post-completion
+_DEFAULT_PURGE_INTERVAL_SECONDS: float = 60.0
+_DEFAULT_PURGE_WRITE_THRESHOLD: int = 250
 
 
 def _resolve_absolute_sqlite_path(db_path: str | Path) -> Path:
@@ -443,7 +446,7 @@ CREATE TABLE IF NOT EXISTS replay_events (
     created_at REAL   NOT NULL,
     PRIMARY KEY (run_id, seq)
 );
-CREATE INDEX IF NOT EXISTS idx_replay_run_id ON replay_events (run_id, seq);
+CREATE INDEX IF NOT EXISTS idx_replay_created_at ON replay_events (created_at);
 """
 
 
@@ -456,12 +459,13 @@ class SqliteReplayStore:
     depends on the process's current working directory (see
     :data:`DEFAULT_SQLITE_PATH`).
 
-    Rows older than ``retention_seconds`` are purged lazily -- on
-    ``append()``, ``get_events()``, and once at ``_initialize()`` -- rather
-    than via a background sweep thread/task.  This bounds unbounded disk
-    growth (the operational gap this store used to have relative to
-    :class:`RedisReplayStore`, which sets a native key TTL) while keeping the
-    store dependency-free of any scheduler.
+    Rows older than ``retention_seconds`` are purged once at
+    ``_initialize()`` and lazily via throttled sweeps inside ``append()``
+    transactions rather than via a background sweep thread/task, while
+    ``get_events()`` remains read-only and filters out expired rows.  This
+    bounds unbounded disk growth (the operational gap this store used to
+    have relative to :class:`RedisReplayStore`, which sets a native key
+    TTL) while keeping the store dependency-free of any scheduler.
 
     Attributes:
         db_path: Absolute filesystem path to the SQLite database file.
@@ -496,6 +500,8 @@ class SqliteReplayStore:
         # concurrent appends (parallel DAG steps) would otherwise read the
         # same MAX, collide on PRIMARY KEY (run_id, seq) and drop the event.
         self._append_lock = asyncio.Lock()
+        self._last_purge_at: float = 0.0
+        self._writes_since_purge: int = 0
 
     @classmethod
     async def connect(
@@ -549,20 +555,33 @@ class SqliteReplayStore:
             self.retention_seconds,
         )
 
+    def _should_purge(self, now: float, *, pending_writes: int) -> bool:
+        """Return whether an append at *now* should also run a TTL purge."""
+        if self.retention_seconds <= 0:
+            return False
+        interval = min(_DEFAULT_PURGE_INTERVAL_SECONDS, self.retention_seconds)
+        return (
+            pending_writes >= _DEFAULT_PURGE_WRITE_THRESHOLD
+            or (now - self._last_purge_at) >= interval
+        )
+
     async def _purge_expired(self) -> None:
         """Delete rows older than ``retention_seconds`` across all runs.
 
         Best-effort: a failure here must never prevent the store from
         otherwise functioning, so errors are logged and swallowed.
         """
-        if self.retention_seconds <= 0:
+        if self._db is None or self.retention_seconds <= 0:
             return
-        cutoff = time.time() - self.retention_seconds
+        now = time.time()
+        cutoff = now - self.retention_seconds
         try:
             await self._db.execute(
                 "DELETE FROM replay_events WHERE created_at < ?", (cutoff,)
             )
             await self._db.commit()
+            self._last_purge_at = now
+            self._writes_since_purge = 0
         except (sqlite3.Error, ValueError) as exc:
             logger.warning(
                 "SqliteReplayStore._purge_expired failed (path=%s): %s",
@@ -571,7 +590,7 @@ class SqliteReplayStore:
             )
 
     async def append(self, run_id: str, event: dict[str, Any]) -> None:
-        """Append *event*, enforce the per-run event cap, and purge stale rows.
+        """Append *event*, enforce the per-run event cap, and throttle TTL purges.
 
         Args:
             run_id: Workflow run identifier.
@@ -583,6 +602,7 @@ class SqliteReplayStore:
         async with self._append_lock:
             try:
                 serialized = json.dumps(event)
+                now = time.time()
                 # Determine next seq
                 async with self._db.execute(
                     "SELECT COALESCE(MAX(seq), -1) + 1 FROM replay_events WHERE run_id = ?",
@@ -593,36 +613,50 @@ class SqliteReplayStore:
 
                 await self._db.execute(
                     "INSERT INTO replay_events (run_id, seq, event, created_at) VALUES (?, ?, ?, ?)",
-                    (run_id, next_seq, serialized, time.time()),
+                    (run_id, next_seq, serialized, now),
                 )
 
-                # Enforce cap: delete oldest rows beyond max_events
-                await self._db.execute(
-                    """
-                    DELETE FROM replay_events
-                    WHERE run_id = ?
-                      AND seq < (
-                          SELECT seq FROM replay_events
-                          WHERE run_id = ?
-                          ORDER BY seq DESC
-                          LIMIT 1 OFFSET ?
-                      )
-                    """,
-                    (run_id, run_id, self.max_events - 1),
-                )
+                # Enforce cap only once the sequence reaches max_events
+                if next_seq >= self.max_events:
+                    await self._db.execute(
+                        """
+                        DELETE FROM replay_events
+                        WHERE run_id = ?
+                          AND seq < (
+                              SELECT seq FROM replay_events
+                              WHERE run_id = ?
+                              ORDER BY seq DESC
+                              LIMIT 1 OFFSET ?
+                          )
+                        """,
+                        (run_id, run_id, self.max_events - 1),
+                    )
+
+                next_writes = self._writes_since_purge + 1
+                should_purge = self._should_purge(now, pending_writes=next_writes)
+                if should_purge:
+                    await self._db.execute(
+                        "DELETE FROM replay_events WHERE created_at < ?",
+                        (now - self.retention_seconds,),
+                    )
+
                 await self._db.commit()
-                await self._purge_expired()
+                if should_purge:
+                    self._last_purge_at = now
+                    self._writes_since_purge = 0
+                else:
+                    self._writes_since_purge = next_writes
             except (sqlite3.Error, TypeError, ValueError) as exc:
                 logger.warning(
                     "SqliteReplayStore.append failed for run %s: %s", run_id, exc
                 )
 
     async def get_events(self, run_id: str) -> list[dict[str, Any]]:
-        """Return all events for *run_id* ordered by insertion sequence.
+        """Return all unexpired events for *run_id* ordered by insertion sequence.
 
-        Purges retention-expired rows lazily before reading, so a
-        long-lived read path also converges on the retention policy even if
-        no ``append()`` calls happen to trigger it.
+        Reads are strictly read-only (no write statements or commits); rows
+        older than ``retention_seconds`` are filtered in SQL when retention
+        is enabled.
 
         Args:
             run_id: Workflow run identifier.
@@ -633,13 +667,21 @@ class SqliteReplayStore:
         if self._db is None:
             return []
 
-        await self._purge_expired()
-
         try:
-            async with self._db.execute(
-                "SELECT event FROM replay_events WHERE run_id = ? ORDER BY seq ASC",
-                (run_id,),
-            ) as cursor:
+            if self.retention_seconds > 0:
+                cutoff = time.time() - self.retention_seconds
+                cursor_ctx = self._db.execute(
+                    "SELECT event FROM replay_events "
+                    "WHERE run_id = ? AND created_at >= ? "
+                    "ORDER BY seq ASC",
+                    (run_id, cutoff),
+                )
+            else:
+                cursor_ctx = self._db.execute(
+                    "SELECT event FROM replay_events WHERE run_id = ? ORDER BY seq ASC",
+                    (run_id,),
+                )
+            async with cursor_ctx as cursor:
                 rows = await cursor.fetchall()
             result: list[dict[str, Any]] = []
             for row in rows:
