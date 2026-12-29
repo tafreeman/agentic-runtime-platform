@@ -111,3 +111,45 @@ describe("ApprovalGate submission states and inline errors", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("ApprovalGate resolved states", () => {
+  it("renders denied state with ✕ glyph, Denied label, and polite announcement", () => {
+    render(
+      <ApprovalGate
+        toolName="shell_exec"
+        state="denied"
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+      />,
+    );
+
+    const gate = screen.getByTestId("approval-gate");
+    expect(gate).toHaveAttribute("data-state", "denied");
+    expect(within(gate).getByRole("status")).toHaveTextContent("Denied. shell_exec did not run.");
+    expect(gate).toHaveTextContent("✕ Denied");
+    expect(gate).toHaveTextContent("shell_exec did not run.");
+    const glyph = gate.querySelector('[aria-hidden="true"]');
+    expect(glyph).toHaveTextContent("✕");
+  });
+
+  it("renders timed_out state with ! glyph, Timed out label, and polite announcement", () => {
+    render(
+      <ApprovalGate
+        toolName="file_write"
+        state="timed_out"
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+      />,
+    );
+
+    const gate = screen.getByTestId("approval-gate");
+    expect(gate).toHaveAttribute("data-state", "timed_out");
+    expect(within(gate).getByRole("status")).toHaveTextContent(
+      "Timed out. file_write did not run.",
+    );
+    expect(gate).toHaveTextContent("! Timed out");
+    expect(gate).toHaveTextContent("file_write did not run.");
+    const glyph = gate.querySelector('[aria-hidden="true"]');
+    expect(glyph).toHaveTextContent("!");
+  });
+});
