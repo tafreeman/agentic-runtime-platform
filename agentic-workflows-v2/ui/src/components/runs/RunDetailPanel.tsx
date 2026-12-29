@@ -755,11 +755,6 @@ export default function RunDetailPanel({
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
-                  Start replay
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
