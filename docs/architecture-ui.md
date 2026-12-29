@@ -59,10 +59,6 @@ preference that you select with `data-theme`.
 | `/playground?model=...` | Chat test for one model |
 | `/settings?tab=...` | Settings: providers, hardware |
 
-`src/pages/PrototypeLabPage.tsx` and `src/styles/prototype-lab.css` are tracked
-as a design lab, but `App.tsx` does not route either of them and no production
-module imports them.
-
 ## Design tokens
 
 `src/styles/tokens.css` is the canonical semantic layer, and the `el-*` tokens
