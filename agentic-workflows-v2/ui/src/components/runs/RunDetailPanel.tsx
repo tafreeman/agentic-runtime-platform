@@ -455,7 +455,7 @@ export default function RunDetailPanel({
                 onClick={() =>
                   navigate(`/runs/${encodeURIComponent(forkedFromRun)}`)
                 }
-                className="focus-ring inline-flex items-center gap-1 rounded-full border border-el-divider bg-el-subtle px-2 py-0.5 text-micro text-el-secondary transition-colors hover:border-el-accent-strong hover:text-el-ink"
+                className="focus-ring inline-flex items-center gap-1 rounded-full border border-el-control-border bg-el-subtle px-2 py-0.5 text-micro text-el-secondary transition-colors hover:border-el-accent-strong hover:text-el-ink"
               >
                 <GitBranch aria-hidden="true" className="size-3 text-el-accent" />
                 <span>

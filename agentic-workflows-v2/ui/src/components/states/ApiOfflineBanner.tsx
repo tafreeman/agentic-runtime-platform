@@ -30,7 +30,7 @@ export default function ApiOfflineBanner() {
         type="button"
         onClick={() => void health.refetch()}
         disabled={health.isFetching}
-        className="focus-ring ml-auto inline-flex min-h-9 items-center rounded-md border border-el-danger/40 px-3 font-medium text-el-danger transition-colors hover:bg-el-danger/10 disabled:opacity-60"
+        className="focus-ring ml-auto inline-flex min-h-9 items-center rounded-md border border-el-danger-control-border px-3 font-medium text-el-danger transition-colors hover:bg-el-danger/10 disabled:opacity-60"
       >
         {health.isFetching ? "Checking…" : "Retry"}
       </button>

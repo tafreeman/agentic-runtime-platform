@@ -104,7 +104,7 @@ export default function RunList({ runs, isLoading }: RunListProps) {
               className={`focus-ring min-h-9 rounded-md border px-3 text-xs transition-colors ${
                 active
                   ? "border-el-ink bg-el-subtle text-el-ink"
-                  : "border-el-divider text-el-muted hover:bg-el-hover hover:text-el-ink"
+                  : "border-el-control-border text-el-muted hover:bg-el-hover hover:text-el-ink"
               }`}
             >
               {label}

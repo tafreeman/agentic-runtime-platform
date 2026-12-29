@@ -5,6 +5,8 @@ import BPill from "../components/common/BPill";
 import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
+import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
+import { ScrollableRegion } from "../components/ui/scrollable-region";
 import { Switch } from "../components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { Textarea } from "../components/ui/textarea";
@@ -98,6 +100,54 @@ describe("UI primitives — focus, motion and geometry", () => {
     expect(screen.getByRole("switch", { name: "enabled" }).className).toContain(
       "after:-inset-3",
     );
+  });
+
+  it("gives RadioGroupItem and ScrollableRegion compliant focus rings and ARIA semantics", () => {
+    render(
+      <>
+        <RadioGroup aria-label="Mode" defaultValue="a" loop>
+          <RadioGroupItem value="a">Alpha</RadioGroupItem>
+          <RadioGroupItem value="b">Beta</RadioGroupItem>
+        </RadioGroup>
+        <ScrollableRegion aria-label="Output log" className="max-h-32 overflow-auto">
+          log line
+        </ScrollableRegion>
+        <dl>
+          <dt>arg</dt>
+          <ScrollableRegion as="dd" aria-label="arg value">
+            arg body
+          </ScrollableRegion>
+        </dl>
+      </>,
+    );
+
+    const group = screen.getByRole("radiogroup", { name: "Mode" });
+    expect(group).toHaveAttribute("data-slot", "radio-group");
+
+    const alpha = screen.getByRole("radio", { name: "Alpha" });
+    const beta = screen.getByRole("radio", { name: "Beta" });
+    expect(alpha).toHaveAttribute("aria-checked", "true");
+    expect(alpha).toHaveAttribute("tabindex", "0");
+    expect(beta).toHaveAttribute("aria-checked", "false");
+    expect(beta).toHaveAttribute("tabindex", "-1");
+    expect(alpha.className).toMatch(/focus-ring/);
+    expect(alpha.className).not.toMatch(NON_COMPLIANT_FOCUS);
+
+    const outputRegion = screen.getByRole("region", { name: "Output log" });
+    expect(outputRegion.tagName).toBe("DIV");
+    expect(outputRegion).toHaveAttribute("tabindex", "0");
+    expect(outputRegion.className).toContain("focus-ring-inset");
+    expect(outputRegion.className).not.toMatch(NON_COMPLIANT_FOCUS);
+
+    const ddRegion = screen.getByRole("region", { name: "arg value" });
+    expect(ddRegion.tagName).toBe("DD");
+    expect(ddRegion).toHaveAttribute("tabindex", "0");
+    expect(ddRegion.className).toContain("focus-ring-inset");
+  });
+
+  it("requires an accessible name on ScrollableRegion at compile time", () => {
+    // @ts-expect-error ScrollableRegion must declare aria-label or aria-labelledby
+    render(<ScrollableRegion>unnamed</ScrollableRegion>);
   });
 });
 

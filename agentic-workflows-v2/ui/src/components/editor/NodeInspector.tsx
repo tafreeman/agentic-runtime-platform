@@ -277,9 +277,9 @@ export default function NodeInspector({
                   onPatch({ tools: event.target.checked ? [] : undefined })
                 }
                 disabled={readOnly}
-                aria-label="Customize tools"
               />
-              customize (off = tier defaults)
+              customize (off = tier defaults){" "}
+              <span className="sr-only">for tools</span>
             </label>
           </div>
           {explicitTools !== null && (
@@ -320,9 +320,9 @@ export default function NodeInspector({
                   })
                 }
                 disabled={readOnly}
-                aria-label="Customize observers"
               />
-              customize (off = all channels)
+              customize (off = all channels){" "}
+              <span className="sr-only">for observers</span>
             </label>
           </div>
           {explicitObservers !== null && (

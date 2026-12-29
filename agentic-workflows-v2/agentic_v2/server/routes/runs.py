@@ -44,6 +44,7 @@ except ImportError:
 from ...workflows.run_logger import RunLogger, run_record_to_workflow_result
 from .. import websocket
 from ..approval_queue import ApprovalQueue
+from ..file_validation import reject_files_outside_base
 from ..io_pool import run_blocking_io
 from ..models import (
     ApprovalDecisionRequest,
@@ -1995,6 +1996,8 @@ async def fork_run(
             merged_inputs = {**merged_inputs, **validated}
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    reject_files_outside_base(workflow_def, merged_inputs)
 
     if not validation.step_exists:
         raise HTTPException(

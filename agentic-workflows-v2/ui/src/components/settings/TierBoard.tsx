@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { Fragment, useId, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getTierSettings, putTierSettings } from "../../api/client";
@@ -110,32 +110,40 @@ function ModelChipRow({
           The dry-run result's rule stays the view's single accent mark. */}
       <button
         type="button"
-        aria-label={`Edit capabilities for ${modelId} in tier ${tier}`}
         aria-expanded={expanded}
         onClick={onToggleEditor}
         className={`flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-sm border px-2.5 py-1.5 text-left font-mono text-xs transition-colors hover:text-el-ink focus-ring ${
           isWinner
             ? "border-el-ink/70 bg-el-raised font-semibold text-el-ink"
-            : "border-el-divider bg-el-subtle text-el-secondary"
+            : "border-el-control-border bg-el-subtle text-el-secondary"
         }`}
       >
         <span className="truncate">{modelId}</span>
         {isWinner && (
-          <span className="flex-none font-sans text-micro font-medium text-el-secondary">
-            Routes here
-          </span>
-        )}
+          <>
+            {" "}
+            <span className="flex-none font-sans text-micro font-medium text-el-secondary">
+              Routes here
+            </span>
+          </>
+        )}{" "}
         <span className="ml-auto flex flex-none items-center gap-1">
           {(info?.capabilities ?? []).map((cap) => (
-            <span
-              key={cap}
-              className="rounded-sm border border-el-divider px-1.5 py-px font-sans text-micro font-medium text-el-muted"
-            >
-              {cap}
-            </span>
+            <Fragment key={cap}>
+              {" "}
+              <span className="rounded-sm border border-el-divider px-1.5 py-px font-sans text-micro font-medium text-el-muted">
+                {cap}
+              </span>
+            </Fragment>
           ))}
-          {info?.capability_overridden && <BPill tone="warn">overridden</BPill>}
+          {info?.capability_overridden && (
+            <>
+              {" "}
+              <BPill tone="warn">overridden</BPill>
+            </>
+          )}
         </span>
+        <span className="sr-only">, tier {tier}, edit capabilities</span>
       </button>
       <span className="flex flex-none gap-1">
         <Button
@@ -291,14 +299,14 @@ export default function TierBoard() {
           <div className="mb-3 text-xs font-semibold text-el-ink">Dry-run route explanation</div>
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-micro font-semibold text-el-muted">
-              Tier
-              <select aria-label="Dry run tier" value={dryTier} onChange={(event) => setDryTier(Number(event.target.value))} className={`${SELECT_CLASS} min-w-28`}>
+              Tier{" "}<span className="sr-only">(dry run)</span>
+              <select value={dryTier} onChange={(event) => setDryTier(Number(event.target.value))} className={`${SELECT_CLASS} min-w-28`}>
                 {data.tiers.map((tier) => <option key={tier.tier} value={tier.tier}>Tier {tier.tier}</option>)}
               </select>
             </label>
             <label className="text-micro font-semibold text-el-muted">
-              Required capability
-              <select aria-label="Dry run capability" value={dryCapability} onChange={(event) => setDryCapability(event.target.value)} className={`${SELECT_CLASS} min-w-48`}>
+              Required capability{" "}<span className="sr-only">(dry run)</span>
+              <select value={dryCapability} onChange={(event) => setDryCapability(event.target.value)} className={`${SELECT_CLASS} min-w-48`}>
                 <option value="">Any capability</option>
                 {data.known_capabilities.map((capability) => <option key={capability} value={capability}>{capability}</option>)}
               </select>
@@ -341,7 +349,6 @@ export default function TierBoard() {
                     type="button"
                     variant="outline"
                     size="xs"
-                    aria-label={`Reset tier ${tier.tier} to default`}
                     aria-busy={
                       (pendingAction?.kind === "reset-tier" &&
                         pendingAction.tier === tier.tier) ||
@@ -362,7 +369,8 @@ export default function TierBoard() {
                     {pendingAction?.kind === "reset-tier" &&
                     pendingAction.tier === tier.tier
                       ? "Resetting..."
-                      : "reset to default"}
+                      : "reset to default"}{" "}
+                    <span className="sr-only">for tier {tier.tier}</span>
                   </Button>
                 )}
               </div>
@@ -426,7 +434,7 @@ export default function TierBoard() {
                                     className={`${HIT_AREA} h-8 rounded-sm border px-2.5 font-mono text-micro transition-colors focus-ring ${
                                       active
                                         ? "border-el-ink/70 bg-el-subtle text-el-ink"
-                                        : "border-el-divider bg-el-surface text-el-muted hover:text-el-secondary"
+                                        : "border-el-control-border bg-el-surface text-el-muted hover:text-el-secondary"
                                     }`}
                                   >
                                     {active && <span aria-hidden="true">✓ </span>}

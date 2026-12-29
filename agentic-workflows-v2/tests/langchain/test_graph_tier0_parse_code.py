@@ -114,3 +114,69 @@ def test_long_source_is_cut_and_says_so() -> None:
     assert result["code_metrics"]["source_truncated"] is True
     assert result["source"].endswith("more characters not shown]")
     assert len(result["source"]) < MAX_SOURCE_CHARS + 100
+
+
+@pytest.mark.asyncio
+async def test_parse_code_enforces_agentic_file_base_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When AGENTIC_FILE_BASE_DIR is set, outside files are never read."""
+    from agentic_v2.engine.agent_resolver import _parse_code_step
+    from agentic_v2.engine.context import ExecutionContext
+    from agentic_v2.settings import get_settings
+
+    base = tmp_path / "repo"
+    base.mkdir()
+    inside = base / "inside.py"
+    inside.write_text("def ok():\n    return 1\n", encoding="utf-8")
+
+    outside = tmp_path / "secret.py"
+    outside.write_text("SECRET = 'top-secret'\n", encoding="utf-8")
+    symlink_escape = base / "escape.py"
+    symlink_escape.symlink_to(outside)
+
+    monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(base))
+    get_settings.cache_clear()
+
+    # Inside base_dir succeeds.
+    inside_result = parse_code(str(inside))
+    assert inside_result["source"] == "def ok():\n    return 1\n"
+    assert inside_result["parsed_ast"]["functions"] == ["ok"]
+
+    # Inline code still succeeds.
+    inline_result = parse_code("def inline_fn():\n    return 2\n")
+    assert inline_result["source"] == "def inline_fn():\n    return 2\n"
+    assert inline_result["parsed_ast"]["functions"] == ["inline_fn"]
+
+    # Outside paths (direct, traversal, symlink, missing) fail with identical
+    # non-leaking error and empty source.
+    missing_outside = tmp_path / "missing.py"
+    for candidate in (
+        outside,
+        base / ".." / "secret.py",
+        symlink_escape,
+        missing_outside,
+    ):
+        res = parse_code(str(candidate))
+        assert res["source"] == ""
+        assert (
+            res["parsed_ast"]["error"] == "File path is outside AGENTIC_FILE_BASE_DIR"
+        )
+        assert str(candidate) not in res["parsed_ast"]["error"]
+        assert "top-secret" not in str(res)
+
+    # LangChain tier0 node enforces containment.
+    lc_res = _tier0_parse_code({"inputs": {"code_file": str(outside)}})
+    lc_out = _outputs(lc_res)
+    assert lc_out["source"] == ""
+    assert lc_out["parsed_ast"]["error"] == "File path is outside AGENTIC_FILE_BASE_DIR"
+
+    # Native tier0 step enforces containment.
+    ctx = ExecutionContext()
+    await ctx.set("code_file", str(outside))
+    native_out = await _parse_code_step(ctx)
+    assert native_out["source"] == ""
+    assert (
+        native_out["parsed_ast"]["error"]
+        == "File path is outside AGENTIC_FILE_BASE_DIR"
+    )

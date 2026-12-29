@@ -23,6 +23,7 @@ import StatusBadge from "../components/common/StatusBadge";
 import Scoreline from "../components/common/Scoreline";
 import TierMark from "../components/common/TierMark";
 import { ApprovalGate } from "../components/el/ApprovalGate";
+import { ScrollableRegion } from "../components/ui/scrollable-region";
 import BTopBar from "../components/layout/BTopBar";
 import InlineError from "../components/states/InlineError";
 import NoData from "../components/states/NoData";
@@ -560,8 +561,9 @@ function ActiveStepCard({
         )}
       </div>
 
-      <div
+      <ScrollableRegion
         data-testid="active-step-output"
+        aria-label="Active step output"
         className="mt-[14px] max-h-[320px] min-h-[96px] overflow-y-auto whitespace-pre-wrap wrap-break-word rounded-md border border-el-divider-soft bg-el-canvas p-[12px_13px] font-mono text-micro leading-[1.6] text-el-secondary"
       >
         {streamingText}
@@ -570,7 +572,7 @@ function ActiveStepCard({
             ▍
           </span>
         )}
-      </div>
+      </ScrollableRegion>
     </div>
   );
 }
