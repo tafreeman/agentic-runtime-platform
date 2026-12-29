@@ -140,11 +140,11 @@ describe("DatasetsPage", () => {
 
     // Dataset rows are accessible, explicitly-typed buttons.
     const repoRow = screen.getByRole("button", {
-      name: "Select dataset Repository Dataset",
+      name: "Repository Dataset repo-1 12 samples",
     });
     expect(repoRow).toHaveAttribute("type", "button");
     expect(
-      screen.getByRole("button", { name: "Select dataset Local Dataset" })
+      screen.getByRole("button", { name: "Local Dataset local-1 4 samples" })
     ).toBeInTheDocument();
   });
 });

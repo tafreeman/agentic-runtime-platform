@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import WorkflowEditorPage from "../pages/WorkflowEditorPage";
 import type { WorkflowEditorDocument } from "../api/types";
+import { expectLabelInName } from "./a11yLabelInName";
 
 const mockUseWorkflowEditor = vi.fn();
 const mockSaveWorkflowEditor = vi.fn();
@@ -523,7 +524,9 @@ describe("WorkflowEditorPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "web_search" }));
 
     // Observers default to all channels; opt into explicit list then drop trace.
-    fireEvent.click(screen.getByLabelText("Customize observers"));
+    fireEvent.click(
+      screen.getByLabelText("customize (off = all channels) for observers"),
+    );
     fireEvent.click(screen.getByRole("button", { name: "trace" }));
 
     fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
@@ -647,5 +650,13 @@ describe("WorkflowEditorPage", () => {
     expect(screen.getByTitle("Tier 3 — capability tier").className).toContain(
       "text-el-tier-mid",
     );
+  });
+
+  it("satisfies WCAG 2.2 SC 2.5.3 Label in Name across inspector controls", async () => {
+    const { container } = renderPage();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "file_read" })).toBeInTheDocument();
+    });
+    expectLabelInName(container);
   });
 });

@@ -148,13 +148,13 @@ test.describe('settings', () => {
         timeout: 15_000,
       });
       // Each model in a tier's effective chain renders exactly one capability-
-      // editor row (aria-label "Edit capabilities for <model> in tier <n>").
+      // editor row (`<model> ..., tier <n>, edit capabilities`).
       // Reconcile the rendered row count against the summed effective chains so
       // the board can't silently drop or duplicate a routed model. Empty-safe:
       // resolves to 0 rows when every chain is empty (e.g. a bare tier 0).
       await expect(
         tierRegion.getByRole('button', {
-          name: /Edit capabilities for .+ in tier \d+/,
+          name: /, tier \d+, edit capabilities$/,
         }),
       ).toHaveCount(effectiveRows, { timeout: 15_000 });
     } else {
