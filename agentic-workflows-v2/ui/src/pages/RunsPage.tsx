@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRuns, useRunsSummary } from "../hooks/useRuns";
 import { useHotkeys } from "../hooks/useHotkeys";
+import { hasOpenOverlay, isInOverlay } from "../components/el/keyboardGuards";
 import { formatShortcutHint, useShortcutMode } from "../hooks/useShortcutMode";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import BTopBar from "../components/layout/BTopBar";
@@ -101,7 +102,10 @@ export default function RunsPage() {
     next: () => setCursor((c) => Math.min(c + 1, Math.max(0, filtered.length - 1))),
     prev: () => setCursor((c) => Math.max(c - 1, 0)),
     filter: () => inputRef.current?.focus(),
-    escape: () => setSelected(null),
+    escape: () => {
+      if (hasOpenOverlay() || isInOverlay(document.activeElement)) return;
+      setSelected(null);
+    },
   });
 
   // `↵` inspects the j/k cursor row. Bound directly (not via useHotkeys,

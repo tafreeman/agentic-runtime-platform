@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { GitBranch, Play, RotateCcw, X } from "lucide-react";
+import { ChevronDown, GitBranch, Play, RotateCcw, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRunDetail } from "../../hooks/useRuns";
@@ -40,6 +40,12 @@ import {
   YamlTabBody,
 } from "./detail/RunDetailSections";
 import { Button } from "../ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import {
   AlertDialog,
@@ -50,7 +56,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "../ui/alert-dialog";
 
 export interface RunDetailPanelProps {
@@ -106,12 +111,14 @@ export default function RunDetailPanel({
   const [selectedStep, setSelectedStep] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"spans" | "yaml">("spans");
   const [resumeSheetOpen, setResumeSheetOpen] = useState(false);
+  const [resumeTargetStep, setResumeTargetStep] = useState<string | null>(null);
   const [applyFix, setApplyFix] = useState(true);
   const [forkSheetOpen, setForkSheetOpen] = useState(false);
   const [forkFromStep, setForkFromStep] = useState<string>("");
   const [inputOverridesText, setInputOverridesText] = useState("");
   const [inputOverridesDirty, setInputOverridesDirty] = useState(false);
   const [modelOverride, setModelOverride] = useState("");
+  const [replayDialogOpen, setReplayDialogOpen] = useState(false);
   const navigate = useNavigate();
   const { setCli } = useCli();
   const { apiDown, reason: apiDownReason } = useApiAvailability();
@@ -160,7 +167,17 @@ export default function RunDetailPanel({
     enabled: Boolean(run) && !apiDown && forkSheetOpen,
     retry: false,
   });
-  const forkCheckpoints = forkDetailsQuery.data ?? checkpoints;
+  const forkCheckpointsLoading =
+    forkDetailsQuery.isLoading ||
+    (checkpointsQuery.isLoading && !forkDetailsQuery.data);
+  const forkCheckpointsError = forkDetailsQuery.isError
+    ? forkDetailsQuery.error
+    : !forkDetailsQuery.data && checkpointsQuery.isError
+      ? checkpointsQuery.error
+      : null;
+  const resolvedForkCheckpoints = forkCheckpointsError
+    ? undefined
+    : (forkDetailsQuery.data ?? checkpoints);
 
   const stepForkability = useMemo(() => {
     const map = new Map<string, StepForkabilityInfo>();
@@ -209,7 +226,7 @@ export default function RunDetailPanel({
     const add = (m?: string | null) => {
       if (m && !seen.has(m)) seen.add(m);
     };
-    for (const route of forkCheckpoints?.tier_routes ?? []) {
+    for (const route of resolvedForkCheckpoints?.tier_routes ?? []) {
       add(route.model);
       for (const fb of route.fallback_models ?? []) {
         add(fb);
@@ -219,7 +236,7 @@ export default function RunDetailPanel({
       add(step.model_used);
     }
     return Array.from(seen);
-  }, [forkCheckpoints, runSteps]);
+  }, [resolvedForkCheckpoints, runSteps]);
 
   // "Fork from <step>" — forks from live checkpoint or persisted run log on a fresh run_id.
   const fork = useMutation({
@@ -257,15 +274,26 @@ export default function RunDetailPanel({
     );
   }, [forkSheetOpen, forkFromStep, inputOverridesDirty, forkDetailsQuery.data]);
 
-  // "Re-run from <step>" — resumes from the active checkpoint and streams on /live/{run_id}.
+  // "Re-run from <step>" — resumes from the active checkpoint for the primary
+  // failed step, or forks from the clicked step when targeting another failed step.
   const resume = useMutation({
-    mutationFn: () =>
-      resumeRun(run?.run_id ?? filename, {
-        model_override:
-          applyFix && resumePlan?.suggested_model_override
-            ? resumePlan.suggested_model_override
-            : undefined,
-      }),
+    mutationFn: async (): Promise<{ run_id: string }> => {
+      const target = resumeTargetStep ?? resumePlan?.failed_step ?? failedStepName;
+      const isPrimary =
+        !target || !resumePlan?.failed_step || target === resumePlan.failed_step;
+      if (isPrimary) {
+        return resumeRun(run?.run_id ?? filename, {
+          model_override:
+            applyFix && resumePlan?.suggested_model_override
+              ? resumePlan.suggested_model_override
+              : undefined,
+        });
+      }
+      return forkRun(run?.run_id ?? filename, {
+        from_step: target,
+        use_live_checkpoint: true,
+      });
+    },
     onSuccess: (resp) => {
       setResumeSheetOpen(false);
       navigate(`/live/${encodeURIComponent(resp.run_id)}`);
@@ -385,9 +413,15 @@ export default function RunDetailPanel({
       </>
     ) : undefined;
 
-  const openResumeSheet = () => {
+  const openResumeSheet = (stepName?: string) => {
     resume.reset();
+    setResumeTargetStep(stepName ?? resumeStepLabel ?? null);
     setResumeSheetOpen(true);
+  };
+
+  const retryForkCheckpoints = () => {
+    if (checkpointsQuery.isError) void checkpointsQuery.refetch();
+    void forkDetailsQuery.refetch();
   };
 
   const openForkSheet = (stepName: string) => {
@@ -426,7 +460,44 @@ export default function RunDetailPanel({
     runSteps[0]?.step_name ??
     null;
   const activeForkStepInfo =
-    forkCheckpoints?.steps.find((s) => s.step_name === forkFromStep) ?? null;
+    resolvedForkCheckpoints?.steps.find((s) => s.step_name === forkFromStep) ??
+    null;
+
+  const activeResumeStep = resumeTargetStep ?? resumeStepLabel;
+  const isPrimaryResumeStep =
+    !activeResumeStep ||
+    !resumePlan?.failed_step ||
+    activeResumeStep === resumePlan.failed_step;
+  const targetResumeCheckpoint =
+    !isPrimaryResumeStep && activeResumeStep
+      ? (checkpoints?.steps.find((s) => s.step_name === activeResumeStep) ?? null)
+      : null;
+  const targetResumeRecord =
+    !isPrimaryResumeStep && activeResumeStep
+      ? (runSteps.find((s) => s.step_name === activeResumeStep) ?? null)
+      : null;
+  const nonPrimaryResumeReason =
+    !isPrimaryResumeStep &&
+    (targetResumeRecord?.error || targetResumeRecord?.model_used) ? (
+      <>
+        {targetResumeRecord.model_used ? (
+          <>
+            Step failed on <code>{targetResumeRecord.model_used}</code>
+            {targetResumeRecord.error ? `: ${targetResumeRecord.error}` : ""}.{" "}
+          </>
+        ) : (
+          <>Step failed: {targetResumeRecord.error}. </>
+        )}
+        Review what this re-run reuses and dispatches. Nothing runs until you confirm.
+      </>
+    ) : undefined;
+
+  const showResumePrimary = Boolean(
+    isFailedRun && resumeAvailable && resumeStepLabel
+  );
+  const replayDisabled =
+    apiDown || replay.isPending || !run.workflow_name || replayBlocked;
+  const showSecondaryMenu = Boolean(showResumePrimary || defaultForkStep);
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -527,24 +598,17 @@ export default function RunDetailPanel({
         onValueChange={(value) => setActiveTab(value as "spans" | "yaml")}
         className="min-h-0 flex-1 gap-0 overflow-hidden"
       >
-      {/* Action bar — resume + replay + spans/yaml tabs, per the design kit inspector */}
+      {/* Action bar — one primary CTA + secondary action menu + spans/yaml tabs */}
       <div className="border-b border-el-divider bg-el-canvas px-4 py-2">
         <div className="flex flex-wrap items-center gap-2">
-          {isFailedRun && resumeStepLabel ? (
+          {showResumePrimary && resumeStepLabel ? (
             <Button
               type="button"
               variant="default"
               size="sm"
-              disabled={!resumeAvailable || resume.isPending}
-              title={
-                resumeAvailable
-                  ? `Resume from ${resumeStepLabel} reusing upstream checkpoints`
-                  : (resumeDisabledReason ?? "Checking checkpoint availability…")
-              }
-              aria-describedby={
-                resumeDisabledReason ? resumeReasonId : undefined
-              }
-              onClick={openResumeSheet}
+              disabled={resume.isPending}
+              title={`Resume from ${resumeStepLabel} reusing upstream checkpoints`}
+              onClick={() => openResumeSheet(resumeStepLabel)}
               className="h-9"
             >
               <RotateCcw aria-hidden="true" />
@@ -553,11 +617,10 @@ export default function RunDetailPanel({
                 <code className="font-mono">{resumeStepLabel}</code>
               </span>
             </Button>
-          ) : null}
-          {defaultForkStep ? (
+          ) : defaultForkStep ? (
             <Button
               type="button"
-              variant="outline"
+              variant="default"
               size="sm"
               disabled={apiDown || fork.isPending}
               title={
@@ -571,48 +634,109 @@ export default function RunDetailPanel({
               <GitBranch aria-hidden="true" />
               <span>Fork from step</span>
             </Button>
-          ) : null}
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={
-                  apiDown || replay.isPending || !run.workflow_name || replayBlocked
-                }
-                title={replayTitle}
-                aria-describedby={replayDisabledReason ? replayReasonId : undefined}
-                className="h-9"
-              >
-                <Play aria-hidden="true" />
-                {replay.isPending ? "Replaying…" : "Replay with same inputs"}
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Start a new run?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This will execute {run.workflow_name} again using the captured
-                  inputs from {run.run_id}. Provider calls and usage may occur.
-                  The existing run remains unchanged.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => {
-                    // CLI equivalent: the same workflow with the captured
-                    // inputs saved to a JSON file (`agentic run --input`).
-                    setCli(`agentic run ${run.workflow_name} --input <inputs.json>`);
-                    replay.mutate();
-                  }}
+          ) : (
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              disabled={replayDisabled}
+              title={replayTitle}
+              aria-describedby={replayDisabledReason ? replayReasonId : undefined}
+              onClick={() => setReplayDialogOpen(true)}
+              className="h-9"
+            >
+              <Play aria-hidden="true" />
+              {replay.isPending ? "Replaying…" : "Replay with same inputs"}
+            </Button>
+          )}
+          {showSecondaryMenu ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 gap-1.5"
                 >
-                  Start replay
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+                  <span>More actions</span>
+                  <ChevronDown aria-hidden="true" className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-72">
+                {showResumePrimary && defaultForkStep ? (
+                  <DropdownMenuItem
+                    disabled={apiDown || fork.isPending}
+                    title={
+                      apiDown
+                        ? (apiDownReason ?? "Backend API is unavailable.")
+                        : `Fork a new run starting from ${defaultForkStep}`
+                    }
+                    onSelect={() => openForkSheet(defaultForkStep)}
+                    className="items-start gap-2.5 py-2"
+                  >
+                    <GitBranch
+                      aria-hidden="true"
+                      className="mt-0.5 size-4 text-el-secondary"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-el-ink">
+                        Fork from step
+                      </div>
+                      <div className="text-micro text-el-muted">
+                        Start a new run from any step with optional overrides.
+                      </div>
+                    </div>
+                  </DropdownMenuItem>
+                ) : null}
+                {!showResumePrimary && isFailedRun && resumeStepLabel ? (
+                  <DropdownMenuItem
+                    disabled
+                    title={resumeDisabledReason ?? "Checking checkpoint availability…"}
+                    aria-describedby={
+                      resumeDisabledReason ? resumeReasonId : undefined
+                    }
+                    className="items-start gap-2.5 py-2"
+                  >
+                    <RotateCcw
+                      aria-hidden="true"
+                      className="mt-0.5 size-4 text-el-secondary"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-el-ink">
+                        Re-run from{" "}
+                        <code className="font-mono">{resumeStepLabel}</code>
+                      </div>
+                      <div className="text-micro text-el-muted">
+                        {resumeDisabledReason ?? "Checking checkpoint availability…"}
+                      </div>
+                    </div>
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem
+                  disabled={replayDisabled}
+                  title={replayTitle}
+                  aria-describedby={
+                    replayDisabledReason ? replayReasonId : undefined
+                  }
+                  onSelect={() => setReplayDialogOpen(true)}
+                  className="items-start gap-2.5 py-2"
+                >
+                  <Play
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 text-el-secondary"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-el-ink">
+                      {replay.isPending ? "Replaying…" : "Replay with same inputs"}
+                    </div>
+                    <div className="text-micro text-el-muted">
+                      Run from step 1 using the original captured inputs.
+                    </div>
+                  </div>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
           <TabsList
             aria-label="Run detail views"
             className="ml-auto flex items-center gap-1 border-b-0"
@@ -710,7 +834,7 @@ export default function RunDetailPanel({
               onSelectStep={setSelectedStep}
               onResumeFromStep={
                 isFailedRun && resumeStepLabel
-                  ? () => openResumeSheet()
+                  ? (stepName) => openResumeSheet(stepName)
                   : undefined
               }
               resumeAvailable={resumeAvailable}
@@ -724,7 +848,7 @@ export default function RunDetailPanel({
       </TabsContent>
       </Tabs>
 
-      {isFailedRun && resumeStepLabel ? (
+      {isFailedRun && activeResumeStep ? (
         <ReRunSheet
           open={resumeSheetOpen}
           onOpenChange={(open) => {
@@ -732,10 +856,10 @@ export default function RunDetailPanel({
             if (!open) resume.reset();
           }}
           onConfirm={() => resume.mutate()}
-          fromStep={resumeStepLabel}
-          reason={resumeSheetReason}
+          fromStep={activeResumeStep}
+          reason={isPrimaryResumeStep ? resumeSheetReason : nonPrimaryResumeReason}
           fix={
-            suggestedModel
+            isPrimaryResumeStep && suggestedModel
               ? {
                   label: (
                     <>
@@ -748,21 +872,49 @@ export default function RunDetailPanel({
                 }
               : undefined
           }
-          reuses={resumePlan ? resumePlan.reused_artifacts : null}
-          dispatches={
-            resumePlan
-              ? resumePlan.downstream_steps.map((step) => ({
-                  stepName: step.step_name,
-                  tier: step.tier ?? null,
-                }))
-              : null
+          reuses={
+            isPrimaryResumeStep
+              ? resumePlan
+                ? resumePlan.reused_artifacts
+                : null
+              : targetResumeCheckpoint
+                ? targetResumeCheckpoint.reused_artifacts
+                : null
           }
-          routes={resumePlan?.tier_routes.map((route) => ({
-            tier: route.tier,
-            model:
-              applyFix && suggestedModel ? suggestedModel : route.model,
-            note: route.note ?? null,
-          }))}
+          dispatches={
+            isPrimaryResumeStep
+              ? resumePlan
+                ? resumePlan.downstream_steps.map((step) => ({
+                    stepName: step.step_name,
+                    tier: step.tier ?? null,
+                  }))
+                : null
+              : targetResumeCheckpoint
+                ? targetResumeCheckpoint.downstream_steps.map((step) => ({
+                    stepName: step.step_name,
+                    tier: step.tier ?? null,
+                  }))
+                : [
+                    {
+                      stepName: activeResumeStep,
+                      tier: targetResumeRecord?.tier ?? null,
+                    },
+                  ]
+          }
+          routes={
+            isPrimaryResumeStep
+              ? resumePlan?.tier_routes.map((route) => ({
+                  tier: route.tier,
+                  model:
+                    applyFix && suggestedModel ? suggestedModel : route.model,
+                  note: route.note ?? null,
+                }))
+              : checkpoints?.tier_routes.map((route) => ({
+                  tier: route.tier,
+                  model: route.model,
+                  note: route.note ?? null,
+                }))
+          }
           submitting={resume.isPending}
           error={
             resume.isError
@@ -784,53 +936,69 @@ export default function RunDetailPanel({
           }}
           onConfirm={() => fork.mutate()}
           fromStep={forkFromStep}
+          loadingCheckpoints={forkCheckpointsLoading}
+          checkpointsError={forkCheckpointsError}
+          onRetryCheckpoints={retryForkCheckpoints}
           sourceBadge={
-            activeForkStepInfo
-              ? {
-                  source: activeForkStepInfo.source,
-                  checkpointId: activeForkStepInfo.checkpoint_id ?? null,
-                }
-              : forkCheckpoints
-                ? { source: forkCheckpoints.default_source }
-                : { source: "run_log" }
+            forkCheckpointsError || !resolvedForkCheckpoints
+              ? undefined
+              : activeForkStepInfo
+                ? {
+                    source: activeForkStepInfo.source,
+                    checkpointId: activeForkStepInfo.checkpoint_id ?? null,
+                  }
+                : { source: resolvedForkCheckpoints.default_source }
           }
           stepOptions={
-            forkCheckpoints?.steps.map((s) => ({
-              stepName: s.step_name,
-              status: s.status,
-              forkable: s.forkable,
-              nonForkableReason: s.non_forkable_reason ?? null,
-              source: s.source,
-            })) ??
-            runSteps.map((s) => ({
-              stepName: s.step_name,
-              status: s.status,
-              forkable: true,
-            }))
+            forkCheckpointsError || !resolvedForkCheckpoints
+              ? undefined
+              : resolvedForkCheckpoints.steps.map((s) => ({
+                  stepName: s.step_name,
+                  status: s.status,
+                  forkable: s.forkable,
+                  nonForkableReason: s.non_forkable_reason ?? null,
+                  source: s.source,
+                }))
           }
           onFromStepChange={handleForkStepChange}
-          changedFiles={forkCheckpoints?.changed_files ?? []}
-          changedFilesNotice={forkCheckpoints?.changed_files_notice ?? null}
+          changedFiles={
+            forkCheckpointsError
+              ? []
+              : (resolvedForkCheckpoints?.changed_files ?? [])
+          }
+          changedFilesNotice={
+            forkCheckpointsError
+              ? null
+              : (resolvedForkCheckpoints?.changed_files_notice ?? null)
+          }
           inputOverridesText={inputOverridesText}
           onInputOverridesTextChange={handleInputOverridesChange}
           inputOverridesError={parsedInputOverrides.error}
           modelOverride={modelOverride}
           onModelOverrideChange={setModelOverride}
           modelOptions={forkModelOptions}
-          reuses={activeForkStepInfo ? activeForkStepInfo.reused_artifacts : null}
+          reuses={
+            forkCheckpointsError || !activeForkStepInfo
+              ? null
+              : activeForkStepInfo.reused_artifacts
+          }
           dispatches={
-            activeForkStepInfo
-              ? activeForkStepInfo.downstream_steps.map((step) => ({
+            forkCheckpointsError || !activeForkStepInfo
+              ? null
+              : activeForkStepInfo.downstream_steps.map((step) => ({
                   stepName: step.step_name,
                   tier: step.tier ?? null,
                 }))
-              : null
           }
-          routes={forkCheckpoints?.tier_routes.map((route) => ({
-            tier: route.tier,
-            model: modelOverride.trim() || route.model,
-            note: route.note ?? null,
-          }))}
+          routes={
+            forkCheckpointsError
+              ? undefined
+              : resolvedForkCheckpoints?.tier_routes.map((route) => ({
+                  tier: route.tier,
+                  model: modelOverride.trim() || route.model,
+                  note: route.note ?? null,
+                }))
+          }
           submitting={fork.isPending}
           error={
             fork.isError
@@ -841,6 +1009,32 @@ export default function RunDetailPanel({
           }
         />
       ) : null}
+
+      <AlertDialog open={replayDialogOpen} onOpenChange={setReplayDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Start a new run?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will execute {run.workflow_name} again using the captured
+              inputs from {run.run_id}. Provider calls and usage may occur.
+              The existing run remains unchanged.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                // CLI equivalent: the same workflow with the captured
+                // inputs saved to a JSON file (`agentic run --input`).
+                setCli(`agentic run ${run.workflow_name} --input <inputs.json>`);
+                replay.mutate();
+              }}
+            >
+              Start replay
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
