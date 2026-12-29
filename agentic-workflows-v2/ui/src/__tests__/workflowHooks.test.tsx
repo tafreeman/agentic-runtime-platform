@@ -18,6 +18,7 @@ const clientMocks = vi.hoisted(() => ({
   getWorkflowEditor: vi.fn(),
   listEvaluationDatasets: vi.fn(),
   listRuns: vi.fn(),
+  listRunsPage: vi.fn(),
   getRunDetail: vi.fn(),
   getRunsSummary: vi.fn(),
 }));
@@ -65,6 +66,11 @@ describe("workflow hooks", () => {
       eval_sets: [],
     });
     clientMocks.listRuns.mockResolvedValue([]);
+    clientMocks.listRunsPage.mockResolvedValue({
+      items: [],
+      nextCursor: null,
+      totalMatched: 0,
+    });
     clientMocks.getRunDetail.mockResolvedValue({ run_id: "run-1" });
     clientMocks.getRunsSummary.mockResolvedValue({
       total_runs: 1,
@@ -108,5 +114,50 @@ describe("workflow hooks", () => {
     expect(clientMocks.getWorkflowDAG).not.toHaveBeenCalled();
     expect(clientMocks.getWorkflowEditor).not.toHaveBeenCalled();
     expect(clientMocks.getRunDetail).not.toHaveBeenCalled();
+  });
+
+  it("paginates runs with cursor and pauses live tail past page 1 or with date filters", async () => {
+    clientMocks.listRunsPage
+      .mockResolvedValueOnce({
+        items: [{ filename: "r2.json", run_id: "r2", status: "success" }],
+        nextCursor: "cursor-1",
+        totalMatched: 2,
+      })
+      .mockResolvedValueOnce({
+        items: [{ filename: "r1.json", run_id: "r1", status: "cancelled" }],
+        nextCursor: null,
+        totalMatched: 2,
+      });
+
+    const wrapper = createWrapper();
+    const hook = renderHook(
+      () => useRuns("review_flow", { live: true, status: "cancelled" }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(hook.result.current.data).toHaveLength(1));
+    expect(hook.result.current.totalMatched).toBe(2);
+    expect(hook.result.current.hasNextPage).toBe(true);
+    expect(hook.result.current.livePaused).toBe(false);
+
+    await hook.result.current.fetchNextPage();
+
+    await waitFor(() => expect(hook.result.current.data).toHaveLength(2));
+    expect(hook.result.current.hasNextPage).toBe(false);
+    expect(hook.result.current.livePaused).toBe(true);
+    expect(clientMocks.listRunsPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        workflow: "review_flow",
+        status: "cancelled",
+        cursor: "cursor-1",
+      }),
+    );
+
+    // Date-range filter pauses live tail even on page 1.
+    const datedHook = renderHook(
+      () => useRuns(undefined, { live: true, since: "2026-05-01T00:00:00Z" }),
+      { wrapper },
+    );
+    expect(datedHook.result.current.livePaused).toBe(true);
   });
 });

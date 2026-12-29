@@ -9,6 +9,8 @@ Runs are stored as JSON files under a configurable directory (default: runs/).
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 import os
@@ -19,7 +21,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, overload
 
 from ..contracts import StepResult, StepResultRecord, StepStatus, WorkflowResult
 from ..core.tenant import (
@@ -32,6 +34,82 @@ from ..core.tenant import (
 logger = logging.getLogger(__name__)
 
 _JSON_SUFFIX = ".json"
+
+
+@dataclass(frozen=True, slots=True)
+class RunSummaryPage:
+    """Paginated slice of run summaries with cursor and total matched count."""
+
+    items: list[dict[str, Any]]
+    next_cursor: str | None
+    total_matched: int
+
+
+def _encode_run_cursor(filename: str) -> str:
+    """Encode a run filename sort key into an opaque URL-safe cursor token."""
+    return base64.urlsafe_b64encode(filename.encode("utf-8")).decode("ascii")
+
+
+def _decode_run_cursor(cursor: str) -> str:
+    """Decode an opaque cursor token back to a run filename sort key."""
+    if not cursor or not cursor.strip():
+        raise ValueError("Invalid cursor: empty value")
+    try:
+        raw = base64.urlsafe_b64decode(cursor.encode("ascii"))
+        decoded = raw.decode("utf-8")
+    except (ValueError, binascii.Error, UnicodeDecodeError) as exc:
+        raise ValueError("Invalid cursor") from exc
+    if not decoded or "/" in decoded or "\\" in decoded:
+        raise ValueError("Invalid cursor")
+    return decoded
+
+
+def _normalize_run_status(raw: str | None) -> str:
+    """Normalize persisted or queried run statuses for filtering."""
+    value = (raw or "").strip().lower()
+    if value == "canceled":
+        return StepStatus.CANCELLED.value
+    return value
+
+
+def _matches_run_status(meta_status: str | None, filter_status: str) -> bool:
+    """Return True when a run's status matches the requested filter status."""
+    target = _normalize_run_status(filter_status)
+    if not target or target == "all":
+        return True
+    actual = _normalize_run_status(meta_status)
+    if target == StepStatus.RUNNING.value:
+        return actual in {StepStatus.RUNNING.value, "in_progress"}
+    if target == StepStatus.FAILED.value:
+        return actual in {StepStatus.FAILED.value, "error"}
+    if target == StepStatus.SUCCESS.value:
+        return actual in {StepStatus.SUCCESS.value, "completed"}
+    return actual == target
+
+
+def _coerce_utc_datetime(
+    value: datetime | str | None, *, field: str
+) -> datetime | None:
+    """Coerce an optional ISO-8601 string or datetime into a UTC-aware datetime."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return (
+            value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        )
+    parsed = _parse_start_time_utc(value.strip())
+    if parsed is None:
+        raise ValueError(f"Invalid {field} timestamp: {value!r}")
+    return parsed.astimezone(UTC)
+
+
+def _matches_run_query(meta: _RunFileMetadata, query_lower: str) -> bool:
+    """Return True when *query_lower* matches workflow_name, run_id, or filename."""
+    if meta.workflow_name and query_lower in meta.workflow_name.lower():
+        return True
+    if meta.run_id and query_lower in meta.run_id.lower():
+        return True
+    return query_lower in meta.filename.lower()
 
 
 @dataclass(frozen=True, slots=True)
@@ -812,13 +890,69 @@ class RunLogger:
             matched = [p for p in matched if self._recorded_name(p) == workflow_name]
         return matched
 
+    @overload
     def list_run_summaries(
         self,
         workflow_name: str | None = None,
         limit: int = 50,
-    ) -> list[dict[str, Any]]:
-        """List recent valid run summaries backed by the process-wide metadata cache."""
+        *,
+        cursor: str | None = None,
+        status: str | None = None,
+        query: str | None = None,
+        since: datetime | str | None = None,
+        until: datetime | str | None = None,
+        return_page: Literal[False] = False,
+    ) -> list[dict[str, Any]]: ...
+
+    @overload
+    def list_run_summaries(
+        self,
+        workflow_name: str | None = None,
+        limit: int = 50,
+        *,
+        cursor: str | None = None,
+        status: str | None = None,
+        query: str | None = None,
+        since: datetime | str | None = None,
+        until: datetime | str | None = None,
+        return_page: Literal[True],
+    ) -> RunSummaryPage: ...
+
+    def list_run_summaries(
+        self,
+        workflow_name: str | None = None,
+        limit: int = 50,
+        *,
+        cursor: str | None = None,
+        status: str | None = None,
+        query: str | None = None,
+        since: datetime | str | None = None,
+        until: datetime | str | None = None,
+        return_page: bool = False,
+    ) -> list[dict[str, Any]] | RunSummaryPage:
+        """List recent valid run summaries backed by the process-wide metadata cache.
+
+        Supports keyset cursor pagination (``cursor``) and server-side filtering
+        by ``workflow_name``, ``status`` (normalizing ``"canceled"`` to
+        ``"cancelled"``), substring ``query``, and UTC ``since``/``until`` bounds.
+        When ``return_page=True``, returns a :class:`RunSummaryPage` containing
+        ``items``, ``next_cursor``, and ``total_matched``.
+        """
+        cursor_filename = _decode_run_cursor(cursor) if cursor is not None else None
+        since_utc = _coerce_utc_datetime(since, field="since")
+        until_utc = _coerce_utc_datetime(until, field="until")
+        status_filter = (
+            status.strip() if isinstance(status, str) and status.strip() else None
+        )
+        if status_filter and status_filter.lower() == "all":
+            status_filter = None
+        query_lower = (
+            query.strip().lower() if isinstance(query, str) and query.strip() else None
+        )
+
         if limit <= 0:
+            if return_page:
+                return RunSummaryPage(items=[], next_cursor=None, total_matched=0)
             return []
 
         safe_name = _sanitize_filename_segment(workflow_name) if workflow_name else None
@@ -836,11 +970,20 @@ class RunLogger:
                 seen_keys.add(path_key)
                 candidates.append((path, dir_key, path_key, entry))
 
-        candidates.sort(key=lambda item: item[0], reverse=True)
+        candidates.sort(key=lambda item: (item[0].name, str(item[0])), reverse=True)
 
         results: list[dict[str, Any]] = []
+        total_matched = 0
+        has_more = False
+        has_filters = any(
+            v is not None
+            for v in (cursor_filename, status_filter, query_lower, since_utc, until_utc)
+        )
+
         for path, dir_key, path_key, entry in candidates:
-            if len(results) >= limit:
+            # Fast path for legacy callers that only want the top `limit` items
+            # without pagination metadata or filters.
+            if not return_page and not has_filters and len(results) >= limit:
                 break
             try:
                 st = entry.stat()
@@ -856,7 +999,42 @@ class RunLogger:
                 continue
             if needs_name_confirm and meta.workflow_name != workflow_name:
                 continue
-            results.append(meta.to_summary_dict())
+            if status_filter is not None and not _matches_run_status(
+                meta.status, status_filter
+            ):
+                continue
+            if query_lower is not None and not _matches_run_query(meta, query_lower):
+                continue
+            if since_utc is not None:
+                if meta.start_time_utc is None or meta.start_time_utc < since_utc:
+                    continue
+            if until_utc is not None:
+                if meta.start_time_utc is None or meta.start_time_utc > until_utc:
+                    continue
+
+            total_matched += 1
+
+            if cursor_filename is not None and meta.filename >= cursor_filename:
+                continue
+
+            if len(results) < limit:
+                results.append(meta.to_summary_dict())
+            else:
+                has_more = True
+                if not return_page:
+                    break
+
+        if return_page:
+            next_cursor = (
+                _encode_run_cursor(results[-1]["filename"])
+                if has_more and results
+                else None
+            )
+            return RunSummaryPage(
+                items=results,
+                next_cursor=next_cursor,
+                total_matched=total_matched,
+            )
         return results
 
     def _recorded_name(self, path: Path) -> str | None:
