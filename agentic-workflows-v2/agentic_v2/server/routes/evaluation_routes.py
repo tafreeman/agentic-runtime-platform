@@ -22,7 +22,7 @@ Provides:
 from __future__ import annotations
 
 import asyncio
-import inspect
+import inspect as inspect
 import logging
 from typing import Annotated, Any, Final
 from urllib.parse import quote, urlencode
@@ -51,6 +51,7 @@ from ..models import (
     DatasetSampleSummary,
     ListEvaluationDatasetsResponse,
 )
+from ..result_normalization import _call_with_supported_kwargs
 
 # LangChain imports — optional.
 try:
@@ -65,27 +66,6 @@ router = APIRouter(tags=["evaluation"])
 
 _FILTER_MAX_CONCURRENCY: Final[int] = 4
 _REPOSITORY_FILTER_TIMEOUT_SECONDS: Final[float] = 5.0
-
-
-def _call_with_supported_kwargs(func: Any, /, *args: Any, **kwargs: Any) -> Any:
-    """Call a tenant-aware helper without breaking older test doubles."""
-    if not kwargs:
-        return func(*args)
-    try:
-        signature = inspect.signature(func)
-    except (TypeError, ValueError):
-        return func(*args, **kwargs)
-
-    if any(
-        parameter.kind is inspect.Parameter.VAR_KEYWORD
-        for parameter in signature.parameters.values()
-    ):
-        return func(*args, **kwargs)
-
-    supported_kwargs = {
-        key: value for key, value in kwargs.items() if key in signature.parameters
-    }
-    return func(*args, **supported_kwargs)
 
 
 def _encode_dataset_path(dataset_source: str, dataset_id: str) -> str:

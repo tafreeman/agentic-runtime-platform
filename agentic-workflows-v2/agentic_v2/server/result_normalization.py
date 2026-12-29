@@ -51,6 +51,7 @@ from ..contracts.result_conversion import (
     extract_tokens as extract_tokens,
 )
 from ..contracts.result_conversion import workflow_status
+from ..scoring.dataset_matching import _is_empty_value as is_effectively_empty
 from ..workflows.run_logger import RunLogger
 from .evaluation import (
     adapt_sample_to_workflow_inputs,
@@ -88,24 +89,6 @@ def _call_with_supported_kwargs(func: Any, /, *args: Any, **kwargs: Any) -> Any:
         key: value for key, value in kwargs.items() if key in signature.parameters
     }
     return func(*args, **supported_kwargs)
-
-
-def is_effectively_empty(value: Any) -> bool:
-    """Check whether a value is effectively empty (None, blank, or empty collection).
-
-    Args:
-        value: The value to test.
-
-    Returns:
-        True if the value is considered empty.
-    """
-    if value is None:
-        return True
-    if isinstance(value, str):
-        return value.strip() == ""
-    if isinstance(value, (list, dict, tuple, set)):
-        return len(value) == 0
-    return False
 
 
 def merge_dataset_and_request_inputs(
