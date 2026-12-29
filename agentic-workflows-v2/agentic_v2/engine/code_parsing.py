@@ -13,6 +13,9 @@ import re
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
+from ..settings import get_settings
+from ..utils.path_safety import is_within_base
+
 logger = logging.getLogger(__name__)
 
 # Source longer than this is cut, and the cut is marked in the text, so one
@@ -67,11 +70,26 @@ def file_path_in(code_file: str) -> str | None:
     return None
 
 
+def _configured_file_base_dir() -> str | None:
+    """Return the configured ``AGENTIC_FILE_BASE_DIR``, or ``None`` if unset."""
+    return (
+        os.environ.get("AGENTIC_FILE_BASE_DIR") or get_settings().agentic_file_base_dir
+    )
+
+
 def _read_source(code_file: str) -> tuple[str, str | None]:
     """Return ``(source, error)`` for a file path or inline code."""
     path = file_path_in(code_file)
     if path is None:
         return code_file, None
+    base_dir = _configured_file_base_dir()
+    if base_dir:
+        try:
+            within = is_within_base(path, base_dir)
+        except ValueError:
+            within = False
+        if not within:
+            return "", "File path is outside AGENTIC_FILE_BASE_DIR"
     # os.path.exists, not Path.exists: a path longer than a file name makes
     # stat() raise ENAMETOOLONG, which only the former maps to False.
     if not os.path.exists(path):
