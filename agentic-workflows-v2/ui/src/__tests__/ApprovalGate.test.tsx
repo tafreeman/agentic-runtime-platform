@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ApprovalGate } from "../components/el/ApprovalGate";
 
@@ -38,5 +38,76 @@ describe("ApprovalGate ArgumentsList accessibility", () => {
     // Preserves <dt> pairing alongside each <dd>.
     const terms = list.querySelectorAll("dt");
     expect(Array.from(terms).map((el) => el.textContent)).toEqual(["path", "content"]);
+  });
+});
+
+describe("ApprovalGate submission states and inline errors", () => {
+  it("renders denying state with Denying… on deny button, approveLabel intact, both disabled, and polite announcement", () => {
+    render(
+      <ApprovalGate
+        toolName="shell_exec"
+        state="denying"
+        approveLabel="Review and approve"
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+      />,
+    );
+
+    const gate = screen.getByTestId("approval-gate");
+    expect(gate).toHaveAttribute("data-state", "denying");
+    expect(within(gate).getByRole("status")).toHaveTextContent("Denying shell_exec");
+
+    const denyBtn = within(gate).getByTestId("approval-deny-btn");
+    const approveBtn = within(gate).getByTestId("approval-approve-btn");
+    expect(denyBtn).toBeDisabled();
+    expect(denyBtn).toHaveTextContent("Denying…");
+    expect(approveBtn).toBeDisabled();
+    expect(approveBtn).toHaveTextContent("Review and approve");
+  });
+
+  it("renders approving state with Approving… on approve button, Deny intact, both disabled, and polite announcement", () => {
+    render(
+      <ApprovalGate
+        toolName="file_write"
+        state="approving"
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+      />,
+    );
+
+    const gate = screen.getByTestId("approval-gate");
+    expect(gate).toHaveAttribute("data-state", "approving");
+    expect(within(gate).getByRole("status")).toHaveTextContent("Approving file_write");
+
+    const denyBtn = within(gate).getByTestId("approval-deny-btn");
+    const approveBtn = within(gate).getByTestId("approval-approve-btn");
+    expect(denyBtn).toBeDisabled();
+    expect(denyBtn).toHaveTextContent("Deny");
+    expect(approveBtn).toBeDisabled();
+    expect(approveBtn).toHaveTextContent("Approving…");
+  });
+
+  it("renders InlineError inside the card with a working Retry button when error is present", () => {
+    const onRetry = vi.fn();
+    render(
+      <ApprovalGate
+        toolName="file_write"
+        state="waiting"
+        error={new Error("API 500: internal error")}
+        errorMessage="Couldn't deny tool call."
+        onRetry={onRetry}
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+      />,
+    );
+
+    const gate = screen.getByTestId("approval-gate");
+    const errBanner = within(gate).getByTestId("approval-error");
+    expect(errBanner).toHaveAttribute("role", "alert");
+    expect(errBanner).toHaveTextContent("Couldn't deny tool call.");
+    expect(errBanner).toHaveTextContent(/internal error/i);
+
+    fireEvent.click(within(errBanner).getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
