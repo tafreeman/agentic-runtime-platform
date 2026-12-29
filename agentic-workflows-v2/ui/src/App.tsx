@@ -100,6 +100,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/workflows" element={<WorkflowsPage />} />
+          <Route path="/workflows/new" element={<WorkflowsPage defaultCreateOpen />} />
           {workflowBuilderEnabled && (
             <Route path="/workflows/:name/edit" element={<WorkflowEditorPage />} />
           )}

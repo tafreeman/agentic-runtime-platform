@@ -5,11 +5,15 @@ import WorkflowsPage from "../pages/WorkflowsPage";
 import { setShortcutMode } from "../hooks/useShortcutMode";
 
 const mockUseWorkflows = vi.fn();
+const mockUseWorkflowTemplates = vi.fn();
+const mockUseCreateWorkflow = vi.fn();
 const mockUseRuns = vi.fn();
 const mockBuilderFlag = vi.fn();
 
 vi.mock("../hooks/useWorkflows", () => ({
   useWorkflows: () => mockUseWorkflows(),
+  useWorkflowTemplates: () => mockUseWorkflowTemplates(),
+  useCreateWorkflow: () => mockUseCreateWorkflow(),
 }));
 
 vi.mock("../hooks/useRuns", () => ({
@@ -24,6 +28,29 @@ describe("WorkflowsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseRuns.mockReturnValue({ data: [], isLoading: false });
+    mockUseWorkflowTemplates.mockReturnValue({
+      data: [
+        {
+          id: "deterministic-starter",
+          name: "Deterministic Starter",
+          category: "No-LLM",
+          description: "Process text and count characters with zero LLM calls.",
+          step_count: 2,
+          requires_llm: false,
+          document: {
+            name: "deterministic_starter",
+            steps: [{ name: "step1", agent: "tier0_process" }],
+          },
+          yaml_text: "name: deterministic_starter\nsteps:\n  - name: step1\n",
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    });
+    mockUseCreateWorkflow.mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    });
     mockBuilderFlag.mockReturnValue(true);
   });
 
@@ -86,7 +113,7 @@ describe("WorkflowsPage", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
-  it("shows an empty catalog state when no workflows exist", () => {
+  it("shows an empty catalog state with New workflow and Browse templates actions", () => {
     mockUseWorkflows.mockReturnValue({
       data: [],
       isLoading: false,
@@ -100,6 +127,28 @@ describe("WorkflowsPage", () => {
     );
 
     expect(screen.getByText(/no workflow definitions found/i)).toBeInTheDocument();
+    expect(screen.getByTestId("empty-new-workflow-button")).toBeInTheDocument();
+    expect(screen.getByTestId("empty-browse-templates-button")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("empty-browse-templates-button"));
+    expect(screen.getByTestId("create-workflow-dialog")).toBeInTheDocument();
+  });
+
+  it("shows a New workflow button in the header and opens the template gallery", () => {
+    mockUseWorkflows.mockReturnValue({
+      data: ["code_review"],
+      isLoading: false,
+    });
+
+    render(
+      <MemoryRouter>
+        <WorkflowsPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByTestId("new-workflow-button"));
+    expect(screen.getByTestId("create-workflow-dialog")).toBeInTheDocument();
+    expect(screen.getByText("Create a workflow")).toBeInTheDocument();
   });
 
   it("filters workflows by search query", () => {

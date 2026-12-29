@@ -1,12 +1,14 @@
 import { useMemo, useRef, useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { ChevronRight, Pencil, Search } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ChevronRight, LayoutTemplate, Pencil, Plus, Search } from "lucide-react";
 import { useWorkflows } from "../hooks/useWorkflows";
 import { useRuns } from "../hooks/useRuns";
 import BTopBar from "../components/layout/BTopBar";
 import StatusBadge from "../components/common/StatusBadge";
 import InlineError from "../components/states/InlineError";
 import NoData from "../components/states/NoData";
+import { Button } from "../components/ui/button";
+import CreateWorkflowDialog from "../components/workflows/CreateWorkflowDialog";
 import { isWorkflowBuilderEnabled } from "../config/featureFlags";
 import { describeApiError, formatApiError } from "../lib/apiErrors";
 import type { RunSummary } from "../api/types";
@@ -22,10 +24,19 @@ function latestRunFor(runs: RunSummary[] | undefined, name: string) {
   return runs.find((r) => r.workflow_name === name) ?? null;
 }
 
-export default function WorkflowsPage() {
+interface WorkflowsPageProps {
+  defaultCreateOpen?: boolean;
+}
+
+export default function WorkflowsPage({
+  defaultCreateOpen = false,
+}: Readonly<WorkflowsPageProps> = {}) {
   const { data: workflows, isLoading, isError, error, refetch } = useWorkflows();
   const { data: runs } = useRuns();
   const workflowBuilderEnabled = isWorkflowBuilderEnabled();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [createOpen, setCreateOpen] = useState(defaultCreateOpen);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const [shortcutMode] = useShortcutMode();
@@ -34,6 +45,19 @@ export default function WorkflowsPage() {
   // A failed refetch keeps the last good catalog; only an empty-handed
   // failure replaces the list.
   const showLoadError = loadFailure != null && !workflows;
+
+  useEffect(() => {
+    if (defaultCreateOpen) {
+      setCreateOpen(true);
+    }
+  }, [defaultCreateOpen]);
+
+  const handleCloseCreate = () => {
+    setCreateOpen(false);
+    if (location.pathname === "/workflows/new") {
+      navigate("/workflows");
+    }
+  };
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -65,22 +89,33 @@ export default function WorkflowsPage() {
         <div className="mx-auto max-w-3xl space-y-5 p-6">
           {/* Header — editorial serif title + one plain scope line (the count
               lives here once; no second hero numeral). */}
-          <div>
-            <h1 className="font-display text-[30px] font-semibold leading-none tracking-[-0.8px] text-el-ink">
-              Workflows
-            </h1>
-            <p className="mt-2 text-xs text-el-muted">
-              <span className="tabular-nums">{definitionCount ?? <NoData />}</span>{" "}
-              definitions · open one to preview its graph and run it
-              {filterHint && (
-                <>
-                  {" "}· filter with{" "}
-                  <kbd className="rounded-sm border border-el-divider px-1 font-mono text-micro text-el-ink">
-                    {filterHint}
-                  </kbd>
-                </>
-              )}
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h1 className="font-display text-[30px] font-semibold leading-none tracking-[-0.8px] text-el-ink">
+                Workflows
+              </h1>
+              <p className="mt-2 text-xs text-el-muted">
+                <span className="tabular-nums">{definitionCount ?? <NoData />}</span>{" "}
+                definitions · open one to preview its graph and run it
+                {filterHint && (
+                  <>
+                    {" "}· filter with{" "}
+                    <kbd className="rounded-sm border border-el-divider px-1 font-mono text-micro text-el-ink">
+                      {filterHint}
+                    </kbd>
+                  </>
+                )}
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              data-testid="new-workflow-button"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus aria-hidden="true" className="size-3.5" />
+              New workflow
+            </Button>
           </div>
 
           {/* Search — the wrapper draws a full-strength focus-within ring (the
@@ -138,9 +173,34 @@ export default function WorkflowsPage() {
             !isLoading &&
             definitionCount === 0 &&
             !query && (
-              <div className="rounded-lg border border-dashed border-el-divider py-12 text-center text-xs text-el-muted">
-                No workflow definitions found — add a workflow YAML
-                definition, then reload this page
+              <div className="rounded-lg border border-dashed border-el-divider px-6 py-12 text-center">
+                <p className="text-sm font-medium text-el-ink">
+                  No workflow definitions found
+                </p>
+                <p className="mt-1 text-xs text-el-muted">
+                  Start from a curated starter template or a minimal YAML skeleton.
+                </p>
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                  <Button
+                    type="button"
+                    size="sm"
+                    data-testid="empty-new-workflow-button"
+                    onClick={() => setCreateOpen(true)}
+                  >
+                    <Plus aria-hidden="true" className="size-3.5" />
+                    New workflow
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-testid="empty-browse-templates-button"
+                    onClick={() => setCreateOpen(true)}
+                  >
+                    <LayoutTemplate aria-hidden="true" className="size-3.5" />
+                    Browse templates
+                  </Button>
+                </div>
               </div>
             )}
 
@@ -207,6 +267,10 @@ export default function WorkflowsPage() {
           )}
         </div>
       </div>
+
+      {createOpen && (
+        <CreateWorkflowDialog open={createOpen} onClose={handleCloseCreate} />
+      )}
     </div>
   );
 }
