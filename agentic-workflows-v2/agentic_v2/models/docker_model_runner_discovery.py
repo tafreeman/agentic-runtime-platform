@@ -29,14 +29,12 @@ drift degrades to "no models found" rather than raising.
 
 from __future__ import annotations
 
-import logging
-import os
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
-logger = logging.getLogger(__name__)
+from ._local_http_discovery import iter_model_entries, probe_json, resolve_base_url
 
 DEFAULT_BASE_URL = "http://localhost:12434"
 ENV_BASE_URL = "DOCKER_MODEL_RUNNER_BASE_URL"
@@ -44,6 +42,7 @@ ENV_BASE_URL = "DOCKER_MODEL_RUNNER_BASE_URL"
 _MODELS_PATH = "/engines/v1/models"
 _TIMEOUT_SECONDS = 5.0
 _MODEL_PREFIX = "docker-model-runner:"
+_ID_KEYS = ("id", "name")
 
 
 @dataclass(frozen=True)
@@ -58,41 +57,13 @@ class DockerModelRunnerInfo:
         return {"id": self.id, "name": self.name}
 
 
-def _get_json(url: str) -> dict[str, Any] | None:
-    """GET ``url`` and return a parsed JSON object, or ``None`` on any failure."""
-    try:
-        response = httpx.get(url, timeout=_TIMEOUT_SECONDS)
-        response.raise_for_status()
-        data = response.json()
-    except Exception as exc:
-        logger.debug("Docker Model Runner probe failed for %s: %s", url, exc)
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def _base_url() -> str:
-    return os.environ.get(ENV_BASE_URL, DEFAULT_BASE_URL).rstrip("/")
-
-
 def _parse_models(data: dict[str, Any]) -> list[DockerModelRunnerInfo]:
-    entries = data.get("data") or data.get("models") or []
-    if not isinstance(entries, list):
-        return []
-
-    discovered: list[DockerModelRunnerInfo] = []
-    seen: set[str] = set()
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        name = entry.get("id") or entry.get("name")
-        if not isinstance(name, str) or not name:
-            continue
-        model_id = name if name.startswith(_MODEL_PREFIX) else f"{_MODEL_PREFIX}{name}"
-        if model_id in seen:
-            continue
-        seen.add(model_id)
-        discovered.append(DockerModelRunnerInfo(id=model_id, name=name))
-    return discovered
+    return [
+        DockerModelRunnerInfo(id=model_id, name=name)
+        for model_id, name, _entry in iter_model_entries(
+            data, prefix=_MODEL_PREFIX, id_keys=_ID_KEYS
+        )
+    ]
 
 
 def discover_docker_model_runner_models() -> list[DockerModelRunnerInfo]:
@@ -103,7 +74,13 @@ def discover_docker_model_runner_models() -> list[DockerModelRunnerInfo]:
     listed model is not proven to load -- see the module docstring.
     Never raises.
     """
-    data = _get_json(f"{_base_url()}{_MODELS_PATH}")
+    url = f"{resolve_base_url(ENV_BASE_URL, DEFAULT_BASE_URL)}{_MODELS_PATH}"
+    data = probe_json(
+        url,
+        provider_label="Docker Model Runner",
+        timeout=_TIMEOUT_SECONDS,
+        http_get=httpx.get,
+    )
     if not data:
         return []
     return _parse_models(data)
