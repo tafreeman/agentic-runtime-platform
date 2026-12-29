@@ -12,6 +12,8 @@ Provides:
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 import json
 import logging
 import os
@@ -41,7 +43,11 @@ try:
     _LANGCHAIN_AVAILABLE = True
 except ImportError:
     _LANGCHAIN_AVAILABLE = False
-from ...workflows.run_logger import RunLogger, run_record_to_workflow_result
+from ...workflows.run_logger import (
+    RunLogger,
+    RunSummaryPage,
+    run_record_to_workflow_result,
+)
 from .. import websocket
 from ..approval_queue import ApprovalQueue
 from ..file_validation import reject_files_outside_base
@@ -79,6 +85,121 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["workflows"])
 run_logger = RunLogger()
 _MAX_RUNS_LIMIT = 500
+_MAX_EXPORT_ROWS = 5_000
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_RUN_LIST_CSV_COLUMNS = (
+    "run_id",
+    "filename",
+    "workflow_name",
+    "status",
+    "success_rate",
+    "total_duration_ms",
+    "step_count",
+    "failed_step_count",
+    "start_time",
+    "end_time",
+    "evaluation_score",
+    "evaluation_grade",
+)
+_RUN_STEP_CSV_COLUMNS = (
+    "run_id",
+    "workflow_name",
+    "step_name",
+    "status",
+    "duration_ms",
+    "tokens_used",
+    "model_used",
+    "tier",
+    "error",
+)
+
+
+def _escape_csv_cell(value: Any) -> str:
+    """Format a CSV cell value and neutralize spreadsheet formula prefixes."""
+    if value is None:
+        return ""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    text = str(value)
+    if text.startswith(_CSV_FORMULA_PREFIXES):
+        return f"'{text}"
+    return text
+
+
+def _sanitize_download_stem(raw: str) -> str:
+    """Sanitize a filename stem for safe inclusion in Content-Disposition."""
+    stem = Path(raw).stem
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-")
+    return cleaned or "run"
+
+
+def _render_runs_csv(items: list[dict[str, Any]]) -> str:
+    """Serialize run summaries into a formula-safe CSV document."""
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(_RUN_LIST_CSV_COLUMNS)
+    for item in items:
+        writer.writerow(
+            [_escape_csv_cell(item.get(col)) for col in _RUN_LIST_CSV_COLUMNS]
+        )
+    return buf.getvalue()
+
+
+def _render_run_steps_csv(run_data: dict[str, Any]) -> str:
+    """Serialize a single run's steps into a formula-safe CSV table."""
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(_RUN_STEP_CSV_COLUMNS)
+    run_id = run_data.get("run_id")
+    workflow_name = run_data.get("workflow_name")
+    raw_steps = run_data.get("steps")
+    steps = raw_steps if isinstance(raw_steps, list) else []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        writer.writerow(
+            [
+                _escape_csv_cell(run_id),
+                _escape_csv_cell(workflow_name),
+                _escape_csv_cell(step.get("step_name")),
+                _escape_csv_cell(step.get("status")),
+                _escape_csv_cell(step.get("duration_ms")),
+                _escape_csv_cell(step.get("tokens_used")),
+                _escape_csv_cell(step.get("model_used")),
+                _escape_csv_cell(step.get("tier")),
+                _escape_csv_cell(step.get("error")),
+            ]
+        )
+    return buf.getvalue()
+
+
+async def _query_run_summaries_page(
+    tenant: TenantContext,
+    *,
+    workflow: str | None = None,
+    limit: int = 50,
+    cursor: str | None = None,
+    status: str | None = None,
+    query: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> RunSummaryPage:
+    """Execute a paginated/filtered run summary query on the blocking I/O pool."""
+    tenant_logger = _tenant_run_logger(tenant)
+    try:
+        return await run_blocking_io(
+            tenant_logger.list_run_summaries,
+            workflow_name=workflow,
+            limit=limit,
+            cursor=cursor,
+            status=status,
+            query=query,
+            since=since,
+            until=until,
+            return_page=True,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def _tenant_run_logger(tenant: TenantContext) -> RunLogger:
@@ -112,31 +233,122 @@ async def _resolve_and_load_run(
 @router.get("/runs", response_model=list[RunSummaryModel])
 async def list_runs(
     request: Request,
+    response: Response,
     workflow: str | None = None,
     limit: Annotated[int, Query(ge=1, le=_MAX_RUNS_LIMIT)] = 50,
+    cursor: str | None = None,
+    status: str | None = None,
+    q: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
     *,
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> list[dict[str, Any]]:
-    """List past workflow runs with summary data."""
-    tenant_logger = _tenant_run_logger(tenant)
-    results = await run_blocking_io(
-        tenant_logger.list_run_summaries, workflow_name=workflow, limit=limit
+    """List past workflow runs with cursor pagination and server-side filters."""
+    page = await _query_run_summaries_page(
+        tenant,
+        workflow=workflow,
+        limit=limit,
+        cursor=cursor,
+        status=status,
+        query=q,
+        since=since,
+        until=until,
     )
+    response.headers["X-Total-Matched"] = str(page.total_matched)
+    if page.next_cursor is not None:
+        response.headers["X-Next-Cursor"] = page.next_cursor
+
+    results = page.items
     run_ids = [
         item["run_id"] for item in results if isinstance(item.get("run_id"), str)
     ]
+    audit_meta: dict[str, Any] = {
+        "count": len(results),
+        "run_ids": run_ids,
+        "limit": limit,
+        "workflow": workflow,
+    }
+    if status is not None:
+        audit_meta["status"] = status
+    if q is not None:
+        audit_meta["q"] = q
+    if since is not None:
+        audit_meta["since"] = since
+    if until is not None:
+        audit_meta["until"] = until
+    if cursor is not None:
+        audit_meta["cursor"] = cursor
     await _audit_data_accessed(
         request,
         tenant,
         "run.list",
-        metadata={
-            "count": len(results),
-            "run_ids": run_ids,
-            "limit": limit,
-            "workflow": workflow,
-        },
+        metadata=audit_meta,
     )
     return results
+
+
+@router.get("/runs/export", response_model=None)
+async def export_runs(
+    request: Request,
+    export_format: Annotated[Literal["json", "csv"], Query(alias="format")] = "json",
+    workflow: str | None = None,
+    status: str | None = None,
+    q: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+    *,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> Response:
+    """Export filtered workflow run summaries as JSON or CSV."""
+    page = await _query_run_summaries_page(
+        tenant,
+        workflow=workflow,
+        limit=_MAX_EXPORT_ROWS,
+        status=status,
+        query=q,
+        since=since,
+        until=until,
+    )
+    truncated = page.total_matched > _MAX_EXPORT_ROWS
+
+    await _audit_data_accessed(
+        request,
+        tenant,
+        "run.export",
+        metadata={
+            "format": export_format,
+            "count": len(page.items),
+            "total_matched": page.total_matched,
+            "truncated": truncated,
+            "workflow": workflow,
+            "status": status,
+            "q": q,
+            "since": since,
+            "until": until,
+        },
+    )
+
+    headers = {
+        "X-Total-Matched": str(page.total_matched),
+        "X-Export-Truncated": "true" if truncated else "false",
+    }
+    if export_format == "csv":
+        body = _render_runs_csv(page.items)
+        headers["Content-Disposition"] = 'attachment; filename="runs-export.csv"'
+        return Response(
+            content=body,
+            media_type="text/csv; charset=utf-8",
+            headers=headers,
+        )
+
+    body = json.dumps(page.items, indent=2)
+    headers["Content-Disposition"] = 'attachment; filename="runs-export.json"'
+    return Response(
+        content=body,
+        media_type="application/json; charset=utf-8",
+        headers=headers,
+    )
 
 
 @router.get("/runs/summary", response_model=RunsSummaryResponse)
@@ -282,6 +494,52 @@ async def get_run(
     await run_blocking_io(_infer_missing_models, run_data, filename)
 
     return run_data
+
+
+@router.get(
+    "/runs/{filename}/export",
+    response_model=None,
+    responses={404: {"description": "Run not found"}},
+)
+async def export_run_trace(
+    request: Request,
+    filename: str,
+    export_format: Annotated[Literal["json", "csv"], Query(alias="format")] = "json",
+    *,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> Response:
+    """Download a single run trace as JSON (full record) or CSV (per-step table)."""
+    _, run_data = await _resolve_and_load_run(filename, tenant)
+    run_id = run_data.get("run_id") if isinstance(run_data.get("run_id"), str) else None
+    await _audit_data_accessed(
+        request,
+        tenant,
+        "run.trace_export",
+        run_id=run_id,
+        metadata={"format": export_format, "filename": filename},
+    )
+
+    steps = run_data.get("steps")
+    if isinstance(steps, list):
+        run_data["steps"] = _revalidate_steps(steps, filename)
+
+    await run_blocking_io(_infer_missing_models, run_data, filename)
+
+    stem = _sanitize_download_stem(run_id or filename)
+    if export_format == "csv":
+        body = _render_run_steps_csv(run_data)
+        return Response(
+            content=body,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{stem}-steps.csv"'},
+        )
+
+    body = json.dumps(run_data, indent=2)
+    return Response(
+        content=body,
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{stem}.json"'},
+    )
 
 
 @router.get(

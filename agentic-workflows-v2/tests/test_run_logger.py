@@ -848,3 +848,143 @@ class TestRunLoggerMetadataCache:
             results = list(pool.map(_worker, range(32)))
 
         assert all(results)
+
+    def test_list_run_summaries_cursor_pagination_over_50_runs(self, tmp_path):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+        for idx in range(120):
+            ts = f"20260501T{idx // 60:02d}{idx % 60:02d}00Z"
+            payload = {
+                "run_id": f"run-{idx:03d}",
+                "workflow_name": "code_review",
+                "status": "success",
+                "start_time": f"2026-05-01T{idx // 60:02d}:{idx % 60:02d}:00+00:00",
+                "steps": [],
+            }
+            (tmp_path / f"{ts}_code_review_run-{idx:03d}_success.json").write_text(
+                json.dumps(payload), encoding="utf-8"
+            )
+
+        page1 = rl.list_run_summaries(limit=50, return_page=True)
+        assert page1.total_matched == 120
+        assert len(page1.items) == 50
+        assert page1.next_cursor is not None
+
+        page2 = rl.list_run_summaries(
+            limit=50, cursor=page1.next_cursor, return_page=True
+        )
+        assert page2.total_matched == 120
+        assert len(page2.items) == 50
+        assert page2.next_cursor is not None
+
+        page3 = rl.list_run_summaries(
+            limit=50, cursor=page2.next_cursor, return_page=True
+        )
+        assert page3.total_matched == 120
+        assert len(page3.items) == 20
+        assert page3.next_cursor is None
+
+        all_ids = [
+            item["run_id"] for page in (page1, page2, page3) for item in page.items
+        ]
+        assert len(all_ids) == 120
+        assert len(set(all_ids)) == 120
+        assert all_ids == [f"run-{idx:03d}" for idx in range(119, -1, -1)]
+
+    def test_list_run_summaries_cancelled_normalization_query_and_date_bounds(
+        self, tmp_path
+    ):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+
+        # Write 55 newer success runs so older cancelled/failed runs sit past 50.
+        for idx in range(55):
+            ts = f"20260520T00{idx:02d}00Z"
+            payload = {
+                "run_id": f"recent-{idx:02d}",
+                "workflow_name": "code_review",
+                "status": "success",
+                "start_time": f"2026-05-20T00:{idx:02d}:00+00:00",
+                "steps": [],
+            }
+            (tmp_path / f"{ts}_code_review_recent-{idx:02d}_success.json").write_text(
+                json.dumps(payload), encoding="utf-8"
+            )
+
+        older_runs = [
+            (
+                "20260505T100000Z_doc_audit_old-cancel-uk_cancelled.json",
+                {
+                    "run_id": "old-cancel-uk",
+                    "workflow_name": "doc_audit",
+                    "status": "cancelled",
+                    "start_time": "2026-05-05T10:00:00+00:00",
+                    "steps": [],
+                },
+            ),
+            (
+                "20260506T100000Z_doc_audit_old-cancel-us_canceled.json",
+                {
+                    "run_id": "old-cancel-us",
+                    "workflow_name": "doc_audit",
+                    "status": "canceled",
+                    "start_time": "2026-05-06T10:00:00+00:00",
+                    "steps": [],
+                },
+            ),
+            (
+                "20260510T100000Z_eval_suite_old-fail_failed.json",
+                {
+                    "run_id": "old-fail",
+                    "workflow_name": "eval_suite",
+                    "status": "failed",
+                    "start_time": "2026-05-10T10:00:00+00:00",
+                    "steps": [],
+                },
+            ),
+        ]
+        for fname, payload in older_runs:
+            (tmp_path / fname).write_text(json.dumps(payload), encoding="utf-8")
+
+        cancelled_page = rl.list_run_summaries(
+            status="cancelled", limit=50, return_page=True
+        )
+        assert cancelled_page.total_matched == 2
+        assert {item["run_id"] for item in cancelled_page.items} == {
+            "old-cancel-uk",
+            "old-cancel-us",
+        }
+
+        # American spelling in query param also normalizes to cancelled.
+        canceled_page = rl.list_run_summaries(
+            status="canceled", limit=50, return_page=True
+        )
+        assert canceled_page.total_matched == 2
+
+        # Substring query finds older runs past the 50-run boundary.
+        query_page = rl.list_run_summaries(query="old-fail", limit=50, return_page=True)
+        assert query_page.total_matched == 1
+        assert query_page.items[0]["run_id"] == "old-fail"
+
+        # Date bounds restrict to [since, until].
+        bounded = rl.list_run_summaries(
+            since="2026-05-05T12:00:00Z",
+            until="2026-05-11T00:00:00Z",
+            limit=50,
+            return_page=True,
+        )
+        assert bounded.total_matched == 2
+        assert {item["run_id"] for item in bounded.items} == {
+            "old-cancel-us",
+            "old-fail",
+        }
+
+        # Invalid cursor or timestamp raises ValueError.
+        with pytest.raises(ValueError, match="Invalid cursor"):
+            rl.list_run_summaries(cursor="!!!not-base64!!!", return_page=True)
+        with pytest.raises(ValueError, match="Invalid since"):
+            rl.list_run_summaries(since="not-a-timestamp", return_page=True)

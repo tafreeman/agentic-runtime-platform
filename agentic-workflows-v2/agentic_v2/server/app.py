@@ -137,7 +137,15 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "X-API-Key", "Content-Type", "Accept"],
-        expose_headers=["traceparent", "tracestate", "Server-Timing"],
+        expose_headers=[
+            "traceparent",
+            "tracestate",
+            "Server-Timing",
+            "X-Next-Cursor",
+            "X-Total-Matched",
+            "X-Export-Truncated",
+            "Content-Disposition",
+        ],
     )
 
     # E7-3: Map NoProviderConfiguredError to 503 Service Unavailable

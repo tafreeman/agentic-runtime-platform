@@ -328,12 +328,150 @@ export function validateWorkflowEditorDocument(
   }));
 }
 
-/** List past runs. */
+export interface ListRunsParams {
+  workflow?: string;
+  limit?: number;
+  cursor?: string;
+  status?: string;
+  q?: string;
+  since?: string;
+  until?: string;
+}
+
+export interface ListRunsPage {
+  items: RunSummary[];
+  nextCursor: string | null;
+  totalMatched: number;
+}
+
+export type RunExportFormat = "json" | "csv";
+
+export interface ExportDownloadResult {
+  blob: Blob;
+  filename: string;
+  truncated: boolean;
+  totalMatched: number | null;
+}
+
+function buildRunFilterParams(params: ListRunsParams): URLSearchParams {
+  const search = new URLSearchParams();
+  if (params.workflow) search.set("workflow", params.workflow);
+  if (params.limit !== undefined) search.set("limit", String(params.limit));
+  if (params.cursor) search.set("cursor", params.cursor);
+  if (params.status && params.status !== "all") search.set("status", params.status);
+  if (params.q && params.q.trim()) search.set("q", params.q.trim());
+  if (params.since) search.set("since", params.since);
+  if (params.until) search.set("until", params.until);
+  return search;
+}
+
+function parseContentDispositionFilename(
+  header: string | null,
+  fallback: string,
+): string {
+  if (!header) return fallback;
+  const quoted = /filename="([^"]+)"/i.exec(header);
+  if (quoted?.[1]) return quoted[1];
+  const bare = /filename=([^;\s]+)/i.exec(header);
+  return bare?.[1] ?? fallback;
+}
+
+/** List past runs (backward-compatible array helper). */
 export function listRuns(workflow?: string, limit = 50): Promise<RunSummary[]> {
-  const params = new URLSearchParams();
-  if (workflow) params.set("workflow", workflow);
-  params.set("limit", String(limit));
+  const params = buildRunFilterParams({ workflow, limit });
   return fetchJSON(`${BASE}/runs?${params}`);
+}
+
+/** List past runs with cursor pagination headers and server-side filters. */
+export async function listRunsPage(
+  params: ListRunsParams = {},
+): Promise<ListRunsPage> {
+  const search = buildRunFilterParams({ limit: 50, ...params });
+  const res = await fetch(resolveRequestUrl(`${BASE}/runs?${search}`));
+  if (!res.ok) {
+    throw await toApiError(res);
+  }
+  const items = (await res.json()) as RunSummary[];
+  const nextCursor = res.headers?.get("X-Next-Cursor") || null;
+  const totalHeader = res.headers?.get("X-Total-Matched");
+  const parsedTotal = totalHeader !== null && totalHeader !== undefined
+    ? Number.parseInt(totalHeader, 10)
+    : Number.NaN;
+  return {
+    items,
+    nextCursor,
+    totalMatched: Number.isFinite(parsedTotal) ? parsedTotal : items.length,
+  };
+}
+
+/** Export filtered run summaries as a downloadable JSON or CSV blob. */
+export async function exportRuns(
+  format: RunExportFormat,
+  params: Omit<ListRunsParams, "limit" | "cursor"> = {},
+): Promise<ExportDownloadResult> {
+  const search = buildRunFilterParams(params);
+  search.set("format", format);
+  const res = await fetch(resolveRequestUrl(`${BASE}/runs/export?${search}`));
+  if (!res.ok) {
+    throw await toApiError(res);
+  }
+  const blob = await res.blob();
+  const filename = parseContentDispositionFilename(
+    res.headers?.get("Content-Disposition") ?? null,
+    `runs-export.${format}`,
+  );
+  const truncated = res.headers?.get("X-Export-Truncated") === "true";
+  const totalHeader = res.headers?.get("X-Total-Matched");
+  const parsedTotal = totalHeader !== null && totalHeader !== undefined
+    ? Number.parseInt(totalHeader, 10)
+    : Number.NaN;
+  return {
+    blob,
+    filename,
+    truncated,
+    totalMatched: Number.isFinite(parsedTotal) ? parsedTotal : null,
+  };
+}
+
+/** Export a single run trace as JSON (full record) or CSV (per-step table). */
+export async function exportRunTrace(
+  filename: string,
+  format: RunExportFormat,
+): Promise<ExportDownloadResult> {
+  const url = `${BASE}/runs/${encodeURIComponent(filename)}/export?format=${encodeURIComponent(format)}`;
+  const res = await fetch(resolveRequestUrl(url));
+  if (!res.ok) {
+    throw await toApiError(res);
+  }
+  const blob = await res.blob();
+  const fallback =
+    format === "csv"
+      ? `${filename.replace(/\.json$/i, "")}-steps.csv`
+      : `${filename.replace(/\.json$/i, "")}.json`;
+  const downloadName = parseContentDispositionFilename(
+    res.headers?.get("Content-Disposition") ?? null,
+    fallback,
+  );
+  return {
+    blob,
+    filename: downloadName,
+    truncated: false,
+    totalMatched: null,
+  };
+}
+
+/** Trigger a browser file download for an exported Blob. */
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Defer revocation slightly so the browser starts the download first.
+  globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 const RUN_DETAIL_ENDPOINT = "GET /api/runs/{filename}";
