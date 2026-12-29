@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 import DurationDisplay from "../../components/common/DurationDisplay";
 import StatusBadge from "../../components/common/StatusBadge";
+import { Checkbox } from "../../components/ui/checkbox";
 import { gradeColorClass, gradeLetter } from "../../lib/grades";
 import type { RunSummary } from "../../api/types";
 
@@ -38,10 +39,14 @@ function shortId(run: RunSummary): string {
   return (parts.at(-1) ?? id).slice(0, 10);
 }
 
-function rowRailClass(isSelected: boolean, isFocused: boolean): string {
+function rowRailClass(
+  isSelected: boolean,
+  isCompareChecked: boolean,
+  isFocused: boolean
+): string {
   // State-bearing rail: accent-strong (plain accent is
   // under 3:1 on the light canvas, doc §4.2).
-  if (isSelected) return "bg-el-accent-strong";
+  if (isSelected || isCompareChecked) return "bg-el-accent-strong";
   if (isFocused) return "bg-el-faint";
   return "bg-transparent";
 }
@@ -71,10 +76,13 @@ interface RunsTableRowProps {
   gridCols: string;
   compact: boolean;
   isSelected: boolean;
+  isCompareChecked: boolean;
+  compareDisabled: boolean;
   isFocused: boolean;
   inspectorId: string;
   onSelectRun: (run: RunSummary, index: number) => void;
   onFocusRow: (index: number) => void;
+  onToggleCompare?: (run: RunSummary) => void;
 }
 
 function RunsTableRow({
@@ -83,10 +91,13 @@ function RunsTableRow({
   gridCols,
   compact,
   isSelected,
+  isCompareChecked,
+  compareDisabled,
   isFocused,
   inspectorId,
   onSelectRun,
   onFocusRow,
+  onToggleCompare,
 }: RunsTableRowProps) {
   const grade = gradeLetter(run.evaluation_grade, run.evaluation_score);
   const scoreClass = gradeColorClass(grade);
@@ -98,21 +109,44 @@ function RunsTableRow({
       aria-current={isSelected ? "true" : undefined}
       onClick={() => onSelectRun(run, index)}
       className={`relative grid cursor-pointer ${gridCols} min-h-14 items-center gap-3 border-b border-el-divider-soft px-[18px] py-[13px] text-xs transition-colors last:border-b-0 hover:bg-el-hover ${
-        isSelected ? "bg-el-subtle" : ""
+        isSelected
+          ? "bg-el-subtle"
+          : isCompareChecked
+            ? "bg-el-accent-soft/50"
+            : ""
       }`}
     >
       {/* Selection/focus indicator: inset rail — vermilion
-          when selected, faint ink when merely the j/k cursor. */}
+          when selected or checked for compare, faint ink when merely the j/k cursor. */}
       <span
         aria-hidden="true"
-        className={`absolute inset-y-0 left-0 w-0.5 ${rowRailClass(isSelected, isFocused)}`}
+        className={`absolute inset-y-0 left-0 w-0.5 ${rowRailClass(isSelected, isCompareChecked, isFocused)}`}
       />
-      {/* RUN — the row's primary control (inspect) plus a
-          deep link to the full page. The id truncates
-          inside the button (min-w-0 + flex-1); no overflow
-          clipping on the cell, which would clip the
-          ::after hit areas back to the 16px text box. */}
-      <div role="cell" className="flex min-w-0 items-center gap-1.5">
+      {/* RUN — optional compare checkbox plus the row's primary control (inspect)
+          and deep link to the full page. The id truncates inside the button
+          (min-w-0 + flex-1); no overflow clipping on the cell, which would clip
+          the ::after hit areas back to the 16px text box. */}
+      <div role="cell" className="flex min-w-0 items-center gap-2">
+        {onToggleCompare ? (
+          <span
+            onClick={(e) => e.stopPropagation()}
+            className="relative z-10 flex flex-none items-center"
+          >
+            <Checkbox
+              checked={isCompareChecked}
+              disabled={compareDisabled}
+              aria-label={`Select run ${id} for comparison`}
+              title={
+                compareDisabled
+                  ? "Select up to 2 runs to compare"
+                  : isCompareChecked
+                    ? `Remove ${id} from comparison`
+                    : `Select ${id} for comparison`
+              }
+              onCheckedChange={() => onToggleCompare(run)}
+            />
+          </span>
+        ) : null}
         <button
           type="button"
           aria-label={`Inspect run ${id}`}
@@ -180,6 +214,12 @@ export interface RunsTableSectionProps {
   inspectorId: string;
   onSelectRun: (run: RunSummary, index: number) => void;
   onFocusRow: (index: number) => void;
+  /** Filenames currently checked for two-run comparison (max 2). */
+  compareFilenames?: readonly string[];
+  /** Toggles a run in/out of the two-run comparison selection. */
+  onToggleCompare?: (run: RunSummary) => void;
+  /** Forces the compact 4-column layout when a side drawer (e.g. trace diff) is open. */
+  compact?: boolean;
 }
 
 export default function RunsTableSection({
@@ -191,6 +231,9 @@ export default function RunsTableSection({
   inspectorId,
   onSelectRun,
   onFocusRow,
+  compareFilenames = [],
+  onToggleCompare,
+  compact: compactOverride,
 }: RunsTableSectionProps) {
   if (isLoading) {
     return (
@@ -205,14 +248,16 @@ export default function RunsTableSection({
     );
   }
 
-  const compact = selectedFilename !== null;
+  const compact = compactOverride ?? selectedFilename !== null;
+  const compareSet = new Set(compareFilenames);
+  const compareFull = compareSet.size >= 2;
   // Column order mirrors the design kit's runs table (RUN first, WHEN last);
-  // the grid narrows to the four identity columns while the inspector is open.
-  // Narrow viewports scroll the table horizontally inside its own box (never
-  // the page); the min-width keeps every column legible instead of clipped.
+  // the grid narrows to the four identity columns while the inspector or trace
+  // diff drawer is open. Narrow viewports scroll the table horizontally inside
+  // its own box (never the page); the min-width keeps every column legible.
   const gridCols = compact
-    ? "min-w-[440px] grid-cols-[minmax(120px,0.9fr)_1fr_92px_76px]"
-    : "min-w-[680px] grid-cols-[minmax(120px,0.9fr)_1.4fr_92px_76px_56px_56px_72px]";
+    ? "min-w-[380px] grid-cols-[minmax(125px,1fr)_minmax(72px,0.75fr)_84px_56px]"
+    : "min-w-[680px] grid-cols-[minmax(150px,1fr)_1.4fr_92px_76px_56px_56px_72px]";
 
   return (
     <div
@@ -259,20 +304,26 @@ export default function RunsTableSection({
             </div>
           </div>
         ) : (
-          runs.map((run, index) => (
-            <RunsTableRow
-              key={run.filename}
-              run={run}
-              index={index}
-              gridCols={gridCols}
-              compact={compact}
-              isSelected={selectedFilename === run.filename}
-              isFocused={index === cursor}
-              inspectorId={inspectorId}
-              onSelectRun={onSelectRun}
-              onFocusRow={onFocusRow}
-            />
-          ))
+          runs.map((run, index) => {
+            const isCompareChecked = compareSet.has(run.filename);
+            return (
+              <RunsTableRow
+                key={run.filename}
+                run={run}
+                index={index}
+                gridCols={gridCols}
+                compact={compact}
+                isSelected={selectedFilename === run.filename}
+                isCompareChecked={isCompareChecked}
+                compareDisabled={compareFull && !isCompareChecked}
+                isFocused={index === cursor}
+                inspectorId={inspectorId}
+                onSelectRun={onSelectRun}
+                onFocusRow={onFocusRow}
+                onToggleCompare={onToggleCompare}
+              />
+            );
+          })
         )}
       </div>
     </div>

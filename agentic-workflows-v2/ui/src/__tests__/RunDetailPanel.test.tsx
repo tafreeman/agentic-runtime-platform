@@ -817,4 +817,36 @@ describe("RunDetailPanel characterization", () => {
       JSON.stringify({ draft: "review-snapshot" }, null, 2)
     );
   });
+
+  it("shows Compare with parent for forked runs, preserves fork lineage link, and delegates or opens drawer", () => {
+    const onCompareWithParent = vi.fn();
+    const forkedRun = makeRun({
+      run_id: "run-child",
+      extra: {
+        forked_from_run: "run-parent",
+        forked_from_step: "review_code",
+      },
+    });
+
+    const { unmount } = setup(forkedRun, { onCompareWithParent });
+    expect(screen.getByTestId("fork-lineage-link")).toBeInTheDocument();
+    const compareBtn = screen.getByTestId("compare-with-parent-button");
+    expect(compareBtn).toHaveTextContent("Compare with parent");
+
+    fireEvent.click(compareBtn);
+    expect(onCompareWithParent).toHaveBeenCalledWith("run-parent", "f.json");
+    unmount();
+
+    // Without onCompareWithParent (standalone /runs/:filename), opens drawer locally.
+    setup(forkedRun);
+    fireEvent.click(screen.getByTestId("compare-with-parent-button"));
+    expect(screen.getByTestId("run-trace-diff-drawer")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("run-trace-diff-drawer")).not.toBeInTheDocument();
+  });
+
+  it("does not show Compare with parent for non-forked runs", () => {
+    setup(makeRun({ extra: {} }));
+    expect(screen.queryByTestId("compare-with-parent-button")).not.toBeInTheDocument();
+  });
 });

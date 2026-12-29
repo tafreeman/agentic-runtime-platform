@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ArrowLeftRight } from "lucide-react";
 import { useRuns, useRunsSummary } from "../hooks/useRuns";
 import { useHotkeys } from "../hooks/useHotkeys";
 import { formatShortcutHint, useShortcutMode } from "../hooks/useShortcutMode";
@@ -8,6 +9,8 @@ import Scoreline from "../components/common/Scoreline";
 import InlineError from "../components/states/InlineError";
 import NoData from "../components/states/NoData";
 import RunDetailPanel from "../components/runs/RunDetailPanel";
+import RunTraceDiffDrawer from "../components/runs/RunTraceDiffDrawer";
+import { Button } from "../components/ui/button";
 import type { RunSummary } from "../api/types";
 import { useRunsFilters } from "./runs/useRunsFilters";
 import RunsFilterBar from "./runs/RunsFilterBar";
@@ -44,8 +47,13 @@ export default function RunsPage() {
   const filterHint = formatShortcutHint("/", shortcutMode);
   const inspectorId = useId();
   const [selected, setSelected] = useState<RunSummary | null>(null);
+  const [compareSelection, setCompareSelection] = useState<RunSummary[]>([]);
+  const [comparePair, setComparePair] = useState<{ runA: string; runB: string } | null>(null);
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const compareButtonRef = useRef<HTMLButtonElement>(null);
+  const compareReturnFocusRef = useRef<HTMLElement | null>(null);
+  const diffAsideRef = useRef<HTMLElement>(null);
 
   const {
     filter,
@@ -71,8 +79,56 @@ export default function RunsPage() {
   // browsing or inspecting recorded runs, so the CLI strip shows no
   // equivalent for this page rather than an invented one.)
   function selectRun(run: RunSummary, index: number): void {
+    setComparePair(null);
     setSelected(run);
     setCursor(index);
+  }
+
+  function toggleCompareRun(run: RunSummary): void {
+    setCompareSelection((prev) => {
+      if (prev.some((r) => r.filename === run.filename)) {
+        return prev.filter((r) => r.filename !== run.filename);
+      }
+      if (prev.length >= 2) return prev;
+      return [...prev, run];
+    });
+  }
+
+  function swapCompareSelection(): void {
+    setCompareSelection((prev) => (prev.length === 2 ? [prev[1]!, prev[0]!] : prev));
+    setComparePair((prev) => (prev ? { runA: prev.runB, runB: prev.runA } : prev));
+  }
+
+  function clearCompareSelection(): void {
+    setCompareSelection([]);
+  }
+
+  function openCompareDrawer(runA: string, runB: string): void {
+    const active = document.activeElement;
+    compareReturnFocusRef.current =
+      active instanceof HTMLElement && active !== document.body ? active : null;
+    setSelected(null);
+    setComparePair({ runA, runB });
+  }
+
+  function closeCompareDrawer(): void {
+    setComparePair(null);
+    requestAnimationFrame(() => {
+      const target = compareReturnFocusRef.current;
+      compareReturnFocusRef.current = null;
+      if (target && target.isConnected) {
+        target.focus();
+      } else if (compareButtonRef.current?.isConnected) {
+        compareButtonRef.current.focus();
+      } else {
+        inputRef.current?.focus();
+      }
+    });
+  }
+
+  function openCompareSelected(): void {
+    if (compareSelection.length !== 2) return;
+    openCompareDrawer(compareSelection[0]!.filename, compareSelection[1]!.filename);
   }
 
   // Below md the inspector replaces the list (a full-width detail view, not a
@@ -101,7 +157,13 @@ export default function RunsPage() {
     next: () => setCursor((c) => Math.min(c + 1, Math.max(0, filtered.length - 1))),
     prev: () => setCursor((c) => Math.max(c - 1, 0)),
     filter: () => inputRef.current?.focus(),
-    escape: () => setSelected(null),
+    escape: () => {
+      if (comparePair) {
+        closeCompareDrawer();
+      } else {
+        setSelected(null);
+      }
+    },
   });
 
   // `↵` inspects the j/k cursor row. Bound directly (not via useHotkeys,
@@ -134,99 +196,181 @@ export default function RunsPage() {
     totalRuns === 0 ? null : summary?.avg_duration_ms,
   );
 
+  const sidePanelOpen = Boolean(selected || comparePair);
+  const compareFilenames = compareSelection.map((r) => r.filename);
+
   return (
     <div className="flex h-full flex-col">
       <BTopBar path="runs" />
 
       <div className="flex min-h-0 flex-1">
         <div
-          className={`h-full min-w-0 flex-1 overflow-y-auto ${
-            selected ? "hidden md:block" : ""
+          className={`flex h-full min-w-0 flex-1 flex-col ${
+            sidePanelOpen ? "hidden md:flex" : ""
           }`}
         >
-          <div className="mx-auto max-w-5xl space-y-4 p-6">
-            {/* Header */}
-            <div>
-              <h1
-                className="font-display text-[28px] font-semibold text-el-ink"
-                style={{ letterSpacing: "-0.5px" }}
-              >
-                Runs
-              </h1>
-              {/* The list endpoint caps at 50 rows; the summary carries the
-                  real total — say so instead of presenting the window as
-                  "total". */}
-              <p className="mt-1 text-xs text-el-muted">
-                Showing{" "}
-                <span className="tabular-nums">{runs ? runs.length : <NoData />}</span>{" "}
-                of <span className="tabular-nums">{totalRuns ?? <NoData />}</span>{" "}
-                recorded runs
-                {filterHint && (
-                  <>
-                    {" "}· filter with{" "}
-                    <kbd className="rounded-sm border border-el-divider px-1 font-mono text-micro text-el-ink">
-                      {filterHint}
-                    </kbd>
-                  </>
-                )}
-              </p>
-            </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto max-w-5xl space-y-4 p-6">
+              {/* Header */}
+              <div>
+                <h1
+                  className="font-display text-[28px] font-semibold text-el-ink"
+                  style={{ letterSpacing: "-0.5px" }}
+                >
+                  Runs
+                </h1>
+                {/* The list endpoint caps at 50 rows; the summary carries the
+                    real total — say so instead of presenting the window as
+                    "total". */}
+                <p className="mt-1 text-xs text-el-muted">
+                  Showing{" "}
+                  <span className="tabular-nums">{runs ? runs.length : <NoData />}</span>{" "}
+                  of <span className="tabular-nums">{totalRuns ?? <NoData />}</span>{" "}
+                  recorded runs
+                  {filterHint && (
+                    <>
+                      {" "}· filter with{" "}
+                      <kbd className="rounded-sm border border-el-divider px-1 font-mono text-micro text-el-ink">
+                        {filterHint}
+                      </kbd>
+                    </>
+                  )}
+                </p>
+              </div>
 
-            {/* Evidence scoreline (§11.1) — ruled columns, no KPI cards. */}
-            <Scoreline
-              label="run statistics"
-              items={[
-                { label: "Total runs", value: totalRuns ?? <NoData /> },
-                { label: "Passing", value: passing ?? <NoData /> },
-                { label: "Failed", value: failing ?? <NoData /> },
-                { label: "Avg duration", value: avgDuration },
-              ]}
-            />
-
-            <RunsFilterBar
-              runs={runs}
-              counts={counts}
-              filter={filter}
-              onFilterChange={setFilter}
-              workflowFilter={workflowFilter}
-              onWorkflowFilterChange={setWorkflowFilter}
-              workflowNames={workflowNames}
-              liveTail={liveTail}
-              onLiveTailChange={setLiveTail}
-              apiDown={apiDown}
-              query={query}
-              onQueryChange={setQuery}
-              filteredCount={filtered.length}
-              inputRef={inputRef}
-            />
-
-            {/* Error (non-blocking — stale rows may still be shown below).
-                While the API is down the shell banner owns the message. */}
-            {isError && !apiDown && (
-              <InlineError
-                message="Couldn't load runs."
-                error={error}
-                onRetry={() => void refetch()}
+              {/* Evidence scoreline (§11.1) — ruled columns, no KPI cards. */}
+              <Scoreline
+                label="run statistics"
+                items={[
+                  { label: "Total runs", value: totalRuns ?? <NoData /> },
+                  { label: "Passing", value: passing ?? <NoData /> },
+                  { label: "Failed", value: failing ?? <NoData /> },
+                  { label: "Avg duration", value: avgDuration },
+                ]}
               />
-            )}
 
-            <RunsTableSection
-              isLoading={isLoading}
-              runs={filtered}
-              selectedFilename={selected?.filename ?? null}
-              cursor={cursor}
-              emptyMessage={emptyMessage}
-              inspectorId={inspectorId}
-              onSelectRun={selectRun}
-              onFocusRow={setCursor}
-            />
+              <RunsFilterBar
+                runs={runs}
+                counts={counts}
+                filter={filter}
+                onFilterChange={setFilter}
+                workflowFilter={workflowFilter}
+                onWorkflowFilterChange={setWorkflowFilter}
+                workflowNames={workflowNames}
+                liveTail={liveTail}
+                onLiveTailChange={setLiveTail}
+                apiDown={apiDown}
+                query={query}
+                onQueryChange={setQuery}
+                filteredCount={filtered.length}
+                inputRef={inputRef}
+              />
+
+              {/* Error (non-blocking — stale rows may still be shown below).
+                  While the API is down the shell banner owns the message. */}
+              {isError && !apiDown && (
+                <InlineError
+                  message="Couldn't load runs."
+                  error={error}
+                  onRetry={() => void refetch()}
+                />
+              )}
+
+              <RunsTableSection
+                isLoading={isLoading}
+                runs={filtered}
+                selectedFilename={selected?.filename ?? null}
+                cursor={cursor}
+                emptyMessage={emptyMessage}
+                inspectorId={inspectorId}
+                onSelectRun={selectRun}
+                onFocusRow={setCursor}
+                compareFilenames={compareFilenames}
+                onToggleCompare={toggleCompareRun}
+                compact={sidePanelOpen}
+              />
+            </div>
           </div>
+
+          {/* Compact sticky compare action bar when 1 or 2 runs are checked */}
+          {compareSelection.length > 0 && (
+            <div
+              role="region"
+              aria-label="Run comparison selection"
+              data-testid="runs-compare-bar"
+              className="flex flex-wrap items-center justify-between gap-2 border-t border-el-divider bg-el-surface px-4 py-2.5"
+            >
+              <div className="min-w-0 text-xs text-el-ink">
+                <span className="font-mono font-medium tabular-nums">
+                  {compareSelection.length === 1
+                    ? "1 run selected"
+                    : "2 runs selected"}
+                </span>
+                <span className="ml-2 truncate font-mono text-micro text-el-muted">
+                  A: {compareSelection[0]!.run_id ?? compareSelection[0]!.filename}
+                  {compareSelection[1]
+                    ? ` · B: ${compareSelection[1].run_id ?? compareSelection[1].filename}`
+                    : " — select 1 more to compare"}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={compareSelection.length < 2}
+                  onClick={swapCompareSelection}
+                  className="h-8"
+                >
+                  <ArrowLeftRight aria-hidden="true" className="size-3.5" />
+                  <span>Swap A/B</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={clearCompareSelection}
+                  className="h-8"
+                >
+                  Clear
+                </Button>
+                <Button
+                  ref={compareButtonRef}
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  disabled={compareSelection.length < 2}
+                  onClick={openCompareSelected}
+                  className="h-8"
+                >
+                  Compare 2 runs
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
+
+        {/* Trace diff drawer — wide right-side comparison panel */}
+        {comparePair && (
+          <aside
+            ref={diffAsideRef}
+            aria-label="Run trace diff"
+            tabIndex={-1}
+            className="w-full flex-none overflow-hidden bg-el-canvas focus:outline-hidden md:w-[min(740px,54vw)] md:border-l md:border-el-divider"
+          >
+            <RunTraceDiffDrawer
+              runA={comparePair.runA}
+              runB={comparePair.runB}
+              onSwap={swapCompareSelection}
+              onClose={closeCompareDrawer}
+            />
+          </aside>
+        )}
 
         {/* Inspector aside — mirrors the design kit's master–detail Inspector:
             appears only once a run is selected (the table keeps its full seven
             columns until then), closes on Esc or [x]. */}
-        {selected && (
+        {selected && !comparePair && (
           <aside
             ref={asideRef}
             id={inspectorId}
@@ -241,6 +385,9 @@ export default function RunsPage() {
               key={selected.filename}
               filename={selected.filename}
               onClose={() => setSelected(null)}
+              onCompareWithParent={(parentRunId, currentFilename) =>
+                openCompareDrawer(parentRunId, currentFilename)
+              }
             />
           </aside>
         )}

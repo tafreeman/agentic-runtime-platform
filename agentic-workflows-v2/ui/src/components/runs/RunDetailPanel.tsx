@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { GitBranch, Play, RotateCcw, X } from "lucide-react";
+import { GitBranch, GitCompareArrows, Play, RotateCcw, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRunDetail } from "../../hooks/useRuns";
@@ -16,6 +16,7 @@ import {
 } from "../../api/client";
 import type { RunCheckpointsResponse } from "../../api/types";
 import RunDetailSteps, { type StepForkabilityInfo } from "./RunDetail";
+import RunTraceDiffDrawer from "./RunTraceDiffDrawer";
 import { ReRunSheet } from "../el/ReRunSheet";
 import DurationDisplay from "../common/DurationDisplay";
 import CopyId from "../common/CopyId";
@@ -69,6 +70,13 @@ export interface RunDetailPanelProps {
    * `/runs/:filename` route, restoring the pre-redesign full-page layout.
    */
   layout?: "aside" | "page";
+  /**
+   * Optional handler invoked when the user clicks "Compare with parent" on a
+   * forked run (used by RunsPage to open its side-by-side RunTraceDiffDrawer).
+   * When omitted (e.g. standalone `/runs/:filename`), RunDetailPanel opens
+   * RunTraceDiffDrawer in an overlay drawer itself.
+   */
+  onCompareWithParent?: (parentRunId: string, currentFilename: string) => void;
 }
 
 function snapshotTextForStep(
@@ -94,6 +102,7 @@ export default function RunDetailPanel({
   filename,
   onClose,
   layout = "aside",
+  onCompareWithParent,
 }: Readonly<RunDetailPanelProps>) {
   const { data: run, isLoading, isError, error, refetch } =
     useRunDetail(filename);
@@ -112,6 +121,10 @@ export default function RunDetailPanel({
   const [inputOverridesText, setInputOverridesText] = useState("");
   const [inputOverridesDirty, setInputOverridesDirty] = useState(false);
   const [modelOverride, setModelOverride] = useState("");
+  const [localComparePair, setLocalComparePair] = useState<{
+    runA: string;
+    runB: string;
+  } | null>(null);
   const navigate = useNavigate();
   const { setCli } = useCli();
   const { apiDown, reason: apiDownReason } = useApiAvailability();
@@ -289,6 +302,18 @@ export default function RunDetailPanel({
     queryFn: () => getWorkflowEditor(run?.workflow_name ?? ""),
     enabled: activeTab === "yaml" && Boolean(run?.workflow_name),
   });
+
+  // Close the standalone parent-compare overlay on Escape.
+  useEffect(() => {
+    if (!localComparePair) return;
+    function onKeyDown(e: KeyboardEvent): void {
+      if (e.key === "Escape") {
+        setLocalComparePair(null);
+      }
+    }
+    globalThis.addEventListener("keydown", onKeyDown);
+    return () => globalThis.removeEventListener("keydown", onKeyDown);
+  }, [localComparePair]);
 
   // Build step states from completed run data
   const stepStates = useMemo(() => buildStepStates(runSteps), [runSteps]);
@@ -552,6 +577,31 @@ export default function RunDetailPanel({
                 Re-run from{" "}
                 <code className="font-mono">{resumeStepLabel}</code>
               </span>
+            </Button>
+          ) : null}
+          {forkedFromRun ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="compare-with-parent-button"
+              disabled={apiDown}
+              title={
+                apiDown
+                  ? (apiDownReason ?? "Backend API is unavailable.")
+                  : `Compare trace against parent run ${forkedFromRun}`
+              }
+              onClick={() => {
+                if (onCompareWithParent) {
+                  onCompareWithParent(forkedFromRun, filename);
+                } else {
+                  setLocalComparePair({ runA: forkedFromRun, runB: filename });
+                }
+              }}
+              className="h-9"
+            >
+              <GitCompareArrows aria-hidden="true" />
+              <span>Compare with parent</span>
             </Button>
           ) : null}
           {defaultForkStep ? (
@@ -840,6 +890,29 @@ export default function RunDetailPanel({
               : null
           }
         />
+      ) : null}
+
+      {localComparePair ? (
+        <div
+          className="fixed inset-0 z-40 flex justify-end bg-black/40"
+          onClick={() => setLocalComparePair(null)}
+        >
+          <div
+            className="h-full w-full max-w-3xl border-l border-el-divider bg-el-canvas shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <RunTraceDiffDrawer
+              runA={localComparePair.runA}
+              runB={localComparePair.runB}
+              onSwap={() =>
+                setLocalComparePair((prev) =>
+                  prev ? { runA: prev.runB, runB: prev.runA } : prev
+                )
+              }
+              onClose={() => setLocalComparePair(null)}
+            />
+          </div>
+        </div>
       ) : null}
     </div>
   );
