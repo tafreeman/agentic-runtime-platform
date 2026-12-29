@@ -2,6 +2,7 @@ import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { Gavel, TriangleAlert } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { ScrollableRegion } from "../ui/scrollable-region";
 
 import { Button } from "./Button";
 import { EL_STATUS } from "./status";
@@ -269,9 +270,13 @@ function ArgumentsList({
           className="grid grid-cols-[minmax(88px,max-content)_minmax(0,1fr)] gap-x-4 px-3.5 py-2"
         >
           <dt className="font-medium text-el-muted">{key}</dt>
-          <dd className="m-0 max-h-36 overflow-auto whitespace-pre-wrap break-all text-el-ink">
+          <ScrollableRegion
+            as="dd"
+            aria-label={`${key} argument value`}
+            className="m-0 max-h-36 overflow-auto whitespace-pre-wrap break-all text-el-ink"
+          >
             {formatArgValue(value)}
-          </dd>
+          </ScrollableRegion>
         </div>
       ))}
     </dl>
