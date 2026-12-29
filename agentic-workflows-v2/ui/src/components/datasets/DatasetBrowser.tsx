@@ -51,7 +51,6 @@ function DatasetRow({ dataset, active, onSelect }: Readonly<DatasetRowProps>) {
   return (
     <button
       type="button"
-      aria-label={`Select dataset ${dataset.name}`}
       data-testid={`dataset-row-${dataset.id}`}
       aria-pressed={active}
       onClick={onSelect}
@@ -68,20 +67,23 @@ function DatasetRow({ dataset, active, onSelect }: Readonly<DatasetRowProps>) {
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium text-el-ink">
           {dataset.name}
-        </span>
+        </span>{" "}
         <span className="block truncate text-xs text-el-muted">
           {dataset.id}
         </span>
       </span>
       {dataset.sample_count != null && (
-        <span className="flex flex-col items-end leading-none">
-          <span className="text-sm font-medium tabular-nums text-el-secondary">
-            {dataset.sample_count}
+        <>
+          {" "}
+          <span className="flex flex-col items-end leading-none">
+            <span className="text-sm font-medium tabular-nums text-el-secondary">
+              {dataset.sample_count}
+            </span>{" "}
+            <span className="mt-0.5 text-micro text-el-muted">
+              samples
+            </span>
           </span>
-          <span className="mt-0.5 text-micro text-el-muted">
-            samples
-          </span>
-        </span>
+        </>
       )}
     </button>
   );
@@ -137,12 +139,12 @@ function EvalSetDetailPane({
                     key={datasetId}
                     type="button"
                     disabled
-                    aria-label={`${datasetId} (not in catalog)`}
                     title="Dataset not found in repository or local catalog"
                     className="inline-flex min-h-8 cursor-not-allowed items-center gap-1.5 rounded-sm border border-el-divider-soft bg-el-subtle px-2 py-1 font-mono text-micro text-el-muted opacity-60"
                   >
-                    <span>{datasetId}</span>
-                    <span className="font-sans text-micro">missing</span>
+                    <span>{datasetId}</span>{" "}
+                    <span className="font-sans text-micro">missing</span>{" "}
+                    <span className="sr-only">(not in catalog)</span>
                   </button>
                 );
               }
@@ -150,7 +152,6 @@ function EvalSetDetailPane({
                 <button
                   key={datasetId}
                   type="button"
-                  aria-label={`Open dataset ${datasetId}`}
                   onClick={(event) =>
                     onSelectDataset(
                       resolved.source,
@@ -160,10 +161,11 @@ function EvalSetDetailPane({
                   }
                   className="focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-sm border border-el-divider bg-el-canvas px-2 py-1 font-mono text-micro text-el-ink transition-colors hover:border-el-ink hover:bg-el-hover"
                 >
-                  <span>{datasetId}</span>
+                  <span>{datasetId}</span>{" "}
                   <span className="font-sans text-micro text-el-muted">
                     {resolved.source}
                   </span>
+                  <span className="sr-only">, open dataset</span>
                 </button>
               );
             })}
@@ -306,7 +308,6 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
                   )}
                   <button
                     type="button"
-                    aria-label={`Select evaluation set ${es.name}`}
                     data-testid={`eval-set-row-${es.id}`}
                     aria-pressed={active}
                     onClick={(event) => selectEvalSet(es.id, event.currentTarget)}
@@ -314,7 +315,7 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
                   >
                     <span className="block truncate font-mono text-micro text-el-ink">
                       {es.name}
-                    </span>
+                    </span>{" "}
                     <span className="block text-xs text-el-muted">
                       {es.datasets.length} linked datasets
                     </span>
@@ -329,11 +330,11 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
                               key={d}
                               type="button"
                               disabled
-                              aria-label={`${d} (not in catalog)`}
                               title="Dataset not found in repository or local catalog"
                               className="inline-flex cursor-not-allowed items-center rounded-sm bg-el-subtle px-1.5 py-px font-mono text-micro text-el-muted opacity-60"
                             >
-                              {d}
+                              {d}{" "}
+                              <span className="sr-only">(not in catalog)</span>
                             </button>
                           );
                         }
@@ -341,7 +342,6 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
                           <button
                             key={d}
                             type="button"
-                            aria-label={`Open dataset ${d}`}
                             onClick={(event) =>
                               selectDataset(
                                 resolved.source,
@@ -352,6 +352,7 @@ export default function DatasetBrowser({ datasets }: Readonly<DatasetBrowserProp
                             className="focus-ring inline-flex items-center rounded-sm bg-el-hover px-1.5 py-px font-mono text-micro text-el-secondary transition-colors hover:bg-el-subtle hover:text-el-ink"
                           >
                             {d}
+                            <span className="sr-only">, open dataset</span>
                           </button>
                         );
                       })}

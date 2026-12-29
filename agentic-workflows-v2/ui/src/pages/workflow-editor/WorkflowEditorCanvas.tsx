@@ -172,11 +172,8 @@ export default function WorkflowEditorCanvas({
               >
                 <span className="text-xs font-medium text-el-ink">
                   {edge.source}
-                </span>
-                <span className="text-xs text-el-muted" aria-hidden="true">
-                  →
-                </span>
-                <span className="sr-only"> to </span>
+                </span>{" "}
+                <span className="text-xs text-el-muted">→</span>{" "}
                 <span className="text-xs font-medium text-el-ink">
                   {edge.target}
                 </span>

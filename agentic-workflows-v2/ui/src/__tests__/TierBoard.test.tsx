@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import TierBoard from "../components/settings/TierBoard";
 import type { TierSettingsResponse } from "../api/types";
+import { expectLabelInName } from "./a11yLabelInName";
 
 const mockGetTierSettings = vi.fn();
 const mockPutTierSettings = vi.fn();
@@ -111,7 +112,7 @@ describe("TierBoard", () => {
     expect(screen.getAllByText("Routes here").length).toBeGreaterThan(0);
     expect(screen.getByText("reranked")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Reset tier 2 to default" }),
+      screen.getByRole("button", { name: "reset to default for tier 2" }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("overridden").length).toBeGreaterThan(0);
   });
@@ -161,7 +162,7 @@ describe("TierBoard", () => {
     await screen.findByText("T2");
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Reset tier 2 to default" }),
+      screen.getByRole("button", { name: "reset to default for tier 2" }),
     );
 
     await waitFor(() => expect(mockPutTierSettings).toHaveBeenCalledTimes(1));
@@ -176,7 +177,7 @@ describe("TierBoard", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Edit capabilities for anthropic:haiku in tier 1",
+        name: "anthropic:haiku Routes here tools, tier 1, edit capabilities",
       }),
     );
     const thinking = screen.getByRole("button", { name: "thinking" });
@@ -202,7 +203,7 @@ describe("TierBoard", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Edit capabilities for ollama:qwen in tier 1",
+        name: "ollama:qwen tools thinking overridden, tier 1, edit capabilities",
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "clear override" }));
@@ -221,7 +222,7 @@ describe("TierBoard", () => {
     await screen.findByText("T2");
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Reset tier 2 to default" }),
+      screen.getByRole("button", { name: "reset to default for tier 2" }),
     );
 
     expect(
@@ -243,7 +244,7 @@ describe("TierBoard", () => {
     expect(moveDown).toBeDisabled();
     expect(moveDown).toHaveAttribute("aria-describedby", tierHint.id);
     expect(
-      screen.getByRole("button", { name: "Reset tier 2 to default" }),
+      screen.getByRole("button", { name: "reset to default for tier 2" }),
     ).toBeDisabled();
     expect(mockPutTierSettings).not.toHaveBeenCalled();
   });
@@ -257,16 +258,18 @@ describe("TierBoard", () => {
         }),
     );
 
-    renderBoard();
+    const { container } = renderBoard();
     await screen.findByText("T2");
 
     // 1. Reset tier to default -> pending "Resetting..." + aria-busy + success toast
-    const resetBtn = screen.getByRole("button", { name: "Reset tier 2 to default" });
+    const resetBtn = screen.getByRole("button", { name: "reset to default for tier 2" });
     fireEvent.click(resetBtn);
     await waitFor(() => {
       expect(resetBtn).toHaveTextContent("Resetting...");
+      expect(resetBtn).toHaveAccessibleName("Resetting... for tier 2");
       expect(resetBtn).toHaveAttribute("aria-busy", "true");
     });
+    expectLabelInName(container);
     resolvePut(makeTierResponse());
     await waitFor(() =>
       expect(toastSpy.success).toHaveBeenCalledWith("Reset tier 2 to default."),
@@ -275,7 +278,7 @@ describe("TierBoard", () => {
     // 2. Save capabilities -> pending "Saving..." + aria-busy + success toast
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Edit capabilities for anthropic:haiku in tier 1",
+        name: "anthropic:haiku Routes here tools, tier 1, edit capabilities",
       }),
     );
     const saveCapBtn = screen.getByRole("button", { name: "save capabilities" });
@@ -294,7 +297,7 @@ describe("TierBoard", () => {
     // 3. Clear capability override -> pending "Clearing..." + aria-busy + success toast
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Edit capabilities for ollama:qwen in tier 1",
+        name: "ollama:qwen tools thinking overridden, tier 1, edit capabilities",
       }),
     );
     const clearCapBtn = screen.getByRole("button", { name: "clear override" });
@@ -326,7 +329,7 @@ describe("TierBoard", () => {
     // 5. Failed tier mutation -> error toast
     mockPutTierSettings.mockRejectedValueOnce(new Error("API 500: disk full"));
     fireEvent.click(
-      screen.getByRole("button", { name: "Reset tier 2 to default" }),
+      screen.getByRole("button", { name: "reset to default for tier 2" }),
     );
     await waitFor(() => expect(toastSpy.error).toHaveBeenCalledTimes(1));
   });
@@ -335,8 +338,8 @@ describe("TierBoard", () => {
     renderBoard();
     await screen.findByTestId("routing-dry-run");
 
-    const tierSelect = screen.getByLabelText("Dry run tier");
-    const capSelect = screen.getByLabelText("Dry run capability");
+    const tierSelect = screen.getByLabelText("Tier (dry run)");
+    const capSelect = screen.getByLabelText("Required capability (dry run)");
 
     // Tier 0 with "Any capability" (empty string)
     fireEvent.change(tierSelect, { target: { value: "0" } });
@@ -350,5 +353,18 @@ describe("TierBoard", () => {
     expect(
       screen.getByText("No tier 0 candidate advertises vision."),
     ).toBeInTheDocument();
+  });
+
+  it("satisfies WCAG 2.2 SC 2.5.3 Label in Name across tier board controls", async () => {
+    const { container } = renderBoard();
+    await screen.findByText("T1");
+    expectLabelInName(container);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "anthropic:haiku Routes here tools, tier 1, edit capabilities",
+      }),
+    );
+    expectLabelInName(container);
   });
 });
