@@ -91,6 +91,37 @@ export interface WorkflowEditorSaveResponse {
   workflow: WorkflowEditorDocument;
 }
 
+export type WorkflowTemplateCategory = "No-LLM" | "Code" | "Review" | "Blank";
+
+export interface WorkflowTemplate {
+  id: string;
+  name: string;
+  category: WorkflowTemplateCategory;
+  description: string;
+  step_count: number;
+  requires_llm: boolean;
+  document: Record<string, unknown>;
+  yaml_text: string;
+}
+
+export interface ListWorkflowTemplatesResponse {
+  templates: WorkflowTemplate[];
+}
+
+export interface WorkflowCreateRequest {
+  name: string;
+  description?: string;
+  document: Record<string, unknown>;
+}
+
+export interface WorkflowCreateResponse {
+  name: string;
+  path: string;
+  yaml_text: string;
+  document: Record<string, unknown>;
+  step_count: number;
+}
+
 /** Summary of a single run (from GET /api/runs). */
 export interface RunSummary {
   filename: string;

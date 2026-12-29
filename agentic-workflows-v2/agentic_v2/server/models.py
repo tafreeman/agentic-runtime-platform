@@ -522,6 +522,62 @@ class WorkflowValidationResponse(BaseModel):
     yaml_text: str
 
 
+class WorkflowTemplateModel(BaseModel):
+    """Curated starter workflow template returned by ``GET /api/workflows/templates``."""
+
+    id: str
+    name: str
+    category: Literal["No-LLM", "Code", "Review", "Blank"]
+    description: str
+    step_count: int
+    requires_llm: bool
+    document: dict[str, Any] = Field(default_factory=dict)
+    yaml_text: str = ""
+
+
+class ListWorkflowTemplatesResponse(BaseModel):
+    """Response for ``GET /api/workflows/templates``."""
+
+    templates: list[WorkflowTemplateModel] = Field(default_factory=list)
+
+
+class WorkflowCreateRequest(BaseModel):
+    """Request body for ``POST /api/workflows`` to create a new workflow."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    name: str | None = Field(
+        default=None,
+        description="Unique workflow identifier (defaults to document.name).",
+    )
+    description: str | None = Field(
+        default=None,
+        description="Optional workflow description override.",
+    )
+    document: dict[str, Any] | None = Field(
+        default=None,
+        description="Workflow YAML document expressed as JSON.",
+    )
+    yaml_text: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("yaml_text", "source"),
+        description="Workflow YAML document as text.",
+    )
+
+    @model_validator(mode="after")
+    def _normalize_document(self) -> WorkflowCreateRequest:
+        if self.document is None:
+            if not self.yaml_text or not self.yaml_text.strip():
+                raise ValueError(
+                    "Workflow creation request must include document or yaml_text."
+                )
+            parsed = yaml.safe_load(self.yaml_text)
+            if not isinstance(parsed, dict):
+                raise ValueError("Workflow YAML must deserialize to a mapping.")
+            self.document = parsed
+        return self
+
+
 class StepReplayRequest(BaseModel):
     """Request body for ``POST /api/workflows/{name}/steps/{step_name}/replay``.
 
