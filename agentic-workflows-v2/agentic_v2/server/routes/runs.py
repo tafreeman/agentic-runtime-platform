@@ -43,6 +43,7 @@ except ImportError:
 from ...workflows.run_logger import RunLogger, run_record_to_workflow_result
 from .. import websocket
 from ..approval_queue import ApprovalQueue
+from ..io_pool import run_blocking_io
 from ..models import (
     ApprovalDecisionRequest,
     ApprovalDecisionResponse,
@@ -93,6 +94,19 @@ def _resolve_run_or_404(identifier: str, tenant: TenantContext) -> Path:
     return resolved
 
 
+async def _resolve_and_load_run(
+    identifier: str, tenant: TenantContext
+) -> tuple[Path, dict[str, Any]]:
+    """Resolve and load a persisted run record on the dedicated I/O pool."""
+
+    def _sync_resolve_and_load() -> tuple[Path, dict[str, Any]]:
+        path = _resolve_run_or_404(identifier, tenant)
+        run_data = _tenant_run_logger(tenant).load_run(path)
+        return path, run_data
+
+    return await run_blocking_io(_sync_resolve_and_load)
+
+
 @router.get("/runs", response_model=list[RunSummaryModel])
 async def list_runs(
     request: Request,
@@ -103,7 +117,9 @@ async def list_runs(
 ) -> list[dict[str, Any]]:
     """List past workflow runs with summary data."""
     tenant_logger = _tenant_run_logger(tenant)
-    results = tenant_logger.list_run_summaries(workflow_name=workflow, limit=limit)
+    results = await run_blocking_io(
+        tenant_logger.list_run_summaries, workflow_name=workflow, limit=limit
+    )
     run_ids = [
         item["run_id"] for item in results if isinstance(item.get("run_id"), str)
     ]
@@ -128,7 +144,9 @@ async def runs_summary(
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict[str, Any]:
     """Aggregate stats across runs."""
-    return _tenant_run_logger(tenant).summary(workflow_name=workflow)
+    return await run_blocking_io(
+        _tenant_run_logger(tenant).summary, workflow_name=workflow
+    )
 
 
 def _revalidate_steps(steps: list[Any], filename: str) -> list[Any]:
@@ -245,8 +263,7 @@ async def get_run(
     validation: in that case we log a warning and fall back to the raw stored
     dict for that step rather than 422-ing the whole response.
     """
-    tenant_logger = _tenant_run_logger(tenant)
-    run_data = tenant_logger.load_run(_resolve_run_or_404(filename, tenant))
+    _, run_data = await _resolve_and_load_run(filename, tenant)
     await _audit_data_accessed(
         request,
         tenant,
@@ -260,7 +277,7 @@ async def get_run(
     if isinstance(steps, list):
         run_data["steps"] = _revalidate_steps(steps, filename)
 
-    _infer_missing_models(run_data, filename)
+    await run_blocking_io(_infer_missing_models, run_data, filename)
 
     return run_data
 
@@ -276,8 +293,7 @@ async def get_run_evaluation(
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> RunEvaluationDetailResponse:
     """Get full rubric evaluation detail for a scored workflow run."""
-    tenant_logger = _tenant_run_logger(tenant)
-    run_data = tenant_logger.load_run(_resolve_run_or_404(filename, tenant))
+    _, run_data = await _resolve_and_load_run(filename, tenant)
     await _audit_data_accessed(
         request,
         tenant,
@@ -371,8 +387,7 @@ async def evaluate_run(
     from ..execution import _resolve_judge_model
 
     tenant_logger = _tenant_run_logger(tenant)
-    path = _resolve_run_or_404(filename, tenant)
-    run_data = tenant_logger.load_run(path)
+    path, run_data = await _resolve_and_load_run(filename, tenant)
 
     try:
         result = run_record_to_workflow_result(run_data)
@@ -383,7 +398,9 @@ async def evaluate_run(
         ) from exc
 
     options = body or RunReEvaluationRequest()
-    workflow_def = _load_workflow_definition_optional(run_data.get("workflow_name"))
+    workflow_def = await run_blocking_io(
+        _load_workflow_definition_optional, run_data.get("workflow_name")
+    )
     judge_model = options.judge_model or _resolve_judge_model()
     judge = LLMJudge(model=judge_model) if judge_model else LLMJudge()
 
@@ -419,7 +436,7 @@ async def evaluate_run(
             detail=f"Evaluation policy unmet (judge_required_unmet): {exc}",
         ) from exc
 
-    tenant_logger.annotate_run(path, evaluation=scored)
+    await run_blocking_io(tenant_logger.annotate_run, path, evaluation=scored)
 
     from ..audit_log import audit_request_event
 
@@ -648,7 +665,7 @@ async def stream_run_events(
     The stream ends on ``error``, on ``evaluation_complete``, or on
     ``workflow_end`` when no evaluation follows (``evaluation_enabled`` false).
     """
-    if not await asyncio.to_thread(
+    if not await run_blocking_io(
         websocket.manager.is_run_accessible,
         run_id,
         tenant.tenant_id,
@@ -1157,9 +1174,7 @@ async def get_run_resume_plan(
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> RunResumePlanResponse:
     """Inspect checkpoint availability and build a failed-step resume plan."""
-    tenant_logger = _tenant_run_logger(tenant)
-    path = _resolve_run_or_404(run_id, tenant)
-    run_data = tenant_logger.load_run(path)
+    _, run_data = await _resolve_and_load_run(run_id, tenant)
     plan = await asyncio.to_thread(_build_resume_plan, run_id, run_data)
     await _audit_data_accessed(
         request,
@@ -1198,9 +1213,7 @@ async def resume_run(
     from ..execution import _resume_and_log, claim_resume, release_resume
 
     options = body or RunResumeRequest()
-    tenant_logger = _tenant_run_logger(tenant)
-    path = _resolve_run_or_404(run_id, tenant)
-    run_data = tenant_logger.load_run(path)
+    _, run_data = await _resolve_and_load_run(run_id, tenant)
 
     captured_inputs = (
         dict(run_data["inputs"]) if isinstance(run_data.get("inputs"), dict) else {}
@@ -1660,9 +1673,7 @@ async def get_run_checkpoints(
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> RunCheckpointsResponse:
     """List every step of a run with live checkpoint and run-log forkability."""
-    tenant_logger = _tenant_run_logger(tenant)
-    path = _resolve_run_or_404(run_id, tenant)
-    run_data = tenant_logger.load_run(path)
+    path, run_data = await _resolve_and_load_run(run_id, tenant)
     checkpoints, _, _ = await asyncio.to_thread(
         _build_run_checkpoints, run_id, run_data, path
     )
@@ -1709,9 +1720,7 @@ async def fork_run(
     from ..audit_log import audit_request_event
     from ..execution import _fork_and_log, rehydrate_fork_state
 
-    tenant_logger = _tenant_run_logger(tenant)
-    path = _resolve_run_or_404(run_id, tenant)
-    run_data = tenant_logger.load_run(path)
+    path, run_data = await _resolve_and_load_run(run_id, tenant)
 
     captured_inputs = (
         dict(run_data["inputs"]) if isinstance(run_data.get("inputs"), Mapping) else {}
@@ -1735,7 +1744,9 @@ async def fork_run(
         _build_run_checkpoints, run_id, run_data, path
     )
     workflow_name = checkpoints.workflow_name
-    workflow_def = _load_workflow_definition_optional(workflow_name)
+    workflow_def = await run_blocking_io(
+        _load_workflow_definition_optional, workflow_name
+    )
 
     if workflow_def is not None:
         try:
@@ -1941,14 +1952,7 @@ async def cancel_run(
         raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
 
     # Not currently active: check if this tenant has a persisted run record.
-    tenant_logger = _tenant_run_logger(tenant)
-    resolved = tenant_logger.resolve_run_path(run_id)
-    if resolved is None or not is_within_base(
-        resolved.resolve(), tenant_logger.base_runs_dir
-    ):
-        raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
-
-    run_data = tenant_logger.load_run(resolved)
+    _, run_data = await _resolve_and_load_run(run_id, tenant)
     persisted_status = str(run_data.get("status", "")).strip().lower()
     if persisted_status in {"cancelled", "canceled"}:
         await audit_request_event(
@@ -1988,20 +1992,24 @@ def _get_active_approval_queue(request: Request) -> ApprovalQueue | None:
     return None
 
 
-def _ensure_run_accessible_no_pool(run_id: str, tenant: TenantContext) -> None:
+async def _ensure_run_accessible_no_pool(run_id: str, tenant: TenantContext) -> None:
     """Verify *tenant* owns *run_id* without using the shared worker thread pool.
 
     Approval routes must never block on ``asyncio.to_thread`` because waiting
-    LangGraph steps can occupy the default thread pool (ADR-067).
+    LangGraph steps can occupy the default thread pool (ADR-067). Active runs
+    return immediately from memory; persisted-run lookups run on the dedicated
+    server I/O thread pool.
     """
     owner = websocket.manager._run_tenants.get(run_id)
     if owner is not None:
         if owner != tenant.tenant_id:
             raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
         return
-    # Not an active in-memory run: check persisted run records for this tenant.
+    # Not an active in-memory run: check persisted run records for this tenant
+    # on the dedicated I/O pool (never the default asyncio.to_thread pool).
     tenant_logger = _tenant_run_logger(tenant)
-    if tenant_logger.resolve_run_path(run_id) is None:
+    resolved = await run_blocking_io(tenant_logger.resolve_run_path, run_id)
+    if resolved is None:
         raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
 
 
@@ -2038,7 +2046,7 @@ async def list_run_approvals(
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> ApprovalListResponse:
     """List pending tool-call approval requests for a live workflow run."""
-    _ensure_run_accessible_no_pool(run_id, tenant)
+    await _ensure_run_accessible_no_pool(run_id, tenant)
     queue = _get_active_approval_queue(request)
     items = queue.list_pending(run_id) if queue is not None else []
     return ApprovalListResponse(
@@ -2063,7 +2071,7 @@ async def decide_run_approval(
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> ApprovalDecisionResponse:
     """Approve or deny a waiting tool call for a live workflow run."""
-    _ensure_run_accessible_no_pool(run_id, tenant)
+    await _ensure_run_accessible_no_pool(run_id, tenant)
     queue = _get_active_approval_queue(request)
     if queue is None:
         raise HTTPException(

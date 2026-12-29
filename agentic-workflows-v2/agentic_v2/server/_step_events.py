@@ -26,6 +26,7 @@ from datetime import datetime
 from typing import Any
 
 from . import websocket
+from .io_pool import run_blocking_io
 from .result_normalization import extract_tokens
 
 # Injected by execution.py after it defines _stream_dict.
@@ -213,16 +214,15 @@ async def _process_streamed_step(
         last_status_by_step[step_name] = "running"
         step_start_times.setdefault(step_name, time.time())
         if websocket_enabled:
-            await websocket.manager.broadcast(
-                run_id,
-                _step_start_event(
-                    broadcast_step_data,
-                    run_id=run_id,
-                    step_name=step_name,
-                    tenant_id=tenant_id,
-                    now=now,
-                ),
+            start_event = await run_blocking_io(
+                _step_start_event,
+                broadcast_step_data,
+                run_id=run_id,
+                step_name=step_name,
+                tenant_id=tenant_id,
+                now=now,
             )
+            await websocket.manager.broadcast(run_id, start_event)
         return
 
     if status not in {"success", "failed", "skipped", "cancelled"}:
@@ -234,16 +234,15 @@ async def _process_streamed_step(
         last_status_by_step[step_name] = "running"
         step_start_times.setdefault(step_name, time.time())
         if websocket_enabled:
-            await websocket.manager.broadcast(
-                run_id,
-                _step_start_event(
-                    broadcast_step_data,
-                    run_id=run_id,
-                    step_name=step_name,
-                    tenant_id=tenant_id,
-                    now=now,
-                ),
+            start_event = await run_blocking_io(
+                _step_start_event,
+                broadcast_step_data,
+                run_id=run_id,
+                step_name=step_name,
+                tenant_id=tenant_id,
+                now=now,
             )
+            await websocket.manager.broadcast(run_id, start_event)
 
     last_status_by_step[step_name] = status
     duration_ms = _step_duration_ms(
@@ -253,18 +252,17 @@ async def _process_streamed_step(
     )
 
     if websocket_enabled:
-        await websocket.manager.broadcast(
-            run_id,
-            _step_end_event(
-                broadcast_step_data,
-                run_id=run_id,
-                step_name=step_name,
-                tenant_id=tenant_id,
-                now=now,
-                status=status,
-                duration_ms=duration_ms,
-            ),
+        end_event = await run_blocking_io(
+            _step_end_event,
+            broadcast_step_data,
+            run_id=run_id,
+            step_name=step_name,
+            tenant_id=tenant_id,
+            now=now,
+            status=status,
+            duration_ms=duration_ms,
         )
+        await websocket.manager.broadcast(run_id, end_event)
 
     if scoring_listener is not None and scoring_enabled and status == "success":
         output_text = str(

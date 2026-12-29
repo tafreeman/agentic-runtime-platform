@@ -27,6 +27,7 @@ from . import websocket
 from .approval_queue import ApprovalQueue
 from .audit_log import AuditLogger, NullAuditStore, build_audit_logger
 from .auth import _get_api_key
+from .io_pool import shutdown_io_executor
 from .middleware.rate_limit import (
     _DISABLE_RATE_LIMITING_ENV,
     _RATE_LIMIT_DISABLED,
@@ -358,6 +359,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Cancel and drain active workflow runs before tearing down audit logging,
     # smart router, MCP servers, and telemetry.
     await run_registry.cancel_all()
+    shutdown_io_executor(wait=True)
     audit_logger = getattr(app.state, "audit_logger", None)
     if isinstance(audit_logger, AuditLogger):
         await audit_logger.close()
