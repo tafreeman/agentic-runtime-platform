@@ -747,6 +747,136 @@ def test_fork_helpers_preserve_defaults_and_honor_precomputed_inputs(monkeypatch
     assert rehydrated.changed_files_notice == "[Resume notice] /tmp/a.py"
 
 
+def test_checkpoints_lightweight_flags_omit_snapshots_and_skip_file_hashing(
+    monkeypatch, tmp_path
+):
+    """Lightweight query flags omit step input snapshots and skip disk hashing."""
+    tracked = tmp_path / "prompts.yaml"
+    tracked.write_text("version: 1\n", encoding="utf-8")
+    old_hash = hashlib.sha256(tracked.read_bytes()).hexdigest()
+
+    large_payload = "x" * 4096
+    steps = [
+        {
+            "step_name": "fetch_diff",
+            "status": "success",
+            "duration_ms": 1400.0,
+            "tier": 0,
+            "model_used": None,
+            "input": {"pr_number": 42, "blob": large_payload},
+            "output": {"diff_text": "diff --git a/a.py b/a.py"},
+            "error": None,
+        },
+        {
+            "step_name": "analyze_changes",
+            "status": "success",
+            "duration_ms": 11200.0,
+            "tier": 2,
+            "model_used": "anthropic:claude-sonnet",
+            "input": {"diff_text": large_payload},
+            "output": {"analysis": "looks good"},
+            "error": None,
+        },
+        {
+            "step_name": "synthesize_report",
+            "status": "failed",
+            "duration_ms": 22000.0,
+            "tier": 2,
+            "model_used": "anthropic:claude-sonnet",
+            "input": {"analysis": large_payload},
+            "output": {},
+            "error": "ModelTimeoutError",
+        },
+        {
+            "step_name": "publish_summary",
+            "status": "skipped",
+            "duration_ms": 0.0,
+            "tier": 1,
+            "model_used": None,
+            "input": {"report": large_payload},
+            "output": {},
+            "error": None,
+        },
+    ]
+    _write_run_log(
+        tmp_path,
+        steps=steps,
+        inputs={"pr_number": 42, "seed": large_payload},
+        file_fingerprints={str(tracked): old_hash},
+    )
+    tracked.write_text("version: 2\n", encoding="utf-8")
+
+    run_logger = RunLogger(runs_dir=tmp_path)
+    monkeypatch.setattr(runs_routes, "run_logger", run_logger)
+    monkeypatch.setattr(server_execution, "run_logger", run_logger)
+    cfg = _make_pipeline_config()
+    monkeypatch.setattr(runs_routes, "load_workflow_config", lambda _n: cfg)
+    _patch_tier_routes(monkeypatch)
+    monkeypatch.setattr(
+        server_execution,
+        "_get_lc_runner",
+        lambda: SimpleNamespace(get_checkpoint_history=lambda *a, **kw: []),
+    )
+
+    from agentic_v2.engine import context as engine_context
+
+    orig_detect = server_execution.detect_run_changed_files
+    orig_fingerprint = engine_context._fingerprint_files
+    counts = {"detect": 0, "fingerprint": 0}
+
+    def _counting_detect(*args: Any, **kwargs: Any) -> tuple[list[str], str]:
+        counts["detect"] += 1
+        return orig_detect(*args, **kwargs)
+
+    def _counting_fingerprint(paths: list[str | Path]) -> dict[str, str]:
+        counts["fingerprint"] += 1
+        return orig_fingerprint(paths)
+
+    monkeypatch.setattr(server_execution, "detect_run_changed_files", _counting_detect)
+    monkeypatch.setattr(engine_context, "_fingerprint_files", _counting_fingerprint)
+
+    client = TestClient(make_configured_app())
+
+    # 1. Lightweight request: no snapshots, no disk hashing, forkability intact.
+    light_resp = client.get(
+        "/api/runs/code_review-7f2a19c4/checkpoints"
+        "?include_snapshots=false&check_files=false"
+    )
+    assert light_resp.status_code == 200
+    assert counts["detect"] == 0
+    assert counts["fingerprint"] == 0
+
+    light_body = light_resp.json()
+    assert light_body["changed_files"] == []
+    assert light_body["changed_files_notice"] == ""
+    assert all(step["inputs_snapshot"] == {} for step in light_body["steps"])
+    light_by_name = {s["step_name"]: s for s in light_body["steps"]}
+    assert light_by_name["fetch_diff"]["forkable"] is True
+    assert light_by_name["publish_summary"]["forkable"] is False
+    assert (
+        "did not complete successfully"
+        in light_by_name["publish_summary"]["non_forkable_reason"]
+    )
+
+    # 2. Default request: full snapshots and disk hashing unchanged.
+    full_resp = client.get("/api/runs/code_review-7f2a19c4/checkpoints")
+    assert full_resp.status_code == 200
+    assert counts["detect"] == 1
+    assert counts["fingerprint"] == 1
+
+    full_body = full_resp.json()
+    assert full_body["changed_files"] == [str(tracked)]
+    assert "[Resume notice]" in full_body["changed_files_notice"]
+    full_by_name = {s["step_name"]: s for s in full_body["steps"]}
+    assert full_by_name["fetch_diff"]["inputs_snapshot"]["blob"] == large_payload
+    assert full_by_name["analyze_changes"]["inputs_snapshot"]["diff_text"] == (
+        large_payload
+    )
+
+    # Lightweight payload is significantly smaller than full payload.
+    assert len(light_resp.content) < len(full_resp.content)
+
+
 def _write_code_review_parent_run(
     runs_dir: Path,
     *,

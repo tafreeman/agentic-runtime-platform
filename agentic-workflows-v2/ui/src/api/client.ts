@@ -403,11 +403,27 @@ export function resumeRun(
   });
 }
 
+export interface GetRunCheckpointsOptions {
+  includeSnapshots?: boolean;
+  checkFiles?: boolean;
+}
+
 /** List every step of a run with live checkpoint and run-log forkability. */
 export function getRunCheckpoints(
-  runId: string
+  runId: string,
+  options?: GetRunCheckpointsOptions
 ): Promise<RunCheckpointsResponse> {
-  return fetchJSON(`${BASE}/runs/${encodeURIComponent(runId)}/checkpoints`);
+  const params = new URLSearchParams();
+  if (options?.includeSnapshots !== undefined) {
+    params.set("include_snapshots", String(options.includeSnapshots));
+  }
+  if (options?.checkFiles !== undefined) {
+    params.set("check_files", String(options.checkFiles));
+  }
+  const qs = params.toString();
+  return fetchJSON(
+    `${BASE}/runs/${encodeURIComponent(runId)}/checkpoints${qs ? `?${qs}` : ""}`
+  );
 }
 
 /** Fork a historical run from an arbitrary step without mutating the parent. */

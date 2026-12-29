@@ -41,8 +41,44 @@ vi.mock("../components/dag/WorkflowDAG", () => ({
   },
 }));
 vi.mock("../components/runs/RunDetail", () => ({
-  default: ({ selectedStep }: { selectedStep: string | null }) => (
-    <div>Steps selected {selectedStep ?? "none"}</div>
+  default: ({
+    steps,
+    selectedStep,
+    onForkFromStep,
+    stepForkability,
+  }: {
+    steps?: Array<{ step_name: string }>;
+    selectedStep: string | null;
+    onForkFromStep?: (stepName: string) => void;
+    stepForkability?: ReadonlyMap<
+      string,
+      { forkable: boolean; reason?: string | null; source?: string }
+    >;
+  }) => (
+    <div>
+      <div>Steps selected {selectedStep ?? "none"}</div>
+      {onForkFromStep &&
+        (steps ?? []).map((step) => {
+          const info = stepForkability?.get(step.step_name);
+          const canFork = info ? info.forkable : true;
+          return (
+            <button
+              key={step.step_name}
+              type="button"
+              disabled={!canFork}
+              aria-label={`Fork from ${step.step_name}`}
+              title={
+                canFork
+                  ? `Fork from ${step.step_name}`
+                  : (info?.reason ?? `Step ${step.step_name} is not forkable`)
+              }
+              onClick={() => onForkFromStep(step.step_name)}
+            >
+              Fork
+            </button>
+          );
+        })}
+    </div>
   ),
 }));
 
@@ -494,15 +530,14 @@ describe("RunDetailPanel characterization", () => {
   });
 
   it("opens the Fork sheet with changed-files banner, validates JSON overrides, and dispatches forkRun", async () => {
-    mockGetRunCheckpoints.mockResolvedValueOnce({
+    const lightweightCheckpoints = {
       run_id: "run-1",
       workflow_name: "review_flow",
       status: "failed",
       has_live_checkpoint: false,
       default_source: "run_log",
-      changed_files: ["prompts/review.yaml"],
-      changed_files_notice:
-        "[Resume notice] 1 tracked file(s) changed on disk: prompts/review.yaml",
+      changed_files: [],
+      changed_files_notice: "",
       steps: [
         {
           step_name: "write",
@@ -519,7 +554,7 @@ describe("RunDetailPanel characterization", () => {
             { step_name: "write", tier: 1 },
             { step_name: "review_code", tier: 2 },
           ],
-          inputs_snapshot: { topic: "auth" },
+          inputs_snapshot: {},
         },
         {
           step_name: "review_code",
@@ -536,7 +571,21 @@ describe("RunDetailPanel characterization", () => {
             { step_name: "review_code", tier: 2 },
             { step_name: "fix_issues", tier: 2 },
           ],
-          inputs_snapshot: { draft: "original" },
+          inputs_snapshot: {},
+        },
+        {
+          step_name: "fix_issues",
+          status: "pending",
+          tier: 2,
+          duration_ms: null,
+          model_used: null,
+          forkable: false,
+          non_forkable_reason: "Upstream step 'review_code' did not complete successfully.",
+          source: "run_log",
+          checkpoint_id: null,
+          reused_artifacts: [],
+          downstream_steps: [{ step_name: "fix_issues", tier: 2 }],
+          inputs_snapshot: {},
         },
       ],
       tier_routes: [
@@ -547,7 +596,30 @@ describe("RunDetailPanel characterization", () => {
           note: null,
         },
       ],
-    });
+    };
+    const fullCheckpoints = {
+      ...lightweightCheckpoints,
+      changed_files: ["prompts/review.yaml"],
+      changed_files_notice:
+        "[Resume notice] 1 tracked file(s) changed on disk: prompts/review.yaml",
+      steps: [
+        {
+          ...lightweightCheckpoints.steps[0]!,
+          inputs_snapshot: { topic: "auth" },
+        },
+        {
+          ...lightweightCheckpoints.steps[1]!,
+          inputs_snapshot: { draft: "original" },
+        },
+        lightweightCheckpoints.steps[2]!,
+      ],
+    };
+    mockGetRunCheckpoints.mockImplementation(
+      async (_runId: string, opts?: { includeSnapshots?: boolean; checkFiles?: boolean }) =>
+        opts?.includeSnapshots === false && opts?.checkFiles === false
+          ? lightweightCheckpoints
+          : fullCheckpoints
+    );
     mockForkRun.mockResolvedValueOnce({
       run_id: "review_flow-fork-99",
       forked_from_run: "run-1",
@@ -560,32 +632,60 @@ describe("RunDetailPanel characterization", () => {
 
     setup(makeRun({ status: "failed" }));
 
-    // Wait for checkpoints query to resolve.
-    await waitFor(() => expect(mockGetRunCheckpoints).toHaveBeenCalledWith("run-1"));
+    // Initial view uses lightweight checkpoints only (no snapshots, no file hashing).
+    await waitFor(() =>
+      expect(mockGetRunCheckpoints).toHaveBeenCalledWith("run-1", {
+        includeSnapshots: false,
+        checkFiles: false,
+      })
+    );
+    expect(mockGetRunCheckpoints).toHaveBeenCalledTimes(1);
 
-    // Open Fork sheet from the action bar.
+    // Non-forkable step button is disabled with its reason tooltip on initial render.
+    const fixIssuesForkBtn = screen.getByRole("button", {
+      name: "Fork from fix_issues",
+    });
+    await waitFor(() => expect(fixIssuesForkBtn).toBeDisabled());
+    expect(fixIssuesForkBtn).toHaveAttribute(
+      "title",
+      "Upstream step 'review_code' did not complete successfully."
+    );
+    expect(
+      screen.getByRole("button", { name: "Fork from write" })
+    ).toBeEnabled();
+
+    // Open Fork sheet from the action bar -> lazily triggers full checkpoints fetch.
     fireEvent.click(screen.getByRole("button", { name: /Fork from step/i }));
 
+    await waitFor(() =>
+      expect(mockGetRunCheckpoints).toHaveBeenCalledWith("run-1")
+    );
     expect(
       await screen.findByRole("heading", { name: /Fork from write/i })
     ).toBeInTheDocument();
     expect(screen.getByTestId("fork-source-badge")).toHaveTextContent(
       "Rehydrated from run log"
     );
-    expect(screen.getByTestId("changed-files-banner")).toHaveTextContent(
+    expect(await screen.findByTestId("changed-files-banner")).toHaveTextContent(
       "prompts/review.yaml"
     );
+    const overridesInput = screen.getByLabelText("Input overrides (JSON)");
+    await waitFor(() =>
+      expect(overridesInput).toHaveValue(JSON.stringify({ topic: "auth" }, null, 2))
+    );
 
-    // Switch target step to review_code.
+    // Switch target step to review_code -> loads review_code's snapshot.
     fireEvent.change(screen.getByLabelText("Start from step"), {
       target: { value: "review_code" },
     });
     expect(
       screen.getByRole("heading", { name: /Fork from review_code/i })
     ).toBeInTheDocument();
+    expect(overridesInput).toHaveValue(
+      JSON.stringify({ draft: "original" }, null, 2)
+    );
 
     // Enter invalid JSON -> confirm disabled and alert shown.
-    const overridesInput = screen.getByLabelText("Input overrides (JSON)");
     fireEvent.change(overridesInput, { target: { value: "{bad json" } });
     expect(screen.getByRole("alert")).toHaveTextContent(/Invalid JSON/i);
     expect(
@@ -615,5 +715,106 @@ describe("RunDetailPanel characterization", () => {
       })
     );
     expect(await screen.findByText("Live resumed route")).toBeInTheDocument();
+  });
+
+  it("preserves user edits made before lazy fork details resolve and resets dirty state on step switch", async () => {
+    const lightweightCheckpoints = {
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      status: "failed",
+      has_live_checkpoint: false,
+      default_source: "run_log",
+      changed_files: [],
+      changed_files_notice: "",
+      steps: [
+        {
+          step_name: "write",
+          status: "success",
+          tier: 1,
+          duration_ms: 100,
+          model_used: "m1",
+          forkable: true,
+          non_forkable_reason: null,
+          source: "run_log",
+          checkpoint_id: null,
+          reused_artifacts: [],
+          downstream_steps: [{ step_name: "write", tier: 1 }],
+          inputs_snapshot: {},
+        },
+        {
+          step_name: "review_code",
+          status: "failed",
+          tier: 2,
+          duration_ms: 200,
+          model_used: "m1",
+          forkable: true,
+          non_forkable_reason: null,
+          source: "run_log",
+          checkpoint_id: null,
+          reused_artifacts: ["write.draft"],
+          downstream_steps: [{ step_name: "review_code", tier: 2 }],
+          inputs_snapshot: {},
+        },
+      ],
+      tier_routes: [],
+    };
+    const fullCheckpoints = {
+      ...lightweightCheckpoints,
+      steps: [
+        {
+          ...lightweightCheckpoints.steps[0]!,
+          inputs_snapshot: { topic: "server-snapshot" },
+        },
+        {
+          ...lightweightCheckpoints.steps[1]!,
+          inputs_snapshot: { draft: "review-snapshot" },
+        },
+      ],
+    };
+
+    let resolveFull!: (val: typeof fullCheckpoints) => void;
+    const fullPromise = new Promise<typeof fullCheckpoints>((resolve) => {
+      resolveFull = resolve;
+    });
+
+    mockGetRunCheckpoints.mockImplementation(
+      (_runId: string, opts?: { includeSnapshots?: boolean; checkFiles?: boolean }) =>
+        opts?.includeSnapshots === false && opts?.checkFiles === false
+          ? Promise.resolve(lightweightCheckpoints)
+          : fullPromise
+    );
+
+    setup(makeRun({ status: "failed" }));
+
+    await waitFor(() =>
+      expect(mockGetRunCheckpoints).toHaveBeenCalledWith("run-1", {
+        includeSnapshots: false,
+        checkFiles: false,
+      })
+    );
+
+    // Open fork sheet while full checkpoints request is still pending.
+    fireEvent.click(screen.getByRole("button", { name: /Fork from step/i }));
+    const overridesInput = await screen.findByLabelText("Input overrides (JSON)");
+
+    // User types custom JSON before full details arrive.
+    fireEvent.change(overridesInput, {
+      target: { value: '{"topic": "user-typed"}' },
+    });
+
+    // Full details resolve -> user's edits must NOT be overwritten.
+    await act(async () => {
+      resolveFull(fullCheckpoints);
+      await fullPromise;
+    });
+    expect(overridesInput).toHaveValue('{"topic": "user-typed"}');
+
+    // Switching step resets dirty flag and loads the newly selected step's snapshot.
+    fireEvent.change(screen.getByLabelText("Start from step"), {
+      target: { value: "review_code" },
+    });
+    expect(overridesInput).toHaveValue(
+      JSON.stringify({ draft: "review-snapshot" }, null, 2)
+    );
   });
 });
