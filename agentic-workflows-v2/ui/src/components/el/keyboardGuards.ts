@@ -53,6 +53,14 @@ const OVERLAY_SELECTOR = [
   '[role="listbox"]',
 ].join(",");
 
+/** Active modal/menu surfaces mounted in the document that own Escape. */
+const OPEN_OVERLAY_SELECTOR = [
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[role="menu"][data-state="open"]',
+  '[role="listbox"][data-state="open"]',
+].join(",");
+
 /** Focus is "nowhere in particular": nothing, <body> or <html>. */
 function isPageLevel(el: Element | null): boolean {
   return !el || el === document.body || el === document.documentElement;
@@ -82,6 +90,22 @@ export function isControlTarget(el: Element | null): boolean {
 export function isInOverlay(el: Element | null): boolean {
   if (!el || isPageLevel(el)) return false;
   return el.closest(OVERLAY_SELECTOR) !== null;
+}
+
+/** True when an open modal dialog, alertdialog, menu, or listbox exists in the document. */
+export function hasOpenOverlay(root: ParentNode = document): boolean {
+  return root.querySelector(OPEN_OVERLAY_SELECTOR) !== null;
+}
+
+/**
+ * True when an Escape keydown should be handled by an active overlay (or was
+ * already prevented) rather than a page-level shortcut.
+ */
+export function isEscapeBlockedByOverlay(event: KeyboardEvent): boolean {
+  if (event.defaultPrevented) return true;
+  const focused = document.activeElement;
+  const target = event.target instanceof Element ? event.target : null;
+  return isInOverlay(focused) || isInOverlay(target) || hasOpenOverlay();
 }
 
 /** A key press with Ctrl, Alt or Meta held is a browser or app shortcut, not ours. */

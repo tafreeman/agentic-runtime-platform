@@ -149,7 +149,7 @@ describe("RunDetailSteps", () => {
     expect(screen.queryByRole("button", { name: /Re-run from/i })).toBeNull();
   });
 
-  it("renders per-step Fork buttons and disables non-forkable steps with tooltip reasons", () => {
+  it("renders a contextual Fork button in the selected step header without repeating inline row Fork buttons", () => {
     const onForkFromStep = vi.fn();
     const forkability = new Map([
       ["ingest", { forkable: true, reason: null, source: "run_log" }],
@@ -163,7 +163,7 @@ describe("RunDetailSteps", () => {
       ],
     ]);
 
-    render(
+    const { rerender } = render(
       <RunDetailSteps
         steps={steps}
         selectedStep="ingest"
@@ -176,14 +176,26 @@ describe("RunDetailSteps", () => {
     const ingestForkButtons = screen.getAllByRole("button", {
       name: /Fork from ingest/i,
     });
-    expect(ingestForkButtons.length).toBeGreaterThanOrEqual(2);
-    const firstIngestForkBtn = ingestForkButtons[0]!;
-    expect(firstIngestForkBtn).toBeEnabled();
-    fireEvent.click(firstIngestForkBtn);
+    expect(ingestForkButtons).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: /Fork from review/i })
+    ).toBeNull();
+    expect(ingestForkButtons[0]).toBeEnabled();
+    fireEvent.click(ingestForkButtons[0]!);
     expect(onForkFromStep).toHaveBeenCalledWith("ingest");
 
+    rerender(
+      <RunDetailSteps
+        steps={steps}
+        selectedStep="review"
+        onSelectStep={() => undefined}
+        onForkFromStep={onForkFromStep}
+        stepForkability={forkability}
+      />
+    );
+
     const reviewForkBtn = screen.getByRole("button", {
-      name: "Fork from review",
+      name: /Fork from review/i,
     });
     expect(reviewForkBtn).toBeDisabled();
     expect(reviewForkBtn).toHaveAttribute(
