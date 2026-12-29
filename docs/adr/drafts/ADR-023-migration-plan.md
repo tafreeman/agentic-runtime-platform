@@ -1,7 +1,7 @@
 # ADR-023 Option A — Phased Migration Plan
 ## ExecutionKit as the OpenAI-message-format Execution Kernel (contract-first, reversible)
 
-**Verified ground truth (audit confirmed against `C:\Users\tandf\source\_audit\agentic-runtime-platform\...`):**
+**Verified ground truth (audit confirmed against a local `_audit/agentic-runtime-platform` checkout):**
 - Two divergent backend contracts coexist: ABC `LLMBackend` with `complete_chat` at `agentic_v2/models/backends_base.py:14-40`; lossy Protocol `LLMBackend` (no `complete_chat`) at `agentic_v2/models/client.py:45-60`.
 - `AnthropicBackend.complete_chat` returns RAW `tool_use` blocks (`backends_cloud.py:314-315`) and `stop_reason` (`:320`).
 - `GeminiBackend.complete_chat` hardcodes `tool_calls=None` (`backends_cloud.py:422`), returns UPPERCASE `finishReason` (`:423`), and camelCase `usageMetadata` (`:425`).

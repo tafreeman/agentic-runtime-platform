@@ -33,6 +33,11 @@ import pandas as pd
 from drawn_instances import previously_drawn_instance_ids
 
 KIT_ROOT = Path(__file__).resolve().parent.parent
+if str(KIT_ROOT) not in sys.path:
+    sys.path.insert(0, str(KIT_ROOT))
+
+from portable_paths import kit_relative
+
 CASES_DIR = KIT_ROOT / "dataset" / "swebench_cases"
 PARQUET = (
     Path.home()
@@ -187,7 +192,7 @@ def main() -> int:
                 "input": {
                     "bug_report": instance.problem_statement[:12000],
                     "code_file": target,
-                    "repo_path": case_dir.as_posix(),
+                    "repo_path": kit_relative(case_dir),
                     "failing_test": fail_to_pass[0] if fail_to_pass else "",
                 },
                 "reference": None,

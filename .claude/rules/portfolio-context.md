@@ -1,6 +1,6 @@
 # Portfolio context and CI gotchas
 
-> Moved here from `C:/Users/tandf/source/CLAUDE.md` §2 on 2026-07-28 so it loads with this
+> Moved here from the workspace-root `CLAUDE.md` §2 on 2026-07-28 so it loads with this
 > repo rather than in every workspace session. Cross-repo coupling stays in the
 > workspace-root file. Follows this repo's own convention: detail lives in `.claude/rules/`,
 > `CLAUDE.md` stays thin.
@@ -10,7 +10,7 @@ Tier-routed multi-agent LLM runtime: YAML workflows compile to a DAG that runs o
 ## Command catalogue
 
 ```bash
-# cd C:/Users/tandf/source/agentic-runtime-platform   (justfile shell is PowerShell; venv is .venv/Scripts/python.exe)
+# cd to the repository root   (justfile shell is PowerShell; venv is .venv/Scripts/python.exe)
 just setup                 # venv + 3 editable installs, each pinned -c ci-constraints.txt, + npm install
 just test                  # runtime + eval + root e2e + UI; _require-venv throws on a POSIX .venv layout
 just docs                  # check_docs_refs.py, then generate_doc_stats.py --check

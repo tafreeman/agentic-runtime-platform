@@ -46,6 +46,11 @@ from pathlib import Path
 from typing import Any
 
 KIT_ROOT = Path(__file__).resolve().parent.parent
+if str(KIT_ROOT) not in sys.path:
+    sys.path.insert(0, str(KIT_ROOT))
+
+from portable_paths import kit_relative
+
 CASES_DIR = KIT_ROOT / "dataset" / "rebench_cases"
 
 #: The curated leaderboard subset: ~860 instances, monthly splits, prebuilt
@@ -336,7 +341,7 @@ def build_case(row: dict[str, Any], args: argparse.Namespace) -> dict[str, Any] 
         "input": {
             "bug_report": (row.get("problem_statement") or "")[:12000],
             "code_file": target,
-            "repo_path": case_dir.as_posix(),
+            "repo_path": kit_relative(case_dir),
             "failing_test": fail_to_pass[0] if fail_to_pass else "",
         },
         "reference": None,

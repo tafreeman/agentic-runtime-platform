@@ -55,9 +55,9 @@ This is a deliberate **amendment** to ADR-023, recorded in F6 — not silent dri
 
 | Package | Canonical location | Install name | Notes |
 |---|---|---|---|
-| ExecutionKit (engine) | `C:\Users\tandf\source\executionkit` | `executionkit` | hatchling, dynamic version, GitHub `tafreeman/executionkit`, base `dependencies = []`, httpx via `[httpx]` extra. Provides `cost.CostTracker`, `patterns.base._TrackedProvider`, `patterns.react_loop.react_loop`, `patterns.structured.structured`, `provider.{LLMResponse, ToolCall, LLMProvider, ToolCallingProvider}`, `types.Tool`, `errors.*`. |
+| ExecutionKit (engine) | sibling checkout `executionkit` | `executionkit` | hatchling, dynamic version, GitHub `tafreeman/executionkit`, base `dependencies = []`, httpx via `[httpx]` extra. Provides `cost.CostTracker`, `patterns.base._TrackedProvider`, `patterns.react_loop.react_loop`, `patterns.structured.structured`, `provider.{LLMResponse, ToolCall, LLMProvider, ToolCallingProvider}`, `types.Tool`, `errors.*`. |
 
-Four other copies exist on disk and are **not** canonical: `_audit\executionkit`, `github-audit\executionkit`, and two under `_archive\2026-05-29\`. `executionkit-contracts` (`C:\Users\tandf\source\executionkit-contracts`) is **not** declared by the runtime under Option A′.
+Four other copies exist on disk and are **not** canonical: `_audit\executionkit`, `github-audit\executionkit`, and two under `_archive\2026-05-29\`. `executionkit-contracts` (sibling checkout `executionkit-contracts`) is **not** declared by the runtime under Option A′.
 
 **Dependency form is to be confirmed before installing** (editable path-dep for local finishing vs VCS-pinned wheel for reproducibility). The deep relative path across the `_audit\` boundary is fragile; a tagged VCS dependency on `tafreeman/executionkit` is the reproducible long-term form.
 

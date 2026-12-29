@@ -6,12 +6,12 @@ name: Check weakening
 # No `paths:` or branch filter, so this can become a required check. `edited`
 # re-runs it when the body (or the base branch) changes.
 #
-# `pull_request_target` takes this file and the checkout from the default branch,
-# so a PR cannot rewrite its own check. The trigger carries a write token: never
-# check out, install or run anything from the PR here. The script only reads the
-# PR's commits as git objects.
+# GitHub blocks `pull_request_target` by default on public repositories, which
+# made every run of this workflow fail at startup with no jobs. `pull_request`
+# is allowed. The checkout is pinned to the base SHA so the script that runs
+# is the trusted copy; the PR's commits are only read as git objects.
 on:
-  pull_request_target:  # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, synchronize, reopened, edited]
 
 permissions:
@@ -35,6 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
           persist-credentials: false
 

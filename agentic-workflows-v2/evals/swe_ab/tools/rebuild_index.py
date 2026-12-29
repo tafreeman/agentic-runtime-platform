@@ -14,10 +14,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
 KIT_ROOT = Path(__file__).resolve().parent.parent
+if str(KIT_ROOT) not in sys.path:
+    sys.path.insert(0, str(KIT_ROOT))
+
+from portable_paths import kit_relative
+
 CASES_DIR = KIT_ROOT / "dataset" / "cases"
 INDEX = KIT_ROOT / "dataset" / "cases.jsonl"
 
@@ -43,7 +49,7 @@ def row_for(case_dir: Path) -> dict | None:
                 f"Repair the source so it passes.\n\n{failure}"
             ),
             "code_file": oracle["target_file"],
-            "repo_path": case_dir.as_posix(),
+            "repo_path": kit_relative(case_dir),
             "failing_test": failing[0],
         },
         "reference": None,

@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import random
 import shutil
 import subprocess
@@ -27,7 +28,24 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 KIT_ROOT = Path(__file__).resolve().parent.parent
+if str(KIT_ROOT) not in sys.path:
+    sys.path.insert(0, str(KIT_ROOT))
+
+from portable_paths import kit_relative
+
 CASES_DIR = KIT_ROOT / "dataset" / "cases"
+REPO_ROOT = KIT_ROOT.parents[1]
+SOURCE_ROOT = REPO_ROOT.parent
+_ARP_PYTHON = (
+    REPO_ROOT / ".venv" / "Scripts" / "python.exe"
+    if os.name == "nt"
+    else REPO_ROOT / ".venv" / "bin" / "python"
+)
+_EK_PYTHON = (
+    SOURCE_ROOT / "executionkit" / ".venv" / "Scripts" / "python.exe"
+    if os.name == "nt"
+    else SOURCE_ROOT / "executionkit" / ".venv" / "bin" / "python"
+)
 
 #: Comparison operators we flip, and what we flip them to.
 _CMP_FLIPS: dict[type[ast.cmpop], type[ast.cmpop]] = {
@@ -275,7 +293,7 @@ def emit_case(
                 + symptom_excerpt(output)
             ),
             "code_file": rel_module,
-            "repo_path": case_dir.as_posix(),
+            "repo_path": kit_relative(case_dir),
             "failing_test": failing[0],
         },
         "reference": None,
@@ -459,7 +477,7 @@ def mine_mutations(
 REPOS = {
     "evk": RepoSpec(
         name="evk",
-        path=Path("C:/Users/tandf/source/agentic-evalkit"),
+        path=SOURCE_ROOT / "agentic-evalkit",
         package_root="src/agentic_evalkit",
         test_root="tests",
         test_command=["uv", "run", "pytest", "-x", "-q", "--no-cov"],
@@ -467,7 +485,7 @@ REPOS = {
     ),
     "ek": RepoSpec(
         name="ek",
-        path=Path("C:/Users/tandf/source/executionkit"),
+        path=SOURCE_ROOT / "executionkit",
         package_root="executionkit",
         test_root="tests",
         # EK's own interpreter, invoked with cwd set to the checkout being
@@ -476,7 +494,7 @@ REPOS = {
         # true the miner would simply find zero cases -- a safe failure, since
         # an unmutated import can never make a green test go red.
         test_command=[
-            "C:/Users/tandf/source/executionkit/.venv/Scripts/python.exe",
+            str(_EK_PYTHON),
             "-m",
             "pytest",
             "-x",
@@ -492,13 +510,11 @@ REPOS = {
     ),
     "arp": RepoSpec(
         name="arp",
-        path=Path(
-            "C:/Users/tandf/source/agentic-runtime-platform/agentic-workflows-v2"
-        ),
+        path=REPO_ROOT / "agentic-workflows-v2",
         package_root="agentic_v2",
         test_root="tests",
         test_command=[
-            "C:/Users/tandf/source/agentic-runtime-platform/.venv/Scripts/python.exe",
+            str(_ARP_PYTHON),
             "-m",
             "pytest",
             "-x",
@@ -514,7 +530,7 @@ REPOS = {
     ),
     "memoryctl": RepoSpec(
         name="memoryctl",
-        path=Path("C:/Users/tandf/source/repos/memoryctl"),
+        path=SOURCE_ROOT / "repos" / "memoryctl",
         package_root="memoryctl",
         test_root="tests",
         # Absolute interpreter on purpose: a bare "python" resolves against the

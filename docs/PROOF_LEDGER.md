@@ -5,14 +5,14 @@
 # Scope lock
 
 - Repository: agentic-runtime-platform
-- Absolute local path: C:/Users/tandf/source/agentic-runtime-platform
+- Repository path: .
 - Component: DAGExecutor scheduling model and replay legality under ADR-060, plus Coding-Eval Integrity Harness decision model (L1–L4)
 - Locked: 2026-09-26 (extended 2026-11-30 for Integrity L1–L4)
 - Reason: modelability 5/5, executable oracle 5/5, existing evidence 5/5; total 23/25, highest ranked candidate, continuing existing Lean work.
 
 All work is confined to this repo until a human deletes this file.
 
-Proof bookkeeping in C:/Users/tandf/proofs is permitted. All repository reads, edits, branches and PRs remain in the named repository. Future sessions skip portfolio discovery.
+Proof bookkeeping in a local `proofs` directory outside the repository is permitted. All repository reads, edits, branches and PRs remain in the named repository. Future sessions skip portfolio discovery.
 
 ## Evidence baseline
 

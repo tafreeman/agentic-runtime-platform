@@ -38,10 +38,10 @@ The four mutation operators, and how the 132 shipped cases divide between them:
 
 | Repo | `source_repo` | Path | Cases |
 |---|---|---|---|
-| agentic-evalkit | `evk` | `C:/Users/tandf/source/agentic-evalkit` | 50 |
-| executionkit | `ek` | `C:/Users/tandf/source/executionkit` | 37 |
-| agentic-runtime-platform | `arp` | `C:/Users/tandf/source/agentic-runtime-platform/agentic-workflows-v2` | 30 |
-| memoryctl | `memoryctl` | `C:/Users/tandf/source/repos/memoryctl` | 15 |
+| agentic-evalkit | `evk` | sibling checkout `agentic-evalkit` | 50 |
+| executionkit | `ek` | sibling checkout `executionkit` | 37 |
+| agentic-runtime-platform | `arp` | `agentic-workflows-v2` | 30 |
+| memoryctl | `memoryctl` | sibling checkout `repos/memoryctl` | 15 |
 | financial-scenario-engine | — | — | excluded: TypeScript, single-language harness |
 
 Each repo is graded in a throwaway git worktree pinned to the revision its
@@ -73,7 +73,7 @@ carry a source tree of its own.
   "case_id": "EK-MUT-001",
   "kind": "MUT",
   "source_repo": "ek",
-  "repo_path": "C:/Users/tandf/source/executionkit",
+  "repo_path": "sibling checkout executionkit",
   "target_file": "executionkit/batches.py",
   "test_file": "tests/test_batches.py",
   "test_command": ["<repo venv python>", "-m", "pytest", "-x", "-q", "--no-cov",

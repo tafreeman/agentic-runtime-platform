@@ -275,19 +275,22 @@ WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/check-weaken
 
 
 def test_workflow_runs_only_trusted_code() -> None:
-    """A PR must not be able to rewrite the check that judges it."""
+    """The script that judges a PR comes from the base, not from the PR."""
     text = WORKFLOW.read_text(encoding="utf-8")
     workflow = yaml.safe_load(text)
 
-    # pull_request would run the PR's own copy of this workflow file.
-    assert list(workflow[True]) == ["pull_request_target"]  # YAML 1.1 "on"
+    # pull_request_target is blocked by default on public repositories, so
+    # this workflow uses pull_request and pins checkout to the base SHA.
+    assert list(workflow[True]) == ["pull_request"]  # YAML 1.1 "on"
 
     steps = workflow["jobs"]["check"]["steps"]
     checkouts = [
         step for step in steps if step.get("uses", "").startswith("actions/checkout@")
     ]
-    # No ref: the default branch is checked out, never the PR's files.
-    assert [step["with"].get("ref") for step in checkouts] == [None]
+    # Base SHA: the trusted script is checked out, never the PR's files.
+    assert [step["with"].get("ref") for step in checkouts] == [
+        "${{ github.event.pull_request.base.sha }}"
+    ]
 
     run = "\n".join(step.get("run", "") for step in steps)
     assert "git checkout" not in run

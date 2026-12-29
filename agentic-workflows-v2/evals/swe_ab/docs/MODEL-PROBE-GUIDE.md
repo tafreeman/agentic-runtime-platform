@@ -23,7 +23,7 @@ from agentic_v2.models.ollama_discovery import discover_ollama_models
 ```
 
 Run it with ARP's interpreter so its `.env` loads:
-`C:/Users/tandf/source/agentic-runtime-platform/.venv/Scripts/python.exe`
+`.venv/Scripts/python.exe` from the repository root
 
 **What ARP does not cover, and you must probe yourself:** Lemonade, Docker Model
 Runner, Foundry Local, and **free-vs-paid status for any cloud endpoint**.
@@ -127,7 +127,7 @@ allocation, and isolate each test in its own process.
 
 **Two Python installs, and only one has working ROCm.** PATH `python` is 3.13
 with a CPU-only torch. ROCm lives under Python 3.12; a working consistent stack
-is at `C:/Users/tandf/rocm72-venv` (torch 2.9.1+rocmsdk20260116). Mixing ROCm
+is at a local `rocm72-venv` (torch 2.9.1+rocmsdk20260116). Mixing ROCm
 7.14 with 7.2 produces `hipErrorInvalidImage` on every kernel — only the 7.2
 `rocm-sdk-libraries-custom` package carries gfx1150 code objects.
 

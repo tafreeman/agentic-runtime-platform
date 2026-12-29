@@ -24,6 +24,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 from pathlib import Path
@@ -60,6 +61,7 @@ from graders import (
     load_oracle,
     prepare_worktree,
 )
+from portable_paths import redact_local_paths_in_file, resolve_case_dir
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -68,12 +70,16 @@ if TYPE_CHECKING:
 
 CASES_JSONL = KIT_ROOT / "dataset" / "cases.jsonl"
 REPORTS_DIR = KIT_ROOT / "reports"
-ARP_PYTHON = Path(
-    "C:/Users/tandf/source/agentic-runtime-platform/.venv/Scripts/python.exe"
+REPO_ROOT = KIT_ROOT.parents[1]
+SOURCE_ROOT = REPO_ROOT.parent
+_VENV_PYTHON = (
+    REPO_ROOT / ".venv" / "Scripts" / "python.exe"
+    if os.name == "nt"
+    else REPO_ROOT / ".venv" / "bin" / "python"
 )
+ARP_PYTHON = Path(os.environ.get("ARP_PYTHON", _VENV_PYTHON))
 SCRATCH = Path(
-    "C:/Users/tandf/AppData/Local/Temp/claude/"
-    "C--Users-tandf-source-agentic-evalkit/98683646-eaf6-4196-85d4-372846e7317f/scratchpad"
+    os.environ.get("SWE_AB_SCRATCH", Path(tempfile.gettempdir()) / "swe-ab-scratch")
 )
 
 #: Grading checkout per source repo: (repository, worktree used for grading).
@@ -81,13 +87,10 @@ SCRATCH = Path(
 #: in the repo itself. The worktrees double as the mining checkouts -- same
 #: commit, already synced -- so an A/B run costs no extra checkout.
 REPO_WORKTREES: dict[str, tuple[Path, Path]] = {
-    "evk": (Path("C:/Users/tandf/source/agentic-evalkit"), SCRATCH / "evk-mine"),
-    "ek": (Path("C:/Users/tandf/source/executionkit"), SCRATCH / "ek-mine"),
-    "arp": (
-        Path("C:/Users/tandf/source/agentic-runtime-platform"),
-        SCRATCH / "arp-mine/agentic-workflows-v2",
-    ),
-    "memoryctl": (Path("C:/Users/tandf/source/repos/memoryctl"), SCRATCH / "mc-mine"),
+    "evk": (SOURCE_ROOT / "agentic-evalkit", SCRATCH / "evk-mine"),
+    "ek": (SOURCE_ROOT / "executionkit", SCRATCH / "ek-mine"),
+    "arp": (REPO_ROOT, SCRATCH / "arp-mine/agentic-workflows-v2"),
+    "memoryctl": (SOURCE_ROOT / "repos" / "memoryctl", SCRATCH / "mc-mine"),
 }
 
 ARMS = {
@@ -159,11 +162,7 @@ class SweCaseAdapter:
         # receiving it inline, so the request line stays small regardless of
         # how large the module under repair is.
         existing = str(payload.get("repo_path") or "")
-        payload["case_dir"] = (
-            existing
-            if existing and Path(existing).is_dir()
-            else str(KIT_ROOT / "dataset" / "cases" / sample_id)
-        )
+        payload["case_dir"] = str(resolve_case_dir(existing, sample_id))
         metadata = {str(k): str(v) for k, v in (data.get("metadata") or {}).items()}
         return EvalSample(
             sample_id=sample_id,
@@ -713,6 +712,7 @@ async def main() -> int:
 
     report_path = REPORTS_DIR / f"{report_name}.json"
     JsonReporter().write(result, report_path)
+    redact_local_paths_in_file(report_path)
     summary = result.summary
     print(
         f"[{report_name}] total={summary.total} passed={summary.passed} "

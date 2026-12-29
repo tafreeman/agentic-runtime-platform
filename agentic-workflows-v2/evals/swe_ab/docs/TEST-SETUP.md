@@ -97,7 +97,7 @@ update it if you re-download.
 ### The EvalKit venv
 
 ```bash
-cd C:/Users/tandf/source/agentic-evalkit && uv sync --extra swebench
+cd ../../agentic-evalkit && uv sync --extra swebench
 ```
 
 ---
@@ -253,7 +253,7 @@ instance's result is untouched.
 | trap | symptom | fix |
 |---|---|---|
 | Git Bash mangles the Docker socket path | `mkdir C:\Program Files\Git\var: Access is denied` | `MSYS_NO_PATHCONV=1` before `docker run -v /var/run/docker.sock:...` |
-| Two Pythons, different capabilities | torch says CPU-only | PATH python is 3.13; ROCm is 3.12 (`C:/Users/tandf/rocm72-venv`) |
+| Two Pythons, different capabilities | torch says CPU-only | PATH python is 3.13; ROCm is 3.12 (local `rocm72-venv`) |
 | Reasoning models return empty content | `done_reason: length`, no text | `"think": false` or a much larger `num_predict` |
 | Lemonade probed on the wrong port | nothing answers on `:8000` | it serves on **`:13305`** |
 | WSL apt is broken | `dpkg was interrupted` | not needed; the container route replaces it |
