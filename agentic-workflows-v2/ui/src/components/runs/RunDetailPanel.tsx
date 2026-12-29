@@ -14,6 +14,7 @@ import {
   resumeRun,
   runWorkflow,
 } from "../../api/client";
+import type { RunCheckpointsResponse } from "../../api/types";
 import RunDetailSteps, { type StepForkabilityInfo } from "./RunDetail";
 import { ReRunSheet } from "../el/ReRunSheet";
 import DurationDisplay from "../common/DurationDisplay";
@@ -70,6 +71,18 @@ export interface RunDetailPanelProps {
   layout?: "aside" | "page";
 }
 
+function snapshotTextForStep(
+  checkpoints: RunCheckpointsResponse | undefined,
+  stepName: string
+): string {
+  const cpStep = checkpoints?.steps.find((s) => s.step_name === stepName);
+  const snapshot = cpStep?.inputs_snapshot;
+  if (snapshot && Object.keys(snapshot).length > 0) {
+    return JSON.stringify(snapshot, null, 2);
+  }
+  return "";
+}
+
 /**
  * Full run detail — status header, workflow DAG, step list, and evaluation
  * scorecard. Reused by both the standalone `/runs/:filename` route
@@ -97,6 +110,7 @@ export default function RunDetailPanel({
   const [forkSheetOpen, setForkSheetOpen] = useState(false);
   const [forkFromStep, setForkFromStep] = useState<string>("");
   const [inputOverridesText, setInputOverridesText] = useState("");
+  const [inputOverridesDirty, setInputOverridesDirty] = useState(false);
   const [modelOverride, setModelOverride] = useState("");
   const navigate = useNavigate();
   const { setCli } = useCli();
@@ -123,15 +137,30 @@ export default function RunDetailPanel({
   });
   const resumePlan = resumePlanQuery.data;
 
-  // Unified checkpoints & run-log forkability — fetched for any run so users
-  // can fork from any step even after a server restart or on succeeded runs.
+  // Lightweight checkpoints & run-log forkability — fetched on run view
+  // without step input snapshots or disk file hashing.
+  const checkpointRunId = run?.run_id ?? filename;
   const checkpointsQuery = useQuery({
-    queryKey: ["run-checkpoints", run?.run_id ?? filename],
-    queryFn: () => getRunCheckpoints(run?.run_id ?? filename),
+    queryKey: ["run-checkpoints", checkpointRunId, "summary"],
+    queryFn: () =>
+      getRunCheckpoints(checkpointRunId, {
+        includeSnapshots: false,
+        checkFiles: false,
+      }),
     enabled: Boolean(run) && !apiDown,
     retry: false,
   });
   const checkpoints = checkpointsQuery.data;
+
+  // Full checkpoint details (inputs_snapshot + changed_files) — fetched lazily
+  // only when the user opens the fork sheet.
+  const forkDetailsQuery = useQuery({
+    queryKey: ["run-checkpoints", checkpointRunId, "full"],
+    queryFn: () => getRunCheckpoints(checkpointRunId),
+    enabled: Boolean(run) && !apiDown && forkSheetOpen,
+    retry: false,
+  });
+  const forkCheckpoints = forkDetailsQuery.data ?? checkpoints;
 
   const stepForkability = useMemo(() => {
     const map = new Map<string, StepForkabilityInfo>();
@@ -180,7 +209,7 @@ export default function RunDetailPanel({
     const add = (m?: string | null) => {
       if (m && !seen.has(m)) seen.add(m);
     };
-    for (const route of checkpoints?.tier_routes ?? []) {
+    for (const route of forkCheckpoints?.tier_routes ?? []) {
       add(route.model);
       for (const fb of route.fallback_models ?? []) {
         add(fb);
@@ -190,7 +219,7 @@ export default function RunDetailPanel({
       add(step.model_used);
     }
     return Array.from(seen);
-  }, [checkpoints, runSteps]);
+  }, [forkCheckpoints, runSteps]);
 
   // "Fork from <step>" — forks from live checkpoint or persisted run log on a fresh run_id.
   const fork = useMutation({
@@ -211,6 +240,22 @@ export default function RunDetailPanel({
   useEffect(() => {
     setApplyFix(Boolean(resumePlan?.suggested_model_override));
   }, [resumePlan?.run_id, resumePlan?.suggested_model_override]);
+
+  // Hydrate input overrides once full fork snapshots arrive, unless the user
+  // has already edited the field.
+  useEffect(() => {
+    if (
+      !forkSheetOpen ||
+      !forkFromStep ||
+      inputOverridesDirty ||
+      !forkDetailsQuery.data
+    ) {
+      return;
+    }
+    setInputOverridesText(
+      snapshotTextForStep(forkDetailsQuery.data, forkFromStep)
+    );
+  }, [forkSheetOpen, forkFromStep, inputOverridesDirty, forkDetailsQuery.data]);
 
   // "Re-run from <step>" — resumes from the active checkpoint and streams on /live/{run_id}.
   const resume = useMutation({
@@ -345,19 +390,11 @@ export default function RunDetailPanel({
     setResumeSheetOpen(true);
   };
 
-  const snapshotTextForStep = (stepName: string): string => {
-    const cpStep = checkpoints?.steps.find((s) => s.step_name === stepName);
-    const snapshot = cpStep?.inputs_snapshot;
-    if (snapshot && Object.keys(snapshot).length > 0) {
-      return JSON.stringify(snapshot, null, 2);
-    }
-    return "";
-  };
-
   const openForkSheet = (stepName: string) => {
     fork.reset();
     setForkFromStep(stepName);
-    setInputOverridesText(snapshotTextForStep(stepName));
+    setInputOverridesDirty(false);
+    setInputOverridesText(snapshotTextForStep(forkDetailsQuery.data, stepName));
     setModelOverride("");
     setForkSheetOpen(true);
   };
@@ -365,7 +402,13 @@ export default function RunDetailPanel({
   const handleForkStepChange = (stepName: string) => {
     fork.reset();
     setForkFromStep(stepName);
-    setInputOverridesText(snapshotTextForStep(stepName));
+    setInputOverridesDirty(false);
+    setInputOverridesText(snapshotTextForStep(forkDetailsQuery.data, stepName));
+  };
+
+  const handleInputOverridesChange = (next: string) => {
+    setInputOverridesDirty(true);
+    setInputOverridesText(next);
   };
 
   const forkedFromRun =
@@ -383,7 +426,7 @@ export default function RunDetailPanel({
     runSteps[0]?.step_name ??
     null;
   const activeForkStepInfo =
-    checkpoints?.steps.find((s) => s.step_name === forkFromStep) ?? null;
+    forkCheckpoints?.steps.find((s) => s.step_name === forkFromStep) ?? null;
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -747,12 +790,12 @@ export default function RunDetailPanel({
                   source: activeForkStepInfo.source,
                   checkpointId: activeForkStepInfo.checkpoint_id ?? null,
                 }
-              : checkpoints
-                ? { source: checkpoints.default_source }
+              : forkCheckpoints
+                ? { source: forkCheckpoints.default_source }
                 : { source: "run_log" }
           }
           stepOptions={
-            checkpoints?.steps.map((s) => ({
+            forkCheckpoints?.steps.map((s) => ({
               stepName: s.step_name,
               status: s.status,
               forkable: s.forkable,
@@ -766,10 +809,10 @@ export default function RunDetailPanel({
             }))
           }
           onFromStepChange={handleForkStepChange}
-          changedFiles={checkpoints?.changed_files ?? []}
-          changedFilesNotice={checkpoints?.changed_files_notice ?? null}
+          changedFiles={forkCheckpoints?.changed_files ?? []}
+          changedFilesNotice={forkCheckpoints?.changed_files_notice ?? null}
           inputOverridesText={inputOverridesText}
-          onInputOverridesTextChange={setInputOverridesText}
+          onInputOverridesTextChange={handleInputOverridesChange}
           inputOverridesError={parsedInputOverrides.error}
           modelOverride={modelOverride}
           onModelOverrideChange={setModelOverride}
@@ -783,7 +826,7 @@ export default function RunDetailPanel({
                 }))
               : null
           }
-          routes={checkpoints?.tier_routes.map((route) => ({
+          routes={forkCheckpoints?.tier_routes.map((route) => ({
             tier: route.tier,
             model: modelOverride.trim() || route.model,
             note: route.note ?? null,

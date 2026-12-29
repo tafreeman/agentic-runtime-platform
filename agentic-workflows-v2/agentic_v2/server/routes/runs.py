@@ -1672,6 +1672,9 @@ def _build_run_checkpoints(
     run_id: str,
     run_data: dict[str, Any],
     run_log_path: Path | None,
+    *,
+    include_snapshots: bool = True,
+    check_files: bool = True,
 ) -> tuple[RunCheckpointsResponse, dict[str, dict[str, Any]], dict[str, Any] | None]:
     """Assemble unified checkpoint and forkability metadata for all steps of a run."""
     from ..execution import compute_fork_step_partition, detect_run_changed_files
@@ -1692,7 +1695,9 @@ def _build_run_checkpoints(
         str(s.get("step_name")): s for s in run_steps if s.get("step_name")
     }
     captured_inputs = (
-        dict(run_data["inputs"]) if isinstance(run_data.get("inputs"), Mapping) else {}
+        dict(run_data["inputs"])
+        if include_snapshots and isinstance(run_data.get("inputs"), Mapping)
+        else {}
     )
 
     workflow_def = _load_workflow_definition_optional(workflow_name)
@@ -1821,12 +1826,14 @@ def _build_run_checkpoints(
         if step_tier is not None and step_tier > 0:
             all_tiers.add(step_tier)
 
-        raw_input = log_entry.get("input")
-        inputs_snapshot: dict[str, Any] = (
-            dict(raw_input) if isinstance(raw_input, Mapping) else {}
-        )
-        if not inputs_snapshot and idx == 0 and captured_inputs:
-            inputs_snapshot = dict(captured_inputs)
+        inputs_snapshot: dict[str, Any]
+        if include_snapshots:
+            raw_input = log_entry.get("input")
+            inputs_snapshot = dict(raw_input) if isinstance(raw_input, Mapping) else {}
+            if not inputs_snapshot and idx == 0 and captured_inputs:
+                inputs_snapshot = dict(captured_inputs)
+        else:
+            inputs_snapshot = {}
 
         duration_raw = log_entry.get("duration_ms")
         duration_ms = (
@@ -1857,9 +1864,13 @@ def _build_run_checkpoints(
             )
         )
 
-    changed_files, changed_files_notice = detect_run_changed_files(
-        run_log_path, run_data
-    )
+    if check_files:
+        changed_files, changed_files_notice = detect_run_changed_files(
+            run_log_path, run_data
+        )
+    else:
+        changed_files = []
+        changed_files_notice = ""
     model_pack, _, _ = _recorded_routing(run_data)
     tier_routes = _resolve_active_tier_routes(sorted(all_tiers), model_pack)
     has_live = bool(lg_by_step or native_state)
@@ -1892,11 +1903,18 @@ async def get_run_checkpoints(
     request: Request,
     run_id: str,
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+    include_snapshots: bool = True,
+    check_files: bool = True,
 ) -> RunCheckpointsResponse:
     """List every step of a run with live checkpoint and run-log forkability."""
     path, run_data = await _resolve_and_load_run(run_id, tenant)
     checkpoints, _, _ = await asyncio.to_thread(
-        _build_run_checkpoints, run_id, run_data, path
+        _build_run_checkpoints,
+        run_id,
+        run_data,
+        path,
+        include_snapshots=include_snapshots,
+        check_files=check_files,
     )
     await _audit_data_accessed(
         request,

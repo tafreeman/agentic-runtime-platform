@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   getDatasetSampleDetail,
+  getRunCheckpoints,
   getWorkflowEditor,
   getWorkflowDAG,
   listDatasetSamples,
@@ -111,6 +112,38 @@ describe("API client", () => {
 
     expect(fetch).toHaveBeenCalledWith(
       "http://localhost:3000/api/eval/datasets/local/folder/sub%20folder/samples/3?workflow=triage",
+      undefined
+    );
+  });
+
+  it("getRunCheckpoints omits query params by default and appends lightweight flags when provided", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          run_id: "run-1",
+          workflow_name: "review_flow",
+          has_live_checkpoint: false,
+          default_source: "run_log",
+          changed_files: [],
+          changed_files_notice: "",
+          steps: [],
+          tier_routes: [],
+        }),
+    } as Response);
+
+    await getRunCheckpoints("run-1");
+    expect(fetch).toHaveBeenCalledWith(
+      "http://localhost:3000/api/runs/run-1/checkpoints",
+      undefined
+    );
+
+    await getRunCheckpoints("run-1", {
+      includeSnapshots: false,
+      checkFiles: false,
+    });
+    expect(fetch).toHaveBeenLastCalledWith(
+      "http://localhost:3000/api/runs/run-1/checkpoints?include_snapshots=false&check_files=false",
       undefined
     );
   });
