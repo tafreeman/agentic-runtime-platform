@@ -13,7 +13,6 @@ import re
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
-from ..settings import get_settings
 from ..utils.path_safety import is_within_base
 
 logger = logging.getLogger(__name__)
@@ -72,6 +71,8 @@ def file_path_in(code_file: str) -> str | None:
 
 def _configured_file_base_dir() -> str | None:
     """Return the configured ``AGENTIC_FILE_BASE_DIR``, or ``None`` if unset."""
+    from ..settings import get_settings
+
     return (
         os.environ.get("AGENTIC_FILE_BASE_DIR") or get_settings().agentic_file_base_dir
     )
