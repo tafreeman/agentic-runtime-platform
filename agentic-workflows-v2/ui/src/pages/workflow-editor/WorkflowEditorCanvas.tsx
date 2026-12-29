@@ -115,7 +115,7 @@ export default function WorkflowEditorCanvas({
                 className={`flex min-h-9 items-center gap-2 rounded-md border px-2.5 py-1.5 text-left transition-colors focus-ring ${
                   isSelected
                     ? "border-el-accent-strong bg-el-subtle"
-                    : "border-el-divider bg-el-canvas hover:bg-el-hover"
+                    : "border-el-control-border bg-el-canvas hover:bg-el-hover"
                 }`}
               >
                 <span className="text-xs text-el-muted">{index + 1}</span>
@@ -167,7 +167,7 @@ export default function WorkflowEditorCanvas({
                 className={`flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left transition-colors focus-ring ${
                   isSelected
                     ? "border-el-accent-strong bg-el-subtle"
-                    : "border-el-divider bg-el-canvas hover:bg-el-hover"
+                    : "border-el-control-border bg-el-canvas hover:bg-el-hover"
                 }`}
               >
                 <span className="text-xs font-medium text-el-ink">

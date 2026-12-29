@@ -87,8 +87,10 @@
   --color-el-success-soft: rgb(var(--el-success-soft));
   --color-el-warning: rgb(var(--el-warning));
   --color-el-warning-soft: rgb(var(--el-warning-soft));
+  --color-el-warning-control-border: rgb(var(--el-warning-control-border));
   --color-el-danger: rgb(var(--el-danger));
   --color-el-danger-soft: rgb(var(--el-danger-soft));
+  --color-el-danger-control-border: rgb(var(--el-danger-control-border));
   --color-el-info: rgb(var(--el-info));
   --color-el-info-soft: rgb(var(--el-info-soft));
   --color-el-neutral: rgb(var(--el-neutral));

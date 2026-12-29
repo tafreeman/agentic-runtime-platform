@@ -535,7 +535,7 @@ export default function StepTestDrawer({
                 value={selectedRunFilename}
                 onChange={(e) => setSelectedRunFilename(e.target.value)}
                 disabled={runsQuery.isLoading || recentRuns.length === 0}
-                className="w-full rounded-md border border-el-divider bg-el-canvas px-2.5 py-1.5 font-mono text-xs text-el-ink focus-ring"
+                className="w-full rounded-md border border-el-control-border bg-el-canvas px-2.5 py-1.5 font-mono text-xs text-el-ink focus-ring"
               >
                 {recentRuns.length === 0 ? (
                   <option value="">No prior runs for {workflowName}</option>
@@ -619,7 +619,7 @@ export default function StepTestDrawer({
               }}
               spellCheck={false}
               rows={8}
-              className="min-h-[140px] w-full flex-1 resize-y rounded-md border border-el-divider bg-el-canvas p-2.5 font-mono text-xs leading-relaxed text-el-ink focus-ring"
+              className="min-h-[140px] w-full flex-1 resize-y rounded-md border border-el-control-border bg-el-canvas p-2.5 font-mono text-xs leading-relaxed text-el-ink focus-ring"
             />
             {!parsedSeed.ok && (
               <p role="alert" className="font-mono text-xs text-el-danger">

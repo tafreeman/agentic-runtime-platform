@@ -279,7 +279,7 @@ export function ReRunSheet({
               aria-label="Start from step"
               value={fromStep}
               onChange={(event) => onFromStepChange(event.target.value)}
-              className="focus-ring h-9 w-full rounded-md border border-el-divider bg-el-surface px-2.5 font-mono text-xs text-el-ink"
+              className="focus-ring h-9 w-full rounded-md border border-el-control-border bg-el-surface px-2.5 font-mono text-xs text-el-ink"
             >
               {stepOptions.map((opt) => (
                 <option
@@ -362,7 +362,7 @@ export function ReRunSheet({
               aria-label="Model override"
               value={modelOverride ?? ""}
               onChange={(event) => onModelOverrideChange(event.target.value)}
-              className="focus-ring h-9 w-full rounded-md border border-el-divider bg-el-surface px-2.5 font-mono text-xs text-el-ink"
+              className="focus-ring h-9 w-full rounded-md border border-el-control-border bg-el-surface px-2.5 font-mono text-xs text-el-ink"
             >
               <option value="">Default routed model</option>
               {(modelOptions ?? []).map((model) => (
@@ -391,7 +391,7 @@ export function ReRunSheet({
               onChange={(event) => onInputOverridesTextChange(event.target.value)}
               placeholder='{"key": "value"}'
               spellCheck={false}
-              className="focus-ring w-full rounded-md border border-el-divider bg-el-surface p-2.5 font-mono text-xs leading-5 text-el-ink placeholder:text-el-muted"
+              className="focus-ring w-full rounded-md border border-el-control-border bg-el-surface p-2.5 font-mono text-xs leading-5 text-el-ink placeholder:text-el-muted"
             />
             {inputOverridesError ? (
               <p role="alert" className="m-0 text-micro text-el-danger">

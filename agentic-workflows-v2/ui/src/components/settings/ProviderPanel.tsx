@@ -480,7 +480,7 @@ export default function ProviderPanel() {
               className={`min-h-9 rounded-md border px-3 py-1.5 font-mono text-xs transition-colors focus-ring ${
                 addType === type
                   ? "border-el-accent-strong bg-el-subtle text-el-ink"
-                  : "border-el-divider bg-el-surface text-el-secondary hover:border-el-faint hover:text-el-ink"
+                  : "border-el-control-border bg-el-surface text-el-secondary hover:border-el-faint hover:text-el-ink"
               }`}
             >
               {TYPE_PRESETS[type].label}
