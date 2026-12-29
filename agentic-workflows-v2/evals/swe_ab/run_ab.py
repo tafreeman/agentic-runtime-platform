@@ -61,7 +61,7 @@ from graders import (
     load_oracle,
     prepare_worktree,
 )
-from portable_paths import kit_relative, redact_local_paths_in_file, resolve_case_dir
+from portable_paths import redact_local_paths_in_file, resolve_case_dir
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -663,7 +663,7 @@ async def main() -> int:
 
     manifest = EvalRunManifest(
         run_name=run_name,
-        dataset_ref=DatasetRef(provider="local", dataset_id=kit_relative(cases_path)),
+        dataset_ref=DatasetRef(provider="local", dataset_id=str(cases_path)),
         adapter=ADAPTER_NAME,
         grader=grader_name,
         target_name=f"arp-{workflow}",
