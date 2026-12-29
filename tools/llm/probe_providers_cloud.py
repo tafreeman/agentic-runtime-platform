@@ -37,7 +37,6 @@ from tools.llm.probe_config import (
     PREFIX_GITHUB,
     PREFIX_GITHUB_ALT,
     PREFIX_OPENAI,
-    PREFIX_OPENROUTER,
     TAB_SEPARATOR,
     TIMEOUT_CLOUD_HTTP,
     TIMEOUT_GH_AUTH,

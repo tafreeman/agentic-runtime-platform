@@ -408,7 +408,6 @@ def main() -> int:
             return 1
 
     left_path, right_path = left_paths[0], right_paths[0]
-    left_report, right_report = load(left_path), load(right_path)
     try:
         left = merge_outcomes(left_paths, allow_runtime_drift=args.allow_runtime_drift)
         right = merge_outcomes(

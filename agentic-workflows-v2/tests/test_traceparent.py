@@ -371,7 +371,7 @@ class TestCORSExposeHeaders:
 
         # Find the CORSMiddleware in the middleware stack and check expose_headers
         cors_mw = None
-        for mw in app.middleware_stack.__class__.__mro__:
+        for _mw in app.middleware_stack.__class__.__mro__:
             pass  # middleware_stack is compiled; introspect via user_middleware
         for entry in app.user_middleware:
             cls_name = getattr(entry.cls, "__name__", "")

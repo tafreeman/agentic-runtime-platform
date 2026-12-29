@@ -80,7 +80,7 @@ class TestLangchainResolveInputsNullGuard:
         with caplog.at_level(
             logging.WARNING, logger="agentic_v2.langchain.graph_wiring"
         ):
-            ctx, resolved = resolve_inputs_into_context(step, state)
+            _ctx, resolved = resolve_inputs_into_context(step, state)
 
         assert resolved == {"spec": "a todo app", "stack": "fastapi"}
         assert not any(r.levelno == logging.WARNING for r in caplog.records)
@@ -112,7 +112,7 @@ class TestLangchainResolveInputsNullGuard:
         with caplog.at_level(
             logging.WARNING, logger="agentic_v2.langchain.graph_wiring"
         ):
-            ctx, resolved = resolve_inputs_into_context(step, state)
+            _ctx, resolved = resolve_inputs_into_context(step, state)
 
         assert resolved == {"api_spec": {"routes": ["/todos"]}}
         assert not any(r.levelno == logging.WARNING for r in caplog.records)

@@ -17,7 +17,6 @@ from __future__ import annotations
 import json
 from unittest.mock import MagicMock
 
-import pytest
 from agentic_v2_eval.evaluators.pattern import PatternEvaluator
 from agentic_v2_eval.evaluators.standard import StandardEvaluator
 

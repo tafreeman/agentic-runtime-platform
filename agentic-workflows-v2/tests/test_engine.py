@@ -789,7 +789,7 @@ class TestPipeline:
             else_steps=[StepDefinition(name="else", func=else_step)],
         )
 
-        result = await run_pipeline(pipeline, ctx)
+        await run_pipeline(pipeline, ctx)
 
         assert executed == ["then"]
 
@@ -797,7 +797,7 @@ class TestPipeline:
         executed.clear()
         ctx.set_sync("condition", False)
 
-        result = await run_pipeline(pipeline, ctx)
+        await run_pipeline(pipeline, ctx)
 
         assert executed == ["else"]
 

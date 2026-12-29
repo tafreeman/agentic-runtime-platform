@@ -290,7 +290,7 @@ Generated 3 tests with ~80% estimated coverage.
 """}
 
         # Use real LLM client
-        result_dict, model_used, tokens = await self.llm_client.complete_chat(
+        result_dict, _model_used, _tokens = await self.llm_client.complete_chat(
             messages=messages,
             tier=self.config.default_tier,
             temperature=0.2,  # Lower temp for test generation
