@@ -18,6 +18,7 @@ import os
 import re
 import uuid
 from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -1307,31 +1308,35 @@ _NON_SERIALIZABLE_REPR_RE = re.compile(
 
 def _contains_non_serializable_sentinel(value: Any) -> str | None:
     """Return a short marker if *value* contains a non-serializable runtime repr."""
-    if isinstance(value, str):
-        match = _NON_SERIALIZABLE_REPR_RE.search(value)
-        if match:
-            return match.group(0)[:80]
+
+    def _scan(node: Any) -> str | None:
+        if isinstance(node, str):
+            match = _NON_SERIALIZABLE_REPR_RE.search(node)
+            if match:
+                return match.group(0)[:80]
+            return None
+        if isinstance(node, Mapping):
+            if node.get("__non_serializable__") or (
+                node.get("__type__") == "non_serializable"
+            ):
+                return str(
+                    node.get("__non_serializable__")
+                    or node.get("type")
+                    or "non_serializable"
+                )[:80]
+            for item in node.values():
+                found = _scan(item)
+                if found is not None:
+                    return found
+            return None
+        if isinstance(node, list):
+            for item in node:
+                found = _scan(item)
+                if found is not None:
+                    return found
         return None
-    if isinstance(value, Mapping):
-        if value.get("__non_serializable__") or (
-            value.get("__type__") == "non_serializable"
-        ):
-            return str(
-                value.get("__non_serializable__")
-                or value.get("type")
-                or "non_serializable"
-            )[:80]
-        for item in value.values():
-            found = _contains_non_serializable_sentinel(item)
-            if found is not None:
-                return found
-        return None
-    if isinstance(value, list):
-        for item in value:
-            found = _contains_non_serializable_sentinel(item)
-            if found is not None:
-                return found
-    return None
+
+    return _scan(value)
 
 
 def _collect_live_checkpoint_history(
@@ -1384,25 +1389,74 @@ def _collect_live_checkpoint_history(
     return lg_by_step, native_state
 
 
+def _build_fork_dag_maps(
+    run_steps: list[dict[str, Any]],
+    cfg_steps: list[Any],
+) -> tuple[
+    dict[str, list[str]] | None,
+    dict[str, list[str]] | None,
+    list[str] | None,
+    set[str],
+]:
+    """Precompute request-scoped DAG maps and succeeded step names."""
+    succeeded_names: set[str] = {
+        str(s.get("step_name"))
+        for s in run_steps
+        if isinstance(s, Mapping)
+        and s.get("status") == StepStatus.SUCCESS.value
+        and s.get("step_name")
+    }
+    if not cfg_steps:
+        return None, None, None, succeeded_names
+
+    ordered_names = [
+        str(getattr(s, "name", "")) for s in cfg_steps if getattr(s, "name", None)
+    ]
+    deps_map: dict[str, list[str]] = {}
+    dependents: dict[str, list[str]] = {name: [] for name in ordered_names}
+    for s in cfg_steps:
+        name = str(getattr(s, "name", ""))
+        if not name:
+            continue
+        deps = [str(d) for d in (getattr(s, "depends_on", None) or [])]
+        deps_map[name] = deps
+        for dep in deps:
+            dependents.setdefault(dep, []).append(name)
+
+    return deps_map, dependents, ordered_names, succeeded_names
+
+
 def _upstream_ancestors(
     step_name: str,
     run_steps: list[dict[str, Any]],
     workflow_def: Any,
+    *,
+    deps_map: Mapping[str, list[str]] | None = None,
+    ordered_names: list[str] | None = None,
 ) -> list[str]:
     """Return ordered upstream dependency step names required before *step_name*."""
-    cfg_steps = (
-        list(workflow_def.steps)
-        if workflow_def is not None and getattr(workflow_def, "steps", None)
-        else []
-    )
-    if cfg_steps:
-        deps_map: dict[str, list[str]] = {
-            str(getattr(s, "name", "")): [
-                str(d) for d in (getattr(s, "depends_on", None) or [])
-            ]
-            for s in cfg_steps
-            if getattr(s, "name", None)
-        }
+    if deps_map is None:
+        cfg_steps = (
+            list(workflow_def.steps)
+            if workflow_def is not None and getattr(workflow_def, "steps", None)
+            else []
+        )
+        if cfg_steps:
+            deps_map = {
+                str(getattr(s, "name", "")): [
+                    str(d) for d in (getattr(s, "depends_on", None) or [])
+                ]
+                for s in cfg_steps
+                if getattr(s, "name", None)
+            }
+            if ordered_names is None:
+                ordered_names = [
+                    str(getattr(s, "name", ""))
+                    for s in cfg_steps
+                    if getattr(s, "name", None)
+                ]
+
+    if deps_map is not None:
         ancestors: set[str] = set()
         stack = list(deps_map.get(step_name, []))
         while stack:
@@ -1411,11 +1465,8 @@ def _upstream_ancestors(
                 continue
             ancestors.add(dep)
             stack.extend(deps_map.get(dep, []))
-        return [
-            str(getattr(s, "name", ""))
-            for s in cfg_steps
-            if str(getattr(s, "name", "")) in ancestors
-        ]
+        names = ordered_names if ordered_names is not None else list(deps_map)
+        return [name for name in names if name in ancestors]
 
     # Sequential fallback when workflow YAML is unavailable.
     preceding: list[str] = []
@@ -1434,6 +1485,7 @@ def _evaluate_step_forkability(
     ancestors: list[str],
     step_by_name: dict[str, dict[str, Any]],
     has_live_snapshot: bool,
+    sentinel_cache: dict[str, str | None] | None = None,
 ) -> tuple[bool, str | None]:
     """Return ``(forkable, non_forkable_reason)`` for *step_name*."""
     if has_live_snapshot:
@@ -1473,7 +1525,14 @@ def _evaluate_step_forkability(
                 f"Upstream step '{dep}' depends on non-serializable runtime "
                 "objects absent from the persisted run log.",
             )
-        sentinel = _contains_non_serializable_sentinel(dep_entry.get("output"))
+        if sentinel_cache is not None:
+            if dep not in sentinel_cache:
+                sentinel_cache[dep] = _contains_non_serializable_sentinel(
+                    dep_entry.get("output")
+                )
+            sentinel = sentinel_cache[dep]
+        else:
+            sentinel = _contains_non_serializable_sentinel(dep_entry.get("output"))
         if sentinel is not None:
             return (
                 False,
@@ -1482,6 +1541,131 @@ def _evaluate_step_forkability(
             )
 
     return True, None
+
+
+@dataclass(frozen=True)
+class _ForkStepValidation:
+    """Single-step validation and partition metadata for ``POST /runs/{run_id}/fork``."""
+
+    actual_run_id: str
+    workflow_name: str
+    workflow_def: Any
+    step_exists: bool
+    forkable: bool
+    non_forkable_reason: str | None
+    source: Literal["live_checkpoint", "native_checkpoint", "run_log"]
+    live_snapshot: dict[str, Any] | None
+    step_partition: tuple[list[str], list[str]] | None
+
+
+def _validate_fork_step(
+    run_id: str,
+    run_data: dict[str, Any],
+    from_step: str,
+) -> _ForkStepValidation:
+    """Validate forkability and compute the step partition for a single *from_step*."""
+    from ..execution import compute_fork_step_partition
+
+    actual_run_id = (
+        str(run_data["run_id"])
+        if isinstance(run_data.get("run_id"), str) and run_data.get("run_id")
+        else run_id
+    )
+    workflow_name = str(run_data.get("workflow_name") or "")
+    raw_steps = run_data.get("steps")
+    run_steps: list[dict[str, Any]] = (
+        [s for s in raw_steps if isinstance(s, dict)]
+        if isinstance(raw_steps, list)
+        else []
+    )
+    step_by_name: dict[str, dict[str, Any]] = {
+        str(s.get("step_name")): s for s in run_steps if s.get("step_name")
+    }
+
+    workflow_def = _load_workflow_definition_optional(workflow_name)
+    cfg_steps = (
+        list(workflow_def.steps)
+        if workflow_def is not None and getattr(workflow_def, "steps", None)
+        else []
+    )
+    deps_map, dependents, cfg_ordered_names, succeeded_names = _build_fork_dag_maps(
+        run_steps, cfg_steps
+    )
+
+    known_steps: set[str] = set(step_by_name)
+    if cfg_ordered_names:
+        known_steps.update(cfg_ordered_names)
+
+    if from_step not in known_steps:
+        return _ForkStepValidation(
+            actual_run_id=actual_run_id,
+            workflow_name=workflow_name,
+            workflow_def=workflow_def,
+            step_exists=False,
+            forkable=False,
+            non_forkable_reason=None,
+            source="run_log",
+            live_snapshot=None,
+            step_partition=None,
+        )
+
+    lg_by_step, native_state = _collect_live_checkpoint_history(
+        workflow_name, actual_run_id
+    )
+    live_snapshot = lg_by_step.get(from_step)
+    ancestors = _upstream_ancestors(
+        from_step,
+        run_steps,
+        workflow_def,
+        deps_map=deps_map,
+        ordered_names=cfg_ordered_names,
+    )
+    native_covers_ancestors = bool(
+        native_state is not None
+        and ancestors
+        and all(
+            isinstance(native_state.get(dep), Mapping)
+            and native_state[dep].get("status") == StepStatus.SUCCESS.value
+            for dep in ancestors
+        )
+    )
+
+    source: Literal["live_checkpoint", "native_checkpoint", "run_log"]
+    if live_snapshot is not None:
+        source = "live_checkpoint"
+    elif native_covers_ancestors:
+        source = "native_checkpoint"
+    else:
+        source = "run_log"
+
+    forkable, reason = _evaluate_step_forkability(
+        from_step,
+        ancestors=ancestors,
+        step_by_name=step_by_name,
+        has_live_snapshot=live_snapshot is not None,
+    )
+    step_partition: tuple[list[str], list[str]] | None = None
+    if forkable:
+        step_partition = compute_fork_step_partition(
+            run_steps,
+            workflow_def,
+            from_step,
+            succeeded_names=succeeded_names,
+            ordered_names=cfg_ordered_names,
+            dependents=dependents,
+        )
+
+    return _ForkStepValidation(
+        actual_run_id=actual_run_id,
+        workflow_name=workflow_name,
+        workflow_def=workflow_def,
+        step_exists=True,
+        forkable=forkable,
+        non_forkable_reason=reason,
+        source=source,
+        live_snapshot=live_snapshot,
+        step_partition=step_partition,
+    )
 
 
 def _build_run_checkpoints(
@@ -1525,24 +1709,51 @@ def _build_run_checkpoints(
         str(getattr(s, "name", "")): s for s in cfg_steps if getattr(s, "name", None)
     }
 
+    deps_map, dependents, cfg_ordered_names, succeeded_names = _build_fork_dag_maps(
+        run_steps, cfg_steps
+    )
+    step_artifact_keys: list[tuple[str, list[str]]] = []
+    for step in run_steps:
+        if step.get("status") != StepStatus.SUCCESS.value:
+            continue
+        s_name = str(step.get("step_name") or "")
+        if not s_name:
+            continue
+        output = step.get("output")
+        if isinstance(output, Mapping) and output:
+            keys = [key_str for key in output if (key_str := str(key))]
+        else:
+            keys = [f"{s_name}_output"]
+        step_artifact_keys.append((s_name, keys))
+
     ordered_step_names: list[str] = []
+    seen_ordered: set[str] = set()
     for s in cfg_steps:
         name = str(getattr(s, "name", ""))
-        if name and name not in ordered_step_names:
+        if name and name not in seen_ordered:
+            seen_ordered.add(name)
             ordered_step_names.append(name)
     for s in run_steps:
         name = str(s.get("step_name") or "")
-        if name and name not in ordered_step_names:
+        if name and name not in seen_ordered:
+            seen_ordered.add(name)
             ordered_step_names.append(name)
 
     checkpoint_steps: list[CheckpointStepInfo] = []
     all_tiers: set[int] = set()
+    sentinel_cache: dict[str, str | None] = {}
     for idx, step_name in enumerate(ordered_step_names):
         log_entry = step_by_name.get(step_name) or {}
         cfg_step = cfg_step_by_name.get(step_name)
 
         live_snapshot = lg_by_step.get(step_name)
-        ancestors = _upstream_ancestors(step_name, run_steps, workflow_def)
+        ancestors = _upstream_ancestors(
+            step_name,
+            run_steps,
+            workflow_def,
+            deps_map=deps_map,
+            ordered_names=cfg_ordered_names,
+        )
         native_covers_ancestors = bool(
             native_state is not None
             and ancestors
@@ -1569,17 +1780,27 @@ def _build_run_checkpoints(
             ancestors=ancestors,
             step_by_name=step_by_name,
             has_live_snapshot=live_snapshot is not None,
+            sentinel_cache=sentinel_cache,
         )
 
         reused_names, downstream_names = compute_fork_step_partition(
-            run_steps, workflow_def, step_name
+            run_steps,
+            workflow_def,
+            step_name,
+            succeeded_names=succeeded_names,
+            ordered_names=cfg_ordered_names,
+            dependents=dependents,
         )
         reused_set = set(reused_names)
-        reused_artifacts = _extract_reused_artifacts(
-            [s for s in run_steps if s.get("step_name") in reused_set],
-            None,
-            None,
-        )
+        reused_artifacts: list[str] = []
+        seen_artifacts: set[str] = set()
+        for art_step_name, art_keys in step_artifact_keys:
+            if art_step_name not in reused_set:
+                continue
+            for art_key in art_keys:
+                if art_key not in seen_artifacts:
+                    seen_artifacts.add(art_key)
+                    reused_artifacts.append(art_key)
 
         downstream_plan: list[ResumePlanStep] = []
         for ds_name in downstream_names:
@@ -1718,7 +1939,11 @@ async def fork_run(
     """
     from ...workflow_contract import validate_workflow_inputs
     from ..audit_log import audit_request_event
-    from ..execution import _fork_and_log, rehydrate_fork_state
+    from ..execution import (
+        _fork_and_log,
+        detect_run_changed_files,
+        rehydrate_fork_state,
+    )
 
     path, run_data = await _resolve_and_load_run(run_id, tenant)
 
@@ -1740,8 +1965,8 @@ async def fork_run(
         http_request.app.state,
     )
 
-    checkpoints, lg_by_step, _native_state = await asyncio.to_thread(
-        _build_run_checkpoints, run_id, run_data, path
+    validation = await asyncio.to_thread(
+        _validate_fork_step, run_id, run_data, body.from_step
     )
     workflow_name = checkpoints.workflow_name
     workflow_def = await run_blocking_io(
@@ -1755,19 +1980,15 @@ async def fork_run(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    step_info = next(
-        (s for s in checkpoints.steps if s.step_name == body.from_step),
-        None,
-    )
-    if step_info is None:
+    if not validation.step_exists:
         raise HTTPException(
             status_code=422,
             detail=f"Unknown step '{body.from_step}' for workflow '{workflow_name}'",
         )
-    if not step_info.forkable:
+    if not validation.forkable:
         raise HTTPException(
             status_code=422,
-            detail=step_info.non_forkable_reason
+            detail=validation.non_forkable_reason
             or f"Step '{body.from_step}' is not forkable.",
         )
 
@@ -1787,12 +2008,12 @@ async def fork_run(
         "run_log"
     )
     live_values: Mapping[str, Any] | None = None
-    if body.use_live_checkpoint and step_info.source == "live_checkpoint":
-        snapshot = lg_by_step.get(body.from_step)
+    if body.use_live_checkpoint and validation.source == "live_checkpoint":
+        snapshot = validation.live_snapshot
         if snapshot is not None and isinstance(snapshot.get("values"), Mapping):
             rehydrated_from = "live_checkpoint"
             live_values = snapshot["values"]
-    elif body.use_live_checkpoint and step_info.source == "native_checkpoint":
+    elif body.use_live_checkpoint and validation.source == "native_checkpoint":
         rehydrated_from = "native_checkpoint"
 
     model_pack, model_pack_source, recorded_override = _recorded_routing(run_data)
@@ -1807,6 +2028,9 @@ async def fork_run(
             detail=f"Run id already in use: {fork_run_id}",
         )
 
+    changed_files_result = await asyncio.to_thread(
+        detect_run_changed_files, path, run_data
+    )
     rehydrated = await asyncio.to_thread(
         rehydrate_fork_state,
         run_data,
@@ -1817,6 +2041,8 @@ async def fork_run(
         live_checkpoint_values=live_values,
         rehydrated_from=rehydrated_from,
         input_overrides=overrides,
+        step_partition=validation.step_partition,
+        changed_files_result=changed_files_result,
     )
     rehydrated.merged_inputs = merged_inputs
 
@@ -1826,7 +2052,7 @@ async def fork_run(
         _fork_and_log(
             workflow_name,
             fork_run_id,
-            checkpoints.run_id,
+            validation.actual_run_id,
             body.from_step,
             rehydrated,
             workflow_cfg=workflow_def,
@@ -1844,14 +2070,14 @@ async def fork_run(
         outcome="success",
         target={
             "workflow": workflow_name,
-            "forked_from_run": checkpoints.run_id,
+            "forked_from_run": validation.actual_run_id,
             "forked_from_step": body.from_step,
         },
         run_id=fork_run_id,
         tenant_id=tenant.tenant_id,
         metadata={
             "adapter": adapter_name,
-            "forked_from_run": checkpoints.run_id,
+            "forked_from_run": validation.actual_run_id,
             "forked_from_step": body.from_step,
             "rehydrated_from": rehydrated_from,
             "model_override": model_override,
@@ -1863,8 +2089,8 @@ async def fork_run(
 
     return RunForkResponse(
         run_id=fork_run_id,
-        parent_run_id=checkpoints.run_id,
-        forked_from_run=checkpoints.run_id,
+        parent_run_id=validation.actual_run_id,
+        forked_from_run=validation.actual_run_id,
         forked_from_step=body.from_step,
         rehydrated_from=rehydrated_from,
         status=StepStatus.PENDING,

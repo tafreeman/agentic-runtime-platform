@@ -534,6 +534,340 @@ class TestSqliteReplayStoreRetention:
 
 
 # ---------------------------------------------------------------------------
+# SqliteReplayStore indexing, single-commit throttling, and read-only reads
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(not _SQLITE_AVAILABLE, reason="aiosqlite not installed")
+class TestSqliteReplayStorePerformanceAndIndexing:
+    """Regression tests for created_at indexing, throttled purges, and pure reads."""
+
+    @pytest.mark.asyncio
+    async def test_expiration_delete_uses_created_at_index(self, tmp_path) -> None:
+        """EXPLAIN QUERY PLAN for TTL DELETE uses idx_replay_created_at, not SCAN."""
+        db_path = str(tmp_path / "indexed.db")
+        store = await SqliteReplayStore.connect(db_path=db_path)
+        try:
+            async with store._db.execute(
+                "EXPLAIN QUERY PLAN DELETE FROM replay_events WHERE created_at < ?",
+                (0.0,),
+            ) as cursor:
+                rows = await cursor.fetchall()
+            plan_text = " ".join(str(row["detail"]) for row in rows)
+            assert "idx_replay_created_at" in plan_text
+            assert "SCAN replay_events" not in plan_text
+        finally:
+            await store.close()
+
+    @pytest.mark.asyncio
+    async def test_existing_db_upgrades_idempotently_with_created_at_index(
+        self, tmp_path
+    ) -> None:
+        """Connecting to a legacy DB without idx_replay_created_at creates it cleanly."""
+        import aiosqlite
+
+        db_path = str(tmp_path / "legacy.db")
+        async with aiosqlite.connect(db_path) as conn:
+            await conn.executescript("""
+                CREATE TABLE replay_events (
+                    run_id    TEXT    NOT NULL,
+                    seq       INTEGER NOT NULL,
+                    event     TEXT    NOT NULL,
+                    created_at REAL   NOT NULL,
+                    PRIMARY KEY (run_id, seq)
+                );
+                INSERT INTO replay_events (run_id, seq, event, created_at)
+                VALUES ('run-legacy', 0, '{"type": "step"}', 9999999999.0);
+                """)
+            await conn.commit()
+
+        store = await SqliteReplayStore.connect(db_path=db_path)
+        try:
+            async with store._db.execute(
+                "EXPLAIN QUERY PLAN DELETE FROM replay_events WHERE created_at < ?",
+                (0.0,),
+            ) as cursor:
+                rows = await cursor.fetchall()
+            plan_text = " ".join(str(row["detail"]) for row in rows)
+            assert "idx_replay_created_at" in plan_text
+            events = await store.get_events("run-legacy")
+            assert events == [{"type": "step"}]
+        finally:
+            await store.close()
+
+    @pytest.mark.asyncio
+    async def test_append_single_commit_guards_cap_and_throttles_ttl(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """append() commits once per event, skips cap/TTL deletes on typical events,
+        and runs TTL purge inside the same commit when interval or write count elapses.
+        """
+        clock = _FakeTime()
+        monkeypatch.setattr(replay_store_module, "time", clock)
+
+        db_path = str(tmp_path / "single_commit.db")
+        store = await SqliteReplayStore.connect(
+            db_path=db_path, max_events=3, retention_seconds=60.0
+        )
+        try:
+            executed_sql: list[str] = []
+            commit_count = 0
+            orig_execute = store._db.execute
+            orig_commit = store._db.commit
+
+            def spy_execute(sql: str, *args: Any, **kwargs: Any) -> Any:
+                executed_sql.append(sql)
+                return orig_execute(sql, *args, **kwargs)
+
+            async def spy_commit() -> Any:
+                nonlocal commit_count
+                commit_count += 1
+                return await orig_commit()
+
+            monkeypatch.setattr(store._db, "execute", spy_execute)
+            monkeypatch.setattr(store._db, "commit", spy_commit)
+
+            # Events 0..2 (< max_events=3) within throttle window: no DELETEs, 1 commit each
+            for i in range(3):
+                executed_sql.clear()
+                commit_count = 0
+                await store.append("run-1", _event(i))
+                assert commit_count == 1
+                assert not any("DELETE" in s.upper() for s in executed_sql)
+
+            # Event 3 (next_seq == max_events == 3): cap DELETE runs, still 1 commit, no TTL DELETE
+            executed_sql.clear()
+            commit_count = 0
+            await store.append("run-1", _event(3))
+            assert commit_count == 1
+            delete_stmts = [s for s in executed_sql if "DELETE" in s.upper()]
+            assert len(delete_stmts) == 1
+            assert "OFFSET" in delete_stmts[0]
+
+            # Advance past retention/throttle interval: TTL DELETE runs in the same single commit
+            clock.advance(61.0)
+            executed_sql.clear()
+            commit_count = 0
+            await store.append("run-2", _event(10))
+            assert commit_count == 1
+            delete_stmts = [s for s in executed_sql if "DELETE" in s.upper()]
+            assert len(delete_stmts) == 1
+            assert "created_at < ?" in delete_stmts[0]
+            assert await store.get_events("run-1") == []
+            assert await store.get_events("run-2") == [_event(10)]
+        finally:
+            await store.close()
+
+    @pytest.mark.asyncio
+    async def test_append_purge_throttled_by_write_threshold_and_short_retention(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """TTL purge triggers when write threshold elapses or short retention expires."""
+        clock = _FakeTime()
+        monkeypatch.setattr(replay_store_module, "time", clock)
+        monkeypatch.setattr(replay_store_module, "_DEFAULT_PURGE_WRITE_THRESHOLD", 4)
+
+        db_path = str(tmp_path / "threshold.db")
+        store = await SqliteReplayStore.connect(
+            db_path=db_path, max_events=50, retention_seconds=0.5
+        )
+        try:
+            executed_sql: list[str] = []
+            orig_execute = store._db.execute
+
+            def spy_execute(sql: str, *args: Any, **kwargs: Any) -> Any:
+                executed_sql.append(sql)
+                return orig_execute(sql, *args, **kwargs)
+
+            monkeypatch.setattr(store._db, "execute", spy_execute)
+
+            # 3 writes within short retention (0.5s): no TTL purge yet
+            for i in range(3):
+                executed_sql.clear()
+                await store.append("run-w", _event(i))
+                assert not any("created_at < ?" in s for s in executed_sql)
+
+            # 4th write hits write threshold -> triggers TTL purge
+            executed_sql.clear()
+            await store.append("run-w", _event(3))
+            assert any("created_at < ?" in s for s in executed_sql)
+
+            # Advance past short retention (0.5s < default 60s interval) -> triggers TTL purge
+            clock.advance(0.6)
+            executed_sql.clear()
+            await store.append("run-fresh", _event(4))
+            assert any("created_at < ?" in s for s in executed_sql)
+            assert await store.get_events("run-w") == []
+            assert await store.get_events("run-fresh") == [_event(4)]
+        finally:
+            await store.close()
+
+    @pytest.mark.asyncio
+    async def test_get_events_is_read_only_and_filters_expired(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """get_events() executes zero writes/commits and filters out expired rows."""
+        clock = _FakeTime()
+        monkeypatch.setattr(replay_store_module, "time", clock)
+
+        db_path = str(tmp_path / "readonly_read.db")
+        store = await SqliteReplayStore.connect(db_path=db_path, retention_seconds=60.0)
+        try:
+            await store.append("run-1", _event(0))
+            clock.advance(61.0)
+
+            executed_sql: list[str] = []
+            commit_count = 0
+            orig_execute = store._db.execute
+            orig_commit = store._db.commit
+
+            def spy_execute(sql: str, *args: Any, **kwargs: Any) -> Any:
+                executed_sql.append(sql)
+                return orig_execute(sql, *args, **kwargs)
+
+            async def spy_commit() -> Any:
+                nonlocal commit_count
+                commit_count += 1
+                return await orig_commit()
+
+            monkeypatch.setattr(store._db, "execute", spy_execute)
+            monkeypatch.setattr(store._db, "commit", spy_commit)
+
+            events = await store.get_events("run-1")
+            assert events == []
+            assert commit_count == 0
+            assert len(executed_sql) == 1
+            assert executed_sql[0].lstrip().upper().startswith("SELECT")
+            assert not any("DELETE" in s.upper() for s in executed_sql)
+
+            # Confirm the expired row was not deleted by get_events (pure read)
+            async with orig_execute(
+                "SELECT COUNT(*) FROM replay_events WHERE run_id = ?", ("run-1",)
+            ) as cursor:
+                row = await cursor.fetchone()
+                assert row is not None and row[0] == 1
+        finally:
+            await store.close()
+
+    @pytest.mark.asyncio
+    async def test_multi_run_append_and_replay_latency_improves_over_unindexed_pattern(
+        self, tmp_path
+    ) -> None:
+        """Indexed + throttled SqliteReplayStore beats the legacy unindexed/2-commit pattern."""
+        import time as real_time
+
+        import aiosqlite
+
+        num_runs = 6
+        events_per_run = 500
+        payload = {"type": "step", "status": "running", "data": "x" * 64}
+
+        # --- Legacy baseline pattern (unindexed created_at, unconditional cap DELETE,
+        #     per-event TTL DELETE + 2 commits, per-read TTL DELETE + commit) ---
+        legacy_db = await aiosqlite.connect(":memory:")
+        legacy_db.row_factory = aiosqlite.Row
+        try:
+            await legacy_db.executescript("""
+                CREATE TABLE replay_events (
+                    run_id    TEXT    NOT NULL,
+                    seq       INTEGER NOT NULL,
+                    event     TEXT    NOT NULL,
+                    created_at REAL   NOT NULL,
+                    PRIMARY KEY (run_id, seq)
+                );
+                CREATE INDEX idx_replay_run_id ON replay_events (run_id, seq);
+                """)
+            await legacy_db.commit()
+
+            t0 = real_time.perf_counter()
+            for r in range(num_runs):
+                run_id = f"run-{r}"
+                for _ in range(events_per_run):
+                    serialized = json.dumps(payload)
+                    async with legacy_db.execute(
+                        "SELECT COALESCE(MAX(seq), -1) + 1 FROM replay_events WHERE run_id = ?",
+                        (run_id,),
+                    ) as cur:
+                        row = await cur.fetchone()
+                        next_seq = row[0] if row else 0
+                    now = real_time.time()
+                    await legacy_db.execute(
+                        "INSERT INTO replay_events (run_id, seq, event, created_at) VALUES (?, ?, ?, ?)",
+                        (run_id, next_seq, serialized, now),
+                    )
+                    await legacy_db.execute(
+                        """
+                        DELETE FROM replay_events
+                        WHERE run_id = ?
+                          AND seq < (
+                              SELECT seq FROM replay_events
+                              WHERE run_id = ?
+                              ORDER BY seq DESC
+                              LIMIT 1 OFFSET ?
+                          )
+                        """,
+                        (run_id, run_id, events_per_run - 1),
+                    )
+                    await legacy_db.commit()
+                    await legacy_db.execute(
+                        "DELETE FROM replay_events WHERE created_at < ?",
+                        (now - 3600.0,),
+                    )
+                    await legacy_db.commit()
+            legacy_append_s = real_time.perf_counter() - t0
+
+            t1 = real_time.perf_counter()
+            for _ in range(5):
+                for r in range(num_runs):
+                    await legacy_db.execute(
+                        "DELETE FROM replay_events WHERE created_at < ?",
+                        (real_time.time() - 3600.0,),
+                    )
+                    await legacy_db.commit()
+                    async with legacy_db.execute(
+                        "SELECT event FROM replay_events WHERE run_id = ? ORDER BY seq ASC",
+                        (f"run-{r}",),
+                    ) as cur:
+                        rows = await cur.fetchall()
+                    decoded = [json.loads(row[0]) for row in rows]
+                    assert len(decoded) == events_per_run
+            legacy_read_s = real_time.perf_counter() - t1
+        finally:
+            await legacy_db.close()
+
+        # --- Optimized SqliteReplayStore (same :memory: backend to isolate SQL overhead) ---
+        store = SqliteReplayStore(
+            db_path=str(tmp_path / "unused.db"),
+            max_events=events_per_run,
+            retention_seconds=3600.0,
+        )
+        store._db = await aiosqlite.connect(":memory:")
+        store._db.row_factory = aiosqlite.Row
+        await store._db.executescript(replay_store_module._SQLITE_DDL)
+        await store._db.commit()
+        await store._purge_expired()
+        try:
+            t2 = real_time.perf_counter()
+            for r in range(num_runs):
+                run_id = f"run-{r}"
+                for _ in range(events_per_run):
+                    await store.append(run_id, payload)
+            opt_append_s = real_time.perf_counter() - t2
+
+            t3 = real_time.perf_counter()
+            for _ in range(5):
+                for r in range(num_runs):
+                    events = await store.get_events(f"run-{r}")
+                    assert len(events) == events_per_run
+            opt_read_s = real_time.perf_counter() - t3
+        finally:
+            await store.close()
+
+        assert opt_append_s < legacy_append_s
+        assert opt_read_s < legacy_read_s
+
+
+# ---------------------------------------------------------------------------
 # SqliteReplayStore absolute path resolution
 # ---------------------------------------------------------------------------
 

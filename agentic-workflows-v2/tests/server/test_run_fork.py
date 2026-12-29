@@ -180,6 +180,7 @@ def _patch_tier_routes(monkeypatch: Any) -> None:
         }
     )
     fake_settings = SimpleNamespace(tier_overrides={})
+
     def _fake_load_registry() -> Any:
         return fake_registry
 
@@ -233,7 +234,10 @@ def test_checkpoints_endpoint_combines_live_and_run_log_sources(monkeypatch, tmp
     assert by_name["synthesize_report"]["forkable"] is True
     # publish_summary depends on failed synthesize_report -> non-forkable
     assert by_name["publish_summary"]["forkable"] is False
-    assert "did not complete successfully" in by_name["publish_summary"]["non_forkable_reason"]
+    assert (
+        "did not complete successfully"
+        in by_name["publish_summary"]["non_forkable_reason"]
+    )
 
 
 def test_checkpoints_detects_non_serializable_upstream_and_rejects_fork(
@@ -357,9 +361,7 @@ def test_fork_after_server_restart_rehydrates_from_run_log_and_skips_upstream(
             if "Publish summary" in msg_text:
                 executed_steps.append("publish_summary")
                 return {
-                    "messages": [
-                        AIMessage(content=json.dumps({"published": True}))
-                    ]
+                    "messages": [AIMessage(content=json.dumps({"published": True}))]
                 }
             executed_steps.append("unexpected")
             return {"messages": [AIMessage(content="{}")]}
@@ -499,3 +501,247 @@ def test_checkpoints_and_fork_enforce_tenant_isolation(monkeypatch, tmp_path):
         ).status_code
         == 404
     )
+
+
+def _make_chain_fixture(
+    tmp_path: Path,
+    *,
+    n_steps: int = 12,
+    run_id: str = "chain-run-001",
+    workflow_name: str = "chain_pipeline",
+    file_fingerprints: dict[str, str] | None = None,
+) -> WorkflowConfig:
+    steps_cfg: list[StepConfig] = []
+    steps_log: list[dict[str, Any]] = []
+    for idx in range(n_steps):
+        name = f"step_{idx:02d}"
+        deps = [f"step_{idx - 1:02d}"] if idx > 0 else []
+        steps_cfg.append(
+            StepConfig(
+                name=name,
+                agent="coder",
+                description=f"Chain step {idx}",
+                depends_on=deps,
+                inputs={},
+                outputs={f"art_{idx:02d}": f"art_{idx:02d}"},
+            )
+        )
+        steps_log.append(
+            {
+                "step_name": name,
+                "status": "success",
+                "duration_ms": 10.0 + idx,
+                "tier": 1,
+                "model_used": "openai:gpt-4o-mini",
+                "input": {"idx": idx},
+                "output": {f"art_{idx:02d}": {"nested": [f"payload-{idx}", "ok"]}},
+                "error": None,
+            }
+        )
+    _write_run_log(
+        tmp_path,
+        run_id=run_id,
+        workflow_name=workflow_name,
+        status="success",
+        steps=steps_log,
+        inputs={"seed": 1},
+        file_fingerprints=file_fingerprints,
+    )
+    return WorkflowConfig(
+        name=workflow_name,
+        description="Linear chain test workflow",
+        inputs={
+            "seed": InputConfig(name="seed", type="int", required=False, default=1)
+        },
+        steps=steps_cfg,
+        outputs={},
+    )
+
+
+def test_checkpoints_memoizes_sentinel_scan_linear_in_step_count(monkeypatch, tmp_path):
+    """GET /api/runs/{run_id}/checkpoints scans each step output at most once."""
+    n_steps = 12
+    cfg = _make_chain_fixture(tmp_path, n_steps=n_steps)
+    run_logger = RunLogger(runs_dir=tmp_path)
+    monkeypatch.setattr(runs_routes, "run_logger", run_logger)
+    monkeypatch.setattr(server_execution, "run_logger", run_logger)
+    monkeypatch.setattr(runs_routes, "load_workflow_config", lambda _n: cfg)
+    _patch_tier_routes(monkeypatch)
+    monkeypatch.setattr(
+        server_execution,
+        "_get_lc_runner",
+        lambda: SimpleNamespace(get_checkpoint_history=lambda *a, **kw: []),
+    )
+
+    orig_sentinel = runs_routes._contains_non_serializable_sentinel
+    sentinel_calls = 0
+
+    def _counting_sentinel(value: Any) -> str | None:
+        nonlocal sentinel_calls
+        sentinel_calls += 1
+        return orig_sentinel(value)
+
+    monkeypatch.setattr(
+        runs_routes, "_contains_non_serializable_sentinel", _counting_sentinel
+    )
+
+    client = TestClient(make_configured_app())
+    resp = client.get("/api/runs/chain-run-001/checkpoints")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body["steps"]) == n_steps
+    assert all(step["forkable"] is True for step in body["steps"])
+    # Last step reuses artifacts from all N-1 preceding steps.
+    assert body["steps"][-1]["reused_artifacts"] == [
+        f"art_{i:02d}" for i in range(n_steps - 1)
+    ]
+    assert sentinel_calls <= n_steps
+
+
+def test_fork_runs_changed_files_and_partition_at_most_once(monkeypatch, tmp_path):
+    """POST /api/runs/{run_id}/fork hashes tracked files and partitions steps once."""
+    tracked = tmp_path / "tracked.yaml"
+    tracked.write_text("v: 1\n", encoding="utf-8")
+    old_hash = hashlib.sha256(tracked.read_bytes()).hexdigest()
+
+    n_steps = 10
+    cfg = _make_chain_fixture(
+        tmp_path,
+        n_steps=n_steps,
+        file_fingerprints={str(tracked): old_hash},
+    )
+    tracked.write_text("v: 2\n", encoding="utf-8")
+
+    run_logger = RunLogger(runs_dir=tmp_path)
+    monkeypatch.setattr(runs_routes, "run_logger", run_logger)
+    monkeypatch.setattr(server_execution, "run_logger", run_logger)
+    monkeypatch.setattr(runs_routes, "load_workflow_config", lambda _n: cfg)
+    monkeypatch.setattr(server_execution, "load_workflow_config", lambda _n: cfg)
+    _patch_tier_routes(monkeypatch)
+    monkeypatch.setattr(
+        server_execution,
+        "_get_lc_runner",
+        lambda: SimpleNamespace(get_checkpoint_history=lambda *a, **kw: []),
+    )
+
+    async def _noop_fork(*args: Any, **kwargs: Any) -> None:
+        return None
+
+    monkeypatch.setattr(server_execution, "_fork_and_log", _noop_fork)
+
+    orig_changed = server_execution.detect_run_changed_files
+    orig_partition = server_execution.compute_fork_step_partition
+    from agentic_v2.engine import context as engine_context
+
+    orig_fingerprint = engine_context._fingerprint_files
+    counts = {"changed": 0, "partition": 0, "fingerprint": 0}
+
+    def _counting_changed(*args: Any, **kwargs: Any) -> tuple[list[str], str]:
+        counts["changed"] += 1
+        return orig_changed(*args, **kwargs)
+
+    def _counting_partition(*args: Any, **kwargs: Any) -> tuple[list[str], list[str]]:
+        counts["partition"] += 1
+        return orig_partition(*args, **kwargs)
+
+    def _counting_fingerprint(paths: list[str | Path]) -> dict[str, str]:
+        counts["fingerprint"] += 1
+        return orig_fingerprint(paths)
+
+    monkeypatch.setattr(server_execution, "detect_run_changed_files", _counting_changed)
+    monkeypatch.setattr(
+        server_execution, "compute_fork_step_partition", _counting_partition
+    )
+    monkeypatch.setattr(engine_context, "_fingerprint_files", _counting_fingerprint)
+
+    with TestClient(make_configured_app()) as client:
+        resp = client.post(
+            "/api/runs/chain-run-001/fork",
+            json={"from_step": "step_06"},
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["forked_from_step"] == "step_06"
+        assert data["changed_files"] == [str(tracked)]
+        assert "[Resume notice]" in data["changed_files_notice"]
+
+        # Unknown step rejects cleanly with 422 without extra hashing/partitioning.
+        unknown_resp = client.post(
+            "/api/runs/chain-run-001/fork",
+            json={"from_step": "does_not_exist"},
+        )
+        assert unknown_resp.status_code == 422
+        assert "Unknown step" in unknown_resp.json()["detail"]
+
+    assert counts["changed"] == 1
+    assert counts["partition"] == 1
+    assert counts["fingerprint"] == 1
+
+
+def test_fork_helpers_preserve_defaults_and_honor_precomputed_inputs(monkeypatch):
+    """Direct callers of compute_fork_step_partition and rehydrate_fork_state work."""
+    cfg = _make_pipeline_config()
+    run_steps = [
+        {"step_name": "fetch_diff", "status": "success", "output": {"diff_text": "d"}},
+        {
+            "step_name": "analyze_changes",
+            "status": "success",
+            "output": {"analysis": "a"},
+        },
+        {"step_name": "synthesize_report", "status": "failed", "output": {}},
+        {"step_name": "publish_summary", "status": "skipped", "output": {}},
+    ]
+
+    # Positional compatibility (no precomputed maps)
+    reused_default, downstream_default = server_execution.compute_fork_step_partition(
+        run_steps, cfg, "synthesize_report"
+    )
+    assert reused_default == ["fetch_diff", "analyze_changes"]
+    assert downstream_default == ["synthesize_report", "publish_summary"]
+
+    # Precomputed maps produce identical partition
+    deps_map, dependents, ordered_names, succeeded_names = (
+        runs_routes._build_fork_dag_maps(run_steps, list(cfg.steps))
+    )
+    assert deps_map is not None
+    reused_pre, downstream_pre = server_execution.compute_fork_step_partition(
+        run_steps,
+        cfg,
+        "synthesize_report",
+        succeeded_names=succeeded_names,
+        ordered_names=ordered_names,
+        dependents=dependents,
+    )
+    assert (reused_pre, downstream_pre) == (reused_default, downstream_default)
+
+    # Sequential fallback when workflow_cfg is unavailable
+    reused_fb, downstream_fb = server_execution.compute_fork_step_partition(
+        run_steps, None, "synthesize_report"
+    )
+    assert reused_fb == ["fetch_diff", "analyze_changes"]
+    assert downstream_fb == ["synthesize_report", "publish_summary"]
+
+    # rehydrate_fork_state honors precomputed step_partition and changed_files_result
+    def _must_not_call(*_a: Any, **_kw: Any) -> Any:
+        raise AssertionError("should not recompute when precomputed values are passed")
+
+    monkeypatch.setattr(server_execution, "compute_fork_step_partition", _must_not_call)
+    monkeypatch.setattr(server_execution, "detect_run_changed_files", _must_not_call)
+
+    rehydrated = server_execution.rehydrate_fork_state(
+        {
+            "run_id": "parent-1",
+            "workflow_name": "code_review_pipeline",
+            "inputs": {"pr_number": 42},
+            "steps": run_steps,
+        },
+        workflow_cfg=cfg,
+        from_step="synthesize_report",
+        fork_run_id="fork-1",
+        step_partition=(reused_default, downstream_default),
+        changed_files_result=(["/tmp/a.py"], "[Resume notice] /tmp/a.py"),
+    )
+    assert rehydrated.reused_steps == ["fetch_diff", "analyze_changes"]
+    assert rehydrated.downstream_steps == ["synthesize_report", "publish_summary"]
+    assert rehydrated.changed_files == ["/tmp/a.py"]
+    assert rehydrated.changed_files_notice == "[Resume notice] /tmp/a.py"
