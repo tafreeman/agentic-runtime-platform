@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import * as apiClient from "../../api/client";
 import type { RunDetail, RunSummary, StepTestResult } from "../../api/types";
@@ -356,5 +356,287 @@ describe("StepTestDrawer", () => {
       screen.getByRole("button", { name: /collapse step test drawer/i })
     );
     expect(screen.queryByTestId("step-test-drawer-body")).not.toBeInTheDocument();
+  });
+
+  it("isolates live stream state per step and prevents late SSE events from leaking across step switches", async () => {
+    const parseCodeStep = DRAFT_DOC.steps[0]!;
+    let emitEvent: ((ev: import("../../api/types").StepReplayStreamEvent) => void) | null =
+      null;
+    let resolveStream: (() => void) | null = null;
+
+    vi.mocked(apiClient.replayWorkflowStep).mockResolvedValue({
+      run_id: "steptest-code_review-style_check-iso",
+      status: "pending",
+    });
+    vi.mocked(apiClient.streamRunEvents).mockImplementation(
+      async (_runId, onEvent) => {
+        emitEvent = onEvent;
+        await new Promise<void>((resolve) => {
+          resolveStream = resolve;
+        });
+      }
+    );
+
+    const onSelectStep = vi.fn();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const makeDrawer = (selectedStep: typeof STYLE_CHECK_STEP | typeof parseCodeStep) => (
+      <QueryClientProvider client={queryClient}>
+        <StepTestDrawer
+          workflowName="code_review"
+          draftDocument={DRAFT_DOC}
+          draftSource=""
+          mode="visual"
+          selectedStep={selectedStep}
+          stepNames={["parse_code", "style_check"]}
+          onSelectStep={onSelectStep}
+          apiDown={false}
+          pinnedOutputs={{}}
+          lastStepTestResults={{}}
+          onPinOutput={vi.fn()}
+          onUnpinOutput={vi.fn()}
+          onClearAllPins={vi.fn()}
+          onRecordResult={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+
+    const { rerender } = render(makeDrawer(STYLE_CHECK_STEP));
+
+    await waitFor(() => {
+      expect(
+        (screen.getByLabelText("Seed JSON payload") as HTMLTextAreaElement).value
+      ).toContain("process_batch");
+    });
+
+    // Header step selector switches steps via callback
+    const stepSelect = screen.getByLabelText("Select step to test");
+    expect(stepSelect).toHaveValue("style_check");
+    fireEvent.change(stepSelect, { target: { value: "parse_code" } });
+    expect(onSelectStep).toHaveBeenCalledWith("parse_code");
+
+    // Start running style_check and emit live events
+    fireEvent.click(screen.getByRole("button", { name: /run step/i }));
+    await waitFor(() => {
+      expect(emitEvent).not.toBeNull();
+    });
+
+    act(() => {
+      emitEvent!({
+        type: "step_start",
+        step: "style_check",
+        input: { code: "..." },
+      });
+      emitEvent!({
+        type: "step_end",
+        step: "style_check",
+        status: "success",
+        duration_ms: 1380,
+        model_used: "claude-3-5-sonnet-20241022",
+        contract_diagnostics: [],
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("step-test-status")).toHaveTextContent("success");
+    });
+    expect(screen.getByText("claude-3-5-sonnet-20241022")).toBeInTheDocument();
+    expect(screen.getByText("1.38s total")).toBeInTheDocument();
+
+    // Switch to untested step parse_code
+    rerender(makeDrawer(parseCodeStep));
+
+    expect(
+      screen.getByText(/Click Run step to execute parse_code/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("step-test-status")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("claude-3-5-sonnet-20241022")
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("1.38s total")).not.toBeInTheDocument();
+
+    // Late SSE event for style_check must not leak into parse_code
+    act(() => {
+      emitEvent!({
+        type: "error",
+        error: "late style_check error",
+      });
+    });
+
+    expect(
+      screen.getByText(/Click Run step to execute parse_code/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("late style_check error")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("step-test-status")).not.toBeInTheDocument();
+
+    // Switching back to style_check shows its own scoped stream & error
+    rerender(makeDrawer(STYLE_CHECK_STEP));
+    expect(screen.getAllByText("late style_check error").length).toBeGreaterThan(0);
+
+    await act(async () => {
+      resolveStream!();
+    });
+  });
+
+  it("aborts an in-flight step replay when clicking Stop while preserving local settings", async () => {
+    let capturedSignal: AbortSignal | undefined;
+
+    vi.mocked(apiClient.replayWorkflowStep).mockResolvedValue({
+      run_id: "steptest-code_review-style_check-stop",
+      status: "pending",
+    });
+    vi.mocked(apiClient.streamRunEvents).mockImplementation(
+      async (_runId, _onEvent, signal) => {
+        capturedSignal = signal;
+        await new Promise<void>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            const err = new Error("Aborted");
+            err.name = "AbortError";
+            reject(err);
+          });
+        });
+      }
+    );
+
+    renderWithQuery(
+      <StepTestDrawer
+        workflowName="code_review"
+        draftDocument={DRAFT_DOC}
+        draftSource=""
+        mode="visual"
+        selectedStep={STYLE_CHECK_STEP}
+        apiDown={false}
+        pinnedOutputs={{}}
+        lastStepTestResults={{}}
+        onPinOutput={vi.fn()}
+        onUnpinOutput={vi.fn()}
+        onClearAllPins={vi.fn()}
+        onRecordResult={vi.fn()}
+      />
+    );
+
+    const seedTextarea = (await screen.findByLabelText(
+      "Seed JSON payload"
+    )) as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(seedTextarea.value).toContain("process_batch");
+    });
+
+    // Customize local settings before running
+    const evaluateWhenCheckbox = screen.getByRole("checkbox");
+    fireEvent.click(evaluateWhenCheckbox);
+    expect(evaluateWhenCheckbox).not.toBeChecked();
+
+    const editedJson = '{\n  "parse_code": {\n    "code": "custom_edit()"\n  }\n}';
+    fireEvent.change(seedTextarea, { target: { value: editedJson } });
+
+    // Start replay
+    fireEvent.click(screen.getByRole("button", { name: /run step/i }));
+
+    const stopButton = await screen.findByRole("button", { name: /^stop$/i });
+    expect(screen.getByRole("button", { name: /running/i })).toBeDisabled();
+
+    // Stop replay
+    fireEvent.click(stopButton);
+
+    expect(capturedSignal?.aborted).toBe(true);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /run step/i })).toBeEnabled();
+    });
+    expect(screen.queryByRole("button", { name: /^stop$/i })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Cancelled style_check by user/i)
+    ).toBeInTheDocument();
+
+    // Local settings remain intact
+    expect(screen.getByRole("button", { name: "From run" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByLabelText("Select baseline run")).toHaveValue(
+      SAMPLE_RUNS[0]!.filename
+    );
+    expect(evaluateWhenCheckbox).not.toBeChecked();
+    expect(seedTextarea.value).toBe(editedJson);
+  });
+
+  it("renders InlineError with Retry when listRuns fails and recovers on retry", async () => {
+    vi.mocked(apiClient.listRuns)
+      .mockRejectedValueOnce(new Error("API 502: Bad Gateway"))
+      .mockResolvedValueOnce(SAMPLE_RUNS);
+
+    renderWithQuery(
+      <StepTestDrawer
+        workflowName="code_review"
+        draftDocument={DRAFT_DOC}
+        draftSource=""
+        mode="visual"
+        selectedStep={STYLE_CHECK_STEP}
+        apiDown={false}
+        pinnedOutputs={{}}
+        lastStepTestResults={{}}
+        onPinOutput={vi.fn()}
+        onUnpinOutput={vi.fn()}
+        onClearAllPins={vi.fn()}
+        onRecordResult={vi.fn()}
+      />
+    );
+
+    const errorBanner = await screen.findByTestId("step-test-runs-error");
+    expect(errorBanner).toHaveTextContent(
+      /Couldn't load recent runs for code_review/i
+    );
+    expect(
+      screen.queryByLabelText("Select baseline run")
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^retry$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Select baseline run")).toBeEnabled();
+    });
+    expect(apiClient.listRuns).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("step-test-runs-error")).not.toBeInTheDocument();
+  });
+
+  it("renders InlineError with Retry when getRunDetail fails and hydrates on retry", async () => {
+    vi.mocked(apiClient.getRunDetail)
+      .mockRejectedValueOnce(new Error("API 500: Internal Server Error"))
+      .mockResolvedValueOnce(SAMPLE_RUN_DETAIL);
+
+    renderWithQuery(
+      <StepTestDrawer
+        workflowName="code_review"
+        draftDocument={DRAFT_DOC}
+        draftSource=""
+        mode="visual"
+        selectedStep={STYLE_CHECK_STEP}
+        apiDown={false}
+        pinnedOutputs={{}}
+        lastStepTestResults={{}}
+        onPinOutput={vi.fn()}
+        onUnpinOutput={vi.fn()}
+        onClearAllPins={vi.fn()}
+        onRecordResult={vi.fn()}
+      />
+    );
+
+    const detailError = await screen.findByTestId("step-test-run-detail-error");
+    expect(detailError).toHaveTextContent(/Couldn't load baseline run details/i);
+
+    fireEvent.click(screen.getByRole("button", { name: /^retry$/i }));
+
+    const seedTextarea = screen.getByLabelText(
+      "Seed JSON payload"
+    ) as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(seedTextarea.value).toContain("process_batch");
+    });
+    expect(apiClient.getRunDetail).toHaveBeenCalledTimes(2);
+    expect(
+      screen.queryByTestId("step-test-run-detail-error")
+    ).not.toBeInTheDocument();
   });
 });

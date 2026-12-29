@@ -11,7 +11,9 @@ import {
   PinOff,
   Play,
   SkipForward,
+  Square,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   getRunDetail,
@@ -27,6 +29,7 @@ import type {
 } from "../../api/types";
 import type { RawDocument, RawStep } from "../../components/editor/documentModel";
 import { Button } from "../../components/ui/button";
+import InlineError from "../../components/states/InlineError";
 import { PANEL_CLASS } from "./styles";
 import {
   buildSeedPayload,
@@ -48,12 +51,33 @@ interface StreamLogItem {
   elapsedSec?: number;
 }
 
+interface StepLiveState {
+  isRunning: boolean;
+  runError: string | null;
+  streamLog: StreamLogItem[];
+  liveStatus: StepStatus | null;
+  liveModel: string | null;
+  liveDurationMs: number | null;
+}
+
+const EMPTY_LIVE_STATE: StepLiveState = {
+  isRunning: false,
+  runError: null,
+  streamLog: [],
+  liveStatus: null,
+  liveModel: null,
+  liveDurationMs: null,
+};
+
 export interface StepTestDrawerProps {
   workflowName: string;
   draftDocument: RawDocument | null;
   draftSource: string;
   mode: "visual" | "yaml";
   selectedStep: RawStep | null;
+  stepNames?: string[];
+  onSelectStep?: (stepName: string) => void;
+  onClose?: () => void;
   apiDown: boolean;
   pinnedOutputs: Record<string, Record<string, unknown>>;
   lastStepTestResults: Record<string, StepTestResult>;
@@ -92,6 +116,9 @@ export default function StepTestDrawer({
   draftSource,
   mode,
   selectedStep,
+  stepNames,
+  onSelectStep,
+  onClose,
   apiDown,
   pinnedOutputs,
   lastStepTestResults,
@@ -103,6 +130,16 @@ export default function StepTestDrawer({
   const stepName =
     typeof selectedStep?.name === "string" ? selectedStep.name : null;
 
+  const availableSteps = useMemo(() => {
+    if (stepNames && stepNames.length > 0) return stepNames;
+    const rawSteps = draftDocument?.steps;
+    if (!Array.isArray(rawSteps)) return [];
+    return rawSteps
+      .map((s) => (s && typeof s.name === "string" ? s.name : null))
+      .filter((n): n is string => Boolean(n));
+  }, [stepNames, draftDocument]);
+
+  const inSheet = Boolean(onClose);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [seedMode, setSeedMode] = useState<SeedMode>("from_run");
   const [outputView, setOutputView] = useState<OutputViewMode>("diff");
@@ -111,13 +148,32 @@ export default function StepTestDrawer({
   const [seedJsonText, setSeedJsonText] = useState<string>("{}");
   const [hasManualEdit, setHasManualEdit] = useState<boolean>(false);
 
-  const [isRunning, setIsRunning] = useState(false);
-  const [runError, setRunError] = useState<string | null>(null);
-  const [streamLog, setStreamLog] = useState<StreamLogItem[]>([]);
-  const [liveStatus, setLiveStatus] = useState<StepStatus | null>(null);
-  const [liveModel, setLiveModel] = useState<string | null>(null);
-  const [liveDurationMs, setLiveDurationMs] = useState<number | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const [liveStateByStep, setLiveStateByStep] = useState<
+    Record<string, StepLiveState>
+  >({});
+  const abortControllersRef = useRef<Record<string, AbortController>>({});
+
+  const updateStepLiveState = (
+    targetStep: string,
+    updater: (prev: StepLiveState) => StepLiveState
+  ) => {
+    setLiveStateByStep((prev) => ({
+      ...prev,
+      [targetStep]: updater(prev[targetStep] ?? EMPTY_LIVE_STATE),
+    }));
+  };
+
+  const currentLiveState = stepName
+    ? (liveStateByStep[stepName] ?? EMPTY_LIVE_STATE)
+    : EMPTY_LIVE_STATE;
+  const {
+    isRunning,
+    runError,
+    streamLog,
+    liveStatus,
+    liveModel,
+    liveDurationMs,
+  } = currentLiveState;
 
   const runsQuery = useQuery({
     queryKey: ["step-test-runs", workflowName],
@@ -166,23 +222,38 @@ export default function StepTestDrawer({
   // Reset manual edit flag when switching selected step or source run.
   useEffect(() => {
     setHasManualEdit(false);
-    setRunError(null);
   }, [stepName, selectedRunFilename, seedMode]);
 
   // Keep textarea synchronized with hydrated seed when not manually edited.
+  // Skip overwriting with `{}` while a baseline run query is in an error state.
   useEffect(() => {
     if (hasManualEdit) return;
+    if (
+      seedMode === "from_run" &&
+      (runsQuery.isError || runDetailQuery.isError)
+    ) {
+      return;
+    }
     const displayObj =
       Object.keys(autoSeedPayload.workflow_inputs).length > 0
         ? autoSeedPayload
         : autoSeedPayload.steps;
     setSeedJsonText(JSON.stringify(displayObj, null, 2));
-  }, [autoSeedPayload, hasManualEdit]);
+  }, [
+    autoSeedPayload,
+    hasManualEdit,
+    seedMode,
+    runsQuery.isError,
+    runDetailQuery.isError,
+  ]);
 
-  // Cleanup SSE stream on unmount
+  // Cleanup all active SSE streams on unmount
   useEffect(() => {
+    const controllers = abortControllersRef.current;
     return () => {
-      abortRef.current?.abort();
+      for (const controller of Object.values(controllers)) {
+        controller.abort();
+      }
     };
   }, []);
 
@@ -218,19 +289,36 @@ export default function StepTestDrawer({
     );
   }, [baselineOutput, currentResult]);
 
-  const handleRunStep = async () => {
-    if (!stepName || !parsedSeed.ok || isRunning) return;
+  const handleStopStep = () => {
+    if (!stepName) return;
+    const controller = abortControllersRef.current[stepName];
+    if (!controller) return;
+    controller.abort();
+    delete abortControllersRef.current[stepName];
+    updateStepLiveState(stepName, (prev) => ({
+      ...prev,
+      isRunning: false,
+      liveStatus: prev.liveStatus === "running" ? null : prev.liveStatus,
+      streamLog: [
+        ...prev.streamLog,
+        {
+          id: `cancelled-${Date.now()}-${prev.streamLog.length}`,
+          label: `Cancelled ${stepName} by user`,
+          tone: "warning",
+        },
+      ],
+    }));
+  };
 
-    abortRef.current?.abort();
+  const handleRunStep = async () => {
+    const targetStep = stepName;
+    if (!targetStep || !parsedSeed.ok || isRunning) return;
+
+    abortControllersRef.current[targetStep]?.abort();
     const controller = new AbortController();
-    abortRef.current = controller;
+    abortControllersRef.current[targetStep] = controller;
 
     const startedAt = performance.now();
-    setIsRunning(true);
-    setRunError(null);
-    setLiveStatus("running");
-    setLiveModel(null);
-    setLiveDurationMs(null);
 
     const initialLogs: StreamLogItem[] = [];
     if (seedMode === "from_run" && selectedRunSummary) {
@@ -249,10 +337,18 @@ export default function StepTestDrawer({
         elapsedSec: 0.02,
       });
     }
-    setStreamLog(initialLogs);
+
+    updateStepLiveState(targetStep, () => ({
+      isRunning: true,
+      runError: null,
+      streamLog: initialLogs,
+      liveStatus: "running",
+      liveModel: null,
+      liveDurationMs: null,
+    }));
 
     try {
-      const response = await replayWorkflowStep(workflowName, stepName, {
+      const response = await replayWorkflowStep(workflowName, targetStep, {
         document: mode === "visual" ? draftDocument : null,
         yaml_text: mode === "yaml" ? draftSource : null,
         source_run_id:
@@ -265,55 +361,55 @@ export default function StepTestDrawer({
         evaluate_when: evaluateWhen,
       });
 
+      if (controller.signal.aborted) return;
+
       const handleEvent = (ev: StepReplayStreamEvent) => {
+        if (controller.signal.aborted) return;
         const elapsedSec = Math.max(0, (performance.now() - startedAt) / 1000);
         if (ev.type === "keepalive") return;
 
         if (ev.type === "step_start") {
-          setLiveStatus("running");
           const inputKeys = ev.input ? Object.keys(ev.input) : [];
-          setStreamLog((prev) => [
+          updateStepLiveState(targetStep, (prev) => ({
             ...prev,
-            {
-              id: `start-${prev.length}`,
-              label:
-                inputKeys.length > 0
-                  ? `Started ${stepName} (${inputKeys.join(", ")})`
-                  : `Started ${stepName}`,
-              tone: "info",
-              elapsedSec,
-            },
-          ]);
+            liveStatus: "running",
+            streamLog: [
+              ...prev.streamLog,
+              {
+                id: `start-${prev.streamLog.length}`,
+                label:
+                  inputKeys.length > 0
+                    ? `Started ${targetStep} (${inputKeys.join(", ")})`
+                    : `Started ${targetStep}`,
+                tone: "info",
+                elapsedSec,
+              },
+            ],
+          }));
           return;
         }
 
         if (ev.type === "step_end") {
           const status = (ev.status ?? "success") as StepStatus;
-          setLiveStatus(status);
-          if (ev.model_used) setLiveModel(ev.model_used);
-          if (typeof ev.duration_ms === "number") {
-            setLiveDurationMs(ev.duration_ms);
-          }
-
           const entries: StreamLogItem[] = [];
           if (status === "skipped") {
             entries.push({
               id: `skip-${Date.now()}`,
-              label: `Skipped ${stepName} (when condition evaluated to false)`,
+              label: `Skipped ${targetStep} (when condition evaluated to false)`,
               tone: "warning",
               elapsedSec,
             });
           } else if (status === "failed") {
             entries.push({
               id: `fail-${Date.now()}`,
-              label: ev.error ? `Failed: ${ev.error}` : `${stepName} failed`,
+              label: ev.error ? `Failed: ${ev.error}` : `${targetStep} failed`,
               tone: "error",
               elapsedSec,
             });
           } else {
             const label = ev.model_used
               ? `Invoked ${ev.model_used} (${formatSeconds(ev.duration_ms)})`
-              : `Completed ${stepName} (${formatSeconds(ev.duration_ms)})`;
+              : `Completed ${targetStep} (${formatSeconds(ev.duration_ms)})`;
             entries.push({
               id: `end-${Date.now()}`,
               label,
@@ -338,13 +434,22 @@ export default function StepTestDrawer({
             });
           }
 
-          setStreamLog((prev) => [...prev, ...entries]);
+          updateStepLiveState(targetStep, (prev) => ({
+            ...prev,
+            liveStatus: status,
+            liveModel: ev.model_used ?? prev.liveModel,
+            liveDurationMs:
+              typeof ev.duration_ms === "number"
+                ? ev.duration_ms
+                : prev.liveDurationMs,
+            streamLog: [...prev.streamLog, ...entries],
+          }));
           return;
         }
 
         if (ev.type === "workflow_end") {
           const finalResult: StepTestResult = ev.step_result ?? {
-            step_name: stepName,
+            step_name: targetStep,
             status: (ev.status ?? "success") as StepStatus,
             outputs: (ev.outputs ?? {}) as Record<string, unknown>,
             resolved_inputs: {},
@@ -355,47 +460,63 @@ export default function StepTestDrawer({
                 : performance.now() - startedAt,
             error: ev.errors?.[0] ?? null,
           };
-          setLiveStatus(finalResult.status);
-          if (finalResult.model_used) setLiveModel(finalResult.model_used);
-          setLiveDurationMs(finalResult.duration_ms);
-          onRecordResult(stepName, finalResult);
+          updateStepLiveState(targetStep, (prev) => ({
+            ...prev,
+            liveStatus: finalResult.status,
+            liveModel: finalResult.model_used ?? prev.liveModel,
+            liveDurationMs: finalResult.duration_ms,
+          }));
+          onRecordResult(targetStep, finalResult);
           return;
         }
 
         if (ev.type === "error") {
-          setLiveStatus("failed");
-          setRunError(ev.error ?? "Step replay failed");
-          setStreamLog((prev) => [
+          const message = ev.error ?? "Step replay failed";
+          updateStepLiveState(targetStep, (prev) => ({
             ...prev,
-            {
-              id: `err-${prev.length}`,
-              label: ev.error ?? "Step replay error",
-              tone: "error",
-              elapsedSec,
-            },
-          ]);
+            liveStatus: "failed",
+            runError: message,
+            streamLog: [
+              ...prev.streamLog,
+              {
+                id: `err-${prev.streamLog.length}`,
+                label: ev.error ?? "Step replay error",
+                tone: "error",
+                elapsedSec,
+              },
+            ],
+          }));
         }
       };
 
       await streamRunEvents(response.run_id, handleEvent, controller.signal);
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
+      if (!controller.signal.aborted && (err as Error).name !== "AbortError") {
         const message =
           err instanceof Error ? err.message : "Failed to replay step";
-        setRunError(message);
-        setLiveStatus("failed");
-        setStreamLog((prev) => [
+        updateStepLiveState(targetStep, (prev) => ({
           ...prev,
-          {
-            id: `catch-${prev.length}`,
-            label: message,
-            tone: "error",
-            elapsedSec: (performance.now() - startedAt) / 1000,
-          },
-        ]);
+          runError: message,
+          liveStatus: "failed",
+          streamLog: [
+            ...prev.streamLog,
+            {
+              id: `catch-${prev.streamLog.length}`,
+              label: message,
+              tone: "error",
+              elapsedSec: (performance.now() - startedAt) / 1000,
+            },
+          ],
+        }));
       }
     } finally {
-      setIsRunning(false);
+      if (abortControllersRef.current[targetStep] === controller) {
+        delete abortControllersRef.current[targetStep];
+        updateStepLiveState(targetStep, (prev) => ({
+          ...prev,
+          isRunning: false,
+        }));
+      }
     }
   };
 
@@ -417,34 +538,66 @@ export default function StepTestDrawer({
     <section
       data-testid="step-test-drawer"
       aria-label="Step Test Drawer"
-      className={`col-span-full flex flex-col overflow-hidden ${PANEL_CLASS}`}
+      className={
+        inSheet
+          ? "flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-el-surface"
+          : `col-span-full flex flex-col overflow-hidden ${PANEL_CLASS}`
+      }
     >
       {/* Drawer Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-el-divider px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsCollapsed((c) => !c)}
-            aria-expanded={!isCollapsed}
-            aria-label={isCollapsed ? "Expand step test drawer" : "Collapse step test drawer"}
-            className="rounded p-1 text-el-muted transition-colors hover:bg-el-hover hover:text-el-ink focus-ring"
-          >
-            {isCollapsed ? (
-              <ChevronUp aria-hidden="true" className="size-4" />
-            ) : (
-              <ChevronDown aria-hidden="true" className="size-4" />
-            )}
-          </button>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-el-divider px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!inSheet && (
+            <button
+              type="button"
+              onClick={() => setIsCollapsed((c) => !c)}
+              aria-expanded={!isCollapsed}
+              aria-label={
+                isCollapsed
+                  ? "Expand step test drawer"
+                  : "Collapse step test drawer"
+              }
+              className="rounded p-1 text-el-muted transition-colors hover:bg-el-hover hover:text-el-ink focus-ring"
+            >
+              {isCollapsed ? (
+                <ChevronUp aria-hidden="true" className="size-4" />
+              ) : (
+                <ChevronDown aria-hidden="true" className="size-4" />
+              )}
+            </button>
+          )}
           <span className="font-display text-sm font-semibold text-el-ink">
             Step Test Drawer
           </span>
-          {stepName && (
-            <>
-              <span className="text-el-muted">·</span>
-              <span className="font-mono text-xs font-medium text-el-info">
-                {stepName}
-              </span>
-            </>
+          {onSelectStep && availableSteps.length > 0 ? (
+            <select
+              aria-label="Select step to test"
+              value={stepName ?? ""}
+              onChange={(e) => {
+                if (e.target.value) onSelectStep(e.target.value);
+              }}
+              className="h-8 rounded-md border border-el-control-border bg-el-canvas px-2.5 font-mono text-xs font-medium text-el-ink focus-ring"
+            >
+              {!stepName && (
+                <option value="" disabled>
+                  Select a step…
+                </option>
+              )}
+              {availableSteps.map((nameOption) => (
+                <option key={nameOption} value={nameOption}>
+                  {nameOption}
+                </option>
+              ))}
+            </select>
+          ) : (
+            stepName && (
+              <>
+                <span className="text-el-muted">·</span>
+                <span className="font-mono text-xs font-medium text-el-info">
+                  {stepName}
+                </span>
+              </>
+            )
           )}
           {pinnedNames.length > 0 && (
             <span className="inline-flex items-center gap-1 rounded-md bg-el-info-soft px-2 py-0.5 font-mono text-[11px] font-medium text-el-info">
@@ -452,9 +605,6 @@ export default function StepTestDrawer({
               {pinnedNames.length} pinned
             </span>
           )}
-        </div>
-
-        <div className="flex items-center gap-2">
           {pinnedNames.length > 0 && (
             <Button
               type="button"
@@ -467,6 +617,9 @@ export default function StepTestDrawer({
               Clear all pins
             </Button>
           )}
+        </div>
+
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             size="sm"
@@ -482,14 +635,40 @@ export default function StepTestDrawer({
             )}
             {isRunning ? "Running…" : "Run step"}
           </Button>
+          {isRunning && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleStopStep}
+              className="h-8 border-el-danger text-el-danger hover:bg-el-danger-soft hover:text-el-danger"
+            >
+              <Square aria-hidden="true" className="size-3.5" />
+              Stop
+            </Button>
+          )}
+          {onClose && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={onClose}
+              aria-label="Close step test drawer"
+              className="text-el-muted hover:text-el-ink"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </Button>
+          )}
         </div>
       </div>
 
       {/* 3-Pane Drawer Body */}
-      {!isCollapsed && (
+      {(inSheet || !isCollapsed) && (
         <div
           data-testid="step-test-drawer-body"
-          className="grid min-h-[290px] grid-cols-1 divide-y divide-el-divider lg:grid-cols-3 lg:divide-x lg:divide-y-0"
+          className={`grid min-h-[290px] grid-cols-1 divide-y divide-el-divider lg:grid-cols-3 lg:divide-x lg:divide-y-0 ${
+            inSheet ? "min-h-0 flex-1 overflow-y-auto lg:overflow-hidden" : ""
+          }`}
         >
           {/* Left Pane: Seed source */}
           <div className="flex min-h-0 flex-col gap-2.5 p-3.5">
@@ -529,24 +708,41 @@ export default function StepTestDrawer({
               </div>
             </div>
 
-            {seedMode === "from_run" && (
-              <select
-                aria-label="Select baseline run"
-                value={selectedRunFilename}
-                onChange={(e) => setSelectedRunFilename(e.target.value)}
-                disabled={runsQuery.isLoading || recentRuns.length === 0}
-                className="w-full rounded-md border border-el-control-border bg-el-canvas px-2.5 py-1.5 font-mono text-xs text-el-ink focus-ring"
-              >
-                {recentRuns.length === 0 ? (
-                  <option value="">No prior runs for {workflowName}</option>
-                ) : (
-                  recentRuns.map((run) => (
-                    <option key={run.filename} value={run.filename}>
-                      {formatRunOptionLabel(run)}
-                    </option>
-                  ))
-                )}
-              </select>
+            {seedMode === "from_run" &&
+              (runsQuery.isError ? (
+                <InlineError
+                  data-testid="step-test-runs-error"
+                  message={`Couldn't load recent runs for ${workflowName}.`}
+                  error={runsQuery.error}
+                  onRetry={() => void runsQuery.refetch()}
+                />
+              ) : (
+                <select
+                  aria-label="Select baseline run"
+                  value={selectedRunFilename}
+                  onChange={(e) => setSelectedRunFilename(e.target.value)}
+                  disabled={runsQuery.isLoading || recentRuns.length === 0}
+                  className="w-full rounded-md border border-el-control-border bg-el-canvas px-2.5 py-1.5 font-mono text-xs text-el-ink focus-ring"
+                >
+                  {recentRuns.length === 0 ? (
+                    <option value="">No prior runs for {workflowName}</option>
+                  ) : (
+                    recentRuns.map((run) => (
+                      <option key={run.filename} value={run.filename}>
+                        {formatRunOptionLabel(run)}
+                      </option>
+                    ))
+                  )}
+                </select>
+              ))}
+
+            {seedMode === "from_run" && runDetailQuery.isError && (
+              <InlineError
+                data-testid="step-test-run-detail-error"
+                message="Couldn't load baseline run details."
+                error={runDetailQuery.error}
+                onRetry={() => void runDetailQuery.refetch()}
+              />
             )}
 
             {/* Pinned upstream output chips */}
