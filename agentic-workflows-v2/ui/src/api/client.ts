@@ -47,6 +47,9 @@ import type {
   StepReplayStreamEvent,
   TierSettingsResponse,
   TierSettingsUpdateRequest,
+  ListWorkflowTemplatesResponse,
+  WorkflowCreateRequest,
+  WorkflowCreateResponse,
   WorkflowEditorDocument,
   WorkflowEditorMutationRequest,
   WorkflowEditorSaveResponse,
@@ -223,6 +226,22 @@ function toStepModelParams(value: unknown): StepModelParams | null {
 /** List available workflow names. */
 export function listWorkflows(): Promise<{ workflows: string[] }> {
   return fetchJSON(`${BASE}/workflows`);
+}
+
+/** List curated starter workflow templates. */
+export function listWorkflowTemplates(): Promise<ListWorkflowTemplatesResponse> {
+  return fetchJSON(`${BASE}/workflows/templates`);
+}
+
+/** Create a new workflow definition on disk. */
+export function createWorkflow(
+  request: WorkflowCreateRequest
+): Promise<WorkflowCreateResponse> {
+  return fetchJSON(`${BASE}/workflows`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
 }
 
 /** Get DAG structure for a workflow. */

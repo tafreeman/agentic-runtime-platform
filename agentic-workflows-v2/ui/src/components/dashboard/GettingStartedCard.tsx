@@ -34,6 +34,13 @@ const steps: Step[] = [
   },
   {
     id: 3,
+    title: "Create your first workflow",
+    description:
+      "Start from a curated template or blank skeleton without editing files on disk",
+    link: "/workflows/new",
+  },
+  {
+    id: 4,
     title: "Explore the workflow library",
     description: "Browse available workflows and learn what's possible",
     link: "/workflows",

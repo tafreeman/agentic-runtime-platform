@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { SlidersHorizontal } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
 import Scoreline from "../components/common/Scoreline";
@@ -10,7 +10,12 @@ import ProviderProbeList from "../components/models/ProviderProbeList";
 import ProviderPanel from "../components/settings/ProviderPanel";
 import { Button } from "../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { getModelRecommendations, probeModels } from "../api/client";
+import { getModelRecommendations } from "../api/client";
+import {
+  invalidateModelContext,
+  useIsModelContextFetching,
+  useModelProbeQuery,
+} from "../hooks/useModelProbeQuery";
 
 type SettingsTab = "providers" | "hardware";
 
@@ -45,6 +50,7 @@ function ValueSkeleton() {
  * - `Hardware`: canonical detected hardware `Scoreline` + `HardwareOverrideForm`.
  */
 export default function SettingsPage() {
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab") as SettingsTab | null;
@@ -73,11 +79,7 @@ export default function SettingsPage() {
     data: probe,
     isFetching: probing,
     error: probeError,
-    refetch: refetchProbe,
-  } = useQuery({
-    queryKey: ["model-probe"],
-    queryFn: probeModels,
-  });
+  } = useModelProbeQuery();
 
   const {
     data: recommendations,
@@ -112,12 +114,13 @@ export default function SettingsPage() {
       .join(" / ");
   }, [recommendations]);
 
+  const contextFetching = useIsModelContextFetching();
+
   const rescan = () => {
-    void refetchProbe();
-    void refetchHardware();
+    void invalidateModelContext(queryClient);
   };
 
-  const busy = probing || hardwareRefreshing;
+  const busy = probing || hardwareRefreshing || contextFetching;
 
   return (
     <div className="flex h-full flex-col">

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Upload } from "lucide-react";
-import { getTierSettings, listModelPacks, probeModels } from "../../api/client";
+import { getTierSettings, listModelPacks } from "../../api/client";
 import type { ModelPack, ModelPackValidationResponse } from "../../api/types";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
+import { useModelProbeQuery } from "../../hooks/useModelProbeQuery";
 import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
 import { UnsavedChangesDialog } from "../common/UnsavedChangesDialog";
 import InlineError from "../states/InlineError";
@@ -100,12 +101,7 @@ export default function ModelPacksPanel({
     queryKey: ["tier-settings"],
     queryFn: getTierSettings,
   });
-  // Read-only view of the Providers tab's probe: never triggers a new probe.
-  const probeQuery = useQuery({
-    queryKey: ["model-probe"],
-    queryFn: probeModels,
-    enabled: false,
-  });
+  const probeQuery = useModelProbeQuery();
 
   const packs = packsQuery.data?.packs ?? [];
   const selected = useMemo(
@@ -156,7 +152,7 @@ export default function ModelPacksPanel({
       ),
     [tierSettingsQuery.data, probeQuery.data],
   );
-  // The probe is started by the page, not here; this only reflects its progress.
+  // Reflect initial probe loading while catalog prices and probed models arrive.
   const catalogLoading = probeQuery.isFetching && !probeQuery.data;
   const tiers = useMemo(
     () =>

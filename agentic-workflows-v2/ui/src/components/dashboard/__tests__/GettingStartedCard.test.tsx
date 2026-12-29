@@ -54,7 +54,13 @@ describe("GettingStartedCard", () => {
     });
     expect(providerLink).toHaveAttribute("href", "/settings?tab=providers");
 
-    // Step 3: Link to workflows library
+    // Step 3: Link to guided workflow creation
+    const createLink = screen.getByRole("link", {
+      name: /create your first workflow/i,
+    });
+    expect(createLink).toHaveAttribute("href", "/workflows/new");
+
+    // Step 4: Link to workflows library
     const libraryLink = screen.getByRole("link", {
       name: /explore the workflow library/i,
     });
