@@ -1,7 +1,55 @@
 import { useId, useRef } from "react";
 import { Keyboard } from "lucide-react";
+import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
 import { Switch } from "../ui/switch";
 import { useShortcutMode, type ShortcutMode } from "../../hooks/useShortcutMode";
+
+function isShortcutMode(value: string): value is ShortcutMode {
+  return value === "single" || value === "modifier" || value === "off";
+}
+
+interface ShortcutModeRadioGroupProps {
+  readonly mode: ShortcutMode;
+  readonly onModeChange: (mode: ShortcutMode) => void;
+  readonly variant: "sidebar" | "mobile";
+}
+
+function ShortcutModeRadioGroup({
+  mode,
+  onModeChange,
+  variant,
+}: ShortcutModeRadioGroupProps) {
+  const isMobile = variant === "mobile";
+  return (
+    <RadioGroup
+      aria-label="Character shortcut mode"
+      value={mode}
+      onValueChange={(value) => {
+        if (isShortcutMode(value)) {
+          onModeChange(value);
+        }
+      }}
+      loop
+      className={
+        isMobile
+          ? "grid-cols-3 gap-1 rounded-md bg-el-subtle p-1"
+          : "mx-1.5 grid-cols-3 gap-0.5 rounded-md bg-el-subtle p-0.5"
+      }
+    >
+      {MODE_OPTIONS.map((option) => (
+        <RadioGroupItem
+          key={option.value}
+          value={option.value}
+          className={`flex items-center justify-center rounded-sm font-medium transition-colors data-[state=checked]:bg-el-raised data-[state=checked]:text-el-ink data-[state=checked]:shadow-[0_0_0_1px_rgb(var(--el-divider))] data-[state=unchecked]:text-el-muted data-[state=unchecked]:hover:text-el-ink ${
+            isMobile ? "min-h-11 px-2 text-xs" : "min-h-7 px-1 text-micro"
+          }`}
+        >
+          {option.label}
+        </RadioGroupItem>
+      ))}
+    </RadioGroup>
+  );
+}
 
 interface ShortcutModeOption {
   readonly value: ShortcutMode;
@@ -78,31 +126,11 @@ export default function ShortcutModeControl({
             }
           />
         </div>
-        <div
-          role="radiogroup"
-          aria-label="Character shortcut mode"
-          className="grid grid-cols-3 gap-1 rounded-md bg-el-subtle p-1"
-        >
-          {MODE_OPTIONS.map((option) => {
-            const checked = mode === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={checked}
-                onClick={() => setMode(option.value)}
-                className={`focus-ring flex min-h-11 items-center justify-center rounded-sm px-2 text-xs font-medium transition-colors ${
-                  checked
-                    ? "bg-el-raised text-el-ink shadow-[0_0_0_1px_rgb(var(--el-divider))]"
-                    : "text-el-muted hover:text-el-ink"
-                }`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
+        <ShortcutModeRadioGroup
+          mode={mode}
+          onModeChange={setMode}
+          variant="mobile"
+        />
       </div>
     );
   }
@@ -125,31 +153,11 @@ export default function ShortcutModeControl({
           }
         />
       </div>
-      <div
-        role="radiogroup"
-        aria-label="Character shortcut mode"
-        className="mx-1.5 grid grid-cols-3 gap-0.5 rounded-md bg-el-subtle p-0.5"
-      >
-        {MODE_OPTIONS.map((option) => {
-          const checked = mode === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={checked}
-              onClick={() => setMode(option.value)}
-              className={`focus-ring flex min-h-7 items-center justify-center rounded-sm px-1 text-micro font-medium transition-colors ${
-                checked
-                  ? "bg-el-raised text-el-ink shadow-[0_0_0_1px_rgb(var(--el-divider))]"
-                  : "text-el-muted hover:text-el-ink"
-              }`}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
+      <ShortcutModeRadioGroup
+        mode={mode}
+        onModeChange={setMode}
+        variant="sidebar"
+      />
     </div>
   );
 }

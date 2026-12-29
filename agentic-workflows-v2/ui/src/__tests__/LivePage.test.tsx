@@ -440,6 +440,10 @@ describe("LivePage", () => {
     renderPage();
 
     const outputBox = screen.getByTestId("active-step-output");
+    expect(outputBox).toHaveAttribute("role", "region");
+    expect(outputBox).toHaveAttribute("tabindex", "0");
+    expect(outputBox).toHaveAccessibleName("Active step output");
+    expect(outputBox.className).toContain("focus-ring-inset");
     expect(outputBox.className).toContain("max-h-[320px]");
     expect(outputBox.className).toContain("overflow-y-auto");
     expect(outputBox).toHaveTextContent("field_0");
