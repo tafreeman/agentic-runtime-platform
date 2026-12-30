@@ -281,9 +281,19 @@ describe("CreateWorkflowDialog", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/already exists/i);
+    expect(alert.id).not.toBe("");
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(nameInput.getAttribute("aria-describedby")?.split(/\s+/)).toEqual(
+      expect.arrayContaining(["workflow-name-help", alert.id]),
+    );
     expect(nameInput).toHaveValue("existing_flow");
     expect(descInput).toHaveValue("Keep my notes");
     expect(onClose).not.toHaveBeenCalled();
+
+    // Editing the workflow name clears the error and removes aria-invalid.
+    fireEvent.change(nameInput, { target: { value: "unique_flow" } });
+    expect(nameInput).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("closes on Escape and Cancel", async () => {

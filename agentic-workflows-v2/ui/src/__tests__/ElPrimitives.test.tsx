@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Button } from "../components/el/Button";
+import { FieldError, useFieldError } from "../components/el/FieldError";
+import { ReRunSheet } from "../components/el/ReRunSheet";
 
 describe("Button", () => {
   it("builds each variant on the Evidence Ledger tokens", () => {
@@ -113,5 +115,112 @@ describe("Button", () => {
   it("requires a name on an icon-only button", () => {
     // @ts-expect-error an icon button without aria-label must not type-check
     render(<Button size="icon">x</Button>);
+  });
+});
+
+function FieldErrorHarness({
+  error,
+  describedBy,
+}: Readonly<{ error?: string | null; describedBy?: string }>) {
+  const field = useFieldError(error, describedBy);
+  return (
+    <div>
+      <span id="field-hint">Enter a valid value</span>
+      <input aria-label="Sample field" {...field.controlProps} />
+      <FieldError id={field.errorId} message={error} />
+    </div>
+  );
+}
+
+describe("FieldError and useFieldError", () => {
+  it("omits aria-invalid and renders nothing when there is no error", () => {
+    render(<FieldErrorHarness error={null} describedBy="field-hint" />);
+    const input = screen.getByLabelText("Sample field");
+    expect(input).not.toHaveAttribute("aria-invalid");
+    expect(input).toHaveAttribute("aria-describedby", "field-hint");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("links the invalid control to a LiveStatus alert and merges existing aria-describedby tokens", () => {
+    const { rerender } = render(
+      <FieldErrorHarness error="Sample field is required." describedBy="field-hint" />,
+    );
+    const input = screen.getByLabelText("Sample field");
+    const alert = screen.getByRole("alert");
+
+    expect(alert).toHaveAttribute("aria-live", "assertive");
+    expect(alert).toHaveTextContent("Sample field is required.");
+    expect(alert.id).not.toBe("");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAttribute("aria-describedby", `field-hint ${alert.id}`);
+
+    // Clearing the error removes aria-invalid and the alert while preserving the hint token.
+    rerender(<FieldErrorHarness error={null} describedBy="field-hint" />);
+    expect(input).not.toHaveAttribute("aria-invalid");
+    expect(input).toHaveAttribute("aria-describedby", "field-hint");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("supports div container rendering with custom children", () => {
+    render(
+      <FieldError id="custom-err" as="div">
+        <span>Custom alert content</span>
+      </FieldError>,
+    );
+    const alert = screen.getByRole("alert");
+    expect(alert.tagName).toBe("DIV");
+    expect(alert.id).toBe("custom-err");
+    expect(alert).toHaveTextContent("Custom alert content");
+  });
+});
+
+describe("ReRunSheet field error association", () => {
+  it("links non-forkable step select and invalid JSON overrides textarea to their alerts", () => {
+    render(
+      <ReRunSheet
+        open
+        mode="fork"
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+        fromStep="blocked_step"
+        stepOptions={[
+          {
+            stepName: "blocked_step",
+            status: "failed",
+            forkable: false,
+            nonForkableReason: "Checkpoint missing for blocked_step.",
+          },
+          {
+            stepName: "ok_step",
+            status: "success",
+            forkable: true,
+          },
+        ]}
+        onFromStepChange={vi.fn()}
+        inputOverridesText="{bad"
+        onInputOverridesTextChange={vi.fn()}
+        inputOverridesError="Invalid JSON: Expected property name"
+        reuses={[]}
+        dispatches={[{ stepName: "blocked_step", tier: 1 }]}
+      />,
+    );
+
+    const stepSelect = screen.getByLabelText("Start from step");
+    const stepDescribedBy = stepSelect.getAttribute("aria-describedby");
+    expect(stepSelect).toHaveAttribute("aria-invalid", "true");
+    expect(stepDescribedBy).toBeTruthy();
+    const stepAlert = document.getElementById(stepDescribedBy!);
+    expect(stepAlert).toHaveAttribute("role", "alert");
+    expect(stepAlert).toHaveTextContent("Checkpoint missing for blocked_step.");
+
+    const overridesTextarea = screen.getByLabelText("Input overrides (JSON)");
+    const overridesDescribedBy = overridesTextarea.getAttribute("aria-describedby");
+    expect(overridesTextarea).toHaveAttribute("aria-invalid", "true");
+    expect(overridesDescribedBy).toBeTruthy();
+    const overridesAlert = document.getElementById(overridesDescribedBy!);
+    expect(overridesAlert).toHaveAttribute("role", "alert");
+    expect(overridesAlert).toHaveTextContent(
+      /Invalid JSON in input overrides: Expected property name/i,
+    );
   });
 });

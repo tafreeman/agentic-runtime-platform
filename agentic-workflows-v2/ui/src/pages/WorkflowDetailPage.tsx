@@ -45,7 +45,14 @@ function coerceInputValue(
 }
 
 /** Thrown before any request when required run inputs are empty. */
-class RunInputError extends Error {}
+class RunInputError extends Error {
+  readonly missingFields: readonly string[];
+
+  constructor(message: string, missingFields: readonly string[] = []) {
+    super(message);
+    this.missingFields = missingFields;
+  }
+}
 
 /** Summary + remedy for a failed run start (client validation or API). */
 function describeRunError(error: unknown): { summary: string; remedy: string } {
@@ -216,6 +223,9 @@ export default function WorkflowDetailPage() {
   const [evaluationEnabled, setEvaluationEnabled] = useState(
     initialEvaluation != null,
   );
+  const [inputFieldErrors, setInputFieldErrors] = useState<
+    Record<string, string>
+  >({});
   const configRef = useRef<RunConfigValues>({
     inputValues: {},
     executionProfile: { runtime: "subprocess" },
@@ -233,10 +243,25 @@ export default function WorkflowDetailPage() {
   });
 
   const handleConfigChange = useCallback((values: RunConfigValues) => {
+    const prevInputs = configRef.current.inputValues;
     configRef.current = values;
     setEvaluationEnabled((prev) =>
       prev === values.evaluation.enabled ? prev : values.evaluation.enabled,
     );
+    setInputFieldErrors((prev) => {
+      const keys = Object.keys(prev);
+      if (keys.length === 0) return prev;
+      let changed = false;
+      const next: Record<string, string> = {};
+      for (const key of keys) {
+        if (prevInputs[key] !== values.inputValues[key]) {
+          changed = true;
+        } else {
+          next[key] = prev[key]!;
+        }
+      }
+      return changed ? next : prev;
+    });
   }, []);
 
   const buildInputData = (): Record<string, unknown> => {
@@ -298,13 +323,20 @@ export default function WorkflowDetailPage() {
       if (!datasetBacked) {
         const missing = missingRequiredInputs();
         if (missing.length > 0) {
+          const nextFieldErrors: Record<string, string> = {};
+          for (const field of missing) {
+            nextFieldErrors[field] = `Required input '${field}' must not be empty.`;
+          }
+          setInputFieldErrors(nextFieldErrors);
           throw new RunInputError(
             `required input${missing.length > 1 ? "s" : ""} ${missing
               .map((m) => `'${m}'`)
               .join(", ")} must not be empty`,
+            missing,
           );
         }
       }
+      setInputFieldErrors({});
       // Only serialize model_override when a concrete override is selected —
       // "" means "tier default" and must stay off the wire.
       const overrideField = modelOverride
@@ -604,6 +636,7 @@ export default function WorkflowDetailPage() {
                   inputs={dag.inputs ?? []}
                   workflowName={name!}
                   initialEvaluation={initialEvaluation}
+                  fieldErrors={inputFieldErrors}
                   onChange={handleConfigChange}
                 />
               </div>

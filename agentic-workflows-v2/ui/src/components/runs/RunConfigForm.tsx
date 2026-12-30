@@ -57,6 +57,8 @@ interface RunConfigFormProps {
   onChange: (values: RunConfigValues) => void;
   /** When provided, opens the advanced panel and enables evaluation. */
   initialEvaluation?: InitialEvaluationConfig;
+  /** Per-field validation errors keyed by workflow input name. */
+  fieldErrors?: Record<string, string>;
 }
 
 export default function RunConfigForm({
@@ -64,6 +66,7 @@ export default function RunConfigForm({
   workflowName,
   onChange,
   initialEvaluation,
+  fieldErrors,
 }: RunConfigFormProps) {
   const [inputValues, setInputValues] = useState<Record<string, string>>(() =>
     buildInitialValues(inputs)
@@ -259,6 +262,7 @@ export default function RunConfigForm({
         inputs={inputs}
         inputValues={inputValues}
         fileFields={fileFields}
+        fieldErrors={fieldErrors}
         datasetSelected={datasetSelected}
         activeDatasetLabel={activeDatasetLabel}
         sampleText={sampleText}

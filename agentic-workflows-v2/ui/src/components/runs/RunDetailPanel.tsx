@@ -241,7 +241,7 @@ export default function RunDetailPanel({
         value: null,
         error:
           err instanceof Error
-            ? `Invalid JSON: ${err.message}`
+            ? `Invalid JSON in input overrides: ${err.message}`
             : "Invalid JSON in input overrides.",
       };
     }
@@ -552,12 +552,10 @@ export default function RunDetailPanel({
           >
             {run.workflow_name}
           </h1>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-2">
             <CopyId
               text={run.run_id}
-              // ::after grows the 16px id line to a 32px hit area, mostly
-              // downward into the band's padding (not over the title).
-              className="relative text-micro after:absolute after:inset-x-0 after:-top-1 after:-bottom-3"
+              className="min-h-6 py-1 text-micro"
             />
             {forkedFromRun ? (
               <button
@@ -566,7 +564,7 @@ export default function RunDetailPanel({
                 onClick={() =>
                   navigate(`/runs/${encodeURIComponent(forkedFromRun)}`)
                 }
-                className="focus-ring inline-flex items-center gap-1 rounded-full border border-el-control-border bg-el-subtle px-2 py-0.5 text-micro text-el-secondary transition-colors hover:border-el-accent-strong hover:text-el-ink"
+                className="focus-ring inline-flex min-h-6 items-center gap-1 rounded-full border border-el-control-border bg-el-subtle px-2 py-1 text-micro text-el-secondary transition-colors hover:border-el-accent-strong hover:text-el-ink"
               >
                 <GitBranch aria-hidden="true" className="size-3 text-el-accent" />
                 <span>

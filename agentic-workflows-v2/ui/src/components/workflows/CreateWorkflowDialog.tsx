@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Button } from "../ui/button";
+import { FieldError, useFieldError } from "../el/FieldError";
 import { ScrollableRegion } from "../ui/scrollable-region";
 import InlineError from "../states/InlineError";
 import { useCreateWorkflow, useWorkflowTemplates } from "../../hooks/useWorkflows";
@@ -178,6 +179,8 @@ export default function CreateWorkflowDialog({
   const [hasEditedName, setHasEditedName] = useState(false);
   const [description, setDescription] = useState("");
   const [submitError, setSubmitError] = useState<unknown>(null);
+  const submitErrorMessage =
+    submitError != null ? formatApiError(submitError) : null;
 
   useEffect(() => {
     if (!open) {
@@ -224,6 +227,13 @@ export default function CreateWorkflowDialog({
     () => validateWorkflowName(workflowName, existingNames),
     [workflowName, existingNames],
   );
+  const nameDescribedBy =
+    nameError != null
+      ? "workflow-name-error workflow-name-help"
+      : "workflow-name-help";
+  const nameFieldError = useFieldError(submitErrorMessage, {
+    describedBy: nameDescribedBy,
+  });
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -443,36 +453,26 @@ export default function CreateWorkflowDialog({
                   autoComplete="off"
                   spellCheck={false}
                   value={workflowName}
-                  aria-invalid={nameError != null}
-                  aria-describedby={
-                    nameError != null
-                      ? "workflow-name-error workflow-name-help"
-                      : "workflow-name-help"
-                  }
                   onChange={(e) => {
                     setHasEditedName(true);
                     setWorkflowName(e.target.value);
                     if (submitError) setSubmitError(null);
                   }}
                   placeholder={suggestedName}
-                  className={
-                    nameError != null
-                      ? "focus-ring w-full rounded-md border border-el-danger bg-el-surface px-3 py-2 font-mono text-[13px] text-el-ink placeholder:text-el-muted"
-                      : "focus-ring w-full rounded-md border border-el-control-border bg-el-surface px-3 py-2 font-mono text-[13px] text-el-ink placeholder:text-el-muted"
+                  {...nameFieldError.controlProps}
+                  aria-invalid={
+                    nameError != null || nameFieldError.hasError || undefined
                   }
+                  className="focus-ring w-full rounded-md border border-el-control-border bg-el-surface px-3 py-2 font-mono text-[13px] text-el-ink placeholder:text-el-muted aria-invalid:border-el-danger"
                 />
                 <p id="workflow-name-help" className="mt-1.5 text-xs text-el-muted">
                   Letters, numbers, underscores, hyphens, and dots only.
                 </p>
-                {nameError != null && (
-                  <p
-                    id="workflow-name-error"
-                    role="alert"
-                    className="mt-1 text-xs text-el-danger"
-                  >
-                    {nameError}
-                  </p>
-                )}
+                <FieldError
+                  id="workflow-name-error"
+                  message={nameError}
+                  className="mt-1 text-xs text-el-danger"
+                />
               </div>
 
               <div>
@@ -493,15 +493,18 @@ export default function CreateWorkflowDialog({
                 />
               </div>
 
-              {submitError != null && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-md border border-el-danger-control-border bg-el-danger-soft px-3 py-2 text-xs text-el-danger"
-                >
-                  <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                  <span>{formatApiError(submitError)}</span>
-                </div>
-              )}
+              <FieldError
+                id={nameFieldError.errorId}
+                as="div"
+                className="flex items-start gap-2 rounded-md border border-el-danger-control-border bg-el-danger-soft px-3 py-2 text-xs text-el-danger"
+              >
+                {submitErrorMessage ? (
+                  <>
+                    <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    <span>{submitErrorMessage}</span>
+                  </>
+                ) : null}
+              </FieldError>
 
               <div className="flex flex-1 flex-col">
                 <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-el-muted">

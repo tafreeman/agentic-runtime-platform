@@ -1,5 +1,6 @@
 import { CircleAlert, X } from "lucide-react";
 import type { WorkflowInputSchema } from "../../../api/types";
+import { FieldError, useFieldError } from "../../el/FieldError";
 import {
   CARD_CLASS,
   CONTROL_CLASS,
@@ -16,6 +17,7 @@ interface FileInputFieldProps {
   input: WorkflowInputSchema;
   value: string;
   state: FileFieldState;
+  fieldError?: string | null;
   fieldClass: string;
   onFile: (file: File | null) => void;
   onClear: () => void;
@@ -27,11 +29,14 @@ function FileInputField({
   input,
   value,
   state,
+  fieldError,
   fieldClass,
   onFile,
   onClear,
 }: Readonly<FileInputFieldProps>) {
   const showChip = state.meta != null && value !== "";
+  const effectiveError = state.error ?? fieldError ?? null;
+  const errorBinding = useFieldError(effectiveError);
   return (
     <div className="space-y-1.5">
       <input
@@ -42,6 +47,7 @@ function FileInputField({
         accept={fileAccept(input.type)}
         required={input.required && !value}
         onChange={(event) => onFile(event.target.files?.[0] ?? null)}
+        {...errorBinding.controlProps}
         className={fieldClass}
       />
       {showChip && state.meta ? (
@@ -74,15 +80,17 @@ function FileInputField({
           </button>
         </div>
       ) : null}
-      {state.error ? (
-        <p
-          role="alert"
-          className="flex items-start gap-1.5 font-mono text-micro text-el-danger"
-        >
-          <CircleAlert aria-hidden="true" className="mt-px size-3.5 flex-none" />
-          <span>{state.error}</span>
-        </p>
-      ) : null}
+      <FieldError
+        id={errorBinding.errorId}
+        className="flex items-start gap-1.5 font-mono text-micro text-el-danger"
+      >
+        {effectiveError ? (
+          <>
+            <CircleAlert aria-hidden="true" className="mt-px size-3.5 flex-none" />
+            <span>{effectiveError}</span>
+          </>
+        ) : null}
+      </FieldError>
     </div>
   );
 }
@@ -92,6 +100,7 @@ interface WorkflowInputControlProps {
   input: WorkflowInputSchema;
   value: string;
   fileState: FileFieldState;
+  fieldError?: string | null;
   fieldClass: string;
   onChange: (value: string) => void;
   onFile: (file: File | null) => void;
@@ -103,11 +112,14 @@ function WorkflowInputControl({
   input,
   value,
   fileState,
+  fieldError,
   fieldClass,
   onChange,
   onFile,
   onClearFile,
 }: Readonly<WorkflowInputControlProps>) {
+  const errorBinding = useFieldError(fieldError);
+
   if (FILE_INPUT_TYPES.has(input.type ?? "")) {
     return (
       <FileInputField
@@ -115,6 +127,7 @@ function WorkflowInputControl({
         input={input}
         value={value}
         state={fileState}
+        fieldError={fieldError}
         fieldClass={fieldClass}
         onFile={onFile}
         onClear={onClearFile}
@@ -123,48 +136,72 @@ function WorkflowInputControl({
   }
   if (input.enum) {
     return (
-      <select
-        id={id}
-        data-testid={`input-${input.name}`}
-        required={input.required}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={fieldClass}
-      >
-        {!input.required ? <option value="">--</option> : null}
-        {input.enum.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
+      <>
+        <select
+          id={id}
+          data-testid={`input-${input.name}`}
+          required={input.required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          {...errorBinding.controlProps}
+          className={fieldClass}
+        >
+          {!input.required ? <option value="">--</option> : null}
+          {input.enum.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+        <FieldError
+          id={errorBinding.errorId}
+          message={fieldError}
+          className="mt-1"
+        />
+      </>
     );
   }
   if (input.type === "object" || input.type === "array") {
     return (
-      <textarea
+      <>
+        <textarea
+          id={id}
+          data-testid={`input-${input.name}`}
+          required={input.required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={input.description}
+          rows={3}
+          {...errorBinding.controlProps}
+          className={fieldClass}
+        />
+        <FieldError
+          id={errorBinding.errorId}
+          message={fieldError}
+          className="mt-1"
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      <input
         id={id}
         data-testid={`input-${input.name}`}
         required={input.required}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={input.description}
-        rows={3}
+        type={input.type === "number" ? "number" : "text"}
+        {...errorBinding.controlProps}
         className={fieldClass}
       />
-    );
-  }
-  return (
-    <input
-      id={id}
-      data-testid={`input-${input.name}`}
-      required={input.required}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      placeholder={input.description}
-      type={input.type === "number" ? "number" : "text"}
-      className={fieldClass}
-    />
+      <FieldError
+        id={errorBinding.errorId}
+        message={fieldError}
+        className="mt-1"
+      />
+    </>
   );
 }
 
@@ -172,6 +209,7 @@ interface WorkflowInputsSectionProps {
   inputs: WorkflowInputSchema[];
   inputValues: Record<string, string>;
   fileFields: Record<string, FileFieldState>;
+  fieldErrors?: Record<string, string>;
   datasetSelected: boolean;
   activeDatasetLabel: string | null;
   sampleText: string;
@@ -184,6 +222,7 @@ export function WorkflowInputsSection({
   inputs,
   inputValues,
   fileFields,
+  fieldErrors,
   datasetSelected,
   activeDatasetLabel,
   sampleText,
@@ -247,6 +286,7 @@ export function WorkflowInputsSection({
               input={input}
               value={inputValues[input.name] ?? ""}
               fileState={fileFields[input.name] ?? EMPTY_FILE_FIELD}
+              fieldError={fieldErrors?.[input.name]}
               fieldClass={fieldClass}
               onChange={(value) => onInputChange(input.name, value)}
               onFile={(file) => onFileSelect(input.name, file)}
