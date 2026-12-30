@@ -10,6 +10,7 @@ import type {
   ProbedModel,
 } from "../../api/types";
 import { Button } from "../ui/button";
+import { ScrollableRegion } from "../ui/scrollable-region";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { describeApiError } from "../../lib/apiErrors";
 import {
@@ -690,9 +691,10 @@ export default function ChatPlaygroundPanel({
             </span>
           )}
         </div>
-        <div
+        <ScrollableRegion
           ref={transcriptRef}
           onScroll={handleTranscriptScroll}
+          role="log"
           aria-live="polite" aria-relevant="additions text" aria-label="Chat transcript"
           className="flex max-h-[520px] min-h-[280px] flex-col gap-3 overflow-y-auto rounded-lg border border-el-divider bg-el-surface p-4 sm:p-6"
         >
@@ -709,7 +711,7 @@ export default function ChatPlaygroundPanel({
               }
             />
           ))}
-        </div>
+        </ScrollableRegion>
       </section>
 
       {error && (

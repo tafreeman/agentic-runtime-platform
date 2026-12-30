@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { EvaluationStepScore } from "../../api/types";
 import BAsciiBar from "../common/BAsciiBar";
 import StatusBadge from "../common/StatusBadge";
+import { ScrollableRegion } from "../ui/scrollable-region";
 
 interface StepScoreDetailsProps {
   stepScores: EvaluationStepScore[];
@@ -80,9 +81,13 @@ export default function StepScoreDetails({
               </button>
               {isExpanded && (
                 <div className="border-t border-el-divider-soft bg-el-canvas px-3 py-2">
-                  <pre className="max-h-[220px] overflow-auto whitespace-pre-wrap font-mono text-micro leading-relaxed text-el-muted">
+                  <ScrollableRegion
+                    as="pre"
+                    aria-label={`${step.step_name} score JSON`}
+                    className="max-h-[220px] overflow-auto whitespace-pre-wrap font-mono text-micro leading-relaxed text-el-muted"
+                  >
                     {JSON.stringify(step, null, 2)}
-                  </pre>
+                  </ScrollableRegion>
                 </div>
               )}
             </div>

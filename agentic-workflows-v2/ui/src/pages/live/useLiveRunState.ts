@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRuns } from "../../hooks/useRuns";
-import type { WorkflowStreamState } from "../../hooks/useWorkflowStream";
-import { isActiveStatus, terminalRecordStatus } from "./liveRunModel";
+import type {
+  StepState,
+  StreamErrorKind,
+  WorkflowStreamState,
+} from "../../hooks/useWorkflowStream";
+import {
+  isActiveStatus,
+  reconcileCancelledStepStates,
+  terminalRecordStatus,
+} from "./liveRunModel";
 
 type StreamStatus = WorkflowStreamState["workflowStatus"];
 
@@ -19,20 +27,27 @@ export function useFollowRunningStep(runningStep: string | null) {
 
 /**
  * Reconciles the socket's status with the persisted run record: a terminal
- * record status wins over a stream that missed its final event.
+ * record status wins over a stream that missed its final event, and settles
+ * any orphaned running steps when the persisted record is cancelled.
  */
 export function useRecordedRunStatus({
   runId,
   wfName,
   streamWorkflowStatus,
+  errorKind,
+  stepStates,
 }: Readonly<{
   runId: string | undefined;
   wfName: string | undefined;
   streamWorkflowStatus: StreamStatus;
+  errorKind?: StreamErrorKind | null;
+  stepStates?: Map<string, StepState>;
 }>) {
   const [recordStatus, setRecordStatus] = useState<StreamStatus | null>(null);
 
-  const streamIsActive = isActiveStatus(streamWorkflowStatus);
+  const streamIsActive =
+    isActiveStatus(streamWorkflowStatus) ||
+    (streamWorkflowStatus === "error" && errorKind === "connection");
   const { data: permanentRuns, refetch: refetchPermanentRuns } = useRuns(
     wfName,
     { live: streamIsActive && recordStatus === null },
@@ -44,6 +59,12 @@ export function useRecordedRunStatus({
   const currentRecordStatus = terminalRecordStatus(permanentRun?.status);
   const workflowStatus = currentRecordStatus ?? recordStatus ?? streamWorkflowStatus;
   const isActive = isActiveStatus(workflowStatus);
+
+  const reconciledStepStates = useMemo(() => {
+    if (!stepStates) return undefined;
+    if (workflowStatus !== "cancelled") return stepStates;
+    return reconcileCancelledStepStates(stepStates);
+  }, [stepStates, workflowStatus]);
 
   useEffect(() => {
     setRecordStatus(null);
@@ -59,7 +80,13 @@ export function useRecordedRunStatus({
     void refetchPermanentRuns?.();
   }, [isActive, refetchPermanentRuns, workflowStatus]);
 
-  return { permanentRun, workflowStatus, isActive };
+  return {
+    permanentRun,
+    workflowStatus,
+    isActive,
+    stepStates: reconciledStepStates,
+    refetchPermanentRuns,
+  };
 }
 
 /** Wall-clock `now` that ticks each second only while the run is live. */

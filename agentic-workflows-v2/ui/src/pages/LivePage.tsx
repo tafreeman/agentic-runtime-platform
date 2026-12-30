@@ -27,6 +27,16 @@ import {
   type ApprovalGateState,
 } from "../components/el/ApprovalGate";
 import { ScrollableRegion } from "../components/ui/scrollable-region";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog";
 import BTopBar from "../components/layout/BTopBar";
 import InlineError from "../components/states/InlineError";
 import NoData from "../components/states/NoData";
@@ -151,7 +161,7 @@ function LatestRunGate() {
 function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
   const navigate = useNavigate();
   const {
-    stepStates,
+    stepStates: streamStepStates,
     events,
     workflowStatus: streamWorkflowStatus,
     evaluation,
@@ -202,6 +212,26 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
     [dag]
   );
 
+  const {
+    permanentRun,
+    workflowStatus,
+    isActive,
+    stepStates: reconciledStepStates,
+    refetchPermanentRuns,
+  } = useRecordedRunStatus({
+    runId,
+    wfName,
+    streamWorkflowStatus,
+    errorKind,
+    stepStates: streamStepStates,
+  });
+  const stepStates = reconciledStepStates ?? streamStepStates;
+
+  const isTerminalWorkflow =
+    workflowStatus === "cancelled" ||
+    workflowStatus === "failed" ||
+    workflowStatus === "completed";
+
   // Step progress counter
   const completedCount = useMemo(
     () => countFinishedSteps(stepStates),
@@ -216,37 +246,53 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
 
   const [selectedStep, setSelectedStep] = useFollowRunningStep(runningStep);
 
-  const { permanentRun, workflowStatus, isActive } = useRecordedRunStatus({
-    runId,
-    wfName,
-    streamWorkflowStatus,
-  });
+  const canStopRun =
+    Boolean(runId) &&
+    (isActive ||
+      (workflowStatus === "error" && errorKind === "connection"));
 
   const [isCancelling, setIsCancelling] = useState(false);
+  const [stopDialogOpen, setStopDialogOpen] = useState(false);
 
   useEffect(() => {
     setIsCancelling(false);
+    setStopDialogOpen(false);
   }, [runId]);
 
   useEffect(() => {
-    if (!isActive) {
+    if (!canStopRun) {
       setIsCancelling(false);
+      setStopDialogOpen(false);
     }
-  }, [isActive]);
+  }, [canStopRun]);
 
   const handleStopRun = useCallback(async () => {
-    if (!runId || isCancelling || !isActive) return;
+    if (!runId || isCancelling || !canStopRun) return;
     setIsCancelling(true);
     try {
       await cancelRun(runId);
+      if (workflowStatus === "error" && errorKind === "connection") {
+        void refetchPermanentRuns?.();
+      }
     } catch (err) {
       const { status, summary } = describeApiError(err);
       // 409 means the run finished just before the click landed; the stream or
       // the recorded-run poll settles it.
       setIsCancelling(false);
-      if (status !== 409) toast.error(`Couldn't stop the run. ${summary}`);
+      if (status === 409) {
+        void refetchPermanentRuns?.();
+      } else {
+        toast.error(`Couldn't stop the run. ${summary}`);
+      }
     }
-  }, [runId, isCancelling, isActive]);
+  }, [
+    runId,
+    isCancelling,
+    canStopRun,
+    workflowStatus,
+    errorKind,
+    refetchPermanentRuns,
+  ]);
 
   // Wall-clock elapsed from the first step start; ticks while the run is live,
   // freezes once a terminal status arrives.
@@ -288,14 +334,12 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
           <ArrowLeft aria-hidden="true" className="h-3 w-3" />
           <span>Back</span>
         </button>
-        {isActive && runId && (
+        {canStopRun && (
           <button
             type="button"
             data-testid="stop-run-button"
             disabled={isCancelling}
-            onClick={() => {
-              void handleStopRun();
-            }}
+            onClick={() => setStopDialogOpen(true)}
             className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-md border border-el-danger bg-el-surface px-2.5 text-xs font-medium text-el-danger transition-colors hover:bg-el-danger-soft disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Square aria-hidden="true" className="h-3 w-3" />
@@ -453,6 +497,7 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
                     edgeCounts={edgeCounts}
                     kickbackEdges={kickbackEdges}
                     disconnected={workflowStatus === "error"}
+                    workflowTerminal={isTerminalWorkflow}
                     onNodeClick={setSelectedStep}
                   />
                 ) : dagLoading && wfName ? (
@@ -531,6 +576,35 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
           </div>
         </div>
       </div>
+
+      <AlertDialog open={stopDialogOpen} onOpenChange={setStopDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Stop this run?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will cancel{" "}
+              <span className="font-medium text-el-ink">
+                {wfName ?? "this workflow"}
+              </span>{" "}
+              (<code className="font-mono text-xs">{runId}</code>). Any
+              in-progress steps will be stopped and remaining steps will be
+              skipped.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep running</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              data-testid="confirm-stop-run-button"
+              onClick={() => {
+                void handleStopRun();
+              }}
+            >
+              Stop run
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

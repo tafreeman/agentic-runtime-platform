@@ -76,7 +76,6 @@ ignore = [
     "E501",   # Line length: long strings/URLs
     "E402",   # Module-level import ordering: deferred (conditional imports)
     "I001",   # Unsorted imports: deferred
-    "F401",   # Unused imports: some are re-exports
     "B904",   # Raise from err: deferred bulk cleanup
     "N806",   # Variable casing in functions: deferred
     "TC001", "TC002", "TC003",  # TYPE_CHECKING guards: deferred
@@ -85,7 +84,6 @@ ignore = [
     "RUF012", # Mutable class variable: deferred
     "RUF013", # Implicit Optional: deferred
     "RUF022", # Unsorted __all__: intentional logical grouping by category
-    "RUF059", # Unused unpacked variable: deferred
 ]
 
 [tool.coverage.run]

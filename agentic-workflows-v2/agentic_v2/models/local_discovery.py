@@ -33,7 +33,8 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -288,24 +289,67 @@ def _parse_openai_models(data: dict[str, Any]) -> list[LocalModelInfo]:
     return discovered
 
 
+_LMSTUDIO_API_VARIANTS: tuple[
+    tuple[str, str, Callable[[dict[str, Any]], list[LocalModelInfo]]], ...
+] = (
+    ("v1", _LMSTUDIO_V1_PATH, _parse_v1_models),
+    ("v0", _LMSTUDIO_V0_PATH, _parse_v0_models),
+    ("openai", _LMSTUDIO_OPENAI_PATH, _parse_openai_models),
+)
+
+
+def _probe_lmstudio_candidates(
+    hosts: Sequence[str],
+) -> tuple[str, LmStudioCatalog] | None:
+    """Probe every ``(host, api_variant)`` pair concurrently in priority order.
+
+    Returns ``(host, catalog)`` for the highest-priority reachable candidate
+    (host order first, then ``v1`` > ``v0`` > ``openai``), or ``None`` when no
+    candidate responds. Worst-case latency is bounded to one request timeout
+    rather than ``len(hosts) * 3`` sequential timeouts.
+    """
+    if not hosts:
+        return None
+    headers = _lmstudio_headers()
+    probes = [
+        (host, api, f"{host}{path}", parser)
+        for host in hosts
+        for api, path, parser in _LMSTUDIO_API_VARIANTS
+    ]
+    winner: tuple[str, LmStudioCatalog] | None = None
+    with ThreadPoolExecutor(max_workers=len(probes)) as executor:
+        futures = [
+            (host, api, parser, executor.submit(_get_json, url, headers=headers))
+            for host, api, url, parser in probes
+        ]
+        for host, api, parser, future in futures:
+            try:
+                data = future.result()
+                if winner is None and data is not None:
+                    winner = (
+                        host,
+                        LmStudioCatalog(models=tuple(parser(data)), api=api),
+                    )
+            except Exception as exc:  # defensive — _get_json is best-effort
+                logger.debug(
+                    "LM Studio probe failed for %s (%s): %s",
+                    host,
+                    api,
+                    exc,
+                    exc_info=True,
+                )
+    return winner
+
+
 def _fetch_lmstudio_models(host: str) -> LmStudioCatalog | None:
-    """Probe one host: native v1, native v0, then OpenAI shim.
+    """Probe one host concurrently across native v1, native v0, and OpenAI shim.
 
     Returns a catalog recording which API answered (its ``models`` may be
     empty when the server is up but has no chat models), or ``None`` when
     the host is unreachable / not an LM Studio server.
     """
-    headers = _lmstudio_headers()
-    v1 = _get_json(f"{host}{_LMSTUDIO_V1_PATH}", headers=headers)
-    if v1 is not None:
-        return LmStudioCatalog(models=tuple(_parse_v1_models(v1)), api="v1")
-    v0 = _get_json(f"{host}{_LMSTUDIO_V0_PATH}", headers=headers)
-    if v0 is not None:
-        return LmStudioCatalog(models=tuple(_parse_v0_models(v0)), api="v0")
-    openai = _get_json(f"{host}{_LMSTUDIO_OPENAI_PATH}", headers=headers)
-    if openai is not None:
-        return LmStudioCatalog(models=tuple(_parse_openai_models(openai)), api="openai")
-    return None
+    resolved = _probe_lmstudio_candidates([host])
+    return resolved[1] if resolved is not None else None
 
 
 @lru_cache(maxsize=1)
@@ -317,9 +361,10 @@ def _probe_lmstudio_host() -> str:
     started after the first probe is discovered on the next call, with no manual
     eviction and no window where a concurrent caller reads a cached failure.
     """
-    for host in [f"http://127.0.0.1:{port}" for port in _LMSTUDIO_DEFAULT_PORTS]:
-        if _fetch_lmstudio_models(host) is not None:
-            return host
+    hosts = [f"http://127.0.0.1:{port}" for port in _LMSTUDIO_DEFAULT_PORTS]
+    resolved = _probe_lmstudio_candidates(hosts)
+    if resolved is not None:
+        return resolved[0]
     raise LookupError("no reachable LM Studio host on default ports")
 
 
@@ -370,11 +415,11 @@ def discover_lmstudio_catalog() -> LmStudioCatalog:
     inference target from drifting apart if LM Studio moved ports.
     """
     _probe_lmstudio_host.cache_clear()
-    for host in _lmstudio_candidate_hosts():
-        result = _fetch_lmstudio_models(host)
-        if result is not None:
-            # First reachable host wins, even when it reports no chat models.
-            return result
+    resolved = _probe_lmstudio_candidates(_lmstudio_candidate_hosts())
+    if resolved is not None:
+        # Highest-priority reachable host and API variant wins, even when it
+        # reports no chat models.
+        return resolved[1]
     return LmStudioCatalog()
 
 

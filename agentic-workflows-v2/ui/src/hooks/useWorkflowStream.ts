@@ -6,6 +6,7 @@ import {
   submitApprovalDecision,
 } from "../api/client";
 import { toastFailure } from "../components/common/toastError";
+import { reconcileCancelledStepStates } from "../pages/live/liveRunModel";
 import type {
   ApprovalDecisionKind,
   EvaluationCriterionScore,
@@ -339,7 +340,11 @@ export function useWorkflowStream(runId: string | null): WorkflowStreamState {
           setPendingApprovals([]);
           setSubmittingApproval(null);
           setApprovalError(null);
-          setStepStates((prev) => syncNeedsApprovalFlags(prev, []));
+          setStepStates((prev) =>
+            terminal === "cancelled"
+              ? reconcileCancelledStepStates(prev)
+              : syncNeedsApprovalFlags(prev, [])
+          );
           workflowStatusRef.current = terminal;
           setWorkflowStatus(terminal);
           setReconnecting(false);

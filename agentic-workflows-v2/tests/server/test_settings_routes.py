@@ -1005,3 +1005,173 @@ class TestModelPacks:
             "id": "good-pack",
             "version": 1,
         }
+
+
+class TestTargetedBuiltinProviderProbe:
+    """POST /api/settings/providers/{provider_id}/probe without base_url probes
+    only the requested provider and never sweeps unrelated providers."""
+
+    def test_cloud_provider_probe_touches_only_requested_provider(
+        self, client, monkeypatch
+    ):
+        from agentic_v2.models import cloud_discovery, local_discovery, ollama_discovery
+        from agentic_v2.models.cloud_discovery import CloudModelInfo
+        from agentic_v2.server.routes import models as model_routes
+
+        monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
+        monkeypatch.setenv(
+            "OPENAI_API_KEY", "sk-test-openai-key"
+        )  # pragma: allowlist secret
+        monkeypatch.setenv(
+            "ANTHROPIC_API_KEY", "sk-ant-test-key"
+        )  # pragma: allowlist secret
+
+        client.put(
+            "/api/settings/providers",
+            json={"providers": [{"id": "openai-default", "type": "openai"}]},
+        )
+
+        async def _forbid_full_probe():
+            raise AssertionError(
+                "probe_models() must not be called for single provider"
+            )
+
+        def _forbid_unrelated(*args, **kwargs):
+            raise AssertionError("unrelated provider probe must not be invoked")
+
+        openai_calls = 0
+
+        def _fake_openai():
+            nonlocal openai_calls
+            openai_calls += 1
+            return [
+                CloudModelInfo(id="openai:gpt-4o"),
+                CloudModelInfo(id="openai:gpt-4o-mini"),
+            ]
+
+        monkeypatch.setattr(model_routes, "probe_models", _forbid_full_probe)
+        monkeypatch.setattr(cloud_discovery, "discover_openai_models", _fake_openai)
+        monkeypatch.setattr(
+            cloud_discovery, "discover_anthropic_models", _forbid_unrelated
+        )
+        monkeypatch.setattr(
+            cloud_discovery, "discover_gemini_models", _forbid_unrelated
+        )
+        monkeypatch.setattr(
+            cloud_discovery, "discover_github_models", _forbid_unrelated
+        )
+        monkeypatch.setattr(
+            cloud_discovery, "discover_nvidia_models", _forbid_unrelated
+        )
+        monkeypatch.setattr(
+            cloud_discovery, "discover_openrouter_models", _forbid_unrelated
+        )
+        monkeypatch.setattr(
+            cloud_discovery, "discover_mistral_models", _forbid_unrelated
+        )
+        monkeypatch.setattr(
+            ollama_discovery, "discover_ollama_models", _forbid_unrelated
+        )
+        monkeypatch.setattr(
+            local_discovery, "discover_lmstudio_models", _forbid_unrelated
+        )
+        monkeypatch.setattr(local_discovery, "discover_onnx_models", _forbid_unrelated)
+
+        response = client.post("/api/settings/providers/openai-default/probe")
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert openai_calls == 1
+        assert payload["provider_id"] == "openai-default"
+        assert payload["status"] == "available"
+        assert payload["discovered_model_count"] == 2
+        assert payload["error_category"] is None
+        assert payload["latency_ms"] >= 0
+        assert "sk-test-openai-key" not in response.text
+
+    def test_cloud_provider_without_credential_makes_zero_network_calls(
+        self, client, monkeypatch
+    ):
+        from agentic_v2.models import cloud_discovery
+
+        monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+        client.put(
+            "/api/settings/providers",
+            json={"providers": [{"id": "claude", "type": "anthropic"}]},
+        )
+
+        def _forbid(*args, **kwargs):
+            raise AssertionError("unkeyed provider probe must make zero HTTP requests")
+
+        monkeypatch.setattr(cloud_discovery, "discover_anthropic_models", _forbid)
+        monkeypatch.setattr(cloud_discovery.httpx, "get", _forbid)
+
+        response = client.post("/api/settings/providers/claude/probe")
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["provider_id"] == "claude"
+        assert payload["status"] == "unavailable"
+        assert payload["discovered_model_count"] == 0
+        assert payload["error_category"] == "configuration"
+
+    def test_cloud_provider_in_no_llm_mode_skips_network(self, client, monkeypatch):
+        from agentic_v2.models import cloud_discovery
+
+        monkeypatch.setenv("AGENTIC_NO_LLM", "1")
+        monkeypatch.setenv(
+            "OPENAI_API_KEY", "sk-test-openai-key"
+        )  # pragma: allowlist secret
+
+        client.put(
+            "/api/settings/providers",
+            json={"providers": [{"id": "openai-nollm", "type": "openai"}]},
+        )
+
+        def _forbid(*args, **kwargs):
+            raise AssertionError("cloud discovery must not run in AGENTIC_NO_LLM mode")
+
+        monkeypatch.setattr(cloud_discovery, "discover_openai_models", _forbid)
+
+        response = client.post("/api/settings/providers/openai-nollm/probe")
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["status"] == "available"
+        assert payload["discovered_model_count"] == 0
+
+    def test_ollama_provider_without_base_url_probes_only_ollama(
+        self, client, monkeypatch
+    ):
+        from agentic_v2.models import cloud_discovery, local_discovery, ollama_discovery
+        from agentic_v2.models.ollama_discovery import OllamaModelInfo
+
+        client.put(
+            "/api/settings/providers",
+            json={"providers": [{"id": "local-ollama", "type": "ollama"}]},
+        )
+
+        def _forbid(*args, **kwargs):
+            raise AssertionError("unrelated provider probe must not be invoked")
+
+        monkeypatch.setattr(
+            ollama_discovery,
+            "discover_ollama_models",
+            lambda: [
+                OllamaModelInfo(id="ollama:gemma4:31b", name="gemma4:31b", cloud=False)
+            ],
+        )
+        monkeypatch.setattr(cloud_discovery, "discover_cloud_models", _forbid)
+        monkeypatch.setattr(cloud_discovery, "discover_cloud_provider_models", _forbid)
+        monkeypatch.setattr(local_discovery, "discover_lmstudio_models", _forbid)
+        monkeypatch.setattr(local_discovery, "discover_onnx_models", _forbid)
+
+        response = client.post("/api/settings/providers/local-ollama/probe")
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["status"] == "available"
+        assert payload["discovered_model_count"] == 1
+        assert payload["error_category"] is None

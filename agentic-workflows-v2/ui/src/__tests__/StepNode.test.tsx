@@ -97,6 +97,21 @@ describe("StepNode — live animation (Story 2.5)", () => {
     expect(rootOf(container)?.className).not.toContain("ring-el-graph-running-soft");
   });
 
+  it("renders Cancelled with no ring pulse, streaming bar, or ticking timer interval", () => {
+    const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+    const { container, getByTestId, queryByTestId } = renderStepNode({
+      status: "cancelled",
+      startTime: "2026-07-14T12:00:00Z",
+    });
+    expect(getByTestId("step-node-status")).toHaveTextContent("Cancelled");
+    expect(container.querySelector(".el-ring-pulse")).toBeNull();
+    expect(queryByTestId("step-node-ring-pulse")).toBeNull();
+    expect(queryByTestId("step-node-streaming-bar")).toBeNull();
+    expect(rootOf(container)?.className).not.toContain("ring-el-graph-running-soft");
+    expect(setIntervalSpy).not.toHaveBeenCalled();
+    setIntervalSpy.mockRestore();
+  });
+
   it("removes the halo when disconnected (animation paused)", () => {
     const { container } = renderStepNode({
       status: "running",
@@ -339,6 +354,28 @@ describe("StepNode — B2 redesign (Story 2.8)", () => {
       const style = el.getAttribute("style") ?? "";
       expect(style).not.toMatch(/#[0-9a-f]{3,6}/i);
     }
+  });
+
+  it("renders failed step errors as a keyboard-focusable ScrollableRegion without adding tab stops to healthy nodes", () => {
+    const failed = renderStepNode({
+      status: "failed",
+      label: "lint_check",
+      error: "ESLint exited with code 1",
+    });
+    const errorRegion = failed.getByTestId("step-node-error");
+    expect(errorRegion).toHaveAttribute("data-slot", "scrollable-region");
+    expect(errorRegion).toHaveAttribute("role", "region");
+    expect(errorRegion).toHaveAttribute("aria-label", "lint_check error details");
+    expect(errorRegion).toHaveAttribute("tabindex", "0");
+    expect(errorRegion).toHaveClass("focus-ring-inset");
+    failed.unmount();
+
+    const healthy = renderStepNode({
+      status: "success",
+      label: "lint_check",
+      error: null,
+    });
+    expect(healthy.queryByTestId("step-node-error")).toBeNull();
   });
 });
 

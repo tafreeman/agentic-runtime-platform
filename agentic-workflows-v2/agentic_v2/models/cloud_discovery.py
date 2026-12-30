@@ -741,6 +741,33 @@ def discover_mistral_models() -> list[CloudModelInfo]:
     return discovered
 
 
+def discover_cloud_provider_models(provider: str) -> list[CloudModelInfo]:
+    """List live models for one cloud provider (best-effort, never raises).
+
+    Dispatches only to the requested provider's probe so targeted settings
+    checks never issue HTTP requests to unrelated cloud or local providers.
+    """
+    probes = {
+        "openai": discover_openai_models,
+        "anthropic": discover_anthropic_models,
+        "gemini": discover_gemini_models,
+        "gh": discover_github_models,
+        "nvidia": discover_nvidia_models,
+        "openrouter": discover_openrouter_models,
+        "mistral": discover_mistral_models,
+    }
+    probe = probes.get(provider)
+    if probe is None:
+        return []
+    try:
+        return probe()
+    except Exception as exc:  # defensive — probes are already best-effort
+        logger.debug(
+            "Cloud discovery probe failed for %s: %s", provider, exc, exc_info=True
+        )
+        return []
+
+
 def discover_cloud_models() -> list[CloudModelInfo]:
     """Aggregate live cloud-provider listings (best-effort).
 
@@ -774,6 +801,7 @@ __all__ = [
     "CloudModelInfo",
     "discover_anthropic_models",
     "discover_cloud_models",
+    "discover_cloud_provider_models",
     "discover_gemini_models",
     "discover_github_models",
     "discover_mistral_models",

@@ -42,7 +42,7 @@ function renderPlayground(initialEntry = "/playground") {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const result = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
@@ -51,6 +51,7 @@ function renderPlayground(initialEntry = "/playground") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...result, queryClient };
 }
 
 describe("PlaygroundPage", () => {
@@ -70,8 +71,9 @@ describe("PlaygroundPage", () => {
     await waitFor(() => expect(picker.value).toBe("openai:gpt-4o"));
   });
 
-  it("rescans providers from the top bar", async () => {
-    renderPlayground();
+  it("rescans providers from the top bar by invalidating all model-context query keys and tracking busy state", async () => {
+    const { queryClient } = renderPlayground();
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
 
     const rescanButton = await screen.findByRole("button", {
       name: "Rescan providers",
@@ -82,8 +84,67 @@ describe("PlaygroundPage", () => {
     });
 
     mockProbeModels.mockClear();
+    invalidateSpy.mockClear();
+
+    let resolveProbe!: (value: ModelProbeResponse) => void;
+    mockProbeModels.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveProbe = resolve;
+        }),
+    );
+
     fireEvent.click(rescanButton);
 
-    await waitFor(() => expect(mockProbeModels).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      expect(rescanButton).toBeDisabled();
+      expect(rescanButton).toHaveAttribute("aria-busy", "true");
+      expect(mockProbeModels).toHaveBeenCalledTimes(1);
+    });
+
+    for (const queryKey of [
+      ["model-probe"],
+      ["tier-settings"],
+      ["model-packs"],
+      ["provider-settings"],
+      ["hardware-override"],
+      ["model-recommendations"],
+    ]) {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
+    }
+
+    resolveProbe(makeProbe());
+
+    await waitFor(() => {
+      expect(rescanButton).not.toBeDisabled();
+      expect(rescanButton).toHaveAttribute("aria-busy", "false");
+    });
+  });
+
+  it("retries failed model probe from ChatPlaygroundPanel via invalidateModelContext", async () => {
+    mockProbeModels
+      .mockRejectedValueOnce(new Error('API 503: {"detail":"probe unavailable"}'))
+      .mockResolvedValueOnce(makeProbe());
+    const { queryClient } = renderPlayground();
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    const retryButton = await screen.findByRole("button", { name: "Retry" });
+    invalidateSpy.mockClear();
+
+    fireEvent.click(retryButton);
+
+    await waitFor(() => {
+      for (const queryKey of [
+        ["model-probe"],
+        ["tier-settings"],
+        ["model-packs"],
+        ["provider-settings"],
+        ["hardware-override"],
+        ["model-recommendations"],
+      ]) {
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
+      }
+    });
+    expect(await screen.findByTestId("chat-model-picker")).toBeInTheDocument();
   });
 });

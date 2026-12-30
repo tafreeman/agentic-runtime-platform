@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import BTopBar from "../components/layout/BTopBar";
 import CliStrip from "../components/layout/CliStrip";
 import { CliProvider, cliForPath, useCli, useCliRouteSync } from "../hooks/useCli";
 
@@ -108,11 +109,62 @@ describe("CliStrip", () => {
 
   it("keeps the run command while watching the run it started", () => {
     render(<Harness initial="/workflows/code_review" />);
-    expect(screen.getByTestId("cli-strip")).toHaveTextContent(
+    const strip = screen.getByTestId("cli-strip");
+    expect(strip.className).toContain("hidden");
+    expect(strip.className).toContain("md:flex");
+    expect(strip).toHaveTextContent(
       "agentic run code_review --dry-run",
     );
     fireEvent.click(screen.getByRole("button", { name: "start run" }));
     expect(screen.getByTestId("cli-strip")).toHaveTextContent("agentic run code_review");
     expect(screen.getByTestId("cli-strip")).not.toHaveTextContent("--dry-run");
+  });
+});
+
+describe("BTopBar mobile CLI copy action", () => {
+  it("renders a mobile-only copy button when a route sets a CLI command and copies it", () => {
+    const writeText = vi.fn();
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(
+      <CliProvider>
+        <MemoryRouter initialEntries={["/workflows/code_review"]}>
+          <Sync />
+          <BTopBar path="workflows/code_review" />
+        </MemoryRouter>
+      </CliProvider>,
+    );
+
+    const copyBtn = screen.getByTestId("topbar-cli-copy");
+    expect(copyBtn.className).toContain("md:hidden");
+    expect(copyBtn.className).toContain("after:-inset-2");
+    expect(copyBtn).toHaveAttribute("aria-label", "Copy CLI command");
+    expect(copyBtn).toHaveAttribute("title", "agentic run code_review --dry-run");
+
+    fireEvent.click(copyBtn);
+    expect(writeText).toHaveBeenCalledWith("agentic run code_review --dry-run");
+    expect(screen.getByRole("status")).toHaveTextContent("CLI command copied");
+  });
+
+  it("omits the mobile CLI copy button on routes without a CLI equivalent or when disabled", () => {
+    const { unmount } = render(
+      <CliProvider>
+        <MemoryRouter initialEntries={["/"]}>
+          <Sync />
+          <BTopBar path="dashboard" />
+        </MemoryRouter>
+      </CliProvider>,
+    );
+    expect(screen.queryByTestId("topbar-cli-copy")).toBeNull();
+    unmount();
+
+    render(
+      <CliProvider>
+        <MemoryRouter initialEntries={["/workflows"]}>
+          <Sync />
+          <BTopBar path="workflows" showCliCopy={false} />
+        </MemoryRouter>
+      </CliProvider>,
+    );
+    expect(screen.queryByTestId("topbar-cli-copy")).toBeNull();
   });
 });

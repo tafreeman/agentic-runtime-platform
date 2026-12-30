@@ -68,9 +68,10 @@ function shouldOptimisticallyRun(
  * Layer optimistic "running" status onto pending nodes whose dependencies have
  * all resolved, while the workflow is still in flight. Returns a new map.
  */
-function computeEffectiveStepStates(
+export function computeEffectiveStepStates(
   stepStates: Map<string, StepLiveState> | undefined,
-  dagNodes: DAGNode[]
+  dagNodes: DAGNode[],
+  workflowTerminal = false
 ): Map<string, StepLiveState> {
   const eff = new Map<string, StepLiveState>();
   if (!stepStates) return eff;
@@ -78,6 +79,10 @@ function computeEffectiveStepStates(
   // Start by copying all known states
   for (const [id, st] of stepStates) {
     eff.set(id, st);
+  }
+
+  if (workflowTerminal) {
+    return eff;
   }
 
   const workflowStarted = stepStates.size > 0;
@@ -129,6 +134,12 @@ interface Props {
    * state may not match the backend.
    */
   disconnected?: boolean;
+  /**
+   * When true, the workflow has reached a terminal state (completed, failed,
+   * or cancelled). Pending downstream nodes are never optimistically promoted
+   * to "running".
+   */
+  workflowTerminal?: boolean;
   className?: string;
 }
 
@@ -147,6 +158,7 @@ function WorkflowDAGInner({
   pinnedStepIds,
   showEdgeLabels = false,
   disconnected = false,
+  workflowTerminal = false,
   className = "",
 }: Readonly<Props>) {
   const reducedMotion = usePrefersReducedMotion();
@@ -157,8 +169,8 @@ function WorkflowDAGInner({
   );
 
   const effectiveStepStates = useMemo(
-    () => computeEffectiveStepStates(stepStates, dagNodes),
-    [stepStates, dagNodes]
+    () => computeEffectiveStepStates(stepStates, dagNodes, workflowTerminal),
+    [stepStates, dagNodes, workflowTerminal]
   );
 
   // Find all currently-running steps
@@ -172,12 +184,13 @@ function WorkflowDAGInner({
 
   // True once no known step is still pending or running.
   const allDone = useMemo(() => {
+    if (workflowTerminal) return true;
     if (effectiveStepStates.size === 0) return false;
     for (const [, state] of effectiveStepStates) {
       if (state.status === "running" || state.status === "pending") return false;
     }
     return true;
-  }, [effectiveStepStates]);
+  }, [effectiveStepStates, workflowTerminal]);
 
   // Auto pan/zoom: follow execution on large workflows, yield to manual
   // pan/zoom, and resume ~3s after the user stops interacting.

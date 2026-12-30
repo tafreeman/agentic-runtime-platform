@@ -415,8 +415,12 @@ describe("EvaluationsPage and RunComparePanel live status regions", () => {
     const statusRegionsBefore = screen.getAllByRole("status");
     expect(statusRegionsBefore.length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole("button", { name: /code_review/i }));
     fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    const drawer = screen.getByRole("region", { name: "evaluation actions" });
+    fireEvent.click(within(drawer).getByRole("button", { name: /code_review/i }));
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: "Evaluate run" }),
+    );
 
     await waitFor(() => {
       const scoredRegion = screen

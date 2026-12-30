@@ -529,10 +529,32 @@ describe("SettingsPage", () => {
     expect(screen.queryByText("Usable memory budget")).not.toBeInTheDocument();
     expect(screen.queryByText("Est. Cinebench R23 multi")).not.toBeInTheDocument();
 
+    expect(
+      screen.getByRole("region", { name: "detected hardware" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("hardware-profile-source")).toHaveTextContent(
+      /Detected hardware/,
+    );
+
     expect(await screen.findByTestId("hardware-override-form")).toBeInTheDocument();
   });
 
-  it("saves the hardware override in Settings -> Hardware and returns to /models", async () => {
+  it("saves the hardware override in place on /settings?tab=hardware, marks override active, and offers a toast link to /models?tab=tiers", async () => {
+    const overriddenProfile = {
+      ...makeRecommendations().profile,
+      ram_gb: 64,
+    };
+    mockPutHardwareOverride.mockResolvedValue({
+      profile: overriddenProfile,
+      override: { ram_gb: 64 },
+    });
+    mockGetHardwareOverride
+      .mockResolvedValueOnce({ override: null })
+      .mockResolvedValue({ override: { ram_gb: 64 } });
+    mockGetModelRecommendations
+      .mockResolvedValueOnce(makeRecommendations())
+      .mockResolvedValue(makeRecommendations({ profile: overriddenProfile }));
+
     renderPage("/settings?tab=hardware");
 
     fireEvent.change(await screen.findByTestId("spec-ram-gb"), {
@@ -544,9 +566,95 @@ describe("SettingsPage", () => {
     expect(mockPutHardwareOverride).toHaveBeenCalledWith({
       ram_gb: 64,
     });
-    expect(await screen.findByTestId("nav-destination")).toHaveTextContent(
-      "models:/models",
+
+    // Stays on /settings?tab=hardware instead of redirecting to /models.
+    expect(screen.queryByTestId("nav-destination")).not.toBeInTheDocument();
+    expect(screen.getByTestId("hardware-override-form")).toBeInTheDocument();
+    expect(screen.getByTestId("spec-ram-gb")).toHaveValue(64);
+
+    // Hardware summary updates to reflect active override.
+    await waitFor(() => {
+      expect(
+        screen.getByRole("region", { name: "hardware override active" }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("hardware-profile-source")).toHaveTextContent(
+        /Override active/,
+      );
+      expect(screen.getByText("64 GB")).toBeInTheDocument();
+    });
+
+    // Toast includes an action link to Model Router tiers.
+    expect(toastSpy.success).toHaveBeenCalledWith(
+      "Hardware override saved.",
+      expect.objectContaining({
+        action: expect.objectContaining({
+          label: "View tiers in Model Router",
+          onClick: expect.any(Function),
+        }),
+      }),
     );
+
+    const toastOptions = toastSpy.success.mock.calls[0]?.[1] as {
+      action: { onClick: () => void };
+    };
+    act(() => {
+      toastOptions.action.onClick();
+    });
+    expect(await screen.findByTestId("nav-destination")).toHaveTextContent(
+      "models:/models?tab=tiers",
+    );
+  });
+
+  it("clears the hardware override in place and returns the summary to detected hardware", async () => {
+    mockGetHardwareOverride
+      .mockResolvedValueOnce({ override: { ram_gb: 64 } })
+      .mockResolvedValue({ override: null });
+
+    renderPage("/settings?tab=hardware");
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("region", { name: "hardware override active" }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("hardware-profile-source")).toHaveTextContent(
+        /Override active/,
+      );
+    });
+    expect(screen.getByTestId("spec-ram-gb")).toHaveValue(64);
+
+    fireEvent.click(screen.getByTestId("clear-specs"));
+
+    await waitFor(() => expect(mockDeleteHardwareOverride).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("nav-destination")).not.toBeInTheDocument();
+    expect(screen.getByTestId("spec-ram-gb")).toHaveValue(null);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("region", { name: "detected hardware" }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("hardware-profile-source")).toHaveTextContent(
+        /Detected hardware/,
+      );
+    });
+  });
+
+  it("resets local form edits in place on Cancel without leaving /settings?tab=hardware", async () => {
+    mockGetHardwareOverride.mockResolvedValue({ override: { ram_gb: 48 } });
+
+    renderPage("/settings?tab=hardware");
+
+    const ramInput = await screen.findByTestId("spec-ram-gb");
+    expect(ramInput).toHaveValue(48);
+
+    fireEvent.change(ramInput, { target: { value: "128" } });
+    expect(ramInput).toHaveValue(128);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel editing hardware specs" }),
+    );
+
+    expect(screen.queryByTestId("nav-destination")).not.toBeInTheDocument();
+    expect(ramInput).toHaveValue(48);
   });
 
   it("supports keyboard navigation between Providers and Hardware tabs", async () => {
@@ -580,5 +688,196 @@ describe("SettingsPage", () => {
       "probe unavailable — Can't reach the API server.",
     );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("edits a provider inline inside its card, focuses label, keeps ADD PROVIDER presets unselected, and emits a success toast", async () => {
+    const updatedProvider = makeProvider({
+      label: "Anthropic Primary",
+      default_model: "claude-opus-4-6",
+    });
+    mockPutProviderSettings.mockResolvedValue(
+      makeProviderResponse({ providers: [updatedProvider] }),
+    );
+    renderPage();
+
+    const editButton = await screen.findByRole("button", {
+      name: "Edit provider anthropic-main",
+    });
+    const card = editButton.closest(".rounded-lg") as HTMLElement;
+
+    fireEvent.click(editButton);
+
+    // Inline form renders inside the card and focuses the label input.
+    const labelInput = within(card).getByLabelText(/^label$/i);
+    expect(labelInput).toHaveFocus();
+    expect(within(card).getByText("Edit Anthropic")).toBeInTheDocument();
+    expect(within(card).queryByText("$ANTHROPIC_API_KEY")).not.toBeInTheDocument();
+
+    // All ADD PROVIDER preset buttons remain unpressed.
+    for (const preset of [
+      "Add OpenAI provider",
+      "Add Anthropic provider",
+      "Add GitHub Models provider",
+      "Add Ollama provider",
+      "Add Foundry Local provider",
+      "Add Custom endpoint provider",
+    ]) {
+      expect(screen.getByRole("button", { name: preset })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+    }
+
+    fireEvent.change(labelInput, { target: { value: "Anthropic Primary" } });
+    fireEvent.change(within(card).getByLabelText(/default model/i), {
+      target: { value: "claude-opus-4-6" },
+    });
+    fireEvent.click(within(card).getByRole("button", { name: "save changes" }));
+
+    await waitFor(() => expect(mockPutProviderSettings).toHaveBeenCalledTimes(1));
+    expect(mockPutProviderSettings).toHaveBeenCalledWith([updatedProvider]);
+    await waitFor(() => {
+      expect(toastSpy.success).toHaveBeenCalledWith(
+        "Saved provider Anthropic Primary.",
+      );
+    });
+    expect(screen.queryByRole("button", { name: "save changes" })).not.toBeInTheDocument();
+  });
+
+  it("switches cleanly between inline edit and add-provider forms", async () => {
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit provider anthropic-main" }),
+    );
+    expect(screen.getByRole("button", { name: "save changes" })).toBeInTheDocument();
+
+    // Clicking an ADD PROVIDER preset closes the inline edit form.
+    const ollamaPreset = screen.getByRole("button", { name: "Add Ollama provider" });
+    fireEvent.click(ollamaPreset);
+    expect(ollamaPreset).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "save changes" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "save provider" })).toBeInTheDocument();
+
+    // Clicking edit on a card closes the add form and resets preset aria-pressed.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit provider anthropic-main" }),
+    );
+    expect(ollamaPreset).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: "save provider" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "save changes" })).toBeInTheDocument();
+  });
+
+  it("emits success toasts on toggle and delete", async () => {
+    mockPutProviderSettings
+      .mockResolvedValueOnce(
+        makeProviderResponse({ providers: [makeProvider({ enabled: false })] }),
+      )
+      .mockResolvedValueOnce(makeProviderResponse({ providers: [] }));
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole("switch", { name: "Toggle provider anthropic-main" }),
+    );
+    await waitFor(() => {
+      expect(toastSpy.success).toHaveBeenCalledWith("Disabled provider Anthropic.");
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete provider anthropic-main" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove provider" }));
+    await waitFor(() => {
+      expect(toastSpy.success).toHaveBeenCalledWith("Removed provider Anthropic.");
+    });
+  });
+
+  it("renders InlineError inside the active card on edit failure and retries the exact payload", async () => {
+    const updatedProvider = makeProvider({ default_model: "claude-opus-4-6" });
+    mockPutProviderSettings
+      .mockRejectedValueOnce(new Error('API 500: {"detail":"disk full"}'))
+      .mockResolvedValueOnce(makeProviderResponse({ providers: [updatedProvider] }));
+    renderPage();
+
+    const editButton = await screen.findByRole("button", {
+      name: "Edit provider anthropic-main",
+    });
+    const card = editButton.closest(".rounded-lg") as HTMLElement;
+    fireEvent.click(editButton);
+
+    fireEvent.change(within(card).getByLabelText(/default model/i), {
+      target: { value: "claude-opus-4-6" },
+    });
+    fireEvent.click(within(card).getByRole("button", { name: "save changes" }));
+
+    const alert = await within(card).findByRole("alert");
+    expect(alert).toHaveTextContent(/Couldn't save provider Anthropic\./);
+    expect(alert).toHaveTextContent(/disk full/);
+    expect(toastSpy.error).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => expect(mockPutProviderSettings).toHaveBeenCalledTimes(2));
+    expect(mockPutProviderSettings).toHaveBeenNthCalledWith(1, [updatedProvider]);
+    expect(mockPutProviderSettings).toHaveBeenNthCalledWith(2, [updatedProvider]);
+    await waitFor(() => {
+      expect(toastSpy.success).toHaveBeenCalledWith("Saved provider Anthropic.");
+    });
+  });
+
+  it("renders InlineError above the provider grid on toggle failure and retries", async () => {
+    mockPutProviderSettings
+      .mockRejectedValueOnce(new Error('API 500: {"detail":"write timeout"}'))
+      .mockResolvedValueOnce(
+        makeProviderResponse({ providers: [makeProvider({ enabled: false })] }),
+      );
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole("switch", { name: "Toggle provider anthropic-main" }),
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Couldn't disable provider Anthropic\./);
+    expect(alert).toHaveTextContent(/write timeout/);
+    expect(toastSpy.error).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => expect(mockPutProviderSettings).toHaveBeenCalledTimes(2));
+    expect(mockPutProviderSettings).toHaveBeenNthCalledWith(2, [
+      makeProvider({ enabled: false }),
+    ]);
+    await waitFor(() => {
+      expect(toastSpy.success).toHaveBeenCalledWith("Disabled provider Anthropic.");
+    });
+  });
+
+  it("renders InlineError with Retry for non-unreachable probe failures and invalidates model context", async () => {
+    mockProbeModels
+      .mockRejectedValueOnce(new Error('API 503: {"detail":"Request timed out"}'))
+      .mockResolvedValueOnce(makeProbe());
+    const { queryClient } = renderPage();
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Couldn't probe provider models\./);
+    expect(alert).toHaveTextContent(/Request timed out/);
+
+    invalidateSpy.mockClear();
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      for (const queryKey of [
+        ["model-probe"],
+        ["tier-settings"],
+        ["model-packs"],
+        ["provider-settings"],
+        ["hardware-override"],
+        ["model-recommendations"],
+      ]) {
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
+      }
+    });
+    expect(await screen.findByTestId("probe-mode")).toHaveTextContent("LLM mode");
   });
 });

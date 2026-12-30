@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import EvaluationsPage from "../pages/EvaluationsPage";
 const mockUseRuns = vi.fn();
 const mockEvaluateRun = vi.fn();
 const mockCompareRuns = vi.fn();
+const mockListEvaluationRubrics = vi.fn();
 
 vi.mock("../hooks/useRuns", () => ({
   useRuns: () => mockUseRuns(),
@@ -16,6 +17,7 @@ vi.mock("../hooks/useRuns", () => ({
 vi.mock("../api/client", () => ({
   evaluateRun: (filename: string) => mockEvaluateRun(filename),
   compareRuns: (request: unknown) => mockCompareRuns(request),
+  listEvaluationRubrics: () => mockListEvaluationRubrics(),
 }));
 
 const availability = vi.hoisted(() => ({
@@ -68,6 +70,15 @@ describe("EvaluationsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     availability.current = { apiDown: false, checking: false, reason: undefined };
+    mockListEvaluationRubrics.mockResolvedValue({
+      rubrics: [
+        {
+          id: "code_review_v1",
+          workflow: "code_review",
+          label: "code_review_v1 (code_review)",
+        },
+      ],
+    });
   });
 
   it("renders loading and empty evaluation states", () => {
@@ -144,8 +155,14 @@ describe("EvaluationsPage", () => {
 
     renderPage();
 
-    fireEvent.click(screen.getByRole("button", { name: /draft_flow/i }));
-    const evaluateButton = screen.getByRole("button", { name: "Evaluate run" });
+    // Open the elevated Evaluate run drawer from the page header.
+    fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    const drawer = screen.getByRole("region", { name: "evaluation actions" });
+
+    fireEvent.click(within(drawer).getByRole("button", { name: /draft_flow/i }));
+    const evaluateButton = within(drawer).getByRole("button", {
+      name: "Evaluate run",
+    });
     expect(evaluateButton).toBeDisabled();
     expect(evaluateButton).toHaveAccessibleDescription(/API server is unreachable/);
     fireEvent.click(evaluateButton);
@@ -192,20 +209,23 @@ describe("EvaluationsPage", () => {
 
     renderPage();
 
+    fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    const drawer = screen.getByRole("region", { name: "evaluation actions" });
+
     // Unscored runs are offered in the picker too — rescoring works from the
     // captured log regardless of whether a score already exists.
-    const evaluateButton = screen.getByRole("button", {
+    const evaluateButton = within(drawer).getByRole("button", {
       name: "Evaluate run",
     });
     expect(evaluateButton).toBeDisabled();
 
-    fireEvent.click(screen.getByRole("button", { name: /draft_flow/i }));
+    fireEvent.click(within(drawer).getByRole("button", { name: /draft_flow/i }));
     expect(evaluateButton).toBeEnabled();
 
     fireEvent.click(evaluateButton);
 
     await waitFor(() =>
-      expect(screen.getByText("Scored 84.5 · B")).toBeInTheDocument()
+      expect(within(drawer).getByText("Scored 84.5 · B")).toBeInTheDocument()
     );
     expect(mockEvaluateRun).toHaveBeenCalledWith("run-2.json");
   });
@@ -223,8 +243,11 @@ describe("EvaluationsPage", () => {
 
     renderPage();
 
-    const runRow = screen.getByRole("button", { name: /draft_flow/i });
-    const evaluateButton = screen.getByRole("button", {
+    fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    const drawer = screen.getByRole("region", { name: "evaluation actions" });
+
+    const runRow = within(drawer).getByRole("button", { name: /draft_flow/i });
+    const evaluateButton = within(drawer).getByRole("button", {
       name: "Evaluate run",
     });
 
@@ -241,12 +264,12 @@ describe("EvaluationsPage", () => {
     fireEvent.click(evaluateButton);
     await waitFor(() =>
       expect(
-        screen.getByText(/scored — refresh to see details/i)
+        within(drawer).getByText(/scored — refresh to see details/i)
       ).toBeInTheDocument()
     );
   });
 
-  it("renders Scorecard and Recent evaluations above the tabbed actions band", () => {
+  it("renders the elevated action drawer above Scorecard and Recent evaluations", () => {
     mockUseRuns.mockReturnValue({
       isLoading: false,
       data: [SCORED_RUN, UNSCORED_RUN],
@@ -254,16 +277,80 @@ describe("EvaluationsPage", () => {
 
     renderPage();
 
+    // Open the Compare runs drawer from the page header.
+    fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+
+    const actions = screen.getByRole("region", { name: "evaluation actions" });
     const scorecard = screen.getByRole("region", { name: "scorecard" });
     const recent = screen.getByRole("region", { name: "recent evaluations" });
-    const actions = screen.getByRole("region", { name: "evaluation actions" });
 
+    expect(
+      actions.compareDocumentPosition(scorecard) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     expect(
       scorecard.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+  });
+
+  it("displays S through F in the Scorecard tier scale with plain-language copy", () => {
+    mockUseRuns.mockReturnValue({
+      isLoading: false,
+      data: [SCORED_RUN],
+    });
+
+    renderPage();
+
+    const scorecard = screen.getByRole("region", { name: "scorecard" });
     expect(
-      recent.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+      within(scorecard).getByText(
+        "Average score across all graded runs. Grades S, A, and B pass.",
+      ),
+    ).toBeInTheDocument();
+    const tiers = within(scorecard).getByLabelText("Grade tiers");
+    expect(Array.from(tiers.children).map((el) => el.textContent)).toEqual([
+      "S",
+      "A",
+      "B",
+      "C",
+      "D",
+      "F",
+    ]);
+  });
+
+  it("filters and paginates Recent evaluations at 10 rows per page", () => {
+    const scoredRuns = Array.from({ length: 14 }, (_, idx) => ({
+      ...SCORED_RUN,
+      filename: `eval-${idx}.json`,
+      run_id: `eval-${idx}`,
+      workflow_name: idx === 12 ? "special_audit_flow" : `workflow_${idx}`,
+    }));
+    mockUseRuns.mockReturnValue({ isLoading: false, data: scoredRuns });
+
+    renderPage();
+
+    const recent = screen.getByRole("region", { name: "recent evaluations" });
+    expect(within(recent).getByText("Showing 1–10 of 14")).toBeInTheDocument();
+    expect(within(recent).getByText("workflow_0")).toBeInTheDocument();
+    expect(within(recent).queryByText("special_audit_flow")).not.toBeInTheDocument();
+
+    const prevBtn = within(recent).getByRole("button", { name: "Previous" });
+    const nextBtn = within(recent).getByRole("button", { name: "Next" });
+    expect(prevBtn).toBeDisabled();
+    expect(nextBtn).toBeEnabled();
+
+    fireEvent.click(nextBtn);
+    expect(within(recent).getByText("Showing 11–14 of 14")).toBeInTheDocument();
+    expect(within(recent).getByText("special_audit_flow")).toBeInTheDocument();
+    expect(nextBtn).toBeDisabled();
+    expect(prevBtn).toBeEnabled();
+
+    // Filtering resets to page 1 and narrows visible rows.
+    const filterInput = within(recent).getByLabelText(
+      "Filter evaluations by workflow or run ID",
+    );
+    fireEvent.change(filterInput, { target: { value: "special_audit" } });
+    expect(within(recent).getByText("Showing 1–1 of 1")).toBeInTheDocument();
+    expect(within(recent).getByText("special_audit_flow")).toBeInTheDocument();
   });
 
   it("filters runs past index 8 by workflow name or run ID without showing raw filenames", () => {
@@ -281,15 +368,20 @@ describe("EvaluationsPage", () => {
 
     renderPage();
 
-    const search = screen.getByLabelText("Search runs by workflow or ID");
+    fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    const drawer = screen.getByRole("region", { name: "evaluation actions" });
+
+    const search = within(drawer).getByLabelText("Search runs by workflow or ID");
     fireEvent.change(search, { target: { value: "deep_audit" } });
 
-    const matchButton = screen.getByRole("button", { name: /deep_audit_flow/i });
+    const matchButton = within(drawer).getByRole("button", {
+      name: /deep_audit_flow/i,
+    });
     expect(matchButton).toBeInTheDocument();
     expect(matchButton).not.toHaveTextContent("raw_log_file_10.json");
   });
 
-  it("compares two picked runs head-to-head from the Compare runs tab", async () => {
+  it("compares two picked runs head-to-head and preserves selections across drawer switches", async () => {
     mockUseRuns.mockReturnValue({
       isLoading: false,
       data: [SCORED_RUN, UNSCORED_RUN],
@@ -323,26 +415,44 @@ describe("EvaluationsPage", () => {
 
     renderPage();
 
-    // Switch to the Compare runs tab in the compact actions band.
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Compare runs" }), {
-      button: 0,
-    });
+    // Open Compare runs from the page header.
+    fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    const drawer = screen.getByRole("region", { name: "evaluation actions" });
 
-    const compareButton = screen.getByRole("button", { name: "Compare runs" });
+    const compareButton = within(drawer).getByRole("button", {
+      name: "Compare runs",
+    });
     expect(compareButton).toBeDisabled();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /review_flow.*run-1.*for candidate A/i })
+      within(drawer).getByRole("button", {
+        name: /review_flow.*run-1.*for candidate A/i,
+      })
     );
     fireEvent.click(
-      screen.getByRole("button", { name: /draft_flow.*run-2.*for candidate B/i })
+      within(drawer).getByRole("button", {
+        name: /draft_flow.*run-2.*for candidate B/i,
+      })
     );
     expect(compareButton).toBeEnabled();
-    fireEvent.click(compareButton);
+
+    // Switch to Evaluate run and back to Compare runs — selections must persist.
+    fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    expect(within(drawer).getByTestId("pinned-candidate-a")).toBeInTheDocument();
+    expect(within(drawer).getByTestId("pinned-candidate-b")).toBeInTheDocument();
+
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: "Compare runs" }),
+    );
 
     await waitFor(() =>
       expect(mockCompareRuns).toHaveBeenCalledWith(
-        expect.objectContaining({ run_a: "run-1.json", run_b: "run-2.json" })
+        expect.objectContaining({
+          run_a: "run-1.json",
+          run_b: "run-2.json",
+          rubric_id: null,
+        })
       )
     );
     expect(await screen.findByTestId("compare-result")).toBeInTheDocument();
@@ -354,8 +464,11 @@ describe("EvaluationsPage", () => {
 
     renderPage();
 
-    fireEvent.click(screen.getByRole("button", { name: /draft_flow/i }));
     fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    const drawer = screen.getByRole("region", { name: "evaluation actions" });
+
+    fireEvent.click(within(drawer).getByRole("button", { name: /draft_flow/i }));
+    fireEvent.click(within(drawer).getByRole("button", { name: "Evaluate run" }));
 
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(
@@ -372,8 +485,11 @@ describe("EvaluationsPage", () => {
 
     renderPage();
 
-    fireEvent.click(screen.getByRole("button", { name: /draft_flow/i }));
     fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    const drawer = screen.getByRole("region", { name: "evaluation actions" });
+
+    fireEvent.click(within(drawer).getByRole("button", { name: /draft_flow/i }));
+    fireEvent.click(within(drawer).getByRole("button", { name: "Evaluate run" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/run log run-2\.json not found/);

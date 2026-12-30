@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   deriveGraph,
   documentsEqual,
@@ -16,12 +16,12 @@ import {
   probeModels,
 } from "../api/client";
 import type { StepTestResult } from "../api/types";
+import { RouteLeaveGuard } from "../components/common/RouteLeaveGuard";
 import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import { LiveStatus } from "../components/el/LiveStatus";
 import { Button } from "../components/ui/button";
 import InlineError from "../components/states/InlineError";
 import { useApiAvailability } from "../hooks/useApiAvailability";
-import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard";
 import { useWorkflowEditor } from "../hooks/useWorkflows";
 import { describeApiError } from "../lib/apiErrors";
 import WorkflowEditorCanvas from "./workflow-editor/WorkflowEditorCanvas";
@@ -126,6 +126,7 @@ function EditorStatusNotice({
 
 export default function WorkflowEditorPage() {
   const { name } = useParams<{ name: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const { data, isLoading, isError, error, refetch } = useWorkflowEditor(name, true);
   const { apiDown, reason: apiReason } = useApiAvailability();
@@ -133,8 +134,13 @@ export default function WorkflowEditorPage() {
   const [state, dispatch] = useWorkflowEditorState(data);
   const [isTestDrawerOpen, setIsTestDrawerOpen] = useState(false);
   const testStepButtonRef = useRef<HTMLButtonElement | null>(null);
+  const allowLeaveRef = useRef(false);
   const [pendingNavigation, setPendingNavigation] =
     useState<PendingNavigation | null>(null);
+
+  useEffect(() => {
+    allowLeaveRef.current = false;
+  }, [location.key]);
   const {
     mode,
     selection,
@@ -226,8 +232,6 @@ export default function WorkflowEditorPage() {
   const isReadOnly = Boolean(data?.read_only);
   const badge = getValidationBadge(issues);
 
-  useUnsavedChangesGuard(isDirty || hasRunningStepTests);
-
   const actions = useEditorStepActions({
     draftDocument,
     mode,
@@ -240,9 +244,38 @@ export default function WorkflowEditorPage() {
   const handleConfirmLeave = () => {
     if (!pendingNavigation) return;
     stepTestRunner.abortAll();
+    allowLeaveRef.current = true;
     navigate(pendingNavigation.to);
     setPendingNavigation(null);
   };
+
+  const routeLeaveCopy = useMemo(() => {
+    if (hasRunningStepTests && isDirty) {
+      return {
+        title: "Discard changes and cancel replay?",
+        description:
+          "You have unsaved changes and a running step replay. Leaving this page will discard your changes and cancel the active stream.",
+        confirmLabel: "Discard and leave",
+        cancelLabel: "Stay on page",
+      };
+    }
+    if (hasRunningStepTests) {
+      return {
+        title: "Cancel running step test?",
+        description:
+          "A step replay is currently running. Leaving this page will cancel the active stream.",
+        confirmLabel: "Cancel replay and leave",
+        cancelLabel: "Stay on page",
+      };
+    }
+    return {
+      title: "Discard unsaved changes?",
+      description:
+        "You have unsaved changes to this workflow. Leaving this page will discard them.",
+      confirmLabel: "Discard and leave",
+      cancelLabel: "Keep editing",
+    };
+  }, [hasRunningStepTests, isDirty]);
 
   const confirmationCopy = useMemo(() => {
     if (!pendingNavigation) {
@@ -429,6 +462,15 @@ export default function WorkflowEditorPage() {
           />
         </div>
       )}
+
+      <RouteLeaveGuard
+        isDirty={isDirty || hasRunningStepTests}
+        title={routeLeaveCopy.title}
+        description={routeLeaveCopy.description}
+        confirmLabel={routeLeaveCopy.confirmLabel}
+        cancelLabel={routeLeaveCopy.cancelLabel}
+        shouldBlock={() => !allowLeaveRef.current}
+      />
 
       <UnsavedChangesDialog
         open={pendingNavigation !== null}

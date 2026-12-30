@@ -1,11 +1,20 @@
-import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Upload } from "lucide-react";
 import { getTierSettings, listModelPacks } from "../../api/client";
 import type { ModelPack, ModelPackValidationResponse } from "../../api/types";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { useModelProbeQuery } from "../../hooks/useModelProbeQuery";
-import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
+import { RouteLeaveGuard } from "../common/RouteLeaveGuard";
 import { UnsavedChangesDialog } from "../common/UnsavedChangesDialog";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
@@ -48,10 +57,17 @@ const INITIAL_CREATE_DRAFT: CreatePackDraft = {
 
 export interface ModelPacksPanelProps {
   onDirtyChange?: (dirty: boolean) => void;
+  /**
+   * Optional ref set to `true` by a parent container right before an
+   * already-confirmed in-page tab transition so the router blocker does not
+   * double-prompt.
+   */
+  allowNextNavigationRef?: RefObject<boolean>;
 }
 
 export default function ModelPacksPanel({
   onDirtyChange,
+  allowNextNavigationRef,
 }: Readonly<ModelPacksPanelProps> = {}) {
   // Every pack action reads or writes the API; while it is unreachable they
   // are disabled and point at a visible reason (aria-describedby).
@@ -130,8 +146,6 @@ export default function ModelPacksPanel({
     (isDraftDirty(draft, baseline) ||
       editor.name.trim() !== selected.name ||
       editor.description.trim() !== selected.description);
-
-  useUnsavedChangesGuard(dirty);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -442,6 +456,13 @@ export default function ModelPacksPanel({
           </form>
         </DialogContent>
       </Dialog>
+
+      <RouteLeaveGuard
+        isDirty={dirty}
+        description="You have unsaved changes to this model pack. Leaving this page will discard them."
+        confirmLabel="Discard and leave"
+        shouldBlock={() => !allowNextNavigationRef?.current}
+      />
 
       <UnsavedChangesDialog
         open={pendingPack !== null}

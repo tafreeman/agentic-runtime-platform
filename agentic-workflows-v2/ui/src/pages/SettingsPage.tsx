@@ -5,12 +5,14 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
 import Scoreline from "../components/common/Scoreline";
 import InlineError from "../components/states/InlineError";
-import HardwareOverrideForm from "../components/models/HardwareOverrideForm";
+import HardwareOverrideForm, {
+  hasActiveHardwareOverride,
+} from "../components/models/HardwareOverrideForm";
 import ProviderProbeList from "../components/models/ProviderProbeList";
 import ProviderPanel from "../components/settings/ProviderPanel";
 import { Button } from "../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { getModelRecommendations } from "../api/client";
+import { getHardwareOverride, getModelRecommendations } from "../api/client";
 import {
   invalidateModelContext,
   useIsModelContextFetching,
@@ -92,6 +94,15 @@ export default function SettingsPage() {
     queryFn: () => getModelRecommendations("all", "downloads"),
   });
 
+  const { data: hardwareOverrideResponse } = useQuery({
+    queryKey: ["hardware-override"],
+    queryFn: getHardwareOverride,
+    enabled: tab === "hardware",
+  });
+  const overrideActive = hasActiveHardwareOverride(
+    hardwareOverrideResponse?.override,
+  );
+
   const profile = recommendations?.profile;
   const ramText = profile ? `${profile.ram_gb} GB` : "—";
   const threadsText = profile ? `${profile.cpu_cores_logical} threads` : "—";
@@ -167,6 +178,7 @@ export default function SettingsPage() {
               probe={probe}
               probing={probing}
               probeError={probeError ?? null}
+              onRetryProbe={rescan}
               onOpenInPlayground={openModelInPlayground}
             />
           </div>
@@ -191,34 +203,56 @@ export default function SettingsPage() {
                 onRetry={() => void refetchHardware()}
               />
             )}
-            <Scoreline
-              label="detected hardware"
-              items={[
-                {
-                  label: "Usable memory",
-                  value: hardwareLoading ? <ValueSkeleton /> : ramText,
-                },
-                {
-                  label: cpuLabel,
-                  value: hardwareLoading ? <ValueSkeleton /> : threadsText,
-                },
-                {
-                  label: "Estimated CPU score",
-                  value: hardwareLoading ? <ValueSkeleton /> : cinebenchText,
-                },
-                {
-                  label: "Accelerators",
-                  value: hardwareLoading ? (
-                    <ValueSkeleton />
-                  ) : (
-                    <span className="block font-sans text-sm font-medium leading-snug tracking-normal">
-                      {acceleratorText}
-                    </span>
-                  ),
-                },
-              ]}
+            <div className="space-y-2">
+              <div
+                data-testid="hardware-profile-source"
+                className="flex items-center gap-2 text-xs font-medium"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-block size-2 rounded-full ${
+                    overrideActive ? "bg-el-info" : "bg-el-muted"
+                  }`}
+                />
+                <span className={overrideActive ? "text-el-info" : "text-el-muted"}>
+                  {overrideActive
+                    ? "Override active — displaying custom hardware specs"
+                    : "Detected hardware — auto-detected from this machine"}
+                </span>
+              </div>
+              <Scoreline
+                label={
+                  overrideActive ? "hardware override active" : "detected hardware"
+                }
+                items={[
+                  {
+                    label: "Usable memory",
+                    value: hardwareLoading ? <ValueSkeleton /> : ramText,
+                  },
+                  {
+                    label: cpuLabel,
+                    value: hardwareLoading ? <ValueSkeleton /> : threadsText,
+                  },
+                  {
+                    label: "Estimated CPU score",
+                    value: hardwareLoading ? <ValueSkeleton /> : cinebenchText,
+                  },
+                  {
+                    label: "Accelerators",
+                    value: hardwareLoading ? (
+                      <ValueSkeleton />
+                    ) : (
+                      <span className="block font-sans text-sm font-medium leading-snug tracking-normal">
+                        {acceleratorText}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+            <HardwareOverrideForm
+              onViewTiers={() => navigate("/models?tab=tiers")}
             />
-            <HardwareOverrideForm onClose={() => navigate("/models")} />
           </div>
         </TabsContent>
       </Tabs>
