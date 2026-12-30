@@ -46,14 +46,32 @@ function numToField(value: number | null | undefined): string {
   return value == null ? "" : String(value);
 }
 
+/** Returns true when a hardware override pins at least one hardware field. */
+export function hasActiveHardwareOverride(
+  override: HardwareOverride | null | undefined,
+): boolean {
+  if (!override) return false;
+  return (
+    override.ram_gb != null ||
+    override.cpu_cores_logical != null ||
+    override.cpu_cores_physical != null ||
+    override.cpu_max_mhz != null ||
+    (typeof override.cpu_name === "string" && override.cpu_name.trim() !== "") ||
+    override.system_tops != null ||
+    (Array.isArray(override.accelerators) && override.accelerators.length > 0)
+  );
+}
+
 interface HardwareOverrideFieldsProps {
   readonly initial: HardwareOverride | null;
-  readonly onClose: () => void;
+  readonly onClose?: () => void;
+  readonly onViewTiers?: () => void;
 }
 
 function HardwareOverrideFields({
   initial,
   onClose,
+  onViewTiers,
 }: HardwareOverrideFieldsProps) {
   const queryClient = useQueryClient();
   const initialAccelerator = initial?.accelerators?.[0] ?? null;
@@ -73,18 +91,46 @@ function HardwareOverrideFields({
   );
   const [accelTops, setAccelTops] = useState(numToField(initialAccelerator?.tops));
 
+  const applyOverride = (override: HardwareOverride | null) => {
+    const accelerator = override?.accelerators?.[0] ?? null;
+    setRamGb(numToField(override?.ram_gb));
+    setCpuCores(numToField(override?.cpu_cores_logical));
+    setCpuName(override?.cpu_name ?? "");
+    setSystemTops(numToField(override?.system_tops));
+    setAccelKind(accelerator?.kind ?? "gpu");
+    setAccelName(accelerator?.name ?? "");
+    setAccelMemory(numToField(accelerator?.memory_gb));
+    setAccelTops(numToField(accelerator?.tops));
+  };
+
   // Both mutations change what the recommendation scorer, probe, and dependent
   // model views see, so the full model context is invalidated on success.
   const invalidateDerived = () => {
     void invalidateModelContext(queryClient);
   };
 
+  const emitSuccessToast = (message: string) => {
+    if (onViewTiers) {
+      toast.success(message, {
+        action: {
+          label: "View tiers in Model Router",
+          onClick: onViewTiers,
+        },
+      });
+    } else {
+      toast.success(message);
+    }
+  };
+
   const saveMutation = useMutation({
     mutationFn: (body: HardwareOverride) => putHardwareOverride(body),
-    onSuccess: () => {
+    onSuccess: (response) => {
+      const nextOverride = response?.override ?? null;
+      applyOverride(nextOverride);
+      queryClient.setQueryData(["hardware-override"], { override: nextOverride });
       invalidateDerived();
-      toast.success("Hardware override saved.");
-      onClose();
+      emitSuccessToast("Hardware override saved.");
+      onClose?.();
     },
     onError: (err) => {
       toastFailure(err);
@@ -94,14 +140,23 @@ function HardwareOverrideFields({
   const clearMutation = useMutation({
     mutationFn: () => deleteHardwareOverride(),
     onSuccess: () => {
+      applyOverride(null);
+      queryClient.setQueryData(["hardware-override"], { override: null });
       invalidateDerived();
-      toast.success("Hardware override cleared.");
-      onClose();
+      emitSuccessToast("Hardware override cleared.");
+      onClose?.();
     },
     onError: (err) => {
       toastFailure(err);
     },
   });
+
+  const handleCancel = () => {
+    applyOverride(initial);
+    saveMutation.reset();
+    clearMutation.reset();
+    onClose?.();
+  };
 
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const apiDownHintId = useId();
@@ -275,7 +330,7 @@ function HardwareOverrideFields({
           size="sm"
           variant="ghost"
           aria-label="Cancel editing hardware specs"
-          onClick={onClose}
+          onClick={handleCancel}
           disabled={busy}
         >
           Cancel
@@ -291,7 +346,8 @@ function HardwareOverrideFields({
 }
 
 interface HardwareOverrideFormProps {
-  readonly onClose: () => void;
+  readonly onClose?: () => void;
+  readonly onViewTiers?: () => void;
 }
 
 /**
@@ -301,7 +357,8 @@ interface HardwareOverrideFormProps {
  */
 export default function HardwareOverrideForm({
   onClose,
-}: HardwareOverrideFormProps) {
+  onViewTiers,
+}: Readonly<HardwareOverrideFormProps> = {}) {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["hardware-override"],
     queryFn: getHardwareOverride,
@@ -324,6 +381,10 @@ export default function HardwareOverrideForm({
     );
   }
   return (
-    <HardwareOverrideFields initial={data?.override ?? null} onClose={onClose} />
+    <HardwareOverrideFields
+      initial={data?.override ?? null}
+      onClose={onClose}
+      onViewTiers={onViewTiers}
+    />
   );
 }

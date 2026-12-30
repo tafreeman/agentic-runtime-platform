@@ -529,10 +529,32 @@ describe("SettingsPage", () => {
     expect(screen.queryByText("Usable memory budget")).not.toBeInTheDocument();
     expect(screen.queryByText("Est. Cinebench R23 multi")).not.toBeInTheDocument();
 
+    expect(
+      screen.getByRole("region", { name: "detected hardware" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("hardware-profile-source")).toHaveTextContent(
+      /Detected hardware/,
+    );
+
     expect(await screen.findByTestId("hardware-override-form")).toBeInTheDocument();
   });
 
-  it("saves the hardware override in Settings -> Hardware and returns to /models", async () => {
+  it("saves the hardware override in place on /settings?tab=hardware, marks override active, and offers a toast link to /models?tab=tiers", async () => {
+    const overriddenProfile = {
+      ...makeRecommendations().profile,
+      ram_gb: 64,
+    };
+    mockPutHardwareOverride.mockResolvedValue({
+      profile: overriddenProfile,
+      override: { ram_gb: 64 },
+    });
+    mockGetHardwareOverride
+      .mockResolvedValueOnce({ override: null })
+      .mockResolvedValue({ override: { ram_gb: 64 } });
+    mockGetModelRecommendations
+      .mockResolvedValueOnce(makeRecommendations())
+      .mockResolvedValue(makeRecommendations({ profile: overriddenProfile }));
+
     renderPage("/settings?tab=hardware");
 
     fireEvent.change(await screen.findByTestId("spec-ram-gb"), {
@@ -544,9 +566,95 @@ describe("SettingsPage", () => {
     expect(mockPutHardwareOverride).toHaveBeenCalledWith({
       ram_gb: 64,
     });
-    expect(await screen.findByTestId("nav-destination")).toHaveTextContent(
-      "models:/models",
+
+    // Stays on /settings?tab=hardware instead of redirecting to /models.
+    expect(screen.queryByTestId("nav-destination")).not.toBeInTheDocument();
+    expect(screen.getByTestId("hardware-override-form")).toBeInTheDocument();
+    expect(screen.getByTestId("spec-ram-gb")).toHaveValue(64);
+
+    // Hardware summary updates to reflect active override.
+    await waitFor(() => {
+      expect(
+        screen.getByRole("region", { name: "hardware override active" }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("hardware-profile-source")).toHaveTextContent(
+        /Override active/,
+      );
+      expect(screen.getByText("64 GB")).toBeInTheDocument();
+    });
+
+    // Toast includes an action link to Model Router tiers.
+    expect(toastSpy.success).toHaveBeenCalledWith(
+      "Hardware override saved.",
+      expect.objectContaining({
+        action: expect.objectContaining({
+          label: "View tiers in Model Router",
+          onClick: expect.any(Function),
+        }),
+      }),
     );
+
+    const toastOptions = toastSpy.success.mock.calls[0]?.[1] as {
+      action: { onClick: () => void };
+    };
+    act(() => {
+      toastOptions.action.onClick();
+    });
+    expect(await screen.findByTestId("nav-destination")).toHaveTextContent(
+      "models:/models?tab=tiers",
+    );
+  });
+
+  it("clears the hardware override in place and returns the summary to detected hardware", async () => {
+    mockGetHardwareOverride
+      .mockResolvedValueOnce({ override: { ram_gb: 64 } })
+      .mockResolvedValue({ override: null });
+
+    renderPage("/settings?tab=hardware");
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("region", { name: "hardware override active" }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("hardware-profile-source")).toHaveTextContent(
+        /Override active/,
+      );
+    });
+    expect(screen.getByTestId("spec-ram-gb")).toHaveValue(64);
+
+    fireEvent.click(screen.getByTestId("clear-specs"));
+
+    await waitFor(() => expect(mockDeleteHardwareOverride).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("nav-destination")).not.toBeInTheDocument();
+    expect(screen.getByTestId("spec-ram-gb")).toHaveValue(null);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("region", { name: "detected hardware" }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("hardware-profile-source")).toHaveTextContent(
+        /Detected hardware/,
+      );
+    });
+  });
+
+  it("resets local form edits in place on Cancel without leaving /settings?tab=hardware", async () => {
+    mockGetHardwareOverride.mockResolvedValue({ override: { ram_gb: 48 } });
+
+    renderPage("/settings?tab=hardware");
+
+    const ramInput = await screen.findByTestId("spec-ram-gb");
+    expect(ramInput).toHaveValue(48);
+
+    fireEvent.change(ramInput, { target: { value: "128" } });
+    expect(ramInput).toHaveValue(128);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel editing hardware specs" }),
+    );
+
+    expect(screen.queryByTestId("nav-destination")).not.toBeInTheDocument();
+    expect(ramInput).toHaveValue(48);
   });
 
   it("supports keyboard navigation between Providers and Hardware tabs", async () => {

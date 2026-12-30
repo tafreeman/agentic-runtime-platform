@@ -1,5 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { Link, MemoryRouter } from "react-router-dom";
+import {
+  createMemoryRouter,
+  Link,
+  MemoryRouter,
+  RouterProvider,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import RouteErrorBoundary from "../components/states/RouteErrorBoundary";
 
@@ -122,19 +127,20 @@ describe("App RouteErrorBoundary integration", () => {
       default: () => <div>Dashboard Page</div>,
     }));
 
-    const { default: App } = await import("../App");
+    const { createAppRoutes } = await import("../App");
     const { QueryClient, QueryClientProvider } = await import(
       "@tanstack/react-query"
     );
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
+    const router = createMemoryRouter(createAppRoutes(), {
+      initialEntries: ["/workflows"],
+    });
 
     render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={["/workflows"]}>
-          <App />
-        </MemoryRouter>
+        <RouterProvider router={router} />
       </QueryClientProvider>,
     );
 
@@ -190,16 +196,17 @@ describe("App RouteErrorBoundary integration", () => {
       return { default: () => <div>Runs Page Content</div> };
     });
 
-    const { default: App } = await import("../App");
+    const { createAppRoutes } = await import("../App");
     const { QueryClient, QueryClientProvider } = await import(
       "@tanstack/react-query"
     );
+    const router = createMemoryRouter(createAppRoutes(), {
+      initialEntries: ["/workflows"],
+    });
 
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter initialEntries={["/workflows"]}>
-          <App />
-        </MemoryRouter>
+        <RouterProvider router={router} />
       </QueryClientProvider>,
     );
     await screen.findByText("Workflows Page Content");

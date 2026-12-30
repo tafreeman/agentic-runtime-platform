@@ -1,5 +1,12 @@
-import { lazy, Suspense, useEffect, useRef } from "react";
-import { Navigate, Routes, Route, useLocation } from "react-router-dom";
+import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  RouterProvider,
+  useLocation,
+  type RouteObject,
+} from "react-router-dom";
 import Sidebar from "./components/layout/Sidebar";
 import ConsoleHeader from "./components/layout/ConsoleHeader";
 import { isWorkflowBuilderEnabled } from "./config/featureFlags";
@@ -49,8 +56,7 @@ function GoNav() {
   return null;
 }
 
-export default function App() {
-  const workflowBuilderEnabled = isWorkflowBuilderEnabled();
+export function AppShell() {
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const lastPathname = useRef(location.pathname);
@@ -69,62 +75,87 @@ export default function App() {
 
   return (
     <CliProvider>
-    <GoNav />
-    <div className="el-app flex h-svh flex-col overflow-hidden">
-      {/* Skip-to-main-content: visually hidden until focused via keyboard Tab */}
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:border focus:border-el-divider focus:bg-el-raised focus:px-3 focus:py-2.5 focus:text-xs focus:text-el-ink focus-ring"
-      >
-        skip to main content
-      </a>
-      <ConsoleHeader />
-      {/* The one shell-level "API unreachable" notice; pages don't add their own. */}
-      <ApiOfflineBanner />
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-      <Sidebar />
-      {/* tabIndex=-1: a programmatic focus target only (skip link and
-          route-change focus above), never reachable by Tab — so no focus ring
-          around the whole content region. */}
-      <main
-        ref={mainRef}
-        id="main-content"
-        className="min-w-0 flex-1 overflow-hidden pb-14 focus:outline-hidden md:pb-0"
-        tabIndex={-1}
-      >
-        {/* The keyed boundary stays inside Suspense: a key around Suspense
-            remounts it, and every navigation then shows the fallback instead
-            of holding the current page until the next one is ready. */}
-        <Suspense fallback={<RouteFallback />}>
-        <RouteErrorBoundary key={location.pathname}>
-        <Routes>
-          <Route path="/" element={<DashboardPage />} />
-          <Route path="/workflows" element={<WorkflowsPage />} />
-          <Route path="/workflows/new" element={<WorkflowsPage defaultCreateOpen />} />
-          {workflowBuilderEnabled && (
-            <Route path="/workflows/:name/edit" element={<WorkflowEditorPage />} />
-          )}
-          <Route path="/workflows/:name" element={<WorkflowDetailPage />} />
-          <Route path="/datasets" element={<DatasetsPage />} />
-          <Route path="/evaluations" element={<EvaluationsPage />} />
-          <Route path="/models" element={<ModelFinderPage />} />
-          <Route path="/playground" element={<PlaygroundPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/runs" element={<RunsPage />} />
-          <Route path="/runs/:filename" element={<RunDetailPage />} />
-          {/* Bare /live resolves to the "latest" alias that LivePage handles. */}
-          <Route path="/live" element={<Navigate to="/live/latest" replace />} />
-          <Route path="/live/:runId" element={<LivePage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-        </RouteErrorBoundary>
-        </Suspense>
-      </main>
+      <GoNav />
+      <div className="el-app flex h-svh flex-col overflow-hidden">
+        {/* Skip-to-main-content: visually hidden until focused via keyboard Tab */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:border focus:border-el-divider focus:bg-el-raised focus:px-3 focus:py-2.5 focus:text-xs focus:text-el-ink focus-ring"
+        >
+          skip to main content
+        </a>
+        <ConsoleHeader />
+        {/* The one shell-level "API unreachable" notice; pages don't add their own. */}
+        <ApiOfflineBanner />
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <Sidebar />
+          {/* tabIndex=-1: a programmatic focus target only (skip link and
+              route-change focus above), never reachable by Tab — so no focus ring
+              around the whole content region. */}
+          <main
+            ref={mainRef}
+            id="main-content"
+            className="min-w-0 flex-1 overflow-hidden pb-14 focus:outline-hidden md:pb-0"
+            tabIndex={-1}
+          >
+            {/* The keyed boundary stays inside Suspense: a key around Suspense
+                remounts it, and every navigation then shows the fallback instead
+                of holding the current page until the next one is ready. */}
+            <Suspense fallback={<RouteFallback />}>
+              <RouteErrorBoundary key={location.pathname}>
+                <Outlet />
+              </RouteErrorBoundary>
+            </Suspense>
+          </main>
+        </div>
+        <CommandPalette />
+        <CliStrip />
+        <Toaster position="bottom-right" richColors closeButton />
       </div>
-      <CommandPalette />
-      <CliStrip />
-      <Toaster position="bottom-right" richColors closeButton />
-    </div>
     </CliProvider>
   );
+}
+
+/**
+ * Route tree for the data router (`createBrowserRouter` in production,
+ * `createMemoryRouter` in tests) so router-level blockers (`useBlocker`) work
+ * consistently across every navigation surface.
+ */
+export function createAppRoutes(
+  workflowBuilderEnabled = isWorkflowBuilderEnabled(),
+): RouteObject[] {
+  return [
+    {
+      element: <AppShell />,
+      children: [
+        { path: "/", element: <DashboardPage /> },
+        { path: "/workflows", element: <WorkflowsPage /> },
+        { path: "/workflows/new", element: <WorkflowsPage defaultCreateOpen /> },
+        ...(workflowBuilderEnabled
+          ? [{ path: "/workflows/:name/edit", element: <WorkflowEditorPage /> }]
+          : []),
+        { path: "/workflows/:name", element: <WorkflowDetailPage /> },
+        { path: "/datasets", element: <DatasetsPage /> },
+        { path: "/evaluations", element: <EvaluationsPage /> },
+        { path: "/models", element: <ModelFinderPage /> },
+        { path: "/playground", element: <PlaygroundPage /> },
+        { path: "/settings", element: <SettingsPage /> },
+        { path: "/runs", element: <RunsPage /> },
+        { path: "/runs/:filename", element: <RunDetailPage /> },
+        // Bare /live resolves to the "latest" alias that LivePage handles.
+        { path: "/live", element: <Navigate to="/live/latest" replace /> },
+        { path: "/live/:runId", element: <LivePage /> },
+        { path: "*", element: <NotFoundPage /> },
+      ],
+    },
+  ];
+}
+
+export function createAppRouter() {
+  return createBrowserRouter(createAppRoutes());
+}
+
+export default function App() {
+  const router = useMemo(() => createAppRouter(), []);
+  return <RouterProvider router={router} />;
 }

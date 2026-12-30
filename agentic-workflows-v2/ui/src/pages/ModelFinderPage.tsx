@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Cpu, SlidersHorizontal } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
 import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import InlineError from "../components/states/InlineError";
@@ -137,6 +137,7 @@ export default function ModelFinderPage() {
 
 function ModelFinderContent() {
   const queryClient = useQueryClient();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab") as ModelRouterTab | null;
   const tab: ModelRouterTab =
@@ -146,6 +147,11 @@ function ModelFinderContent() {
   const [sortBy, setSortBy] = useState<ModelSortField>("downloads");
   const [packsDirty, setPacksDirty] = useState(false);
   const [pendingTab, setPendingTab] = useState<ModelRouterTab | null>(null);
+  const allowTabLeaveRef = useRef(false);
+
+  useEffect(() => {
+    allowTabLeaveRef.current = false;
+  }, [location.key]);
 
   const commitOpenTab = (next: ModelRouterTab) => {
     setSearchParams((prev) => {
@@ -274,7 +280,10 @@ function ModelFinderContent() {
           <TierBoard />
         </TabsContent>
         <TabsContent value="packs" className={MODEL_TAB_CONTENT_CLASS}>
-          <ModelPacksPanel onDirtyChange={setPacksDirty} />
+          <ModelPacksPanel
+            onDirtyChange={setPacksDirty}
+            allowNextNavigationRef={allowTabLeaveRef}
+          />
         </TabsContent>
         <TabsContent value="finder" className={MODEL_TAB_CONTENT_CLASS}>
           <div className="flex flex-col gap-5">
@@ -475,6 +484,7 @@ function ModelFinderContent() {
         confirmLabel="Discard and leave"
         onConfirm={() => {
           if (pendingTab) {
+            allowTabLeaveRef.current = true;
             commitOpenTab(pendingTab);
             setPendingTab(null);
             setPacksDirty(false);

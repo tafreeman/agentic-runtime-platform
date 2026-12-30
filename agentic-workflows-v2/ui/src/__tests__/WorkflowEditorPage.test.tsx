@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createContext, useContext } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import WorkflowEditorPage from "../pages/WorkflowEditorPage";
 import type { WorkflowEditorDocument } from "../api/types";
@@ -105,26 +106,42 @@ vi.mock("../components/dag/WorkflowDAG", () => ({
   ),
 }));
 
-function renderPage() {
+const RerenderTickContext = createContext(0);
+
+function EditorRouteHost() {
+  useContext(RerenderTickContext);
+  return <WorkflowEditorPage />;
+}
+
+function renderPage(initialEntries: string[] = ["/workflows/review/edit"]) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
       mutations: { retry: false },
     },
   });
-
-  const renderTree = () => (
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/workflows/review/edit"]}>
-        <Routes>
-          <Route path="/workflows/:name/edit" element={<WorkflowEditorPage />} />
-          <Route path="/workflows/:name" element={<div>Workflow detail route</div>} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>
+  const router = createMemoryRouter(
+    [
+      { path: "/workflows/:name/edit", element: <EditorRouteHost /> },
+      { path: "/workflows/:name", element: <div>Workflow detail route</div> },
+      { path: "/settings", element: <div>Settings route</div> },
+    ],
+    { initialEntries },
   );
 
-  return { ...render(renderTree()), queryClient, renderTree };
+  let tick = 0;
+  const renderTree = () => {
+    tick += 1;
+    return (
+      <QueryClientProvider client={queryClient}>
+        <RerenderTickContext.Provider value={tick}>
+          <RouterProvider router={router} />
+        </RerenderTickContext.Provider>
+      </QueryClientProvider>
+    );
+  };
+
+  return { ...render(renderTree()), queryClient, router, renderTree };
 }
 
 function makeDocument(): Record<string, unknown> {
@@ -518,11 +535,42 @@ describe("WorkflowEditorPage", () => {
     expect(screen.getByLabelText("Temperature")).toHaveValue(0.8);
     expect(screen.queryByText("Workflow detail route")).not.toBeInTheDocument();
 
-    // Clicking run config opens dialog; confirming navigates to workflow detail.
+    // Clicking run config opens dialog; confirming navigates to workflow detail without double-prompting.
     fireEvent.click(screen.getByRole("link", { name: /run config/i }));
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(await screen.findByText("Workflow detail route")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("blocks SPA navigation and browser Back via router blocker when dirty", async () => {
+    const { router } = renderPage(["/settings", "/workflows/review/edit"]);
+
+    fireEvent.change(screen.getByLabelText("Temperature"), {
+      target: { value: "0.9" },
+    });
+
+    // External SPA navigation is blocked by UnsavedChangesDialog.
+    await act(async () => {
+      await router.navigate("/workflows/review");
+    });
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+
+    // Canceling keeps edits intact.
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByLabelText("Temperature")).toHaveValue(0.9);
+    expect(router.state.location.pathname).toBe("/workflows/review/edit");
+
+    // Browser Back is also blocked; confirming completes navigation to /settings.
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and leave" }));
+    expect(await screen.findByText("Settings route")).toBeInTheDocument();
   });
 
   it("registers a beforeunload prompt only while dirty", () => {

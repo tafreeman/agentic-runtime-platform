@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useLocation,
+} from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ModelFinderPage from "../pages/ModelFinderPage";
 import type {
@@ -104,30 +108,30 @@ function RedirectTarget({ label }: { label: string }) {
   );
 }
 
-function renderPage(initialEntry = "/models") {
+function renderPage(initialEntries: string | string[] = "/models") {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
       mutations: { retry: false },
     },
   });
-  return render(
+  const entries = Array.isArray(initialEntries)
+    ? initialEntries
+    : [initialEntries];
+  const router = createMemoryRouter(
+    [
+      { path: "/models", element: <ModelFinderPage /> },
+      { path: "/settings", element: <RedirectTarget label="settings" /> },
+      { path: "/playground", element: <RedirectTarget label="playground" /> },
+    ],
+    { initialEntries: entries },
+  );
+  const view = render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <Routes>
-          <Route path="/models" element={<ModelFinderPage />} />
-          <Route
-            path="/settings"
-            element={<RedirectTarget label="settings" />}
-          />
-          <Route
-            path="/playground"
-            element={<RedirectTarget label="playground" />}
-          />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return { ...view, router };
 }
 
 describe("ModelFinderPage", () => {
@@ -466,13 +470,77 @@ describe("ModelFinderPage", () => {
       "true",
     );
 
-    // Confirming discards edits and switches to the Models tab.
+    // Confirming discards edits and switches to the Models tab without double-prompting.
     fireEvent.mouseDown(modelsTab, { button: 0 });
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Discard and leave" }));
     expect(
       await screen.findByTestId("hardware-summary-strip"),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(modelsTab).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("blocks SPA navigation and browser Back when ModelPacksPanel has unsaved edits", async () => {
+    mockListModelPacks.mockResolvedValue({
+      packs: [
+        {
+          id: "review-stable",
+          name: "Review stable",
+          description: "Pinned review route",
+          version: 1,
+          created_at: "2026-07-14T00:00:00Z",
+          updated_at: "2026-07-14T00:00:00Z",
+          archived: false,
+          tier_chains: { "1": ["anthropic:claude-haiku-4-5"] },
+          allowed_providers: ["anthropic"],
+          capability_requirements: {},
+          model_capabilities: {},
+          judge_model: null,
+          source: "explicit",
+        },
+      ],
+      active: { id: "review-stable", version: 1 },
+      workflow_bindings: {},
+    });
+    mockGetTierSettings.mockResolvedValue({
+      tiers: [0, 1, 2, 3, 4, 5].map((tier) => ({
+        tier,
+        default_chain: [],
+        override: [],
+        effective: [],
+      })),
+      models: [],
+      known_capabilities: [],
+    });
+
+    const { router } = renderPage(["/settings", "/models?tab=packs"]);
+
+    const descriptionInput = await screen.findByLabelText("Pack description");
+    fireEvent.change(descriptionInput, { target: { value: "Unsaved draft" } });
+
+    // SPA navigation to /playground is blocked by UnsavedChangesDialog.
+    await act(async () => {
+      await router.navigate("/playground");
+    });
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+
+    // Canceling keeps the user on /models?tab=packs with unsaved edits intact.
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByLabelText("Pack description")).toHaveValue("Unsaved draft");
+    expect(router.state.location.pathname).toBe("/models");
+
+    // Browser Back is also blocked; confirming completes navigation to /settings.
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and leave" }));
+    expect(await screen.findByTestId("redirect-target")).toHaveTextContent(
+      "settings:/settings",
+    );
   });
 });

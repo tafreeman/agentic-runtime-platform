@@ -267,4 +267,69 @@ describe("HardwareOverrideForm", () => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
     }
   });
+
+  it("works in place without onClose, resets fields on Cancel, and attaches onViewTiers toast action", async () => {
+    mockGetHardwareOverride.mockResolvedValue({
+      override: { ram_gb: 32, cpu_name: "Pinned CPU" },
+    });
+    mockPutHardwareOverride.mockResolvedValue({
+      override: { ram_gb: 64, cpu_name: "Pinned CPU" },
+    });
+    const onViewTiers = vi.fn();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <HardwareOverrideForm onViewTiers={onViewTiers} />
+      </QueryClientProvider>,
+    );
+
+    const ramInput = await screen.findByTestId("spec-ram-gb");
+    const cpuInput = screen.getByTestId("spec-cpu-name");
+    expect(ramInput).toHaveValue(32);
+    expect(cpuInput).toHaveValue("Pinned CPU");
+
+    // Local edits revert on Cancel.
+    fireEvent.change(ramInput, { target: { value: "96" } });
+    fireEvent.change(cpuInput, { target: { value: "Draft CPU" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel editing hardware specs" }),
+    );
+    expect(ramInput).toHaveValue(32);
+    expect(cpuInput).toHaveValue("Pinned CPU");
+
+    // Save keeps the form mounted, syncs fields, and wires the toast action.
+    fireEvent.change(ramInput, { target: { value: "64" } });
+    fireEvent.click(screen.getByTestId("save-specs"));
+
+    await waitFor(() => expect(mockPutHardwareOverride).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("hardware-override-form")).toBeInTheDocument();
+    expect(ramInput).toHaveValue(64);
+    expect(toastSpy.success).toHaveBeenCalledWith(
+      "Hardware override saved.",
+      expect.objectContaining({
+        action: expect.objectContaining({
+          label: "View tiers in Model Router",
+          onClick: onViewTiers,
+        }),
+      }),
+    );
+
+    // Clear resets all fields in place and emits toast with action.
+    fireEvent.click(screen.getByTestId("clear-specs"));
+    await waitFor(() => expect(mockDeleteHardwareOverride).toHaveBeenCalledTimes(1));
+    expect(ramInput).toHaveValue(null);
+    expect(cpuInput).toHaveValue("");
+    expect(toastSpy.success).toHaveBeenCalledWith(
+      "Hardware override cleared.",
+      expect.objectContaining({
+        action: expect.objectContaining({
+          label: "View tiers in Model Router",
+          onClick: onViewTiers,
+        }),
+      }),
+    );
+  });
 });
