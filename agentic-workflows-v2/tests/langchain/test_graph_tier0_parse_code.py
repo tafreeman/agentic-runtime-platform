@@ -202,23 +202,23 @@ async def test_parse_code_fails_closed_when_base_dir_unset(
     from agentic_v2.engine.context import ExecutionContext
     from agentic_v2.settings import get_settings
 
-    secret = tmp_path / "canary.py"
-    secret.write_text("CANARY = 'do-not-leak'\n", encoding="utf-8")
+    canary_file = tmp_path / "canary.py"
+    canary_file.write_text("CANARY = 'do-not-leak'\n", encoding="utf-8")
 
     monkeypatch.delenv("AGENTIC_FILE_BASE_DIR", raising=False)
     get_settings.cache_clear()
 
-    res = parse_code(str(secret))
+    res = parse_code(str(canary_file))
     assert res["source"] == ""
     assert "AGENTIC_FILE_BASE_DIR" in res["parsed_ast"]["error"]
     assert "do-not-leak" not in str(res)
 
-    lc_res = _tier0_parse_code({"inputs": {"code_file": str(secret)}})
+    lc_res = _tier0_parse_code({"inputs": {"code_file": str(canary_file)}})
     assert _outputs(lc_res)["source"] == ""
     assert "do-not-leak" not in str(lc_res)
 
     ctx = ExecutionContext()
-    await ctx.set("code_file", str(secret))
+    await ctx.set("code_file", str(canary_file))
     native_res = await _parse_code_step(ctx)
     assert native_res["source"] == ""
     assert "do-not-leak" not in str(native_res)
