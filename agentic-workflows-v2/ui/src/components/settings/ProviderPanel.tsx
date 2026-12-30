@@ -1,5 +1,6 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { getProviderSettings, probeProvider, putProviderSettings } from "../../api/client";
 import type {
   ProviderEndpointConfig,
@@ -120,7 +121,11 @@ function draftFor(
 }
 
 /** Turn a draft form into the wire-format provider entry. */
-function draftToConfig(type: ProviderType, draft: DraftProvider): ProviderEndpointConfig {
+function draftToConfig(
+  type: ProviderType,
+  draft: DraftProvider,
+  options: Record<string, unknown> = {},
+): ProviderEndpointConfig {
   return {
     id: draft.id.trim(),
     type,
@@ -129,16 +134,62 @@ function draftToConfig(type: ProviderType, draft: DraftProvider): ProviderEndpoi
     api_key_env: draft.api_key_env.trim() || null,
     default_model: draft.default_model.trim() || null,
     enabled: draft.enabled,
-    options: {},
+    options,
   };
+}
+
+type ProviderSaveAction =
+  | { readonly kind: "add"; readonly providerId: string; readonly label: string }
+  | { readonly kind: "edit"; readonly providerId: string; readonly label: string }
+  | {
+      readonly kind: "toggle";
+      readonly providerId: string;
+      readonly label: string;
+      readonly enabled: boolean;
+    }
+  | { readonly kind: "delete"; readonly providerId: string; readonly label: string };
+
+interface ProviderSaveInput {
+  readonly providers: ProviderEndpointConfig[];
+  readonly action: ProviderSaveAction;
+}
+
+function providerSuccessMessage(action: ProviderSaveAction): string {
+  switch (action.kind) {
+    case "add":
+      return `Added provider ${action.label}.`;
+    case "edit":
+      return `Saved provider ${action.label}.`;
+    case "toggle":
+      return `${action.enabled ? "Enabled" : "Disabled"} provider ${action.label}.`;
+    case "delete":
+      return `Removed provider ${action.label}.`;
+  }
+}
+
+function providerErrorMessage(action: ProviderSaveAction | undefined): string {
+  if (!action) return "Couldn't save provider settings.";
+  switch (action.kind) {
+    case "add":
+      return `Couldn't add provider ${action.label}.`;
+    case "edit":
+      return `Couldn't save provider ${action.label}.`;
+    case "toggle":
+      return `Couldn't ${action.enabled ? "enable" : "disable"} provider ${action.label}.`;
+    case "delete":
+      return `Couldn't remove provider ${action.label}.`;
+  }
 }
 
 export default function ProviderPanel() {
   const queryClient = useQueryClient();
   const [addType, setAddType] = useState<ProviderType | null>(null);
+  const [addDraft, setAddDraft] = useState<DraftProvider | null>(null);
+  const [addValidationError, setAddValidationError] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<DraftProvider | null>(null);
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<DraftProvider | null>(null);
+  const [editValidationError, setEditValidationError] = useState<string | null>(null);
+  const editLabelRef = useRef<HTMLInputElement>(null);
   const [probeResults, setProbeResults] = useState<Record<string, ProviderProbeResponse>>({});
   const [probeErrors, setProbeErrors] = useState<Record<string, string>>({});
   const [probingIds, setProbingIds] = useState<ReadonlySet<string>>(new Set());
@@ -152,18 +203,34 @@ export default function ProviderPanel() {
   // is unreachable, each pointing at a visible reason.
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const listHintId = useId();
-  const formHintId = useId();
+  const addFormHintId = useId();
+  const editFormHintId = useId();
+
+  useEffect(() => {
+    if (editId !== null) {
+      editLabelRef.current?.focus();
+    }
+  }, [editId]);
 
   const saveMutation = useMutation({
-    mutationFn: (providers: ProviderEndpointConfig[]) =>
+    mutationFn: ({ providers }: ProviderSaveInput) =>
       putProviderSettings(providers),
-    onSuccess: (fresh: ProviderSettingsResponse) => {
+    onSuccess: (fresh: ProviderSettingsResponse, variables: ProviderSaveInput) => {
       queryClient.setQueryData(["provider-settings"], fresh);
       void invalidateModelContext(queryClient);
-      setAddType(null);
-      setEditId(null);
-      setDraft(null);
-      setValidationError(null);
+      if (variables.action.kind === "add") {
+        setAddType(null);
+        setAddDraft(null);
+        setAddValidationError(null);
+      } else if (variables.action.kind === "edit") {
+        setEditId(null);
+        setEditDraft(null);
+        setEditValidationError(null);
+      }
+      toast.success(providerSuccessMessage(variables.action));
+    },
+    onError: (err) => {
+      toastFailure(err);
     },
   });
 
@@ -213,16 +280,20 @@ export default function ProviderPanel() {
 
   const openAddForm = (type: ProviderType) => {
     setAddType(type);
+    setAddDraft(draftFor(type, providers));
+    setAddValidationError(null);
     setEditId(null);
-    setDraft(draftFor(type, providers));
-    setValidationError(null);
+    setEditDraft(null);
+    setEditValidationError(null);
     saveMutation.reset();
   };
 
   const openEditForm = (provider: ProviderEndpointConfig) => {
-    setAddType(provider.type);
+    setAddType(null);
+    setAddDraft(null);
+    setAddValidationError(null);
     setEditId(provider.id);
-    setDraft({
+    setEditDraft({
       id: provider.id,
       label: provider.label,
       base_url: provider.base_url ?? "",
@@ -230,46 +301,120 @@ export default function ProviderPanel() {
       default_model: provider.default_model ?? "",
       enabled: provider.enabled,
     });
-    setValidationError(null);
+    setEditValidationError(null);
+    setPendingDeleteId(null);
     saveMutation.reset();
   };
 
-  const updateDraft = (patch: Partial<DraftProvider>) => {
-    setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
+  const cancelAddForm = () => {
+    setAddType(null);
+    setAddDraft(null);
+    setAddValidationError(null);
+    saveMutation.reset();
   };
 
-  const submitDraft = () => {
-    if (!addType || !draft) return;
-    const id = draft.id.trim();
+  const cancelEditForm = () => {
+    setEditId(null);
+    setEditDraft(null);
+    setEditValidationError(null);
+    saveMutation.reset();
+  };
+
+  const updateAddDraft = (patch: Partial<DraftProvider>) => {
+    setAddDraft((prev) => (prev ? { ...prev, ...patch } : prev));
+  };
+
+  const updateEditDraft = (patch: Partial<DraftProvider>) => {
+    setEditDraft((prev) => (prev ? { ...prev, ...patch } : prev));
+  };
+
+  const submitAddDraft = () => {
+    if (!addType || !addDraft) return;
+    const id = addDraft.id.trim();
     if (!ID_PATTERN.test(id)) {
-      setValidationError(
+      setAddValidationError(
         "id must be a lowercase slug: letters/digits first, then a-z, 0-9, - or _",
       );
       return;
     }
-    if (providers.some((p) => p.id === id && p.id !== editId)) {
-      setValidationError(`a provider with id "${id}" already exists`);
+    if (providers.some((p) => p.id === id)) {
+      setAddValidationError(`a provider with id "${id}" already exists`);
       return;
     }
-    setValidationError(null);
-    const config = draftToConfig(addType, draft);
-    saveMutation.mutate(
-      editId
-        ? providers.map((provider) => (provider.id === editId ? config : provider))
-        : [...providers, config],
-    );
+    setAddValidationError(null);
+    const config = draftToConfig(addType, addDraft);
+    saveMutation.mutate({
+      providers: [...providers, config],
+      action: { kind: "add", providerId: config.id, label: config.label },
+    });
   };
 
-  const toggleEnabled = (id: string) => {
-    saveMutation.mutate(
-      providers.map((p) => (p.id === id ? { ...p, enabled: !p.enabled } : p)),
-    );
+  const submitEditDraft = (provider: ProviderEndpointConfig) => {
+    if (!editDraft || editId !== provider.id) return;
+    const id = editDraft.id.trim();
+    if (!ID_PATTERN.test(id)) {
+      setEditValidationError(
+        "id must be a lowercase slug: letters/digits first, then a-z, 0-9, - or _",
+      );
+      return;
+    }
+    setEditValidationError(null);
+    const config = draftToConfig(provider.type, editDraft, provider.options);
+    saveMutation.mutate({
+      providers: providers.map((p) => (p.id === provider.id ? config : p)),
+      action: { kind: "edit", providerId: config.id, label: config.label },
+    });
   };
 
-  const deleteProvider = (id: string) => {
-    saveMutation.mutate(providers.filter((p) => p.id !== id));
+  const toggleEnabled = (provider: ProviderEndpointConfig) => {
+    const nextEnabled = !provider.enabled;
+    saveMutation.mutate({
+      providers: providers.map((p) =>
+        p.id === provider.id ? { ...p, enabled: nextEnabled } : p,
+      ),
+      action: {
+        kind: "toggle",
+        providerId: provider.id,
+        label: provider.label,
+        enabled: nextEnabled,
+      },
+    });
+  };
+
+  const deleteProvider = (provider: ProviderEndpointConfig) => {
+    saveMutation.mutate({
+      providers: providers.filter((p) => p.id !== provider.id),
+      action: {
+        kind: "delete",
+        providerId: provider.id,
+        label: provider.label,
+      },
+    });
     setPendingDeleteId(null);
   };
+
+  const retrySave = () => {
+    if (saveMutation.variables) {
+      saveMutation.mutate(saveMutation.variables);
+    }
+  };
+
+  const failedSaveAction = saveMutation.isError
+    ? saveMutation.variables?.action
+    : undefined;
+  const showAddSaveError =
+    saveMutation.isError &&
+    failedSaveAction?.kind === "add" &&
+    addType !== null &&
+    addDraft !== null;
+  const activeEditErrorId =
+    saveMutation.isError &&
+    failedSaveAction?.kind === "edit" &&
+    editId === failedSaveAction.providerId
+      ? failedSaveAction.providerId
+      : null;
+  const showGridSaveError =
+    saveMutation.isError && !showAddSaveError && activeEditErrorId === null;
 
   return (
     <section aria-label="provider endpoints">
@@ -301,9 +446,18 @@ export default function ProviderPanel() {
         </p>
       )}
 
+      {showGridSaveError && (
+        <InlineError
+          message={providerErrorMessage(failedSaveAction)}
+          error={saveMutation.error}
+          onRetry={retrySave}
+          className="mb-3"
+        />
+      )}
+
       {/* ─── configured provider cards ─── */}
       {!isLoading && !error && (
-        <div className="grid gap-3.5 md:grid-cols-2">
+        <div className="grid items-start gap-3.5 md:grid-cols-2">
           {providers.length === 0 && (
             <div className={`${CARD_CLASS} p-4 text-sm text-el-muted md:col-span-2`}>
               no provider endpoints configured — add one below
@@ -311,6 +465,142 @@ export default function ProviderPanel() {
           )}
           {providers.map((p) => {
             const isProbingThis = probingIds.has(p.id);
+            const isEditingThis = editId === p.id && editDraft !== null;
+
+            if (isEditingThis) {
+              const labelFieldId = `edit-provider-${p.id}-label`;
+              const baseUrlFieldId = `edit-provider-${p.id}-base-url`;
+              const keyEnvFieldId = `edit-provider-${p.id}-key-env`;
+              const defaultModelFieldId = `edit-provider-${p.id}-default-model`;
+
+              return (
+                <div key={p.id} className={`${CARD_CLASS} px-4 py-3.5`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-el-divider pb-3">
+                    <span className="font-display text-[13px] font-semibold text-el-ink">
+                      Edit {p.label}
+                    </span>
+                    <BPill tone="info">{p.type}</BPill>
+                  </div>
+                  <form
+                    className="mt-3 space-y-3"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      submitEditDraft(p);
+                    }}
+                  >
+                    <div>
+                      <label htmlFor={labelFieldId} className={FIELD_LABEL_CLASS}>
+                        label
+                      </label>
+                      <input
+                        ref={editLabelRef}
+                        id={labelFieldId}
+                        value={editDraft.label}
+                        onChange={(e) => updateEditDraft({ label: e.target.value })}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={baseUrlFieldId} className={FIELD_LABEL_CLASS}>
+                        base url
+                      </label>
+                      <input
+                        id={baseUrlFieldId}
+                        value={editDraft.base_url}
+                        onChange={(e) => updateEditDraft({ base_url: e.target.value })}
+                        placeholder="(provider default)"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={keyEnvFieldId} className={FIELD_LABEL_CLASS}>
+                        api key env var
+                      </label>
+                      <input
+                        id={keyEnvFieldId}
+                        value={editDraft.api_key_env}
+                        onChange={(e) => updateEditDraft({ api_key_env: e.target.value })}
+                        placeholder="OLLAMA_API_KEY (env var name, not the key)"
+                        className={INPUT_CLASS}
+                      />
+                      <p className="mt-1 text-xs text-el-muted">
+                        name of the environment variable — the key itself is never
+                        stored
+                      </p>
+                      {editDraft.api_key_env.trim() !== "" &&
+                        !ENV_NAME_PATTERN.test(editDraft.api_key_env.trim()) && (
+                          <p role="alert" className="mt-1 text-xs text-el-warning">
+                            {KEY_WARNING_TEXT}
+                          </p>
+                        )}
+                    </div>
+                    <div>
+                      <label htmlFor={defaultModelFieldId} className={FIELD_LABEL_CLASS}>
+                        default model
+                      </label>
+                      <input
+                        id={defaultModelFieldId}
+                        value={editDraft.default_model}
+                        onChange={(e) => updateEditDraft({ default_model: e.target.value })}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="flex min-h-9 cursor-pointer items-center gap-2 font-mono text-xs text-el-secondary">
+                        <input
+                          type="checkbox"
+                          checked={editDraft.enabled}
+                          onChange={(e) => updateEditDraft({ enabled: e.target.checked })}
+                          className="size-4 accent-el-action focus-ring"
+                        />
+                        enabled
+                      </label>
+                    </div>
+
+                    {editValidationError && (
+                      <div role="alert" className="text-sm text-el-danger">
+                        {editValidationError}
+                      </div>
+                    )}
+
+                    {activeEditErrorId === p.id && (
+                      <InlineError
+                        message={providerErrorMessage(failedSaveAction)}
+                        error={saveMutation.error}
+                        onRetry={retrySave}
+                      />
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 border-t border-el-divider pt-3">
+                      <Button
+                        type="submit"
+                        size="sm"
+                        aria-describedby={apiDown ? editFormHintId : undefined}
+                        disabled={saveMutation.isPending || apiDown}
+                        className="font-mono"
+                      >
+                        {saveMutation.isPending ? "saving…" : "save changes"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={cancelEditForm}
+                        className="font-mono font-normal text-el-secondary"
+                      >
+                        cancel
+                      </Button>
+                      {apiDown && (
+                        <p id={editFormHintId} className="text-micro text-el-muted">
+                          Saving is unavailable: {apiDownReason}
+                        </p>
+                      )}
+                    </div>
+                  </form>
+                </div>
+              );
+            }
+
             return (
             <div key={p.id} className={`${CARD_CLASS} px-4 py-3.5`}>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -353,7 +643,7 @@ export default function ProviderPanel() {
                     aria-label={`Toggle provider ${p.id}`}
                     aria-describedby={apiDown ? listHintId : undefined}
                     disabled={saveMutation.isPending || apiDown}
-                    onClick={() => toggleEnabled(p.id)}
+                    onClick={() => toggleEnabled(p)}
                     className={`${CARD_ACTION_CLASS} ${
                       p.enabled
                         ? "border-el-success/40 text-el-success"
@@ -454,7 +744,7 @@ export default function ProviderPanel() {
                     size="xs"
                     aria-describedby={apiDown ? listHintId : undefined}
                     disabled={saveMutation.isPending || apiDown}
-                    onClick={() => deleteProvider(p.id)}
+                    onClick={() => deleteProvider(p)}
                   >
                     Remove provider
                   </Button>
@@ -490,62 +780,61 @@ export default function ProviderPanel() {
           ))}
         </div>
 
-        {addType && draft && (
+        {addType && addDraft && (
           <form
             className={`${CARD_CLASS} mt-3 px-4 py-3.5`}
             onSubmit={(event) => {
               event.preventDefault();
-              submitDraft();
+              submitAddDraft();
             }}
           >
             <div className="mb-3 text-xs font-medium text-el-secondary">
-              {editId ? "EDIT" : "NEW"} {TYPE_PRESETS[addType].label} ENDPOINT
+              NEW {TYPE_PRESETS[addType].label} ENDPOINT
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <label htmlFor="provider-id" className={FIELD_LABEL_CLASS}>
+                <label htmlFor="add-provider-id" className={FIELD_LABEL_CLASS}>
                   id (slug)
                 </label>
                 <input
-                  id="provider-id"
-                  value={draft.id}
-                  onChange={(e) => updateDraft({ id: e.target.value })}
+                  id="add-provider-id"
+                  value={addDraft.id}
+                  onChange={(e) => updateAddDraft({ id: e.target.value })}
                   required
-                  disabled={editId !== null}
                   className={INPUT_CLASS}
                 />
               </div>
               <div>
-                <label htmlFor="provider-label" className={FIELD_LABEL_CLASS}>
+                <label htmlFor="add-provider-label" className={FIELD_LABEL_CLASS}>
                   label
                 </label>
                 <input
-                  id="provider-label"
-                  value={draft.label}
-                  onChange={(e) => updateDraft({ label: e.target.value })}
+                  id="add-provider-label"
+                  value={addDraft.label}
+                  onChange={(e) => updateAddDraft({ label: e.target.value })}
                   className={INPUT_CLASS}
                 />
               </div>
               <div>
-                <label htmlFor="provider-base-url" className={FIELD_LABEL_CLASS}>
+                <label htmlFor="add-provider-base-url" className={FIELD_LABEL_CLASS}>
                   base url
                 </label>
                 <input
-                  id="provider-base-url"
-                  value={draft.base_url}
-                  onChange={(e) => updateDraft({ base_url: e.target.value })}
+                  id="add-provider-base-url"
+                  value={addDraft.base_url}
+                  onChange={(e) => updateAddDraft({ base_url: e.target.value })}
                   placeholder="(provider default)"
                   className={INPUT_CLASS}
                 />
               </div>
               <div>
-                <label htmlFor="provider-key-env" className={FIELD_LABEL_CLASS}>
+                <label htmlFor="add-provider-key-env" className={FIELD_LABEL_CLASS}>
                   api key env var
                 </label>
                 <input
-                  id="provider-key-env"
-                  value={draft.api_key_env}
-                  onChange={(e) => updateDraft({ api_key_env: e.target.value })}
+                  id="add-provider-key-env"
+                  value={addDraft.api_key_env}
+                  onChange={(e) => updateAddDraft({ api_key_env: e.target.value })}
                   placeholder="OLLAMA_API_KEY (env var name, not the key)"
                   className={INPUT_CLASS}
                 />
@@ -553,8 +842,8 @@ export default function ProviderPanel() {
                   name of the environment variable — the key itself is never
                   stored
                 </p>
-                {draft.api_key_env.trim() !== "" &&
-                  !ENV_NAME_PATTERN.test(draft.api_key_env.trim()) && (
+                {addDraft.api_key_env.trim() !== "" &&
+                  !ENV_NAME_PATTERN.test(addDraft.api_key_env.trim()) && (
                     <p
                       role="alert"
                       className="mt-1 text-xs text-el-warning"
@@ -564,13 +853,13 @@ export default function ProviderPanel() {
                   )}
               </div>
               <div>
-                <label htmlFor="provider-default-model" className={FIELD_LABEL_CLASS}>
+                <label htmlFor="add-provider-default-model" className={FIELD_LABEL_CLASS}>
                   default model
                 </label>
                 <input
-                  id="provider-default-model"
-                  value={draft.default_model}
-                  onChange={(e) => updateDraft({ default_model: e.target.value })}
+                  id="add-provider-default-model"
+                  value={addDraft.default_model}
+                  onChange={(e) => updateAddDraft({ default_model: e.target.value })}
                   className={INPUT_CLASS}
                 />
               </div>
@@ -578,8 +867,8 @@ export default function ProviderPanel() {
                 <label className="flex min-h-9 cursor-pointer items-center gap-2 font-mono text-xs text-el-secondary">
                   <input
                     type="checkbox"
-                    checked={draft.enabled}
-                    onChange={(e) => updateDraft({ enabled: e.target.checked })}
+                    checked={addDraft.enabled}
+                    onChange={(e) => updateAddDraft({ enabled: e.target.checked })}
                     className="size-4 accent-el-action focus-ring"
                   />
                   enabled
@@ -587,43 +876,42 @@ export default function ProviderPanel() {
               </div>
             </div>
 
-            {validationError && (
+            {addValidationError && (
               <div role="alert" className="mt-3 text-sm text-el-danger">
-                {validationError}
+                {addValidationError}
               </div>
+            )}
+
+            {showAddSaveError && (
+              <InlineError
+                message={providerErrorMessage(failedSaveAction)}
+                error={saveMutation.error}
+                onRetry={retrySave}
+                className="mt-3"
+              />
             )}
 
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <Button
                 type="submit"
                 size="sm"
-                aria-describedby={apiDown ? formHintId : undefined}
+                aria-describedby={apiDown ? addFormHintId : undefined}
                 disabled={saveMutation.isPending || apiDown}
                 className="font-mono"
               >
-                {saveMutation.isPending
-                  ? "saving…"
-                  : editId
-                    ? "save changes"
-                    : "save provider"}
+                {saveMutation.isPending ? "saving…" : "save provider"}
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  setAddType(null);
-                  setEditId(null);
-                  setDraft(null);
-                  setValidationError(null);
-                  saveMutation.reset();
-                }}
+                onClick={cancelAddForm}
                 className="font-mono font-normal text-el-secondary"
               >
                 cancel
               </Button>
               {apiDown && (
-                <p id={formHintId} className="text-micro text-el-muted">
+                <p id={addFormHintId} className="text-micro text-el-muted">
                   Saving is unavailable: {apiDownReason}
                 </p>
               )}
@@ -631,12 +919,6 @@ export default function ProviderPanel() {
           </form>
         )}
       </div>
-
-      {saveMutation.isError && (
-        <div role="alert" className="mt-3 text-sm text-el-danger">
-          save failed: {apiErrorText(saveMutation.error)}
-        </div>
-      )}
 
       {/* ─── env-configured strip ─── */}
       {data && data.env_configured_providers.length > 0 && (

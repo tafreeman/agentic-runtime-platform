@@ -8,7 +8,8 @@ import {
   loadVerifications,
   type ModelVerification,
 } from "../../lib/modelVerification";
-import { apiErrorText } from "../common/apiErrorText";
+import InlineError from "../states/InlineError";
+import { Button } from "../ui/button";
 import ProbeFilterToolbar from "./probe-list/ProbeFilterToolbar";
 import ProviderAccordionRow from "./probe-list/ProviderAccordionRow";
 import ProviderCardGrid from "./probe-list/ProviderCardGrid";
@@ -25,6 +26,8 @@ interface ProviderProbeListProps {
   probe: ModelProbeResponse | undefined;
   probing: boolean;
   probeError: Error | null;
+  /** Retry a failed catalog probe (e.g. invalidateModelContext). */
+  onRetryProbe?: () => void;
   /** Deep-link a model into the playground (/playground?model=…). */
   onOpenInPlayground: (modelId: string) => void;
 }
@@ -33,6 +36,7 @@ export default function ProviderProbeList({
   probe,
   probing,
   probeError,
+  onRetryProbe,
   onOpenInPlayground,
 }: Readonly<ProviderProbeListProps>) {
   const queryClient = useQueryClient();
@@ -64,6 +68,7 @@ export default function ProviderProbeList({
     hasPriceLabels,
     priceFilterActive,
     toggleFreeOnly,
+    clearFilters,
     filteredCount,
     allProviderGroups,
     providerGroups,
@@ -127,21 +132,25 @@ export default function ProviderProbeList({
         </p>
       )}
       {probeError && !probeErrorInfo?.unreachable && (
-        <div
-          role="alert"
-          className="mb-3 rounded-lg border border-el-danger/40 bg-el-danger-soft p-4 text-sm text-el-danger"
-        >
-          probe failed: {apiErrorText(probeError)}
-        </div>
+        <InlineError
+          message="Couldn't probe provider models."
+          error={probeError}
+          onRetry={onRetryProbe}
+          className="mb-3"
+        />
       )}
 
       {loadMutation.error && (
-        <div
-          role="alert"
-          className="mb-3 rounded-lg border border-el-danger/40 bg-el-danger-soft p-4 text-sm text-el-danger"
-        >
-          LM Studio load failed: {apiErrorText(loadMutation.error)}
-        </div>
+        <InlineError
+          message="Couldn't load LM Studio model."
+          error={loadMutation.error}
+          onRetry={
+            loadMutation.variables
+              ? () => beginLmStudioLoad(loadMutation.variables!)
+              : undefined
+          }
+          className="mb-3"
+        />
       )}
 
       {probe && apiDown && (
@@ -185,12 +194,23 @@ export default function ProviderProbeList({
           </div>
         )}
         {showEmptyFiltered && (
-          <div className="p-6 font-mono text-xs text-el-muted">
-            {searchActive ? (
-              <>no models match &ldquo;{search.trim()}&rdquo;</>
-            ) : (
-              "no free or local models in this catalog"
-            )}
+          <div className="flex flex-wrap items-center justify-between gap-3 p-6 font-mono text-xs text-el-muted">
+            <span>
+              {searchActive ? (
+                <>no models match &ldquo;{search.trim()}&rdquo;</>
+              ) : (
+                "no free or local models in this catalog"
+              )}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={clearFilters}
+              className="font-sans text-xs font-medium text-el-secondary"
+            >
+              Clear filters
+            </Button>
           </div>
         )}
         {providerGroups.map((provider, index) => (

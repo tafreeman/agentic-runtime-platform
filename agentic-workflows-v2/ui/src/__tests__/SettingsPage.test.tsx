@@ -581,4 +581,195 @@ describe("SettingsPage", () => {
     );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("edits a provider inline inside its card, focuses label, keeps ADD PROVIDER presets unselected, and emits a success toast", async () => {
+    const updatedProvider = makeProvider({
+      label: "Anthropic Primary",
+      default_model: "claude-opus-4-6",
+    });
+    mockPutProviderSettings.mockResolvedValue(
+      makeProviderResponse({ providers: [updatedProvider] }),
+    );
+    renderPage();
+
+    const editButton = await screen.findByRole("button", {
+      name: "Edit provider anthropic-main",
+    });
+    const card = editButton.closest(".rounded-lg") as HTMLElement;
+
+    fireEvent.click(editButton);
+
+    // Inline form renders inside the card and focuses the label input.
+    const labelInput = within(card).getByLabelText(/^label$/i);
+    expect(labelInput).toHaveFocus();
+    expect(within(card).getByText("Edit Anthropic")).toBeInTheDocument();
+    expect(within(card).queryByText("$ANTHROPIC_API_KEY")).not.toBeInTheDocument();
+
+    // All ADD PROVIDER preset buttons remain unpressed.
+    for (const preset of [
+      "Add OpenAI provider",
+      "Add Anthropic provider",
+      "Add GitHub Models provider",
+      "Add Ollama provider",
+      "Add Foundry Local provider",
+      "Add Custom endpoint provider",
+    ]) {
+      expect(screen.getByRole("button", { name: preset })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+    }
+
+    fireEvent.change(labelInput, { target: { value: "Anthropic Primary" } });
+    fireEvent.change(within(card).getByLabelText(/default model/i), {
+      target: { value: "claude-opus-4-6" },
+    });
+    fireEvent.click(within(card).getByRole("button", { name: "save changes" }));
+
+    await waitFor(() => expect(mockPutProviderSettings).toHaveBeenCalledTimes(1));
+    expect(mockPutProviderSettings).toHaveBeenCalledWith([updatedProvider]);
+    await waitFor(() => {
+      expect(toastSpy.success).toHaveBeenCalledWith(
+        "Saved provider Anthropic Primary.",
+      );
+    });
+    expect(screen.queryByRole("button", { name: "save changes" })).not.toBeInTheDocument();
+  });
+
+  it("switches cleanly between inline edit and add-provider forms", async () => {
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit provider anthropic-main" }),
+    );
+    expect(screen.getByRole("button", { name: "save changes" })).toBeInTheDocument();
+
+    // Clicking an ADD PROVIDER preset closes the inline edit form.
+    const ollamaPreset = screen.getByRole("button", { name: "Add Ollama provider" });
+    fireEvent.click(ollamaPreset);
+    expect(ollamaPreset).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "save changes" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "save provider" })).toBeInTheDocument();
+
+    // Clicking edit on a card closes the add form and resets preset aria-pressed.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit provider anthropic-main" }),
+    );
+    expect(ollamaPreset).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: "save provider" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "save changes" })).toBeInTheDocument();
+  });
+
+  it("emits success toasts on toggle and delete", async () => {
+    mockPutProviderSettings
+      .mockResolvedValueOnce(
+        makeProviderResponse({ providers: [makeProvider({ enabled: false })] }),
+      )
+      .mockResolvedValueOnce(makeProviderResponse({ providers: [] }));
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole("switch", { name: "Toggle provider anthropic-main" }),
+    );
+    await waitFor(() => {
+      expect(toastSpy.success).toHaveBeenCalledWith("Disabled provider Anthropic.");
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete provider anthropic-main" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove provider" }));
+    await waitFor(() => {
+      expect(toastSpy.success).toHaveBeenCalledWith("Removed provider Anthropic.");
+    });
+  });
+
+  it("renders InlineError inside the active card on edit failure and retries the exact payload", async () => {
+    const updatedProvider = makeProvider({ default_model: "claude-opus-4-6" });
+    mockPutProviderSettings
+      .mockRejectedValueOnce(new Error('API 500: {"detail":"disk full"}'))
+      .mockResolvedValueOnce(makeProviderResponse({ providers: [updatedProvider] }));
+    renderPage();
+
+    const editButton = await screen.findByRole("button", {
+      name: "Edit provider anthropic-main",
+    });
+    const card = editButton.closest(".rounded-lg") as HTMLElement;
+    fireEvent.click(editButton);
+
+    fireEvent.change(within(card).getByLabelText(/default model/i), {
+      target: { value: "claude-opus-4-6" },
+    });
+    fireEvent.click(within(card).getByRole("button", { name: "save changes" }));
+
+    const alert = await within(card).findByRole("alert");
+    expect(alert).toHaveTextContent(/Couldn't save provider Anthropic\./);
+    expect(alert).toHaveTextContent(/disk full/);
+    expect(toastSpy.error).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => expect(mockPutProviderSettings).toHaveBeenCalledTimes(2));
+    expect(mockPutProviderSettings).toHaveBeenNthCalledWith(1, [updatedProvider]);
+    expect(mockPutProviderSettings).toHaveBeenNthCalledWith(2, [updatedProvider]);
+    await waitFor(() => {
+      expect(toastSpy.success).toHaveBeenCalledWith("Saved provider Anthropic.");
+    });
+  });
+
+  it("renders InlineError above the provider grid on toggle failure and retries", async () => {
+    mockPutProviderSettings
+      .mockRejectedValueOnce(new Error('API 500: {"detail":"write timeout"}'))
+      .mockResolvedValueOnce(
+        makeProviderResponse({ providers: [makeProvider({ enabled: false })] }),
+      );
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole("switch", { name: "Toggle provider anthropic-main" }),
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Couldn't disable provider Anthropic\./);
+    expect(alert).toHaveTextContent(/write timeout/);
+    expect(toastSpy.error).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => expect(mockPutProviderSettings).toHaveBeenCalledTimes(2));
+    expect(mockPutProviderSettings).toHaveBeenNthCalledWith(2, [
+      makeProvider({ enabled: false }),
+    ]);
+    await waitFor(() => {
+      expect(toastSpy.success).toHaveBeenCalledWith("Disabled provider Anthropic.");
+    });
+  });
+
+  it("renders InlineError with Retry for non-unreachable probe failures and invalidates model context", async () => {
+    mockProbeModels
+      .mockRejectedValueOnce(new Error('API 503: {"detail":"Request timed out"}'))
+      .mockResolvedValueOnce(makeProbe());
+    const { queryClient } = renderPage();
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Couldn't probe provider models\./);
+    expect(alert).toHaveTextContent(/Request timed out/);
+
+    invalidateSpy.mockClear();
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      for (const queryKey of [
+        ["model-probe"],
+        ["tier-settings"],
+        ["model-packs"],
+        ["provider-settings"],
+        ["hardware-override"],
+        ["model-recommendations"],
+      ]) {
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
+      }
+    });
+    expect(await screen.findByTestId("probe-mode")).toHaveTextContent("LLM mode");
+  });
 });
