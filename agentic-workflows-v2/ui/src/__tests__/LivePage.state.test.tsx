@@ -206,6 +206,44 @@ describe("LivePage state characterization", () => {
     expect(screen.getByTestId("workflow-status")).toHaveTextContent("Failed");
   });
 
+  it("settles orphaned running steps and marks DAG terminal when persisted record is cancelled", () => {
+    mockUseRuns.mockReturnValue({
+      data: [{ run_id: RUN_ID, filename: "f.json", status: "cancelled" }],
+      isLoading: false,
+      refetch: vi.fn(),
+    });
+    mockUseWorkflowStream.mockReturnValue(
+      stream({
+        workflowStatus: "running",
+        stepStates: new Map([
+          ["write", { status: "success" }],
+          ["review_code", { status: "running", needsApproval: true }],
+        ]),
+      })
+    );
+
+    const { container } = renderPage();
+
+    expect(screen.getByTestId("workflow-status")).toHaveTextContent("Cancelled");
+    // Only the completed step counts toward finished progress; cancelled does not.
+    expect(screen.getByText("1/3 steps")).toBeInTheDocument();
+
+    const props = dagProps.at(-1)!;
+    expect(props.workflowTerminal).toBe(true);
+    const passedStates = props.stepStates as Map<
+      string,
+      { status: string; needsApproval?: boolean }
+    >;
+    expect(passedStates.get("write")?.status).toBe("success");
+    expect(passedStates.get("review_code")?.status).toBe("cancelled");
+    expect(passedStates.get("review_code")?.needsApproval).toBe(false);
+
+    // ActiveStepCard must not render a pulsing cursor once settled.
+    expect(
+      container.querySelector('[data-testid="active-step-output"] .animate-pulse')
+    ).toBeNull();
+  });
+
   it("shows the loading skeleton and waiting copy for the DAG pane", () => {
     mockUseWorkflowStream.mockReturnValue(stream());
     mockUseWorkflowDAG.mockReturnValue({ data: undefined, isLoading: true });

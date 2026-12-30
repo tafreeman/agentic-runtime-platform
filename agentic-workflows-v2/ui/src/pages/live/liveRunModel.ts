@@ -46,6 +46,28 @@ export function isActiveStatus(status: StreamStatus): boolean {
 }
 
 /**
+ * Defensively settle any in-flight `running` steps to `cancelled` and clear
+ * `needsApproval` flags once a workflow reaches `cancelled`.
+ */
+export function reconcileCancelledStepStates(
+  prev: Map<string, StepState>,
+): Map<string, StepState> {
+  let changed = false;
+  const next = new Map(prev);
+  for (const [stepName, state] of next) {
+    if (state.status === "running" || state.needsApproval) {
+      next.set(stepName, {
+        ...state,
+        status: state.status === "running" ? "cancelled" : state.status,
+        needsApproval: false,
+      });
+      changed = true;
+    }
+  }
+  return changed ? next : prev;
+}
+
+/**
  * Traversal count per `source->target` edge: an edge counts each time its
  * target starts after its source already finished successfully.
  */

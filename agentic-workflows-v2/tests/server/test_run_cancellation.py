@@ -658,6 +658,164 @@ async def test_native_dag_cooperative_cancellation_persists_partial_and_skips_ev
     assert steps_by_name["step3"]["status"] == "skipped"
 
 
+@pytest.mark.asyncio
+async def test_langchain_stream_cancellation_broadcasts_step_end_despite_observer_filters(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    """Per-step observer filters must not suppress terminal cancellation step_end broadcasts."""
+    step2_entered = asyncio.Event()
+    events: list[dict[str, Any]] = []
+
+    class _CancellingLCRunner:
+        async def astream(self, *_args: Any, **_kwargs: Any):
+            yield {"step1": {"steps": {"step1": {"status": "success"}}}}
+            yield {"step2": {"steps": {"step2": {"status": "running"}}}}
+            step2_entered.set()
+            await asyncio.Event().wait()
+
+        def resolve_outputs(self, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+            return {}
+
+        def extract_metadata(self, *_args: Any, **_kwargs: Any) -> tuple[dict, dict]:
+            return {}, {}
+
+    async def capture_broadcast(_run_id: str, event: dict[str, Any]) -> None:
+        events.append(event)
+
+    wf_config = SimpleNamespace(
+        name="observer_filtered_wf",
+        steps=[
+            SimpleNamespace(name="step1", observers=["scoring"]),
+            SimpleNamespace(name="step2", observers=["scoring"]),
+            SimpleNamespace(name="step3", observers=[]),
+        ],
+    )
+
+    test_logger = RunLogger(runs_dir=tmp_path / "runs")
+    monkeypatch.setattr(execution, "_get_lc_runner", lambda: _CancellingLCRunner())
+    monkeypatch.setattr(execution, "run_logger", test_logger)
+    monkeypatch.setattr(execution, "load_workflow_config", lambda _name: wf_config)
+    monkeypatch.setattr(execution.websocket.manager, "broadcast", capture_broadcast)
+
+    task = run_registry.submit(
+        "obs-cancel-run",
+        "tenant-a",
+        execution._run_and_evaluate(
+            "observer_filtered_wf",
+            "obs-cancel-run",
+            {},
+            wf_config,
+            None,
+            None,
+            None,
+            adapter_name="langchain",
+            tenant_id="tenant-a",
+        ),
+    )
+
+    await asyncio.wait_for(step2_entered.wait(), timeout=2.0)
+    assert run_registry.cancel("obs-cancel-run", "tenant-a") == "accepted"
+    await asyncio.wait_for(task, timeout=2.0)
+
+    wf_end_idx = next(
+        i for i, e in enumerate(events) if e.get("type") == "workflow_end"
+    )
+    assert events[wf_end_idx]["status"] == "cancelled"
+
+    step_ends_before_wf_end = [
+        e for e in events[:wf_end_idx] if e.get("type") == "step_end"
+    ]
+    statuses_by_step = {e["step"]: e["status"] for e in step_ends_before_wf_end}
+    assert statuses_by_step["step2"] == "cancelled"
+    assert statuses_by_step["step3"] == "skipped"
+
+
+@pytest.mark.asyncio
+async def test_execute_run_reconciles_non_terminal_and_missing_steps_before_workflow_end_cancelled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """_execute_run reconciles active/unstarted steps and emits step_end before workflow_end(cancelled)."""
+    events: list[dict[str, Any]] = []
+    now = datetime.now(UTC)
+
+    partial_cancelled = WorkflowResult(
+        workflow_id="reconcile-run",
+        workflow_name="four_step_wf",
+        steps=[
+            StepResult(
+                step_name="step1",
+                status=StepStatus.SUCCESS,
+                start_time=now,
+                end_time=now,
+            ),
+            StepResult(
+                step_name="step2",
+                status=StepStatus.RUNNING,
+                start_time=now,
+            ),
+            StepResult(
+                step_name="step3",
+                status=StepStatus.PENDING,
+            ),
+        ],
+        overall_status=StepStatus.CANCELLED,
+        start_time=now,
+        end_time=now,
+        metadata={"cancelled": True},
+    )
+
+    wf_config = SimpleNamespace(
+        name="four_step_wf",
+        steps=[
+            SimpleNamespace(name="step1"),
+            SimpleNamespace(name="step2"),
+            SimpleNamespace(name="step3"),
+            SimpleNamespace(name="step4"),
+        ],
+    )
+
+    async def fake_stream_and_run(*_args: Any, **_kwargs: Any) -> WorkflowResult:
+        return partial_cancelled
+
+    async def capture_broadcast(_run_id: str, event: dict[str, Any]) -> None:
+        events.append(event)
+
+    monkeypatch.setattr(execution, "_stream_and_run", fake_stream_and_run)
+    monkeypatch.setattr(execution, "load_workflow_config", lambda _name: wf_config)
+    monkeypatch.setattr(execution.websocket.manager, "broadcast", capture_broadcast)
+
+    result, degraded = await execution._execute_run(
+        "four_step_wf",
+        "reconcile-run",
+        {},
+        None,
+        "langchain",
+        "tenant-a",
+        None,
+        None,
+    )
+
+    assert degraded == []
+    by_name = {s.step_name: s for s in result.steps}
+    assert by_name["step1"].status == StepStatus.SUCCESS
+    assert by_name["step2"].status == StepStatus.CANCELLED
+    assert by_name["step3"].status == StepStatus.SKIPPED
+    assert by_name["step4"].status == StepStatus.SKIPPED
+
+    wf_end_idx = next(
+        i for i, e in enumerate(events) if e.get("type") == "workflow_end"
+    )
+    assert events[wf_end_idx]["status"] == "cancelled"
+
+    step_ends = [e for e in events[:wf_end_idx] if e.get("type") == "step_end"]
+    assert [(e["step"], e["status"]) for e in step_ends] == [
+        ("step2", "cancelled"),
+        ("step3", "skipped"),
+        ("step4", "skipped"),
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Lifespan shutdown draining test
 # ---------------------------------------------------------------------------

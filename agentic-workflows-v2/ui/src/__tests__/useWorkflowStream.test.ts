@@ -192,6 +192,68 @@ describe("useWorkflowStream", () => {
     expect(result.current.workflowStatus).toBe("cancelled");
   });
 
+  it("reconciles in-flight running steps to cancelled and clears needsApproval on workflow_end(cancelled)", () => {
+    const { result } = renderHook(() => useWorkflowStream("run-1"));
+
+    act(() => {
+      const ws = MockWebSocket.instances[0]!;
+      ws.simulateMessage({
+        type: "workflow_start",
+        run_id: "run-1",
+        workflow_name: "test",
+        timestamp: "2025-01-01T00:00:00Z",
+      });
+      ws.simulateMessage({
+        type: "step_start",
+        run_id: "run-1",
+        step: "plan",
+        timestamp: "2025-01-01T00:00:01Z",
+      });
+      ws.simulateMessage({
+        type: "step_end",
+        run_id: "run-1",
+        step: "plan",
+        status: "success",
+        duration_ms: 400,
+        timestamp: "2025-01-01T00:00:02Z",
+      });
+      ws.simulateMessage({
+        type: "step_start",
+        run_id: "run-1",
+        step: "review",
+        timestamp: "2025-01-01T00:00:02Z",
+      });
+      ws.simulateMessage({
+        type: "approval_required",
+        run_id: "run-1",
+        approval_id: "apr-1",
+        call_id: "call-1",
+        tool_name: "shell_exec",
+        agent_or_step: "review",
+        timestamp: "2025-01-01T00:00:03Z",
+      });
+    });
+
+    expect(result.current.stepStates.get("review")?.status).toBe("running");
+    expect(result.current.stepStates.get("review")?.needsApproval).toBe(true);
+
+    // Deliver workflow_end(cancelled) directly without a prior step_end for "review".
+    act(() => {
+      MockWebSocket.instances[0]!.simulateMessage({
+        type: "workflow_end",
+        run_id: "run-1",
+        status: "cancelled",
+        timestamp: "2025-01-01T00:00:04Z",
+      });
+    });
+
+    expect(result.current.workflowStatus).toBe("cancelled");
+    expect(result.current.stepStates.get("plan")?.status).toBe("success");
+    expect(result.current.stepStates.get("review")?.status).toBe("cancelled");
+    expect(result.current.stepStates.get("review")?.needsApproval).toBe(false);
+    expect(result.current.pendingApprovals).toEqual([]);
+  });
+
   it("tags a server error event as kind 'server'", () => {
     const { result } = renderHook(() => useWorkflowStream("run-1"));
 
