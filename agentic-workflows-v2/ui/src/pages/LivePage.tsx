@@ -801,7 +801,7 @@ function EvaluationCard({
         <button
           type="button"
           onClick={onOpenScorecard}
-          className={`focus-ring ml-auto inline-flex min-h-9 flex-none items-center self-center bg-transparent px-3 text-xs text-el-ink transition-colors hover:bg-el-hover ${CHIP_CLASS}`}
+          className="focus-ring ml-auto inline-flex min-h-9 flex-none items-center self-center rounded-md border border-el-control-border bg-transparent px-3 text-xs text-el-ink transition-colors hover:bg-el-hover"
         >
           Open scorecard →
         </button>
