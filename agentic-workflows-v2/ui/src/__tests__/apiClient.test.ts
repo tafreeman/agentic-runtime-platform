@@ -233,6 +233,29 @@ describe("API client", () => {
     expect(page.items).toHaveLength(1);
   });
 
+  it("listRunsPage sends include_total=false and returns null totalMatched when omitted", async () => {
+    const headers = new Headers({
+      "X-Next-Cursor": "Y3Vyc29yLTI=",
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      headers,
+      json: () => Promise.resolve([{ filename: "r1.json", run_id: "r1" }]),
+    } as Response);
+
+    const page = await listRunsPage({
+      workflow: "code_review",
+      limit: 50,
+      includeTotal: false,
+    });
+
+    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
+    expect(url).toContain("include_total=false");
+    expect(page.nextCursor).toBe("Y3Vyc29yLTI=");
+    expect(page.totalMatched).toBeNull();
+    expect(page.items).toHaveLength(1);
+  });
+
   it("exportRuns downloads filtered runs and parses truncation header", async () => {
     const headers = new Headers({
       "Content-Disposition": 'attachment; filename="runs-export.csv"',

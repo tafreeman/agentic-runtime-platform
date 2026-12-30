@@ -183,6 +183,7 @@ async def _query_run_summaries_page(
     query: str | None = None,
     since: str | None = None,
     until: str | None = None,
+    include_total: bool = True,
 ) -> RunSummaryPage:
     """Execute a paginated/filtered run summary query on the blocking I/O pool."""
     tenant_logger = _tenant_run_logger(tenant)
@@ -197,6 +198,7 @@ async def _query_run_summaries_page(
             since=since,
             until=until,
             return_page=True,
+            include_total=include_total,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -241,6 +243,7 @@ async def list_runs(
     q: str | None = None,
     since: str | None = None,
     until: str | None = None,
+    include_total: bool = True,
     *,
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> list[dict[str, Any]]:
@@ -254,8 +257,10 @@ async def list_runs(
         query=q,
         since=since,
         until=until,
+        include_total=include_total,
     )
-    response.headers["X-Total-Matched"] = str(page.total_matched)
+    if page.total_matched is not None:
+        response.headers["X-Total-Matched"] = str(page.total_matched)
     if page.next_cursor is not None:
         response.headers["X-Next-Cursor"] = page.next_cursor
 
@@ -310,7 +315,10 @@ async def export_runs(
         since=since,
         until=until,
     )
-    truncated = page.total_matched > _MAX_EXPORT_ROWS
+    total_matched = (
+        page.total_matched if page.total_matched is not None else len(page.items)
+    )
+    truncated = total_matched > _MAX_EXPORT_ROWS
 
     await _audit_data_accessed(
         request,
@@ -319,7 +327,7 @@ async def export_runs(
         metadata={
             "format": export_format,
             "count": len(page.items),
-            "total_matched": page.total_matched,
+            "total_matched": total_matched,
             "truncated": truncated,
             "workflow": workflow,
             "status": status,
@@ -330,7 +338,7 @@ async def export_runs(
     )
 
     headers = {
-        "X-Total-Matched": str(page.total_matched),
+        "X-Total-Matched": str(total_matched),
         "X-Export-Truncated": "true" if truncated else "false",
     }
     if export_format == "csv":

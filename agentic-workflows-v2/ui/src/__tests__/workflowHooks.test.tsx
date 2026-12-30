@@ -150,6 +150,7 @@ describe("workflow hooks", () => {
         workflow: "review_flow",
         status: "cancelled",
         cursor: "cursor-1",
+        includeTotal: false,
       }),
     );
 
@@ -159,6 +160,43 @@ describe("workflow hooks", () => {
       { wrapper },
     );
     expect(datedHook.result.current.livePaused).toBe(true);
+  });
+
+  it("passes includeTotal: false on recurring page-1 polls while preserving last known totalMatched", async () => {
+    clientMocks.listRunsPage
+      .mockResolvedValueOnce({
+        items: [{ filename: "r2.json", run_id: "r2", status: "success" }],
+        nextCursor: "cursor-1",
+        totalMatched: 184,
+      })
+      .mockResolvedValueOnce({
+        items: [{ filename: "r3.json", run_id: "r3", status: "success" }],
+        nextCursor: "cursor-2",
+        totalMatched: null,
+      });
+
+    const wrapper = createWrapper();
+    const hook = renderHook(() => useRuns("review_flow", { live: true }), { wrapper });
+
+    await waitFor(() => expect(hook.result.current.data).toHaveLength(1));
+    expect(hook.result.current.totalMatched).toBe(184);
+    expect(clientMocks.listRunsPage).toHaveBeenNthCalledWith(
+      1,
+      expect.not.objectContaining({ includeTotal: false }),
+    );
+
+    await hook.result.current.refetch();
+
+    await waitFor(() => expect(hook.result.current.data?.[0]?.run_id).toBe("r3"));
+    expect(clientMocks.listRunsPage).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        workflow: "review_flow",
+        includeTotal: false,
+      }),
+    );
+    expect(hook.result.current.totalMatched).toBe(184);
+    expect(hook.result.current.nextCursor).toBe("cursor-2");
   });
 
   it("passes scoped workflow, q, and since options through useRunsSummary", async () => {
