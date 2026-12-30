@@ -36,13 +36,10 @@ import WorkflowEditorValidation from "./workflow-editor/WorkflowEditorValidation
 import StepTestDrawer from "./workflow-editor/StepTestDrawer";
 import { getValidationBadge } from "./workflow-editor/styles";
 import { useEditorStepActions } from "./workflow-editor/useEditorStepActions";
-import type { EditorMode } from "./workflowEditor/editorState";
 import { useWorkflowEditorMutations } from "./workflowEditor/useWorkflowEditorMutations";
 import { useWorkflowEditorState } from "./workflowEditor/useWorkflowEditorState";
 
-type PendingConfirmation =
-  | { kind: "navigate"; to: string }
-  | { kind: "switchMode"; nextMode: EditorMode };
+type PendingNavigation = { to: string };
 
 function useEditorCatalogs() {
   const personasQuery = useQuery({
@@ -134,8 +131,8 @@ export default function WorkflowEditorPage() {
   const [isTestDrawerOpen, setIsTestDrawerOpen] = useState(false);
   const testStepButtonRef = useRef<HTMLButtonElement | null>(null);
   const allowLeaveRef = useRef(false);
-  const [pendingConfirmation, setPendingConfirmation] =
-    useState<PendingConfirmation | null>(null);
+  const [pendingNavigation, setPendingNavigation] =
+    useState<PendingNavigation | null>(null);
 
   useEffect(() => {
     allowLeaveRef.current = false;
@@ -148,6 +145,7 @@ export default function WorkflowEditorPage() {
     draftSource,
     savedSource,
     issues,
+    modeSwitchError,
     lastSavedAt,
     hasRemoteUpdate,
     pinnedOutputs,
@@ -200,23 +198,16 @@ export default function WorkflowEditorPage() {
     draftDocument,
     mode,
     selection,
-    isDirty,
     isReadOnly,
     selectedEdge,
     dispatch,
-    onRequestDirtyModeSwitch: (nextMode) =>
-      setPendingConfirmation({ kind: "switchMode", nextMode }),
   });
 
-  const handleConfirmPending = () => {
-    if (!pendingConfirmation) return;
-    if (pendingConfirmation.kind === "navigate") {
-      allowLeaveRef.current = true;
-      navigate(pendingConfirmation.to);
-    } else {
-      actions.confirmModeSwitch(pendingConfirmation.nextMode);
-    }
-    setPendingConfirmation(null);
+  const handleConfirmLeave = () => {
+    if (!pendingNavigation) return;
+    allowLeaveRef.current = true;
+    navigate(pendingNavigation.to);
+    setPendingNavigation(null);
   };
 
   const showNotice = isLoading || isError || !data;
@@ -242,9 +233,7 @@ export default function WorkflowEditorPage() {
         onModeSwitch={actions.handleModeSwitch}
         onValidate={() => validateMutation.mutate()}
         onSave={() => saveMutation.mutate()}
-        onRequestLeave={(to) =>
-          setPendingConfirmation({ kind: "navigate", to })
-        }
+        onRequestLeave={(to) => setPendingNavigation({ to })}
       />
 
       {hasRemoteUpdate && !showNotice && (
@@ -294,6 +283,7 @@ export default function WorkflowEditorPage() {
             mode={mode}
             selection={selection}
             draftSource={draftSource}
+            modeSwitchError={modeSwitchError}
             isReadOnly={isReadOnly}
             selectedEdge={selectedEdge}
             selectedStep={selectedStep}
@@ -301,9 +291,17 @@ export default function WorkflowEditorPage() {
             catalogs={catalogs}
             onEditSource={actions.handleEditSource}
             onPatchMapping={actions.handlePatchMapping}
+            onRemoveMapping={actions.handleRemoveMapping}
             onPatchWhen={actions.handlePatchWhen}
             onRemoveEdge={actions.handleRemoveEdge}
             onPatchStep={actions.handlePatchStep}
+            onRenameStep={actions.handleRenameStep}
+            onPatchStepInput={actions.handlePatchStepInput}
+            onRemoveStepInput={actions.handleRemoveStepInput}
+            onRenameStepInputKey={actions.handleRenameStepInputKey}
+            onPatchStepOutput={actions.handlePatchStepOutput}
+            onRemoveStepOutput={actions.handleRemoveStepOutput}
+            onRenameStepOutputKey={actions.handleRenameStepOutputKey}
             onDeleteStep={actions.handleDeleteSelectedStep}
             onAddDependency={actions.handleAddDependency}
             onRemoveDependency={actions.handleRemoveDependency}
@@ -372,21 +370,13 @@ export default function WorkflowEditorPage() {
       />
 
       <UnsavedChangesDialog
-        open={pendingConfirmation !== null}
+        open={pendingNavigation !== null}
         onOpenChange={(open) => {
-          if (!open) setPendingConfirmation(null);
+          if (!open) setPendingNavigation(null);
         }}
-        description={
-          pendingConfirmation?.kind === "switchMode"
-            ? "You have unsaved changes in this mode. Switching modes will discard them."
-            : "You have unsaved changes to this workflow. Leaving this page will discard them."
-        }
-        confirmLabel={
-          pendingConfirmation?.kind === "switchMode"
-            ? "Discard and switch"
-            : "Discard changes"
-        }
-        onConfirm={handleConfirmPending}
+        description="You have unsaved changes to this workflow. Leaving this page will discard them."
+        confirmLabel="Discard changes"
+        onConfirm={handleConfirmLeave}
       />
     </div>
   );

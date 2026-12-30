@@ -1,8 +1,15 @@
 import {
   cloneDocument,
   documentsEqual,
+  getStep,
+  getSteps,
+  renameStep,
   type RawDocument,
 } from "../../components/editor/documentModel";
+import {
+  parseWorkflowSource,
+  serializeWorkflowDocument,
+} from "../../components/editor/yamlSync";
 import type {
   StepTestResult,
   WorkflowEditorDocument,
@@ -24,6 +31,8 @@ export interface EditorState {
   draftSource: string;
   savedSource: string;
   issues: WorkflowEditorValidationIssue[];
+  /** Inline parse error shown when YAML -> Visual sync fails. */
+  modeSwitchError: string | null;
   lastSavedAt: string | null;
   hasRemoteUpdate: boolean;
   /** Session-scoped pinned step outputs keyed by step name. */
@@ -43,8 +52,10 @@ export type EditorAction =
   | { type: "select"; selection: Selection }
   | { type: "editDocument"; document: RawDocument }
   | { type: "editSource"; source: string }
-  /** Change mode; `discard` first resets the abandoned mode's draft. */
-  | { type: "switchMode"; next: EditorMode; discard: boolean }
+  /** Rename a step and re-key selection, pinnedOutputs, and test results. */
+  | { type: "renameStep"; oldName: string; newName: string }
+  /** Lossless mode switch between Visual and YAML modes. */
+  | { type: "switchMode"; next: EditorMode }
   /** Pin a step's output payload in editor session state. */
   | {
       type: "pinStepOutput";
@@ -66,6 +77,7 @@ export const initialEditorState: EditorState = {
   draftSource: "",
   savedSource: "",
   issues: [],
+  modeSwitchError: null,
   lastSavedAt: null,
   hasRemoteUpdate: false,
   pinnedOutputs: {},
@@ -95,9 +107,60 @@ function adoptWorkflow(
     draftSource: workflow.source ?? "",
     savedSource: workflow.source ?? "",
     issues: [],
+    modeSwitchError: null,
     lastSavedAt,
     hasRemoteUpdate: false,
   };
+}
+
+function rekeyRecord<T>(
+  record: Record<string, T>,
+  oldKey: string,
+  newKey: string
+): Record<string, T> {
+  if (!(oldKey in record)) return record;
+  const next = { ...record };
+  next[newKey] = next[oldKey]!;
+  delete next[oldKey];
+  return next;
+}
+
+function renameSelection(
+  selection: Selection,
+  oldName: string,
+  newName: string
+): Selection {
+  if (!selection) return null;
+  if (selection.kind === "node") {
+    return selection.id === oldName ? { kind: "node", id: newName } : selection;
+  }
+  const [source, target] = selection.id.split("->");
+  if (!source || !target) return selection;
+  if (source !== oldName && target !== oldName) return selection;
+  const nextSource = source === oldName ? newName : source;
+  const nextTarget = target === oldName ? newName : target;
+  return { kind: "edge", id: `${nextSource}->${nextTarget}` };
+}
+
+function reconcileSelection(
+  selection: Selection,
+  document: RawDocument
+): Selection {
+  const steps = getSteps(document);
+  const firstId = steps[0]?.name ? String(steps[0].name) : null;
+  const fallback: Selection = firstId ? { kind: "node", id: firstId } : null;
+
+  if (!selection) return fallback;
+  if (selection.kind === "node") {
+    return getStep(document, selection.id) ? selection : fallback;
+  }
+  const [source, target] = selection.id.split("->");
+  if (!source || !target) return fallback;
+  const targetStep = getStep(document, target);
+  const deps = Array.isArray(targetStep?.depends_on)
+    ? targetStep.depends_on.map(String)
+    : [];
+  return deps.includes(source) ? selection : fallback;
 }
 
 export function editorReducer(
@@ -139,6 +202,7 @@ export function editorReducer(
           : null,
         draftSource: state.savedSource,
         issues: [],
+        modeSwitchError: null,
         hasRemoteUpdate: false,
       };
     case "saved":
@@ -152,21 +216,72 @@ export function editorReducer(
     case "select":
       return { ...state, selection: action.selection };
     case "editDocument":
-      return { ...state, draftDocument: action.document };
+      return { ...state, draftDocument: action.document, modeSwitchError: null };
     case "editSource":
-      return { ...state, draftSource: action.source };
+      return { ...state, draftSource: action.source, modeSwitchError: null };
+    case "renameStep": {
+      if (!state.draftDocument) return state;
+      const trimmed = action.newName.trim();
+      const nextDocument = renameStep(state.draftDocument, action.oldName, trimmed);
+      if (nextDocument === state.draftDocument) return state;
+      return {
+        ...state,
+        draftDocument: nextDocument,
+        selection: renameSelection(state.selection, action.oldName, trimmed),
+        pinnedOutputs: rekeyRecord(state.pinnedOutputs, action.oldName, trimmed),
+        lastStepTestResults: rekeyRecord(
+          state.lastStepTestResults,
+          action.oldName,
+          trimmed
+        ),
+      };
+    }
     case "switchMode": {
-      if (!action.discard) return { ...state, mode: action.next };
-      // Reset the abandoned mode's draft so stale edits can't be saved later.
-      return state.mode === "visual"
-        ? {
-            ...state,
-            mode: action.next,
-            draftDocument: state.savedDocument
-              ? cloneDocument(state.savedDocument)
-              : null,
-          }
-        : { ...state, mode: action.next, draftSource: state.savedSource };
+      if (action.next === state.mode) return state;
+
+      if (action.next === "yaml") {
+        // Visual -> YAML: preserve original source when clean so round-trips stay clean.
+        const isCleanVisual =
+          state.draftDocument === null ||
+          documentsEqual(state.draftDocument, state.savedDocument);
+        const nextSource = isCleanVisual
+          ? state.savedSource
+          : serializeWorkflowDocument(state.draftDocument!);
+        return {
+          ...state,
+          mode: "yaml",
+          draftSource: nextSource,
+          modeSwitchError: null,
+        };
+      }
+
+      // YAML -> Visual: reuse savedDocument when clean; otherwise parse draftSource.
+      if (state.draftSource === state.savedSource && state.savedDocument !== null) {
+        const nextDoc = cloneDocument(state.savedDocument);
+        return {
+          ...state,
+          mode: "visual",
+          draftDocument: nextDoc,
+          selection: reconcileSelection(state.selection, nextDoc),
+          modeSwitchError: null,
+        };
+      }
+
+      const parsed = parseWorkflowSource(state.draftSource);
+      if (!parsed.ok) {
+        return {
+          ...state,
+          modeSwitchError: parsed.error,
+        };
+      }
+
+      return {
+        ...state,
+        mode: "visual",
+        draftDocument: parsed.document,
+        selection: reconcileSelection(state.selection, parsed.document),
+        modeSwitchError: null,
+      };
     }
     case "pinStepOutput":
       return {

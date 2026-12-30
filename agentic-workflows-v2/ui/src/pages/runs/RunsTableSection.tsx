@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 import DurationDisplay from "../../components/common/DurationDisplay";
 import StatusBadge from "../../components/common/StatusBadge";
+import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import { gradeColorClass, gradeLetter } from "../../lib/grades";
 import type { RunSummary } from "../../api/types";
@@ -220,6 +221,10 @@ export interface RunsTableSectionProps {
   onToggleCompare?: (run: RunSummary) => void;
   /** Forces the compact 4-column layout when a side drawer (e.g. trace diff) is open. */
   compact?: boolean;
+  /** Whether any filter or search query is currently active. */
+  hasActiveFilters?: boolean;
+  /** Resets all active filters and search query. */
+  onClearFilters?: () => void;
 }
 
 export default function RunsTableSection({
@@ -234,6 +239,8 @@ export default function RunsTableSection({
   compareFilenames = [],
   onToggleCompare,
   compact: compactOverride,
+  hasActiveFilters = false,
+  onClearFilters,
 }: RunsTableSectionProps) {
   if (isLoading) {
     return (
@@ -298,9 +305,19 @@ export default function RunsTableSection({
           <div role="row">
             <div
               role="cell"
-              className="px-[18px] py-10 text-center text-xs text-el-muted"
+              className="flex flex-col items-center justify-center gap-3 px-[18px] py-10 text-center text-xs text-el-muted"
             >
-              {emptyMessage}
+              <span>{emptyMessage}</span>
+              {hasActiveFilters && onClearFilters && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onClearFilters}
+                >
+                  Clear filters
+                </Button>
+              )}
             </div>
           </div>
         ) : (

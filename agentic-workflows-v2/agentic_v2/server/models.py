@@ -712,6 +712,8 @@ class RunsSummaryResponse(BaseModel):
         total_runs: Total number of runs found.
         success: Count of runs with ``SUCCESS`` status.
         failed: Count of runs with ``FAILED`` status.
+        running: Count of runs with ``RUNNING`` status.
+        cancelled: Count of runs with ``CANCELLED`` status.
         avg_duration_ms: Mean duration in milliseconds, or None.
         workflows: Distinct workflow names seen.
         tokens_30d: Total tokens consumed in the last 30 days, or None.
@@ -720,6 +722,8 @@ class RunsSummaryResponse(BaseModel):
     total_runs: int = 0
     success: int = 0
     failed: int = 0
+    running: int = 0
+    cancelled: int = 0
     avg_duration_ms: float | None = None
     workflows: list[str] = []
     tokens_30d: int | None = None

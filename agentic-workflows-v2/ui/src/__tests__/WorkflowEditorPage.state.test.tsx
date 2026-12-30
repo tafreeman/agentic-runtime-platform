@@ -267,19 +267,19 @@ describe("WorkflowEditorPage state characterization", () => {
     expect(screen.getByText("1 steps · 0 edges")).toBeInTheDocument();
   });
 
-  it("resets drafts to the saved document when a mode switch is confirmed", async () => {
-    const confirmSpy = vi.spyOn(window, "confirm");
+  it("preserves unsaved visual edits across a Visual -> YAML -> Visual round-trip", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /add step/i }));
     expect(screen.getByText(/^3 steps · \d+ edges$/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "yaml" }));
-    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Discard and switch" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(
+      (screen.getByLabelText("Workflow source") as HTMLTextAreaElement).value
+    ).toContain("step_3");
+    expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "visual" }));
-    expect(screen.getByText("2 steps · 1 edges")).toBeInTheDocument();
-    expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
-    expect(confirmSpy).not.toHaveBeenCalled();
-    confirmSpy.mockRestore();
+    expect(screen.getByText(/^3 steps · \d+ edges$/)).toBeInTheDocument();
+    expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument();
   });
 
   it("keeps the current selection and preserves dirty drafts when fresh data arrives", () => {

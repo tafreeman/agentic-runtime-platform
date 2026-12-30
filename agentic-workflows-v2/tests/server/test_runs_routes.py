@@ -532,3 +532,100 @@ def test_export_single_run_trace_json_csv_and_tenant_isolation(monkeypatch, tmp_
         headers={"X-Tenant-ID": "tenant-b"},
     )
     assert b_trace.status_code == 404
+
+
+def test_runs_summary_supports_scoped_filters_and_status_facets(monkeypatch, tmp_path):
+    """GET /api/runs/summary filters by workflow, q, since, until and returns all status buckets."""
+    from agentic_v2.workflows import run_logger as rl_mod
+
+    rl_mod.clear_metadata_cache()
+    tenant_dir = tmp_path / "default"
+    tenant_dir.mkdir(parents=True, exist_ok=True)
+    fixtures = [
+        (
+            "20260510T100000Z_code_review_s1_completed.json",
+            {
+                "run_id": "s1-match",
+                "workflow_name": "code_review",
+                "status": "completed",
+                "start_time": "2026-05-10T10:00:00+00:00",
+                "steps": [],
+            },
+        ),
+        (
+            "20260511T100000Z_code_review_f1_error.json",
+            {
+                "run_id": "f1-match",
+                "workflow_name": "code_review",
+                "status": "error",
+                "start_time": "2026-05-11T10:00:00+00:00",
+                "steps": [],
+            },
+        ),
+        (
+            "20260512T100000Z_code_review_r1_in_progress.json",
+            {
+                "run_id": "r1-match",
+                "workflow_name": "code_review",
+                "status": "in_progress",
+                "start_time": "2026-05-12T10:00:00+00:00",
+                "steps": [],
+            },
+        ),
+        (
+            "20260513T100000Z_code_review_c1_canceled.json",
+            {
+                "run_id": "c1-match",
+                "workflow_name": "code_review",
+                "status": "canceled",
+                "start_time": "2026-05-13T10:00:00+00:00",
+                "steps": [],
+            },
+        ),
+        (
+            "20260501T100000Z_doc_audit_old_success.json",
+            {
+                "run_id": "old-other",
+                "workflow_name": "doc_audit",
+                "status": "success",
+                "start_time": "2026-05-01T10:00:00+00:00",
+                "steps": [],
+            },
+        ),
+    ]
+    for fname, payload in fixtures:
+        (tenant_dir / fname).write_text(json.dumps(payload), encoding="utf-8")
+
+    monkeypatch.setattr(runs_routes, "run_logger", RunLogger(runs_dir=tmp_path))
+    client = TestClient(make_configured_app())
+
+    resp = client.get(
+        "/api/runs/summary",
+        params={
+            "workflow": "code_review",
+            "q": "match",
+            "since": "2026-05-10T00:00:00Z",
+            "until": "2026-05-14T00:00:00Z",
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_runs"] == 4
+    assert body["success"] == 1
+    assert body["failed"] == 1
+    assert body["running"] == 1
+    assert body["cancelled"] == 1
+
+    # Zero-match response still returns defaulted zero fields for wire compatibility.
+    empty_resp = client.get("/api/runs/summary", params={"q": "no-such-run"})
+    assert empty_resp.status_code == 200
+    empty_body = empty_resp.json()
+    assert empty_body["total_runs"] == 0
+    assert empty_body["success"] == 0
+    assert empty_body["failed"] == 0
+    assert empty_body["running"] == 0
+    assert empty_body["cancelled"] == 0
+
+    # Invalid since/until timestamps return 422.
+    bad_resp = client.get("/api/runs/summary", params={"since": "bad-ts"})
+    assert bad_resp.status_code == 422

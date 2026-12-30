@@ -376,8 +376,7 @@ describe("WorkflowEditorPage", () => {
     expect(screen.getByText(/Last saved/)).toBeInTheDocument();
   });
 
-  it("confirms via AlertDialog before discarding unsaved changes on mode switch", async () => {
-    const confirmSpy = vi.spyOn(window, "confirm");
+  it("syncs unsaved edits losslessly between Visual and YAML modes without prompting or saving", () => {
     renderPage();
 
     // Dirty the visual draft.
@@ -386,38 +385,132 @@ describe("WorkflowEditorPage", () => {
     });
     expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument();
 
-    // First attempt opens AlertDialog; declining keeps visual mode and edits intact.
+    // Visual -> YAML transfers edits into the YAML editor, keeps Unsaved changes, and never saves.
     fireEvent.click(screen.getByRole("button", { name: "yaml" }));
-    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
-    expect(screen.getByText("Discard unsaved changes?")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-    await waitFor(() => {
-      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    });
-    expect(screen.getByLabelText("Temperature")).toBeInTheDocument();
-    expect(screen.getByLabelText("Temperature")).toHaveValue(0.9);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    const yamlInput = screen.getByLabelText("Workflow source") as HTMLTextAreaElement;
+    expect(yamlInput.value).toContain("temperature: 0.9");
+    expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument();
+    expect(mockSaveWorkflowEditor).not.toHaveBeenCalled();
+    expect(mockSaveWorkflowEditorDocument).not.toHaveBeenCalled();
 
-    // Escape also cancels safely.
-    fireEvent.click(screen.getByRole("button", { name: "yaml" }));
-    const dialog = await screen.findByRole("alertdialog");
-    fireEvent.keyDown(dialog, { key: "Escape" });
-    await waitFor(() => {
-      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    // Invalid YAML blocks switching back to Visual and shows an inline error.
+    fireEvent.change(yamlInput, {
+      target: { value: "name: review\nsteps:\n  - [broken" },
     });
-    expect(screen.getByLabelText("Temperature")).toBeInTheDocument();
-
-    // Confirming switches to YAML and resets the visual draft.
-    fireEvent.click(screen.getByRole("button", { name: "yaml" }));
-    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Discard and switch" }));
-    await waitFor(() => {
-      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    });
+    fireEvent.click(screen.getByRole("button", { name: "visual" }));
     expect(screen.getByLabelText("Workflow source")).toBeInTheDocument();
-    expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Invalid YAML/i)).toBeInTheDocument();
 
-    expect(confirmSpy).not.toHaveBeenCalled();
-    confirmSpy.mockRestore();
+    // Valid YAML edit transfers back to Visual without prompting and updates the inspector.
+    fireEvent.change(screen.getByLabelText("Workflow source"), {
+      target: {
+        value:
+          "name: review\nsteps:\n  - name: ingest\n    agent: tier3_architect\n    depends_on: []\n    inputs: {}\n    outputs: {}\n",
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "visual" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Agent (tierN_role)")).toHaveValue(
+      "tier3_architect"
+    );
+    expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument();
+    expect(mockSaveWorkflowEditor).not.toHaveBeenCalled();
+    expect(mockSaveWorkflowEditorDocument).not.toHaveBeenCalled();
+  });
+
+  it("renames a step inline, validates blank/duplicate names, and cascades references", () => {
+    renderPage();
+
+    const stepNameInput = screen.getByLabelText("Step name");
+    expect(stepNameInput).toHaveValue("ingest");
+
+    // Blank name shows inline validation error and keeps existing step name.
+    fireEvent.change(stepNameInput, { target: { value: "" } });
+    expect(screen.getByText(/Step name cannot be blank/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ingest" })).toBeInTheDocument();
+
+    // Duplicate name shows inline validation error.
+    fireEvent.change(stepNameInput, { target: { value: "review" } });
+    expect(
+      screen.getByText(/A step named "review" already exists/i)
+    ).toBeInTheDocument();
+
+    // Valid rename updates canvas node, stays selected, and cascades edge/input references.
+    fireEvent.change(stepNameInput, { target: { value: "parse_diff" } });
+    expect(
+      screen.queryByText(/Step name cannot be blank|already exists/i)
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "parse_diff" })).toBeInTheDocument();
+    expect(screen.getByTestId("edge-parse_diff->review")).toBeInTheDocument();
+
+    // Check downstream input mapping was cascaded.
+    fireEvent.click(screen.getByTestId("edge-parse_diff->review"));
+    expect(screen.getByLabelText("report")).toHaveValue(
+      "${steps.parse_diff.outputs.report}"
+    );
+  });
+
+  it("adds, edits, and removes step inputs and outputs in NodeInspector and reflects them in YAML", () => {
+    renderPage();
+
+    // Add an input row on "ingest".
+    fireEvent.click(screen.getByRole("button", { name: "+ add input" }));
+    fireEvent.change(screen.getByLabelText("Input key 1"), {
+      target: { value: "diff_text" },
+    });
+    fireEvent.change(screen.getByLabelText("Input value 1"), {
+      target: { value: "${inputs.raw_diff}" },
+    });
+
+    // Add an output row on "ingest" (it already has "report: report_ctx").
+    fireEvent.click(screen.getByRole("button", { name: "+ add output" }));
+    fireEvent.change(screen.getByLabelText("Output key 2"), {
+      target: { value: "findings" },
+    });
+    fireEvent.change(screen.getByLabelText("Output value 2"), {
+      target: { value: "string" },
+    });
+
+    // Remove the original "report" output row.
+    fireEvent.click(screen.getByLabelText("Remove output report"));
+
+    // Switch to YAML and verify serialized output immediately reflects all I/O edits.
+    fireEvent.click(screen.getByRole("button", { name: "yaml" }));
+    const yamlText = (
+      screen.getByLabelText("Workflow source") as HTMLTextAreaElement
+    ).value;
+    expect(yamlText).toContain("diff_text: ${inputs.raw_diff}");
+    expect(yamlText).toContain("findings: string");
+    expect(yamlText).not.toContain("report_ctx");
+  });
+
+  it("adds and removes data mappings on an ordering-only edge in EdgeInspector", () => {
+    renderPage();
+
+    // Add a new step after "ingest", creating an ordering-only edge ingest->step_3.
+    fireEvent.click(screen.getByRole("button", { name: /add step/i }));
+    fireEvent.click(screen.getByTestId("edge-ingest->step_3"));
+    expect(screen.getByText(/ordering-only dependency/i)).toBeInTheDocument();
+
+    // Add a new data mapping on the edge.
+    fireEvent.click(screen.getByRole("button", { name: "+ add mapping" }));
+    fireEvent.change(screen.getByLabelText("Mapping input key"), {
+      target: { value: "summary" },
+    });
+    expect(screen.getByLabelText("Mapping expression")).toHaveValue(
+      "${steps.ingest.outputs.summary}"
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+
+    // Edge label updates immediately in deriveGraph.
+    expect(screen.getByTestId("edge-ingest->step_3")).toHaveTextContent(
+      "edge ingest->step_3 summary"
+    );
+
+    // Removing the mapping returns the edge to ordering-only.
+    fireEvent.click(screen.getByLabelText("Remove mapping summary"));
+    expect(screen.getByText(/ordering-only dependency/i)).toBeInTheDocument();
   });
 
   it("switches modes without prompting when there are no unsaved changes", () => {
@@ -558,7 +651,14 @@ describe("WorkflowEditorPage", () => {
 
     expect(screen.getByRole("button", { name: /^save$/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /validate/i })).toBeDisabled();
+    expect(screen.getByLabelText("Step name")).toBeDisabled();
     expect(screen.getByLabelText("Agent (tierN_role)")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "+ add input" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "+ add output" })).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId("edge-ingest->review"));
+    expect(screen.getByRole("button", { name: "+ add mapping" })).toBeDisabled();
+    expect(screen.getByLabelText("Remove mapping report")).toBeDisabled();
   });
 
   it("customizes tools and observers via the toggle chips", async () => {

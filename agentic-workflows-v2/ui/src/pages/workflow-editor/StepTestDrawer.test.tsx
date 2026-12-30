@@ -639,4 +639,200 @@ describe("StepTestDrawer", () => {
       screen.queryByTestId("step-test-run-detail-error")
     ).not.toBeInTheDocument();
   });
+
+  it("mounts status, alert, and log live regions before events fire and announces transitions without nesting", async () => {
+    const parseCodeStep = DRAFT_DOC.steps[0]!;
+    let emitEvent:
+      | ((ev: import("../../api/types").StepReplayStreamEvent) => void)
+      | null = null;
+    let resolveStream: (() => void) | null = null;
+
+    vi.mocked(apiClient.replayWorkflowStep).mockResolvedValue({
+      run_id: "steptest-code_review-style_check-a11y",
+      status: "pending",
+    });
+    vi.mocked(apiClient.streamRunEvents).mockImplementation(
+      async (_runId, onEvent) => {
+        emitEvent = onEvent;
+        await new Promise<void>((resolve) => {
+          resolveStream = resolve;
+        });
+      }
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const makeDrawer = (
+      selectedStep: typeof STYLE_CHECK_STEP | typeof parseCodeStep,
+      lastStepTestResults: Record<string, StepTestResult> = {}
+    ) => (
+      <QueryClientProvider client={queryClient}>
+        <StepTestDrawer
+          workflowName="code_review"
+          draftDocument={DRAFT_DOC}
+          draftSource=""
+          mode="visual"
+          selectedStep={selectedStep}
+          stepNames={["parse_code", "style_check"]}
+          apiDown={false}
+          pinnedOutputs={{}}
+          lastStepTestResults={lastStepTestResults}
+          onPinOutput={vi.fn()}
+          onUnpinOutput={vi.fn()}
+          onClearAllPins={vi.fn()}
+          onRecordResult={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+
+    const { rerender } = render(makeDrawer(STYLE_CHECK_STEP));
+
+    await waitFor(() => {
+      expect(
+        (screen.getByLabelText("Seed JSON payload") as HTMLTextAreaElement).value
+      ).toContain("process_batch");
+    });
+
+    // All three role="status" containers (status badge, skipped notice, contract diagnostics)
+    // and the role="alert" container (runError) are mounted before any events fire.
+    const statusRegions = screen.getAllByRole("status");
+    expect(statusRegions).toHaveLength(3);
+    for (const region of statusRegions) {
+      expect(region).toHaveAttribute("aria-live", "polite");
+      expect(region).toHaveAttribute("aria-atomic", "true");
+      expect(region).toHaveTextContent("");
+      expect(region.className).toContain("sr-only");
+    }
+
+    const alertRegion = screen.getByRole("alert");
+    expect(alertRegion).toHaveAttribute("aria-live", "assertive");
+    expect(alertRegion).toHaveTextContent("");
+    expect(alertRegion.className).toContain("sr-only");
+
+    // Stream log container exposes role="log" with polite additions and does not nest runError alert.
+    const logRegion = screen.getByRole("log", {
+      name: "Step replay stream log",
+    });
+    expect(logRegion).toHaveAttribute("aria-live", "polite");
+    expect(logRegion).toHaveAttribute("aria-relevant", "additions");
+    expect(logRegion.contains(alertRegion)).toBe(false);
+
+    // Running transition updates the mounted status live region and appends to the log.
+    fireEvent.click(screen.getByRole("button", { name: /run step/i }));
+    await waitFor(() => {
+      expect(emitEvent).not.toBeNull();
+    });
+
+    act(() => {
+      emitEvent!({
+        type: "step_start",
+        step: "style_check",
+        input: { code: "..." },
+      });
+    });
+
+    await waitFor(() => {
+      expect(statusRegions[0]).toHaveTextContent(/Status:\s*running/);
+    });
+    expect(statusRegions[0]!.className).not.toContain("sr-only");
+    expect(logRegion).toHaveTextContent(/Started style_check/);
+
+    // Error event populates the mounted alert region outside role="log".
+    act(() => {
+      emitEvent!({
+        type: "error",
+        error: "Replay transport disconnected",
+      });
+    });
+
+    await waitFor(() => {
+      expect(alertRegion).toHaveTextContent("Replay transport disconnected");
+    });
+    expect(alertRegion.className).not.toContain("sr-only");
+    expect(logRegion.contains(alertRegion)).toBe(false);
+
+    // Skipped result updates the mounted status and skipped-notice live regions.
+    const skippedResult: StepTestResult = {
+      step_name: "style_check",
+      status: "skipped",
+      outputs: {},
+      resolved_inputs: {},
+      contract_diagnostics: [],
+      duration_ms: 12,
+    };
+    act(() => {
+      emitEvent!({
+        type: "step_end",
+        step: "style_check",
+        status: "skipped",
+        duration_ms: 12,
+        contract_diagnostics: [],
+      });
+    });
+    rerender(makeDrawer(STYLE_CHECK_STEP, { style_check: skippedResult }));
+
+    expect(statusRegions[0]).toHaveTextContent(/Status:\s*skipped/);
+    expect(statusRegions[1]).toHaveTextContent(/Step was skipped/);
+    expect(statusRegions[1]!.className).not.toContain("sr-only");
+    expect(statusRegions[2]).toHaveTextContent("");
+    expect(statusRegions[2]!.className).toContain("sr-only");
+
+    // Failed result with contract diagnostics updates the mounted diagnostics live region.
+    const failedResult: StepTestResult = {
+      step_name: "style_check",
+      status: "failed",
+      outputs: {},
+      resolved_inputs: {},
+      contract_diagnostics: [
+        { artifact: "style_issues", message: "Missing required artifact" },
+      ],
+      duration_ms: 210,
+      error: "Contract violation",
+    };
+    act(() => {
+      emitEvent!({
+        type: "step_end",
+        step: "style_check",
+        status: "failed",
+        duration_ms: 210,
+        contract_diagnostics: failedResult.contract_diagnostics,
+      });
+    });
+    rerender(makeDrawer(STYLE_CHECK_STEP, { style_check: failedResult }));
+
+    expect(statusRegions[0]).toHaveTextContent(/Status:\s*failed/);
+    expect(statusRegions[1]).toHaveTextContent("");
+    expect(statusRegions[1]!.className).toContain("sr-only");
+    expect(statusRegions[2]).toHaveTextContent(
+      /style_issues: Missing required artifact/
+    );
+    expect(statusRegions[2]!.className).not.toContain("sr-only");
+
+    // Switching to an untested step clears announcements while keeping all live regions mounted.
+    rerender(makeDrawer(parseCodeStep, { style_check: failedResult }));
+
+    expect(screen.getAllByRole("status")).toEqual(statusRegions);
+    for (const region of statusRegions) {
+      expect(region).toHaveTextContent("");
+      expect(region.className).toContain("sr-only");
+    }
+    expect(screen.getByRole("alert")).toBe(alertRegion);
+    expect(alertRegion).toHaveTextContent("");
+    expect(alertRegion.className).toContain("sr-only");
+
+    // Switching back restores style_check's status, diagnostics, and error in the same regions.
+    rerender(makeDrawer(STYLE_CHECK_STEP, { style_check: failedResult }));
+
+    expect(statusRegions[0]).toHaveTextContent(/Status:\s*failed/);
+    expect(statusRegions[2]).toHaveTextContent(
+      /style_issues: Missing required artifact/
+    );
+    expect(alertRegion).toHaveTextContent("Replay transport disconnected");
+
+    await act(async () => {
+      resolveStream!();
+    });
+  });
 });
