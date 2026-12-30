@@ -10,6 +10,7 @@ import {
 } from "../ui/dialog";
 import { Button } from "../ui/button";
 import { FieldError, useFieldError } from "../el/FieldError";
+import { ScrollableRegion } from "../ui/scrollable-region";
 import InlineError from "../states/InlineError";
 import { useCreateWorkflow, useWorkflowTemplates } from "../../hooks/useWorkflows";
 import { isWorkflowBuilderEnabled } from "../../config/featureFlags";
@@ -509,12 +510,14 @@ export default function CreateWorkflowDialog({
                 <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-el-muted">
                   YAML preview
                 </div>
-                <pre
+                <ScrollableRegion
+                  as="pre"
+                  aria-label="Template YAML preview"
                   data-testid="template-yaml-preview"
                   className="max-h-48 flex-1 overflow-auto rounded-md border border-el-divider bg-el-surface-sunken p-3 font-mono text-xs leading-relaxed text-el-ink"
                 >
                   {previewYaml}
-                </pre>
+                </ScrollableRegion>
               </div>
             </form>
           </div>

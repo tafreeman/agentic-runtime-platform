@@ -251,4 +251,15 @@ describe("StepLogPanel", () => {
       "false",
     );
   });
+
+  it("renders the event log as a keyboard-focusable ScrollableRegion preserving polite live-region semantics", () => {
+    render(<StepLogPanel events={events} />);
+
+    const log = screen.getByRole("log", { name: "Event log" });
+    expect(log).toHaveAttribute("data-slot", "scrollable-region");
+    expect(log).toHaveAttribute("tabindex", "0");
+    expect(log).toHaveAttribute("aria-live", "polite");
+    expect(log).toHaveAttribute("aria-relevant", "additions");
+    expect(log).toHaveClass("focus-ring-inset");
+  });
 });

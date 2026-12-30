@@ -640,6 +640,41 @@ describe("StepTestDrawer", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("exposes the live stream log and output diff viewer as keyboard-focusable ScrollableRegions", () => {
+    renderWithQuery(
+      <StepTestDrawer
+        workflowName="code_review"
+        draftDocument={DRAFT_DOC}
+        draftSource=""
+        mode="visual"
+        selectedStep={STYLE_CHECK_STEP}
+        apiDown={false}
+        pinnedOutputs={{}}
+        lastStepTestResults={{}}
+        onPinOutput={vi.fn()}
+        onUnpinOutput={vi.fn()}
+        onClearAllPins={vi.fn()}
+        onRecordResult={vi.fn()}
+      />
+    );
+
+    const streamLog = screen.getByRole("log", {
+      name: "Step replay stream log",
+    });
+    expect(streamLog).toHaveAttribute("data-slot", "scrollable-region");
+    expect(streamLog).toHaveAttribute("tabindex", "0");
+    expect(streamLog).toHaveClass("focus-ring-inset");
+    expect(streamLog).toHaveAttribute("aria-live", "polite");
+    expect(streamLog).toHaveAttribute("aria-relevant", "additions");
+
+    const outputRegion = screen.getByRole("region", {
+      name: "Output diff vs baseline",
+    });
+    expect(outputRegion).toHaveAttribute("data-slot", "scrollable-region");
+    expect(outputRegion).toHaveAttribute("tabindex", "0");
+    expect(outputRegion).toHaveClass("focus-ring-inset");
+  });
+
   it("mounts status, alert, and log live regions before events fire and announces transitions without nesting", async () => {
     const parseCodeStep = DRAFT_DOC.steps[0]!;
     let emitEvent:

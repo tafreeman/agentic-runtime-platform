@@ -1499,3 +1499,94 @@ def test_onnx_model_honors_max_tokens_param(monkeypatch: pytest.MonkeyPatch) -> 
     chat = apply_model_params(build_onnx_model("phi", 0.0), {"max_tokens": 64})
     chat.invoke([HumanMessage("hi")])
     assert seen["max_tokens"] == 64
+
+
+class TestEnumerateKnownModelsConcurrency:
+    def test_enumerate_known_models_runs_all_four_sources_concurrently(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Cloud, Ollama, LM Studio, and ONNX discovery execute in parallel.
+
+        A 4-party barrier fails immediately if enumerate_known_models reverts to
+        sequential execution.
+        """
+        import threading
+
+        from agentic_v2.models.cloud_discovery import CloudModelInfo
+        from agentic_v2.models.local_discovery import LocalModelInfo
+
+        monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
+        barrier = threading.Barrier(4, timeout=2.0)
+
+        def _ollama() -> list[OllamaModelInfo]:
+            barrier.wait()
+            return [
+                OllamaModelInfo(
+                    id="ollama:parallel-ollama",
+                    name="parallel-ollama",
+                    cloud=False,
+                    running=True,
+                    served_locally=True,
+                )
+            ]
+
+        def _lmstudio() -> list[LocalModelInfo]:
+            barrier.wait()
+            return [LocalModelInfo(id="lmstudio:parallel-lms", running=True)]
+
+        def _onnx() -> list[LocalModelInfo]:
+            barrier.wait()
+            return [LocalModelInfo(id="onnx:parallel-onnx")]
+
+        def _cloud() -> list[CloudModelInfo]:
+            barrier.wait()
+            return [CloudModelInfo(id="openai:parallel-cloud")]
+
+        monkeypatch.setattr(
+            "agentic_v2.langchain.models.discover_ollama_models", _ollama
+        )
+        monkeypatch.setattr(
+            "agentic_v2.langchain.models.discover_lmstudio_models", _lmstudio
+        )
+        monkeypatch.setattr("agentic_v2.langchain.models.discover_onnx_models", _onnx)
+        monkeypatch.setattr("agentic_v2.langchain.models.discover_cloud_models", _cloud)
+
+        models = enumerate_known_models()
+        ids = {m["id"] for m in models}
+        assert {
+            "ollama:parallel-ollama",
+            "lmstudio:parallel-lms",
+            "onnx:parallel-onnx",
+            "openai:parallel-cloud",
+        }.issubset(ids)
+        # Deterministic sort order preserved.
+        assert models == sorted(
+            models, key=lambda m: (m["tier"], str(m["provider"]), str(m["id"]))
+        )
+
+    def test_enumerate_known_models_isolates_probe_failure(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A failure in one discovery probe does not break the other sources."""
+        from agentic_v2.models.local_discovery import LocalModelInfo
+
+        monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
+        monkeypatch.setattr(
+            "agentic_v2.langchain.models.discover_ollama_models",
+            lambda: (_ for _ in ()).throw(RuntimeError("ollama boom")),
+        )
+        monkeypatch.setattr(
+            "agentic_v2.langchain.models.discover_lmstudio_models",
+            lambda: [LocalModelInfo(id="lmstudio:surviving-lms", running=True)],
+        )
+        monkeypatch.setattr(
+            "agentic_v2.langchain.models.discover_onnx_models",
+            lambda: [LocalModelInfo(id="onnx:surviving-onnx")],
+        )
+        monkeypatch.setattr(
+            "agentic_v2.langchain.models.discover_cloud_models", lambda: []
+        )
+
+        ids = {m["id"] for m in enumerate_known_models()}
+        assert "lmstudio:surviving-lms" in ids
+        assert "onnx:surviving-onnx" in ids

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Moon, Sun, MoreHorizontal, X } from "lucide-react";
+import { Check, Copy, Moon, Sun, MoreHorizontal, X } from "lucide-react";
 import {
   Sheet,
   SheetClose,
@@ -42,9 +42,19 @@ export default function MobileNav() {
   const { cli } = useCli();
   const [theme, setTheme] = useTheme();
   const [open, setOpen] = useState(false);
+  const [cliCopied, setCliCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Set when the sheet closes because a destination was picked: focus then
   // follows the route change into <main> instead of returning to "More".
   const navigatedRef = useRef(false);
+
+  const copyCli = () => {
+    if (!cli) return;
+    navigator.clipboard?.writeText(cli);
+    setCliCopied(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCliCopied(false), 1200);
+  };
 
   // The current destination when it is only reachable through "More".
   const overflowCurrent = NAV_ITEMS.find(
@@ -65,9 +75,7 @@ export default function MobileNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className={`fixed inset-x-0 z-40 grid h-14 grid-cols-5 border-t border-el-divider bg-el-raised md:hidden ${
-        cli ? "bottom-9" : "bottom-0"
-      }`}
+      className="fixed inset-x-0 bottom-0 z-40 grid h-14 grid-cols-5 border-t border-el-divider bg-el-raised md:hidden"
     >
       {PRIMARY_ITEMS.map((item) => {
         const active = isNavItemActive(item, pathname);
@@ -161,6 +169,50 @@ export default function MobileNav() {
               })}
             </ul>
           </nav>
+          {cli ? (
+            <div
+              data-testid="mobile-nav-cli"
+              className="mx-4 mt-2 border-t border-el-divider pt-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-micro font-medium text-el-muted">
+                    CLI equivalent
+                  </p>
+                  <code
+                    className="mt-0.5 block truncate font-mono text-xs text-el-ink"
+                    title={cli}
+                  >
+                    <span className="text-el-muted" aria-hidden="true">
+                      ${" "}
+                    </span>
+                    {cli}
+                  </code>
+                </div>
+                <button
+                  type="button"
+                  onClick={copyCli}
+                  data-testid="mobile-nav-cli-copy"
+                  aria-label="Copy CLI command"
+                  className={`focus-ring inline-flex min-h-11 flex-none items-center gap-1.5 rounded-md border border-el-control-border px-3 text-xs font-medium transition-colors ${
+                    cliCopied
+                      ? "text-el-success"
+                      : "text-el-secondary hover:bg-el-hover hover:text-el-ink"
+                  }`}
+                >
+                  {cliCopied ? (
+                    <Check size={14} aria-hidden="true" />
+                  ) : (
+                    <Copy size={14} aria-hidden="true" />
+                  )}
+                  <span>{cliCopied ? "Copied" : "Copy"}</span>
+                </button>
+              </div>
+              <span className="sr-only" role="status">
+                {cliCopied ? "CLI command copied" : ""}
+              </span>
+            </div>
+          ) : null}
           <div className="mx-4 mt-2 border-t border-el-divider pt-2">
             <ShortcutModeControl variant="mobile" />
             <button type="button" onClick={() => setTheme(theme === "dark" ? "paper" : "dark")} className="focus-ring flex min-h-11 w-full items-center gap-3 rounded-md px-2 text-sm text-el-secondary hover:bg-el-hover">

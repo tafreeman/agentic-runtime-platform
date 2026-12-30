@@ -53,6 +53,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -81,7 +82,7 @@ from ..models.model_utils import (
     provider_prefix,
     resolve_model_override,
 )
-from ..models.ollama_discovery import discover_ollama_models
+from ..models.ollama_discovery import OllamaModelInfo, discover_ollama_models
 from ..models.price_annotation import annotate_price_labels
 from .model_builders import (
     _resolve_notebooklm_model_name,
@@ -361,7 +362,10 @@ def detect_registry_drift(
     )
 
 
-def _merge_ollama_models(models: list[dict[str, Any]]) -> frozenset[str]:
+def _merge_ollama_models(
+    models: list[dict[str, Any]],
+    discovered: Sequence[OllamaModelInfo] | None = None,
+) -> frozenset[str]:
     """Enrich/append live Ollama discovery into ``models`` in place.
 
     Models already in the catalog get marked available and enriched with
@@ -375,9 +379,9 @@ def _merge_ollama_models(models: list[dict[str, Any]]) -> frozenset[str]:
     answer "is this undiscovered id served locally?" without a second
     ``/api/tags`` probe -- and without a second timeout against a dead daemon.
     """
-    discovered = discover_ollama_models()
-    local_names = frozenset(info.name for info in discovered if info.served_locally)
-    by_id = {info.id: info for info in discovered}
+    resolved = discover_ollama_models() if discovered is None else discovered
+    local_names = frozenset(info.name for info in resolved if info.served_locally)
+    by_id = {info.id: info for info in resolved}
     catalog_ids = {m["id"] for m in models}
     for model in models:
         info = by_id.get(model["id"])
@@ -386,7 +390,7 @@ def _merge_ollama_models(models: list[dict[str, Any]]) -> frozenset[str]:
             model["cloud"] = info.cloud
             model["capabilities"] = list(info.capabilities)
             model["running"] = info.running
-    for info in discovered:
+    for info in resolved:
         if info.id in catalog_ids:
             continue
         models.append(
@@ -412,7 +416,12 @@ def _enrich_local_model(model: dict[str, Any], info: LocalModelInfo) -> None:
         model["capabilities"] = list(info.capabilities)
 
 
-def _merge_local_models(models: list[dict[str, Any]]) -> None:
+def _merge_local_models(
+    models: list[dict[str, Any]],
+    *,
+    lmstudio_models: Sequence[LocalModelInfo] | None = None,
+    onnx_models: Sequence[LocalModelInfo] | None = None,
+) -> None:
     """Enrich/append LM Studio + ONNX discovery into ``models`` in place.
 
     LM Studio's native API supplies the full downloaded library plus
@@ -420,7 +429,11 @@ def _merge_local_models(models: list[dict[str, Any]]) -> None:
     Catalog entries that are discovered get enriched; the rest are
     appended at tier 0 (ADR-038).
     """
-    local_infos = [*discover_lmstudio_models(), *discover_onnx_models()]
+    resolved_lmstudio = (
+        discover_lmstudio_models() if lmstudio_models is None else lmstudio_models
+    )
+    resolved_onnx = discover_onnx_models() if onnx_models is None else onnx_models
+    local_infos = [*resolved_lmstudio, *resolved_onnx]
     local_by_id = {info.id: info for info in local_infos}
     for model in models:
         info = local_by_id.get(model["id"])
@@ -487,6 +500,10 @@ def _merge_cloud_models(
 
 def enumerate_known_models(
     cloud_listing: Sequence[CloudModelInfo] | None = None,
+    *,
+    ollama_models: Sequence[OllamaModelInfo] | None = None,
+    lmstudio_models: Sequence[LocalModelInfo] | None = None,
+    onnx_models: Sequence[LocalModelInfo] | None = None,
 ) -> list[dict[str, Any]]:
     """Return every tier-chain model plus live-discovered local/cloud models.
 
@@ -503,6 +520,8 @@ def enumerate_known_models(
     ``unknown``) and ``price_reason``; a missing price is ``unknown``, never
     free (see :mod:`agentic_v2.models.price_label`).
     """
+    from ..settings import is_agentic_no_llm_enabled
+
     lowest_tier: dict[str, int] = {}
     for tier, chain in _TIER_FALLBACK_CHAINS.items():
         for model_id in chain:
@@ -520,9 +539,57 @@ def enumerate_known_models(
         for model_id, tier in lowest_tier.items()
     ]
 
-    local_ollama_names = _merge_ollama_models(models)
-    _merge_local_models(models)
-    listing = _merge_cloud_models(models, cloud_listing)
+    no_llm = is_agentic_no_llm_enabled()
+    resolved_ollama: Sequence[OllamaModelInfo] = (
+        () if ollama_models is None else ollama_models
+    )
+    resolved_lmstudio: Sequence[LocalModelInfo] = (
+        () if lmstudio_models is None else lmstudio_models
+    )
+    resolved_onnx: Sequence[LocalModelInfo] = () if onnx_models is None else onnx_models
+    resolved_cloud: Sequence[CloudModelInfo] | None = () if no_llm else cloud_listing
+
+    pending: dict[str, Callable[[], Sequence[Any]]] = {}
+    if ollama_models is None:
+        pending["ollama"] = discover_ollama_models
+    if lmstudio_models is None:
+        pending["lmstudio"] = discover_lmstudio_models
+    if onnx_models is None:
+        pending["onnx"] = discover_onnx_models
+    if not no_llm and cloud_listing is None:
+        pending["cloud"] = discover_cloud_models
+
+    if pending:
+        results: dict[str, Sequence[Any]] = {}
+        with ThreadPoolExecutor(max_workers=len(pending)) as executor:
+            futures = {name: executor.submit(probe) for name, probe in pending.items()}
+            for name, future in futures.items():
+                try:
+                    results[name] = future.result()
+                except Exception as exc:  # defensive — probes are best-effort
+                    logger.debug(
+                        "Model discovery probe %s failed: %s",
+                        name,
+                        exc,
+                        exc_info=True,
+                    )
+                    results[name] = ()
+        if "ollama" in results:
+            resolved_ollama = results["ollama"]
+        if "lmstudio" in results:
+            resolved_lmstudio = results["lmstudio"]
+        if "onnx" in results:
+            resolved_onnx = results["onnx"]
+        if "cloud" in results:
+            resolved_cloud = results["cloud"]
+
+    local_ollama_names = _merge_ollama_models(models, discovered=resolved_ollama)
+    _merge_local_models(
+        models,
+        lmstudio_models=resolved_lmstudio,
+        onnx_models=resolved_onnx,
+    )
+    listing = _merge_cloud_models(models, resolved_cloud)
 
     models = annotate_price_labels(models, listing, local_ollama_names)
     models.sort(key=lambda m: (m["tier"], str(m["provider"]), str(m["id"])))

@@ -340,6 +340,28 @@ describe("StepNode — B2 redesign (Story 2.8)", () => {
       expect(style).not.toMatch(/#[0-9a-f]{3,6}/i);
     }
   });
+
+  it("renders failed step errors as a keyboard-focusable ScrollableRegion without adding tab stops to healthy nodes", () => {
+    const failed = renderStepNode({
+      status: "failed",
+      label: "lint_check",
+      error: "ESLint exited with code 1",
+    });
+    const errorRegion = failed.getByTestId("step-node-error");
+    expect(errorRegion).toHaveAttribute("data-slot", "scrollable-region");
+    expect(errorRegion).toHaveAttribute("role", "region");
+    expect(errorRegion).toHaveAttribute("aria-label", "lint_check error details");
+    expect(errorRegion).toHaveAttribute("tabindex", "0");
+    expect(errorRegion).toHaveClass("focus-ring-inset");
+    failed.unmount();
+
+    const healthy = renderStepNode({
+      status: "success",
+      label: "lint_check",
+      error: null,
+    });
+    expect(healthy.queryByTestId("step-node-error")).toBeNull();
+  });
 });
 
 /**

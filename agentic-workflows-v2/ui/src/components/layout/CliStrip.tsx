@@ -22,7 +22,7 @@ export default function CliStrip() {
 
   return (
     <div
-      className="flex h-9 flex-none items-center gap-3 border-t border-el-divider bg-el-surface px-4 text-micro"
+      className="hidden h-9 flex-none items-center gap-3 border-t border-el-divider bg-el-surface px-4 text-micro md:flex"
       data-testid="cli-strip"
     >
       <span className="flex-none font-medium text-el-muted">CLI equivalent</span>
