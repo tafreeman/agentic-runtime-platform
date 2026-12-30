@@ -799,6 +799,30 @@ class ListEvaluationDatasetsResponse(BaseModel):
     eval_sets: list[EvaluationSetOption] = []
 
 
+class EvaluationRubricOption(BaseModel):
+    """A registered rubric identifier discovered from workflow definitions.
+
+    Attributes:
+        id: Canonical rubric identifier (e.g. ``"code_review_v1"``).
+        workflow: Workflow name that declares this rubric, if any.
+        label: Human-readable display label for rubric selectors.
+    """
+
+    id: str
+    workflow: str | None = None
+    label: str
+
+
+class ListEvaluationRubricsResponse(BaseModel):
+    """Response for ``GET /api/eval/rubrics`` listing registered rubrics.
+
+    Attributes:
+        rubrics: Sorted list of registered rubric options.
+    """
+
+    rubrics: list[EvaluationRubricOption] = []
+
+
 # ---------------------------------------------------------------------------
 # Epic 6 — Evaluation detail models
 # ---------------------------------------------------------------------------
