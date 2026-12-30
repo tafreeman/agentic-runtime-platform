@@ -219,6 +219,67 @@ describe("ConsoleHeader", () => {
       expect.objectContaining({ type: "open-command-palette" })
     );
   });
+
+  it("renders a compact mobile status badge with a 44px hit area and popover details", async () => {
+    mockHealthCheck.mockResolvedValue({
+      status: "ok",
+      version: "0.1.0",
+      no_llm_mode: false,
+    });
+
+    const { container } = renderWithClient(
+      <MemoryRouter>
+        <ConsoleHeader />
+      </MemoryRouter>
+    );
+
+    const badge = screen.getByTestId("header-backend-status");
+    expect(await screen.findByText("live providers")).toBeInTheDocument();
+    expect(badge).toHaveTextContent("Live");
+    expect(badge.className.split(/\s+/)).not.toContain("hidden");
+    expect(badge.className).toContain("inline-flex");
+    expect(badge.className).toContain("after:-inset-y-2.5");
+    expectLabelInName(container);
+
+    fireEvent.click(badge);
+    expect(
+      await screen.findByText(/connected · server v0\.1\.0 · live providers/i)
+    ).toBeInTheDocument();
+  });
+
+  it("maps compact mobile status labels for No-LLM, Offline, and Checking states", async () => {
+    mockHealthCheck.mockReturnValue(new Promise(() => {}));
+    const { unmount } = renderWithClient(
+      <MemoryRouter>
+        <ConsoleHeader />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId("header-backend-status")).toHaveTextContent("Checking");
+    unmount();
+
+    mockHealthCheck.mockResolvedValue({
+      status: "ok",
+      version: "0.1.0",
+      no_llm_mode: true,
+    });
+    const { unmount: unmountNoLlm } = renderWithClient(
+      <MemoryRouter>
+        <ConsoleHeader />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText("no-llm · deterministic")).toBeInTheDocument();
+    expect(screen.getByTestId("header-backend-status")).toHaveTextContent("No-LLM");
+    unmountNoLlm();
+
+    mockHealthCheck.mockRejectedValue(new Error("API 502: "));
+    renderWithClient(
+      <MemoryRouter>
+        <ConsoleHeader />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText("engine offline")).toBeInTheDocument();
+    expect(screen.getByTestId("header-backend-status")).toHaveTextContent("Offline");
+  });
 });
 
 describe("useGoNav", () => {

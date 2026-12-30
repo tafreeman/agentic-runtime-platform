@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Sidebar from "../components/layout/Sidebar";
+import { CliProvider, useCliRouteSync } from "../hooks/useCli";
 
 // The footer engine-status dot polls /health via react-query; keep it
 // deterministic so the dot/label state is fixed in tests.
@@ -361,5 +362,45 @@ describe("Sidebar mobile navigation", () => {
       "Character shortcuts off"
     );
     expect(localStorage.getItem("ui_shortcut_mode")).toBe("off");
+  });
+
+  it("stays anchored at bottom-0 on CLI routes and exposes a 44px CLI copy action in the More sheet", async () => {
+    const writeText = vi.fn();
+    Object.assign(navigator, { clipboard: { writeText } });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    function SyncCli() {
+      useCliRouteSync();
+      return null;
+    }
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <CliProvider>
+          <MemoryRouter initialEntries={["/workflows/code_review/edit"]}>
+            <SyncCli />
+            <Sidebar />
+          </MemoryRouter>
+        </CliProvider>
+      </QueryClientProvider>
+    );
+
+    const nav = mobileNav();
+    expect(nav.className).toContain("bottom-0");
+    expect(nav.className).not.toContain("bottom-9");
+
+    fireEvent.click(within(nav).getByRole("button", { name: /more destinations/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Go to" });
+    const cliSection = within(dialog).getByTestId("mobile-nav-cli");
+    expect(cliSection).toHaveTextContent("agentic validate code_review");
+
+    const copyBtn = within(cliSection).getByTestId("mobile-nav-cli-copy");
+    expect(copyBtn.className).toContain("min-h-11");
+    expect(copyBtn).toHaveAttribute("aria-label", "Copy CLI command");
+
+    fireEvent.click(copyBtn);
+    expect(writeText).toHaveBeenCalledWith("agentic validate code_review");
+    expect(within(cliSection).getByRole("status")).toHaveTextContent("CLI command copied");
   });
 });
