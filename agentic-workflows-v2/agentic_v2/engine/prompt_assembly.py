@@ -27,7 +27,9 @@ from typing import Any
 from ..artifact_contracts import ArtifactContract, output_key_instructions
 from ..prompts.registry import PROMPTS_DIR, default_registry
 from ..utils.path_safety import resolve_prompt_path
-from .tool_execution import parameter_spec_to_json_schema
+from .tool_execution import (
+    parameter_spec_to_json_schema as parameter_spec_to_json_schema,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -161,9 +163,6 @@ _load_agent_system_prompt = load_agent_system_prompt
 
 # parameter_spec_to_json_schema lives in tool_execution (its only caller) and
 # is re-exported here, imported at the top, so existing import paths keep working.
-
-# Backward-compatibility alias
-_parameter_spec_to_json_schema = parameter_spec_to_json_schema
 
 
 # ---------------------------------------------------------------------------

@@ -69,26 +69,13 @@ logger = logging.getLogger(__name__)
 # Private aliases (backward compat for topology helpers)
 # ---------------------------------------------------------------------------
 
-_add_loop_edge = add_loop_edge
-_add_loop_edges = add_loop_edges
-_add_start_edges = add_start_edges
-_add_terminal_edges = add_terminal_edges
 _compile_graph = compile_graph
-_validate_dependencies = validate_dependencies
-_wire_dependency_edges = wire_dependency_edges
 _wrap_with_skip_check = wrap_with_skip_check
 
 # Private aliases (backward compat for output-parsing helpers)
-_build_task_description = build_task_description
-_coerce_message_content_to_text = coerce_message_content_to_text
-_extract_agent_metadata = extract_agent_metadata
 _extract_agent_response_text = extract_agent_response_text
-_map_step_outputs_to_context = map_step_outputs_to_context
-_next_iteration = next_iteration
 _parse_json_dict_from_text = parse_json_dict_from_text
 _parse_step_outputs = parse_step_outputs
-_record_step_result = record_step_result
-_resolve_inputs_into_context = resolve_inputs_into_context
 
 
 # ---------------------------------------------------------------------------

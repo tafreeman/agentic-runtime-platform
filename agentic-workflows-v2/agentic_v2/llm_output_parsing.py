@@ -49,8 +49,7 @@ _JSON_PARSE_ERRORS = (json.JSONDecodeError, RecursionError)
 _FENCE = "```"
 _JSON_FENCE_TAG = "json"
 
-# Backward-compatibility aliases
-_ARTIFACT_RE = ARTIFACT_RE
+# Backward-compatibility alias
 _FILE_BLOCK_RE = FILE_BLOCK_RE
 
 
