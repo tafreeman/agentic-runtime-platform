@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 from collections.abc import Callable
 
+from tools.llm.openai_settings import openai_chat_settings
+
 logger = logging.getLogger(__name__)
 
 ONNX_GLOB_PATTERN = "*.onnx"
@@ -620,11 +622,11 @@ def call_openai(
             messages.append({"role": "system", "content": system_instruction})
         messages.append({"role": "user", "content": prompt})
 
+        settings = {"temperature": temperature, "max_tokens": max_tokens}
         response = client.chat.completions.create(
             model=model_name,
             messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
+            **openai_chat_settings(model_name, settings),
         )
         return response.choices[0].message.content
     except ImportError:

@@ -60,6 +60,8 @@ from typing import TYPE_CHECKING, Any, Literal
 if TYPE_CHECKING:
     from ..models.router import FallbackChain, ModelRouter, ModelTier
 
+from tools.llm.openai_settings import openai_chat_settings
+
 from ..models.cloud_discovery import CloudModelInfo, discover_cloud_models
 from ..models.local_discovery import (
     LocalModelInfo,
@@ -756,21 +758,33 @@ _PARAM_FIELD_CANDIDATES: dict[str, tuple[str, ...]] = {
 }
 
 
+def _rejects_sampling(model: Any) -> bool:
+    """Whether *model* is a Claude or OpenAI model that rejects sampling params."""
+    llm_type = getattr(model, "_llm_type", "")
+    if llm_type == "anthropic-chat":
+        return not claude_accepts_sampling(model.model)
+    if llm_type == "openai-chat":
+        return "temperature" not in openai_chat_settings(
+            model.model_name, {"temperature": 0.0}
+        )
+    return False
+
+
 def apply_model_params(model: Any, params: dict[str, Any] | None) -> Any:
     """Return a copy of *model* with supported sampling params applied.
 
     Works generically across LangChain chat-model integrations: a param is
     applied only when the model class declares a matching Pydantic field, so
     unsupported params are skipped silently (e.g. the no-LLM placeholder).
-    Sampling params are also skipped for the Claude models that reject them.
+    Sampling params are also skipped for the Claude and OpenAI models that
+    reject them.
     """
     if not params:
         return model
     fields = getattr(type(model), "model_fields", None)
     if not fields:
         return model
-    is_claude = getattr(model, "_llm_type", "") == "anthropic-chat"
-    skip_sampling = is_claude and not claude_accepts_sampling(model.model)
+    skip_sampling = _rejects_sampling(model)
     updates: dict[str, Any] = {}
     for param, value in params.items():
         if value is None or (skip_sampling and param in SAMPLING_PARAMS):

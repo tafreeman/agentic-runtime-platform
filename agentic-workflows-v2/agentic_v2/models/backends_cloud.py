@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
 import httpx
+from tools.llm.openai_settings import openai_chat_settings
 
 from .backends_base import LLMBackend
 from .model_utils import SAMPLING_PARAMS, claude_accepts_sampling
@@ -335,6 +336,13 @@ class OpenAIBackend(_HttpxCloudBackend):
         """
         return {}
 
+    def _request_settings(
+        self, model_name: str, settings: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Return the optional request fields in the form this server accepts."""
+        accepted: dict[str, Any] = openai_chat_settings(model_name, settings)
+        return accepted
+
     def _canonical_result(self, data: dict[str, Any]) -> dict[str, Any]:
         """Map a chat-completions response body to the canonical dict shape."""
         return _extract_openai_chat(data)
@@ -353,13 +361,16 @@ class OpenAIBackend(_HttpxCloudBackend):
 
         model_name = model.removeprefix(self._provider_prefix)
 
-        payload: dict[str, Any] = {
-            "model": model_name,
-            "messages": messages,
+        settings: dict[str, Any] = {
             "max_tokens": max_tokens,
             "temperature": temperature,
             **self._extra_payload(model_name),
             **kwargs,
+        }
+        payload: dict[str, Any] = {
+            "model": model_name,
+            "messages": messages,
+            **self._request_settings(model_name, settings),
         }
 
         if tools:
@@ -430,6 +441,11 @@ class NvidiaBackend(OpenAIBackend):
             return {}
         return nim_reasoning_payload(model_name)
 
+    def _request_settings(
+        self, model_name: str, settings: dict[str, Any]
+    ) -> dict[str, Any]:
+        return settings
+
     def _canonical_result(self, data: dict[str, Any]) -> dict[str, Any]:
         result = super()._canonical_result(data)
         message = data.get("choices", [{}])[0].get("message", {})
@@ -477,6 +493,11 @@ class OpenRouterBackend(OpenAIBackend):
             raise ValueError(
                 "OPENROUTER_API_KEY environment variable required for OpenRouter"
             )
+
+    def _request_settings(
+        self, model_name: str, settings: dict[str, Any]
+    ) -> dict[str, Any]:
+        return settings
 
 
 # ---------------------------------------------------------------------------
