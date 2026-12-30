@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import type {
   ObserverInfo,
@@ -15,6 +15,9 @@ const FIELD_LABEL_CLASS =
 // focus-ring: the 2px --el-focus outline replaces the old 50%-tint ring.
 const INPUT_CLASS =
   "w-full rounded-md border border-el-control-border bg-el-raised px-3 py-2 text-[13px] text-el-ink placeholder:text-el-muted focus-ring";
+
+const KV_INPUT_CLASS =
+  "rounded-md border border-el-control-border bg-el-canvas px-2.5 py-1.5 font-mono text-xs text-el-ink placeholder:text-el-muted focus-ring";
 
 /** Toggle chip (tools / observers): pressed = ink outline on a subtle tint. */
 function chipClass(active: boolean): string {
@@ -34,6 +37,13 @@ export interface NodeInspectorProps {
   models: ProbedModel[];
   readOnly: boolean;
   onPatch: (patch: RawStep) => void;
+  onRenameStep: (newName: string) => void;
+  onPatchInput: (inputKey: string, expression: string) => void;
+  onRemoveInput: (inputKey: string) => void;
+  onRenameInputKey: (oldKey: string, newKey: string, expression: string) => void;
+  onPatchOutput: (outputKey: string, value: string) => void;
+  onRemoveOutput: (outputKey: string) => void;
+  onRenameOutputKey: (oldKey: string, newKey: string, value: string) => void;
   onDelete: () => void;
   onAddDependency: (source: string) => void;
   onRemoveDependency: (source: string) => void;
@@ -46,6 +56,248 @@ function asString(value: unknown): string {
 function asStringArray(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null;
   return value.filter((item): item is string => typeof item === "string");
+}
+
+function mappingEntriesOf(value: unknown): [string, string][] {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return [];
+  }
+  return Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+    k,
+    typeof v === "string"
+      ? v
+      : v == null
+        ? ""
+        : typeof v === "object"
+          ? JSON.stringify(v)
+          : String(v),
+  ]);
+}
+
+interface KeyValueRow {
+  id: number;
+  key: string;
+  value: string;
+  committedKey: string | null;
+  error: string | null;
+}
+
+interface KeyValueSectionProps {
+  stepName: string;
+  title: string;
+  singularLabel: string;
+  addLabel: string;
+  emptyText: string;
+  keyPlaceholder: string;
+  valuePlaceholder: string;
+  entries: [string, string][];
+  readOnly: boolean;
+  onSetEntry: (key: string, value: string) => void;
+  onRemoveEntry: (key: string) => void;
+  onRenameKey: (oldKey: string, newKey: string, value: string) => void;
+}
+
+function KeyValueSection({
+  stepName,
+  title,
+  singularLabel,
+  addLabel,
+  emptyText,
+  keyPlaceholder,
+  valuePlaceholder,
+  entries,
+  readOnly,
+  onSetEntry,
+  onRemoveEntry,
+  onRenameKey,
+}: Readonly<KeyValueSectionProps>) {
+  const nextRowIdRef = useRef(1);
+  const prevStepRef = useRef(stepName);
+
+  const buildRowsFromEntries = (source: [string, string][]): KeyValueRow[] =>
+    source.map(([key, value]) => ({
+      id: nextRowIdRef.current++,
+      key,
+      value,
+      committedKey: key,
+      error: null,
+    }));
+
+  const [rows, setRows] = useState<KeyValueRow[]>(() =>
+    buildRowsFromEntries(entries)
+  );
+
+  useEffect(() => {
+    if (prevStepRef.current !== stepName) {
+      prevStepRef.current = stepName;
+      setRows(buildRowsFromEntries(entries));
+      return;
+    }
+
+    setRows((current) => {
+      const committed = current.filter((row) => row.committedKey !== null);
+      const matches =
+        committed.length === entries.length &&
+        committed.every(
+          (row, idx) =>
+            row.committedKey === entries[idx]![0] &&
+            row.value === entries[idx]![1]
+        );
+      if (matches) return current;
+
+      const byCommittedKey = new Map(
+        committed.map((row) => [row.committedKey!, row])
+      );
+      const rebuilt = entries.map(([key, value]) => {
+        const existing = byCommittedKey.get(key);
+        if (existing) {
+          return { ...existing, key, value, error: null };
+        }
+        return {
+          id: nextRowIdRef.current++,
+          key,
+          value,
+          committedKey: key,
+          error: null,
+        };
+      });
+      const drafts = current.filter((row) => row.committedKey === null);
+      return [...rebuilt, ...drafts];
+    });
+  }, [stepName, entries]);
+
+  const handleAddRow = () => {
+    if (readOnly) return;
+    setRows((current) => [
+      ...current,
+      {
+        id: nextRowIdRef.current++,
+        key: "",
+        value: "",
+        committedKey: null,
+        error: null,
+      },
+    ]);
+  };
+
+  const handleKeyChange = (rowId: number, nextKey: string) => {
+    if (readOnly) return;
+    setRows((current) =>
+      current.map((row) => {
+        if (row.id !== rowId) return row;
+        const trimmed = nextKey.trim();
+        if (!trimmed) {
+          return { ...row, key: nextKey, error: `${singularLabel} key cannot be blank.` };
+        }
+        const duplicate = current.some(
+          (other) =>
+            other.id !== rowId &&
+            (other.committedKey === trimmed || other.key.trim() === trimmed)
+        );
+        if (duplicate) {
+          return {
+            ...row,
+            key: nextKey,
+            error: `Duplicate ${singularLabel.toLowerCase()} key "${trimmed}".`,
+          };
+        }
+
+        if (row.committedKey === null) {
+          onSetEntry(trimmed, row.value);
+        } else if (row.committedKey !== trimmed) {
+          onRenameKey(row.committedKey, trimmed, row.value);
+        }
+        return {
+          ...row,
+          key: nextKey,
+          committedKey: trimmed,
+          error: null,
+        };
+      })
+    );
+  };
+
+  const handleValueChange = (rowId: number, nextValue: string) => {
+    if (readOnly) return;
+    setRows((current) =>
+      current.map((row) => {
+        if (row.id !== rowId) return row;
+        if (row.committedKey !== null) {
+          onSetEntry(row.committedKey, nextValue);
+        }
+        return { ...row, value: nextValue };
+      })
+    );
+  };
+
+  const handleRemoveRow = (row: KeyValueRow) => {
+    if (readOnly) return;
+    setRows((current) => current.filter((item) => item.id !== row.id));
+    if (row.committedKey !== null) {
+      onRemoveEntry(row.committedKey);
+    }
+  };
+
+  return (
+    <div className="col-span-2 rounded-md border border-el-divider bg-el-surface p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-el-ink">{title}</span>
+        <button
+          type="button"
+          onClick={handleAddRow}
+          disabled={readOnly}
+          className="inline-flex min-h-8 items-center rounded-md border border-el-control-border bg-el-raised px-2 py-1 text-xs font-medium text-el-info transition-colors hover:bg-el-hover disabled:cursor-not-allowed disabled:opacity-50 focus-ring"
+        >
+          {addLabel}
+        </button>
+      </div>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-xs text-el-muted">{emptyText}</p>
+      ) : (
+        <div className="mt-2.5 space-y-2">
+          {rows.map((row, index) => (
+            <div key={row.id}>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={row.key}
+                  onChange={(event) => handleKeyChange(row.id, event.target.value)}
+                  disabled={readOnly}
+                  placeholder={keyPlaceholder}
+                  aria-label={`${singularLabel} key ${index + 1}`}
+                  aria-invalid={row.error !== null}
+                  className={`${KV_INPUT_CLASS} w-1/3 min-w-0`}
+                />
+                <input
+                  type="text"
+                  value={row.value}
+                  onChange={(event) => handleValueChange(row.id, event.target.value)}
+                  disabled={readOnly}
+                  placeholder={valuePlaceholder}
+                  aria-label={`${singularLabel} value ${index + 1}`}
+                  className={`${KV_INPUT_CLASS} min-w-0 flex-1`}
+                />
+                <button
+                  type="button"
+                  onClick={() => handleRemoveRow(row)}
+                  disabled={readOnly}
+                  aria-label={`Remove ${singularLabel.toLowerCase()} ${row.key.trim() || index + 1}`}
+                  className="inline-flex h-8 w-8 flex-none items-center justify-center rounded-md text-sm text-el-muted transition-colors hover:bg-el-hover hover:text-el-danger disabled:cursor-not-allowed disabled:opacity-50 focus-ring"
+                >
+                  ×
+                </button>
+              </div>
+              {row.error && (
+                <p role="alert" className="mt-1 text-xs text-el-danger">
+                  {row.error}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function modelParamsOf(step: RawStep): Record<string, unknown> {
@@ -70,12 +322,33 @@ export default function NodeInspector({
   models,
   readOnly,
   onPatch,
+  onRenameStep,
+  onPatchInput,
+  onRemoveInput,
+  onRenameInputKey,
+  onPatchOutput,
+  onRemoveOutput,
+  onRenameOutputKey,
   onDelete,
   onAddDependency,
   onRemoveDependency,
 }: Readonly<NodeInspectorProps>) {
   const name = asString(step.name);
+  const [nameDraft, setNameDraft] = useState(name);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const lastCommittedNameRef = useRef(name);
+
+  useEffect(() => {
+    if (name !== lastCommittedNameRef.current) {
+      lastCommittedNameRef.current = name;
+      setNameDraft(name);
+      setNameError(null);
+    }
+  }, [name]);
+
   const dependsOn = useMemo(() => asStringArray(step.depends_on) ?? [], [step]);
+  const inputEntries = useMemo(() => mappingEntriesOf(step.inputs), [step]);
+  const outputEntries = useMemo(() => mappingEntriesOf(step.outputs), [step]);
   const explicitTools = asStringArray(step.tools);
   const explicitObservers = asStringArray(step.observers);
   const params = modelParamsOf(step);
@@ -85,6 +358,30 @@ export default function NodeInspector({
   const availableDeps = stepNames.filter(
     (candidate) => candidate !== name && !dependsOn.includes(candidate)
   );
+
+  const handleNameChange = (nextValue: string) => {
+    setNameDraft(nextValue);
+    const trimmed = nextValue.trim();
+    if (!trimmed) {
+      setNameError("Step name cannot be blank.");
+      return;
+    }
+    if (trimmed !== name && stepNames.includes(trimmed)) {
+      setNameError(`A step named "${trimmed}" already exists.`);
+      return;
+    }
+    setNameError(null);
+    if (trimmed !== name) {
+      lastCommittedNameRef.current = trimmed;
+      onRenameStep(trimmed);
+    }
+  };
+
+  const handleNameBlur = () => {
+    if (!nameError && nameDraft !== name) {
+      setNameDraft(name);
+    }
+  };
 
   const patchModelParams = (key: string, raw: string) => {
     const next = { ...params };
@@ -112,12 +409,51 @@ export default function NodeInspector({
 
   return (
     <div className="rounded-md border border-el-divider bg-el-canvas p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate font-display text-[15px] font-semibold text-el-ink">
-            {name}
-          </h3>
+      <div className="space-y-3">
+        <div>
+          <label className={FIELD_LABEL_CLASS} htmlFor="step-name-input">
+            Step name
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              id="step-name-input"
+              type="text"
+              value={nameDraft}
+              onChange={(event) => handleNameChange(event.target.value)}
+              onBlur={handleNameBlur}
+              disabled={readOnly}
+              aria-invalid={nameError !== null}
+              aria-describedby={nameError ? "step-name-error" : undefined}
+              className={`${INPUT_CLASS} flex-1 font-mono`}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onDelete}
+              disabled={readOnly}
+              aria-label={`Delete step ${name}`}
+              className="size-9 flex-none text-el-danger hover:text-el-danger"
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </div>
+          {nameError && (
+            <p
+              id="step-name-error"
+              role="alert"
+              className="mt-1 text-xs text-el-danger"
+            >
+              {nameError}
+            </p>
+          )}
+        </div>
+        <div>
+          <label className={FIELD_LABEL_CLASS} htmlFor="step-description-input">
+            Step description
+          </label>
           <input
+            id="step-description-input"
             type="text"
             value={asString(step.description)}
             onChange={(event) =>
@@ -125,21 +461,9 @@ export default function NodeInspector({
             }
             disabled={readOnly}
             placeholder="step description"
-            aria-label="Step description"
-            className={`${INPUT_CLASS} mt-1.5`}
+            className={INPUT_CLASS}
           />
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={onDelete}
-          disabled={readOnly}
-          aria-label={`Delete step ${name}`}
-          className="size-9 text-el-danger hover:text-el-danger"
-        >
-          <Trash2 aria-hidden="true" />
-        </Button>
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3.5">
@@ -396,6 +720,36 @@ export default function NodeInspector({
             )}
           </div>
         </div>
+
+        {/* inputs & outputs */}
+        <KeyValueSection
+          stepName={name}
+          title="Inputs"
+          singularLabel="Input"
+          addLabel="+ add input"
+          emptyText="No inputs defined."
+          keyPlaceholder="input_key"
+          valuePlaceholder="${steps.prev.outputs.result}"
+          entries={inputEntries}
+          readOnly={readOnly}
+          onSetEntry={onPatchInput}
+          onRemoveEntry={onRemoveInput}
+          onRenameKey={onRenameInputKey}
+        />
+        <KeyValueSection
+          stepName={name}
+          title="Outputs"
+          singularLabel="Output"
+          addLabel="+ add output"
+          emptyText="No outputs defined."
+          keyPlaceholder="output_key"
+          valuePlaceholder="context_key"
+          entries={outputEntries}
+          readOnly={readOnly}
+          onSetEntry={onPatchOutput}
+          onRemoveEntry={onRemoveOutput}
+          onRenameKey={onRenameOutputKey}
+        />
 
         {/* flow control */}
         <div>

@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WorkflowsPage from "../pages/WorkflowsPage";
 import { setShortcutMode } from "../hooks/useShortcutMode";
@@ -113,7 +113,7 @@ describe("WorkflowsPage", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
-  it("shows an empty catalog state with New workflow and Browse templates actions", () => {
+  it("shows an empty catalog state with a single Create workflow action", () => {
     mockUseWorkflows.mockReturnValue({
       data: [],
       isLoading: false,
@@ -127,11 +127,126 @@ describe("WorkflowsPage", () => {
     );
 
     expect(screen.getByText(/no workflow definitions found/i)).toBeInTheDocument();
-    expect(screen.getByTestId("empty-new-workflow-button")).toBeInTheDocument();
-    expect(screen.getByTestId("empty-browse-templates-button")).toBeInTheDocument();
+    const emptyButton = screen.getByTestId("empty-create-workflow-button");
+    expect(emptyButton).toHaveTextContent("Create workflow");
+    expect(
+      screen.queryByTestId("empty-browse-templates-button"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /browse templates/i }),
+    ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId("empty-browse-templates-button"));
+    fireEvent.click(emptyButton);
     expect(screen.getByTestId("create-workflow-dialog")).toBeInTheDocument();
+  });
+
+  it("navigates once to the created workflow from /workflows/new without redirecting to /workflows", async () => {
+    const visitedPaths: string[] = [];
+    function LocationTracker() {
+      const location = useLocation();
+      visitedPaths.push(location.pathname);
+      return null;
+    }
+    function EditorStub() {
+      const navigate = useNavigate();
+      return (
+        <div data-testid="workflow-editor-route">
+          <button type="button" onClick={() => navigate(-1)}>
+            Back
+          </button>
+        </div>
+      );
+    }
+
+    const mutateAsync = vi.fn().mockResolvedValue({
+      name: "my_first_workflow_2",
+      path: "/tmp/my_first_workflow_2.yaml",
+      yaml_text: "name: my_first_workflow_2\n",
+      document: { name: "deterministic_starter", steps: [] },
+      step_count: 1,
+    });
+    mockUseWorkflows.mockReturnValue({
+      data: ["my_first_workflow"],
+      isLoading: false,
+    });
+    mockUseCreateWorkflow.mockReturnValue({
+      mutateAsync,
+      isPending: false,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/", "/workflows/new"]}>
+        <LocationTracker />
+        <Routes>
+          <Route path="/" element={<div data-testid="dashboard-route" />} />
+          <Route path="/workflows" element={<WorkflowsPage />} />
+          <Route
+            path="/workflows/new"
+            element={<WorkflowsPage defaultCreateOpen />}
+          />
+          <Route path="/workflows/:name/edit" element={<EditorStub />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByLabelText("Workflow name")).toHaveValue(
+      "my_first_workflow_2",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /create workflow/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("workflow-editor-route")).toBeInTheDocument();
+    });
+    expect(visitedPaths).not.toContain("/workflows");
+
+    // Back returns to dashboard rather than reopening /workflows/new
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByTestId("dashboard-route")).toBeInTheDocument();
+  });
+
+  it("navigates to /workflows when dismissing CreateWorkflowDialog on /workflows/new", async () => {
+    mockUseWorkflows.mockReturnValue({
+      data: ["code_review"],
+      isLoading: false,
+    });
+
+    function LocationDisplay() {
+      const location = useLocation();
+      return <div data-testid="current-path">{location.pathname}</div>;
+    }
+
+    for (const dismissAction of [
+      () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })),
+      () => fireEvent.click(screen.getByRole("button", { name: "Close modal" })),
+      () => fireEvent.keyDown(document, { key: "Escape" }),
+    ]) {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={["/workflows/new"]}>
+          <LocationDisplay />
+          <Routes>
+            <Route path="/workflows" element={<WorkflowsPage />} />
+            <Route
+              path="/workflows/new"
+              element={<WorkflowsPage defaultCreateOpen />}
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      expect(screen.getByTestId("create-workflow-dialog")).toBeInTheDocument();
+      dismissAction();
+
+      await waitFor(() => {
+        expect(screen.getByTestId("current-path")).toHaveTextContent(
+          "/workflows",
+        );
+      });
+      expect(
+        screen.queryByTestId("create-workflow-dialog"),
+      ).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("shows a New workflow button in the header and opens the template gallery", () => {

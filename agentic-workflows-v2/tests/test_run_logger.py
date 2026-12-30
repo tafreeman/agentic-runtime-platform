@@ -988,3 +988,132 @@ class TestRunLoggerMetadataCache:
             rl.list_run_summaries(cursor="!!!not-base64!!!", return_page=True)
         with pytest.raises(ValueError, match="Invalid since"):
             rl.list_run_summaries(since="not-a-timestamp", return_page=True)
+
+    def test_summary_normalizes_statuses_and_supports_query_and_date_bounds(
+        self, tmp_path
+    ):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+
+        records = [
+            (
+                "20260501T100000Z_code_review_r1_success.json",
+                {
+                    "run_id": "r1-alpha",
+                    "workflow_name": "code_review",
+                    "status": "success",
+                    "total_duration_ms": 100.0,
+                    "start_time": "2026-05-01T10:00:00+00:00",
+                    "steps": [],
+                },
+            ),
+            (
+                "20260502T100000Z_code_review_r2_completed.json",
+                {
+                    "run_id": "r2-alpha",
+                    "workflow_name": "code_review",
+                    "status": "completed",
+                    "total_duration_ms": 200.0,
+                    "start_time": "2026-05-02T10:00:00+00:00",
+                    "steps": [],
+                },
+            ),
+            (
+                "20260503T100000Z_code_review_r3_failed.json",
+                {
+                    "run_id": "r3-beta",
+                    "workflow_name": "code_review",
+                    "status": "failed",
+                    "total_duration_ms": 300.0,
+                    "start_time": "2026-05-03T10:00:00+00:00",
+                    "steps": [],
+                },
+            ),
+            (
+                "20260504T100000Z_code_review_r4_error.json",
+                {
+                    "run_id": "r4-alpha",
+                    "workflow_name": "code_review",
+                    "status": "error",
+                    "total_duration_ms": 400.0,
+                    "start_time": "2026-05-04T10:00:00+00:00",
+                    "steps": [],
+                },
+            ),
+            (
+                "20260505T100000Z_code_review_r5_running.json",
+                {
+                    "run_id": "r5-alpha",
+                    "workflow_name": "code_review",
+                    "status": "running",
+                    "total_duration_ms": 500.0,
+                    "start_time": "2026-05-05T10:00:00+00:00",
+                    "steps": [],
+                },
+            ),
+            (
+                "20260506T100000Z_code_review_r6_in_progress.json",
+                {
+                    "run_id": "r6-beta",
+                    "workflow_name": "code_review",
+                    "status": "in_progress",
+                    "total_duration_ms": 600.0,
+                    "start_time": "2026-05-06T10:00:00+00:00",
+                    "steps": [],
+                },
+            ),
+            (
+                "20260507T100000Z_doc_audit_r7_cancelled.json",
+                {
+                    "run_id": "r7-alpha",
+                    "workflow_name": "doc_audit",
+                    "status": "cancelled",
+                    "total_duration_ms": 700.0,
+                    "start_time": "2026-05-07T10:00:00+00:00",
+                    "steps": [],
+                },
+            ),
+            (
+                "20260508T100000Z_code_review_r8_canceled.json",
+                {
+                    "run_id": "r8-alpha",
+                    "workflow_name": "code_review",
+                    "status": "canceled",
+                    "total_duration_ms": 800.0,
+                    "start_time": "2026-05-08T10:00:00+00:00",
+                    "steps": [],
+                },
+            ),
+        ]
+        for fname, payload in records:
+            (tmp_path / fname).write_text(json.dumps(payload), encoding="utf-8")
+
+        overall = rl.summary()
+        assert overall["total_runs"] == 8
+        assert overall["success"] == 2
+        assert overall["failed"] == 2
+        assert overall["running"] == 2
+        assert overall["cancelled"] == 2
+
+        scoped = rl.summary(
+            workflow_name="code_review",
+            query="alpha",
+            since="2026-05-02T00:00:00Z",
+            until="2026-05-08T12:00:00Z",
+        )
+        assert scoped["total_runs"] == 4
+        assert scoped["success"] == 1
+        assert scoped["failed"] == 1
+        assert scoped["running"] == 1
+        assert scoped["cancelled"] == 1
+        assert scoped["workflows"] == ["code_review"]
+
+        empty = rl.summary(query="does-not-exist")
+        assert empty == {"total_runs": 0}
+
+        with pytest.raises(ValueError, match="Invalid since"):
+            rl.summary(since="not-a-timestamp")
+        with pytest.raises(ValueError, match="Invalid until"):
+            rl.summary(until="not-a-timestamp")

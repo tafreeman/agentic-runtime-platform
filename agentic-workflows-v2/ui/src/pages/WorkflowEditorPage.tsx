@@ -32,7 +32,6 @@ import StepTestDrawer from "./workflow-editor/StepTestDrawer";
 import { getValidationBadge } from "./workflow-editor/styles";
 import { useEditorStepActions } from "./workflow-editor/useEditorStepActions";
 import type {
-  EditorMode,
   StepLiveState,
   StepSeedConfig,
 } from "./workflowEditor/editorState";
@@ -40,14 +39,11 @@ import { useStepTestRunner } from "./workflowEditor/useStepTestRunner";
 import { useWorkflowEditorMutations } from "./workflowEditor/useWorkflowEditorMutations";
 import { useWorkflowEditorState } from "./workflowEditor/useWorkflowEditorState";
 
-type PendingConfirmation =
-  | {
-      kind: "navigate";
-      to: string;
-      hasUnsavedChanges: boolean;
-      hasRunningReplay: boolean;
-    }
-  | { kind: "switchMode"; nextMode: EditorMode };
+type PendingNavigation = {
+  to: string;
+  hasUnsavedChanges: boolean;
+  hasRunningReplay: boolean;
+};
 
 function useEditorCatalogs() {
   const personasQuery = useQuery({
@@ -137,8 +133,8 @@ export default function WorkflowEditorPage() {
   const [state, dispatch] = useWorkflowEditorState(data);
   const [isTestDrawerOpen, setIsTestDrawerOpen] = useState(false);
   const testStepButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [pendingConfirmation, setPendingConfirmation] =
-    useState<PendingConfirmation | null>(null);
+  const [pendingNavigation, setPendingNavigation] =
+    useState<PendingNavigation | null>(null);
   const {
     mode,
     selection,
@@ -147,6 +143,7 @@ export default function WorkflowEditorPage() {
     draftSource,
     savedSource,
     issues,
+    modeSwitchError,
     lastSavedAt,
     hasRemoteUpdate,
     pinnedOutputs,
@@ -235,27 +232,20 @@ export default function WorkflowEditorPage() {
     draftDocument,
     mode,
     selection,
-    isDirty,
     isReadOnly,
     selectedEdge,
     dispatch,
-    onRequestDirtyModeSwitch: (nextMode) =>
-      setPendingConfirmation({ kind: "switchMode", nextMode }),
   });
 
-  const handleConfirmPending = () => {
-    if (!pendingConfirmation) return;
-    if (pendingConfirmation.kind === "navigate") {
-      stepTestRunner.abortAll();
-      navigate(pendingConfirmation.to);
-    } else {
-      actions.confirmModeSwitch(pendingConfirmation.nextMode);
-    }
-    setPendingConfirmation(null);
+  const handleConfirmLeave = () => {
+    if (!pendingNavigation) return;
+    stepTestRunner.abortAll();
+    navigate(pendingNavigation.to);
+    setPendingNavigation(null);
   };
 
   const confirmationCopy = useMemo(() => {
-    if (!pendingConfirmation) {
+    if (!pendingNavigation) {
       return {
         title: "Discard unsaved changes?",
         description:
@@ -264,18 +254,9 @@ export default function WorkflowEditorPage() {
         cancelLabel: "Keep editing",
       };
     }
-    if (pendingConfirmation.kind === "switchMode") {
-      return {
-        title: "Discard unsaved changes?",
-        description:
-          "You have unsaved changes in this mode. Switching modes will discard them.",
-        confirmLabel: "Discard and switch",
-        cancelLabel: "Keep editing",
-      };
-    }
     if (
-      pendingConfirmation.hasRunningReplay &&
-      pendingConfirmation.hasUnsavedChanges
+      pendingNavigation.hasRunningReplay &&
+      pendingNavigation.hasUnsavedChanges
     ) {
       return {
         title: "Discard changes and cancel replay?",
@@ -285,7 +266,7 @@ export default function WorkflowEditorPage() {
         cancelLabel: "Stay on page",
       };
     }
-    if (pendingConfirmation.hasRunningReplay) {
+    if (pendingNavigation.hasRunningReplay) {
       return {
         title: "Cancel running step test?",
         description:
@@ -301,7 +282,7 @@ export default function WorkflowEditorPage() {
       confirmLabel: "Discard changes",
       cancelLabel: "Keep editing",
     };
-  }, [pendingConfirmation]);
+  }, [pendingNavigation]);
 
   const showNotice = isLoading || isError || !data;
 
@@ -328,8 +309,7 @@ export default function WorkflowEditorPage() {
         onValidate={() => validateMutation.mutate()}
         onSave={() => saveMutation.mutate()}
         onRequestLeave={(to) =>
-          setPendingConfirmation({
-            kind: "navigate",
+          setPendingNavigation({
             to,
             hasUnsavedChanges: isDirty,
             hasRunningReplay: hasRunningStepTests,
@@ -384,6 +364,7 @@ export default function WorkflowEditorPage() {
             mode={mode}
             selection={selection}
             draftSource={draftSource}
+            modeSwitchError={modeSwitchError}
             isReadOnly={isReadOnly}
             selectedEdge={selectedEdge}
             selectedStep={selectedStep}
@@ -391,9 +372,17 @@ export default function WorkflowEditorPage() {
             catalogs={catalogs}
             onEditSource={actions.handleEditSource}
             onPatchMapping={actions.handlePatchMapping}
+            onRemoveMapping={actions.handleRemoveMapping}
             onPatchWhen={actions.handlePatchWhen}
             onRemoveEdge={actions.handleRemoveEdge}
             onPatchStep={actions.handlePatchStep}
+            onRenameStep={actions.handleRenameStep}
+            onPatchStepInput={actions.handlePatchStepInput}
+            onRemoveStepInput={actions.handleRemoveStepInput}
+            onRenameStepInputKey={actions.handleRenameStepInputKey}
+            onPatchStepOutput={actions.handlePatchStepOutput}
+            onRemoveStepOutput={actions.handleRemoveStepOutput}
+            onRenameStepOutputKey={actions.handleRenameStepOutputKey}
             onDeleteStep={actions.handleDeleteSelectedStep}
             onAddDependency={actions.handleAddDependency}
             onRemoveDependency={actions.handleRemoveDependency}
@@ -442,15 +431,15 @@ export default function WorkflowEditorPage() {
       )}
 
       <UnsavedChangesDialog
-        open={pendingConfirmation !== null}
+        open={pendingNavigation !== null}
         onOpenChange={(open) => {
-          if (!open) setPendingConfirmation(null);
+          if (!open) setPendingNavigation(null);
         }}
         title={confirmationCopy.title}
         description={confirmationCopy.description}
         confirmLabel={confirmationCopy.confirmLabel}
         cancelLabel={confirmationCopy.cancelLabel}
-        onConfirm={handleConfirmPending}
+        onConfirm={handleConfirmLeave}
       />
     </div>
   );

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   editorReducer,
   initialEditorState,
+  isEditorDirty,
   type EditorState,
 } from "../pages/workflowEditor/editorState";
 import type { WorkflowEditorDocument } from "../api/types";
@@ -73,34 +74,150 @@ describe("editorReducer", () => {
     expect(s.draftDocument).toBe(doc);
   });
 
-  it("switchMode discards only the abandoned mode's draft when asked", () => {
-    const base: EditorState = {
-      ...initialEditorState,
-      draftDocument: { name: "edited" },
-      savedDocument: { name: "saved" },
-      draftSource: "edited",
-      savedSource: "saved",
-    };
-    const keep = editorReducer(base, { type: "switchMode", next: "yaml", discard: false });
-    expect(keep.mode).toBe("yaml");
-    expect(keep.draftDocument).toEqual({ name: "edited" });
+  it("switchMode syncs Visual <-> YAML losslessly and keeps clean round-trips clean", () => {
+    const wf = workflow({
+      source: "# comment\nname: wf\nsteps:\n  - name: a\n",
+      document: { name: "wf", steps: [{ name: "a" }] },
+    });
+    const clean = editorReducer(initialEditorState, { type: "loaded", data: wf });
+    expect(isEditorDirty(clean)).toBe(false);
 
-    const fromVisual = editorReducer(base, { type: "switchMode", next: "yaml", discard: true });
-    expect(fromVisual.draftDocument).toEqual({ name: "saved" });
-    expect(fromVisual.draftSource).toBe("edited");
+    // Clean round-trip Visual -> YAML -> Visual stays clean and preserves source.
+    const cleanYaml = editorReducer(clean, { type: "switchMode", next: "yaml" });
+    expect(cleanYaml.mode).toBe("yaml");
+    expect(cleanYaml.draftSource).toBe(wf.source);
+    expect(isEditorDirty(cleanYaml)).toBe(false);
 
-    const fromYaml = editorReducer(
-      { ...base, mode: "yaml" },
-      { type: "switchMode", next: "visual", discard: true }
-    );
-    expect(fromYaml.draftSource).toBe("saved");
-    expect(fromYaml.draftDocument).toEqual({ name: "edited" });
+    const backToVisual = editorReducer(cleanYaml, {
+      type: "switchMode",
+      next: "visual",
+    });
+    expect(backToVisual.mode).toBe("visual");
+    expect(isEditorDirty(backToVisual)).toBe(false);
 
-    const noSaved = editorReducer(
-      { ...base, savedDocument: null },
-      { type: "switchMode", next: "yaml", discard: true }
-    );
-    expect(noSaved.draftDocument).toBeNull();
+    // Dirty Visual -> YAML serializes draftDocument into draftSource and stays dirty.
+    const dirtyVisual = editorReducer(clean, {
+      type: "editDocument",
+      document: { name: "wf", steps: [{ name: "a", description: "updated" }] },
+    });
+    const syncedYaml = editorReducer(dirtyVisual, {
+      type: "switchMode",
+      next: "yaml",
+    });
+    expect(syncedYaml.mode).toBe("yaml");
+    expect(syncedYaml.draftSource).toContain("description: updated");
+    expect(isEditorDirty(syncedYaml)).toBe(true);
+
+    // Dirty YAML -> Visual parses draftSource back into draftDocument and stays dirty.
+    const editedYaml = editorReducer(syncedYaml, {
+      type: "editSource",
+      source: "name: wf\nsteps:\n  - name: a\n    description: from yaml\n",
+    });
+    const syncedVisual = editorReducer(editedYaml, {
+      type: "switchMode",
+      next: "visual",
+    });
+    expect(syncedVisual.mode).toBe("visual");
+    expect(syncedVisual.modeSwitchError).toBeNull();
+    expect(
+      (syncedVisual.draftDocument?.steps as Array<Record<string, unknown>>)[0]
+        ?.description
+    ).toBe("from yaml");
+    expect(isEditorDirty(syncedVisual)).toBe(true);
+  });
+
+  it("switchMode blocks YAML -> Visual on invalid YAML or non-mapping root with inline error", () => {
+    const clean = editorReducer(initialEditorState, {
+      type: "loaded",
+      data: workflow(),
+    });
+    const yamlMode = editorReducer(clean, { type: "switchMode", next: "yaml" });
+
+    const invalidSyntax = editorReducer(yamlMode, {
+      type: "editSource",
+      source: "name: wf\nsteps:\n  - [unclosed",
+    });
+    const blockedSyntax = editorReducer(invalidSyntax, {
+      type: "switchMode",
+      next: "visual",
+    });
+    expect(blockedSyntax.mode).toBe("yaml");
+    expect(blockedSyntax.modeSwitchError).toMatch(/Invalid YAML/i);
+
+    const nonMapping = editorReducer(yamlMode, {
+      type: "editSource",
+      source: "- just\n- a list\n",
+    });
+    const blockedList = editorReducer(nonMapping, {
+      type: "switchMode",
+      next: "visual",
+    });
+    expect(blockedList.mode).toBe("yaml");
+    expect(blockedList.modeSwitchError).toMatch(/mapping object/i);
+  });
+
+  it("renameStep updates node/edge selection and re-keys pinnedOutputs and lastStepTestResults", () => {
+    let state = editorReducer(initialEditorState, {
+      type: "loaded",
+      data: workflow({
+        nodes: [
+          { id: "a", agent: "x", description: "", depends_on: [], tier: null },
+          { id: "b", agent: "y", description: "", depends_on: ["a"], tier: null },
+        ],
+        document: {
+          name: "wf",
+          steps: [
+            { name: "a", depends_on: [], inputs: {}, outputs: { out: "out_ctx" } },
+            {
+              name: "b",
+              depends_on: ["a"],
+              inputs: { x: "${steps.a.outputs.out}" },
+              outputs: {},
+            },
+          ],
+        },
+      }),
+    });
+    state = editorReducer(state, {
+      type: "pinStepOutput",
+      stepName: "a",
+      outputs: { out: "hello" },
+    });
+    state = editorReducer(state, {
+      type: "recordStepTestResult",
+      stepName: "a",
+      result: {
+        step_name: "a",
+        status: "completed",
+        outputs: { out: "hello" },
+        duration_ms: 12,
+      } as never,
+    });
+
+    // Renaming while node "a" is selected updates node selection & re-keys maps.
+    const renamedNode = editorReducer(state, {
+      type: "renameStep",
+      oldName: "a",
+      newName: "extract",
+    });
+    expect(renamedNode.selection).toEqual({ kind: "node", id: "extract" });
+    expect(renamedNode.pinnedOutputs).toEqual({ extract: { out: "hello" } });
+    expect(Object.keys(renamedNode.lastStepTestResults)).toEqual(["extract"]);
+
+    // Renaming while edge "extract->b" is selected updates the edge selection ID.
+    const edgeSelected = editorReducer(renamedNode, {
+      type: "select",
+      selection: { kind: "edge", id: "extract->b" },
+    });
+    const renamedEdgeTarget = editorReducer(edgeSelected, {
+      type: "renameStep",
+      oldName: "b",
+      newName: "summarize",
+    });
+    expect(renamedEdgeTarget.selection).toEqual({
+      kind: "edge",
+      id: "extract->summarize",
+    });
   });
 
   it("loaded preserves dirty visual drafts on refetch and tracks hasRemoteUpdate", () => {
@@ -159,7 +276,6 @@ describe("editorReducer", () => {
     const yamlMode = editorReducer(initial, {
       type: "switchMode",
       next: "yaml",
-      discard: false,
     });
     const dirtyYaml = editorReducer(yamlMode, {
       type: "editSource",

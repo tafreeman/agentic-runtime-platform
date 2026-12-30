@@ -43,10 +43,17 @@ const DATE_RANGE_MS: Record<Exclude<DateRangeFilter, "all">, number> = {
 };
 
 export interface RunCounts {
+  all?: number;
   success: number;
   failed: number;
   running: number;
   cancelled?: number;
+}
+
+export interface ActiveFilterItem {
+  key: "status" | "workflow" | "dateRange" | "query";
+  label: string;
+  onRemove: () => void;
 }
 
 function normalizeStatus(status: string | null | undefined): string {
@@ -114,20 +121,24 @@ function computeEmptyMessage(
   dateRange: DateRangeFilter,
 ): string {
   if (runs === undefined) return "runs couldn't be loaded";
-  const hasActiveFilter =
-    Boolean(query.trim()) ||
-    filter !== "all" ||
-    workflowFilter !== "all" ||
-    dateRange !== "all";
-  if (runs.length === 0 && !hasActiveFilter) {
+  const activeParts: string[] = [];
+  if (filter !== "all") {
+    activeParts.push(`Status: ${STATUS_FILTER_LABEL[filter]}`);
+  }
+  if (workflowFilter !== "all") {
+    activeParts.push(`Workflow: ${workflowFilter}`);
+  }
+  if (dateRange !== "all") {
+    activeParts.push(`Date: ${DATE_RANGE_LABEL[dateRange]}`);
+  }
+  const trimmedQuery = query.trim();
+  if (trimmedQuery) {
+    activeParts.push(`Search: "${trimmedQuery}"`);
+  }
+  if (runs.length === 0 && activeParts.length === 0) {
     return "No runs yet · select a workflow to start";
   }
-  const activeLabel =
-    query.trim() ||
-    (filter !== "all" ? STATUS_FILTER_LABEL[filter] : "") ||
-    (workflowFilter !== "all" ? workflowFilter : "") ||
-    (dateRange !== "all" ? DATE_RANGE_LABEL[dateRange] : "");
-  return `no runs match "${activeLabel}"`;
+  return `No runs match ${activeParts.join(", ")}`;
 }
 
 export function useRunsFilters(
@@ -180,6 +191,53 @@ export function useRunsFilters(
     dateRange,
   );
 
+  const trimmedQuery = query.trim();
+  const activeFilters = useMemo<ActiveFilterItem[]>(() => {
+    const items: ActiveFilterItem[] = [];
+    if (filter !== "all") {
+      items.push({
+        key: "status",
+        label: `Status: ${STATUS_FILTER_LABEL[filter]}`,
+        onRemove: () => setFilter("all"),
+      });
+    }
+    if (workflowFilter !== "all") {
+      items.push({
+        key: "workflow",
+        label: `Workflow: ${workflowFilter}`,
+        onRemove: () => setWorkflowFilter("all"),
+      });
+    }
+    if (dateRange !== "all") {
+      items.push({
+        key: "dateRange",
+        label: `Date: ${DATE_RANGE_LABEL[dateRange]}`,
+        onRemove: () => setDateRange("all"),
+      });
+    }
+    if (trimmedQuery) {
+      items.push({
+        key: "query",
+        label: `Search: "${trimmedQuery}"`,
+        onRemove: () => {
+          setQuery("");
+          setDebouncedQuery("");
+        },
+      });
+    }
+    return items;
+  }, [filter, workflowFilter, dateRange, trimmedQuery]);
+
+  const hasActiveFilters = activeFilters.length > 0;
+
+  function clearFilters(): void {
+    setFilter("all");
+    setWorkflowFilter("all");
+    setDateRange("all");
+    setQuery("");
+    setDebouncedQuery("");
+  }
+
   return {
     filter,
     setFilter,
@@ -195,5 +253,8 @@ export function useRunsFilters(
     filtered,
     counts,
     emptyMessage,
+    hasActiveFilters,
+    activeFilters,
+    clearFilters,
   };
 }
