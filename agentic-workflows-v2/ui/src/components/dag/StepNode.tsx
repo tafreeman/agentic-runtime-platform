@@ -5,6 +5,7 @@ import type { StepStatus } from "../../api/types";
 import { usePrefersReducedMotion } from "../../hooks/usePrefersReducedMotion";
 import { statusMeta } from "../common/StatusBadge";
 import TierMark from "../common/TierMark";
+import { ScrollableRegion } from "../ui/scrollable-region";
 import { graphColor, type GraphToken } from "./graphTokens";
 
 export interface StepNodeData {
@@ -268,12 +269,13 @@ function StepNodeComponent({ id, data }: NodeProps) {
 
         {/* Row 6: error line */}
         {status === "failed" && error && (
-          <div
+          <ScrollableRegion
             data-testid="step-node-error"
+            aria-label={`${label} error details`}
             className="mt-1 max-h-[60px] overflow-y-auto break-words text-el-graph-failed"
           >
             {error}
-          </div>
+          </ScrollableRegion>
         )}
       </div>
 
