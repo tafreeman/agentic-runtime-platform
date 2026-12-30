@@ -66,9 +66,18 @@ function providerLabel(agent: AgentInfo): string {
 
 function ScorelineSkeleton() {
   return (
-    <div className="grid grid-cols-1 border-y border-el-divider sm:grid-cols-3">
-      {["sk-stat-0", "sk-stat-1", "sk-stat-2"].map((k) => (
-        <div key={k} className="px-1 py-4 sm:px-5 sm:first:pl-0">
+    <div className="grid grid-cols-2 border-y border-el-divider sm:grid-cols-3">
+      {["sk-stat-0", "sk-stat-1", "sk-stat-2"].map((k, index) => (
+        <div
+          key={k}
+          className={`py-4 sm:px-5 sm:first:pl-0 ${
+            index === 0
+              ? "border-r border-el-divider-soft pr-4 pl-0 sm:border-r-0"
+              : index === 1
+                ? "pl-4 pr-0"
+                : "col-span-2 border-t border-el-divider-soft px-0 sm:col-span-1 sm:border-t-0"
+          }`}
+        >
           <div className="h-3 w-20 animate-pulse rounded-sm bg-el-hover" />
           <div className="mt-3 h-8 w-24 animate-pulse rounded-sm bg-el-hover" />
         </div>
