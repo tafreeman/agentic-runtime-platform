@@ -1185,16 +1185,33 @@ async def _run_and_evaluate(
     """
     try:
         logger.info("Starting background execution for run_id=%s", run_id)
-        result, degraded = await _execute_run(
-            workflow_name,
-            run_id,
-            workflow_inputs,
-            evaluation,
-            adapter_name,
-            tenant_id,
-            model_override,
-            model_pack,
-        )
+        if evaluation and evaluation.enabled:
+            from ..core.tenant import tenant_dataset_dir
+            from ..engine.code_parsing import allow_code_parsing_dirs
+
+            eval_artifacts_dir = tenant_dataset_dir(tenant_id, create=False) / "_inputs"
+            with allow_code_parsing_dirs(eval_artifacts_dir):
+                result, degraded = await _execute_run(
+                    workflow_name,
+                    run_id,
+                    workflow_inputs,
+                    evaluation,
+                    adapter_name,
+                    tenant_id,
+                    model_override,
+                    model_pack,
+                )
+        else:
+            result, degraded = await _execute_run(
+                workflow_name,
+                run_id,
+                workflow_inputs,
+                evaluation,
+                adapter_name,
+                tenant_id,
+                model_override,
+                model_pack,
+            )
         if result.overall_status == StepStatus.CANCELLED:
             scored_evaluation, evaluation_error = None, None
         else:

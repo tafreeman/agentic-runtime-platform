@@ -583,7 +583,14 @@ def _resolve_run_model_pack(
     return model_pack, model_pack_source
 
 
-def _reject_files_outside_base(workflow_def: Any, inputs: dict[str, Any]) -> None:
+def _reject_files_outside_base(
+    workflow_def: Any,
+    inputs: dict[str, Any],
+    *,
+    seeded_steps: dict[str, dict[str, Any]] | None = None,
+    extra_allowed_dirs: tuple[Any, ...] = (),
+    check_defaults: bool = True,
+) -> None:
     """Refuse an input that names a file the file tools could not read.
 
     Delegates to :func:`agentic_v2.server.file_validation.reject_files_outside_base`
@@ -593,6 +600,9 @@ def _reject_files_outside_base(workflow_def: Any, inputs: dict[str, Any]) -> Non
         workflow_def,
         inputs,
         base_dir=get_settings().agentic_file_base_dir,
+        seeded_steps=seeded_steps,
+        extra_allowed_dirs=extra_allowed_dirs,
+        check_defaults=check_defaults,
     )
 
 
@@ -608,13 +618,19 @@ def _prepare_run_inputs(
     its metadata (both ``None`` unless evaluation is enabled).
     """
     evaluation = request.evaluation
-    workflow_inputs = dict(request.input_data)
-    _reject_files_outside_base(workflow_def, workflow_inputs)
+    eval_enabled = bool(evaluation and evaluation.enabled)
+    pre_eval_inputs = dict(request.input_data)
+    workflow_inputs = dict(pre_eval_inputs)
+    # Check caller-supplied inputs and literal step paths immediately before
+    # touching any dataset files; defer default checks until after defaults
+    # and evaluation inputs are merged.
+    _reject_files_outside_base(workflow_def, workflow_inputs, check_defaults=False)
     dataset_sample: dict[str, Any] | None = None
     dataset_meta: dict[str, Any] | None = None
     tenant_artifacts_dir = tenant_dataset_dir(tenant_ctx.tenant_id) / "_inputs"
+    eval_added_keys: set[str] = set()
 
-    if evaluation and evaluation.enabled:
+    if eval_enabled:
         workflow_inputs, dataset_sample, dataset_meta = _resolve_evaluation_inputs(
             workflow_def,
             evaluation,
@@ -623,6 +639,11 @@ def _prepare_run_inputs(
             artifacts_dir=tenant_artifacts_dir,
             tenant_id=tenant_ctx.tenant_id,
         )
+        eval_added_keys = {
+            k
+            for k, v in workflow_inputs.items()
+            if k not in pre_eval_inputs or pre_eval_inputs[k] != v
+        }
 
     # Reject invalid inputs at submit time so the client gets a 422 with
     # the violation list instead of a run that errors asynchronously.
@@ -636,6 +657,26 @@ def _prepare_run_inputs(
         }
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    # Re-validate after declared defaults are merged. Server-materialized
+    # evaluation dataset artifacts under tenant_artifacts_dir are allowed
+    # only for keys produced by _resolve_evaluation_inputs.
+    if eval_enabled and eval_added_keys:
+        non_eval_inputs = {
+            k: v for k, v in workflow_inputs.items() if k not in eval_added_keys
+        }
+        eval_only_inputs = {
+            k: v for k, v in workflow_inputs.items() if k in eval_added_keys
+        }
+        _reject_files_outside_base(workflow_def, non_eval_inputs, check_defaults=False)
+        _reject_files_outside_base(
+            workflow_def,
+            eval_only_inputs,
+            extra_allowed_dirs=(tenant_artifacts_dir,),
+            check_defaults=False,
+        )
+    else:
+        _reject_files_outside_base(workflow_def, workflow_inputs)
     return workflow_inputs, dataset_sample, dataset_meta
 
 
@@ -875,13 +916,13 @@ async def replay_workflow_step(
         source="api_replay_step",
     )
 
-    # Enforce file-base path safety on hydrated workflow inputs and any
-    # step output overrides that could feed a tier0_parser step.
-    _reject_files_outside_base(workflow_def, hydrated_inputs)
-    for seeded_entry in seeded_steps.values():
-        outputs_map = seeded_entry.get("outputs")
-        if isinstance(outputs_map, dict) and outputs_map:
-            _reject_files_outside_base(workflow_def, outputs_map)
+    # Enforce file-base path safety on hydrated workflow inputs, workflow
+    # defaults, literal step inputs, and seeded step outputs / overrides.
+    _reject_files_outside_base(
+        workflow_def,
+        hydrated_inputs,
+        seeded_steps=seeded_steps,
+    )
 
     run_id = request.run_id or _safe_replay_run_id(workflow_def.name, step_name)
     if not websocket.manager.bind_run_tenant(run_id, tenant_ctx.tenant_id):

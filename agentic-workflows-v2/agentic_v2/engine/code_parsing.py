@@ -10,12 +10,37 @@ import ast
 import logging
 import os
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from ..utils.path_safety import is_within_base
 
 logger = logging.getLogger(__name__)
+
+# Narrow per-task allowlist for server-materialized evaluation artifacts.
+_EXTRA_ALLOWED_DIRS: ContextVar[tuple[str, ...]] = ContextVar(
+    "code_parsing_extra_allowed_dirs",
+    default=(),
+)
+
+
+@contextmanager
+def allow_code_parsing_dirs(*dirs: str | Path) -> Iterator[None]:
+    """Temporarily allow ``_read_source`` to read files under *dirs*."""
+    extra = tuple(str(d) for d in dirs if d)
+    if not extra:
+        yield
+        return
+    current = _EXTRA_ALLOWED_DIRS.get()
+    token = _EXTRA_ALLOWED_DIRS.set(current + extra)
+    try:
+        yield
+    finally:
+        _EXTRA_ALLOWED_DIRS.reset(token)
+
 
 # Source longer than this is cut, and the cut is marked in the text, so one
 # file cannot fill a model's whole context window.
@@ -84,13 +109,24 @@ def _read_source(code_file: str) -> tuple[str, str | None]:
     if path is None:
         return code_file, None
     base_dir = _configured_file_base_dir()
+    allowed_dirs: list[str] = []
     if base_dir:
+        allowed_dirs.append(base_dir)
+    allowed_dirs.extend(_EXTRA_ALLOWED_DIRS.get())
+
+    if not allowed_dirs:
+        return "", "AGENTIC_FILE_BASE_DIR must be set to read files from disk"
+
+    within = False
+    for root in allowed_dirs:
         try:
-            within = is_within_base(path, base_dir)
+            if is_within_base(path, root):
+                within = True
+                break
         except ValueError:
-            within = False
-        if not within:
-            return "", "File path is outside AGENTIC_FILE_BASE_DIR"
+            continue
+    if not within:
+        return "", "File path is outside AGENTIC_FILE_BASE_DIR"
     # os.path.exists, not Path.exists: a path longer than a file name makes
     # stat() raise ENAMETOOLONG, which only the former maps to False.
     if not os.path.exists(path):

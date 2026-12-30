@@ -142,8 +142,12 @@ class TestTier0Registry:
 class TestParseCodeStep:
     """Tests for the tier-0 deterministic code parser."""
 
-    async def test_parse_valid_python_file(self, tmp_path, make_context):
+    async def test_parse_valid_python_file(self, tmp_path, make_context, monkeypatch):
         """Should extract functions, classes, and imports from a Python file."""
+        from agentic_v2.settings import get_settings
+
+        monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(tmp_path))
+        get_settings.cache_clear()
         source = tmp_path / "example.py"
         source.write_text("import os\n\nclass Foo:\n    pass\n\ndef bar():\n    pass\n")
         ctx = make_context(file_path=str(source))
@@ -195,8 +199,12 @@ class TestParseCodeStep:
         assert result["code_metrics"]["lines"] == 0
         assert result["code_metrics"]["chars"] == 0
 
-    async def test_parse_via_code_file_key(self, tmp_path, make_context):
+    async def test_parse_via_code_file_key(self, tmp_path, make_context, monkeypatch):
         """Should also accept 'code_file' context key as fallback."""
+        from agentic_v2.settings import get_settings
+
+        monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(tmp_path))
+        get_settings.cache_clear()
         source = tmp_path / "alt.py"
         source.write_text("x = 1\n")
         ctx = make_context(code_file=str(source))

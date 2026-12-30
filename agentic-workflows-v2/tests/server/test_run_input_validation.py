@@ -448,3 +448,206 @@ class TestCodeFileStaysInsideTheBaseDir:
         )
         assert response.status_code == 422
         assert "AGENTIC_FILE_BASE_DIR" in response.text
+
+    def test_workflow_input_default_file_path_is_rejected_on_run(
+        self, client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """POST /api/workflows with a default file path + POST /api/run returns 422."""
+        from agentic_v2.langchain import config as lc_config
+        from agentic_v2.settings import get_settings
+
+        defs_dir = tmp_path / "defs"
+        defs_dir.mkdir()
+        canary = tmp_path / "canary_secret.py"
+        canary.write_text("CANARY = 'secret-default-read'\n", encoding="utf-8")
+
+        monkeypatch.setattr(lc_config, "_DEFAULT_DEFINITIONS_DIR", defs_dir)
+        monkeypatch.delenv("AGENTIC_FILE_BASE_DIR", raising=False)
+        get_settings.cache_clear()
+        lc_config.load_workflow_config.cache_clear()
+
+        try:
+            create_payload = {
+                "name": "test_tier0_default_read",
+                "document": {
+                    "name": "test_tier0_default_read",
+                    "inputs": {
+                        "code_file": {"type": "string", "default": str(canary)},
+                    },
+                    "steps": [
+                        {
+                            "name": "read_step",
+                            "agent": "tier0_parser",
+                            "inputs": {"file_path": "${inputs.code_file}"},
+                        }
+                    ],
+                },
+            }
+            created = client.post("/api/workflows", json=create_payload)
+            assert created.status_code == 201, created.text
+
+            run_resp = client.post(
+                "/api/run",
+                json={
+                    "workflow": "test_tier0_default_read",
+                    "adapter": "native",
+                    "input_data": {},
+                },
+            )
+            assert run_resp.status_code == 422
+            assert "AGENTIC_FILE_BASE_DIR" in run_resp.text
+            assert str(canary) not in run_resp.text
+        finally:
+            lc_config.load_workflow_config.cache_clear()
+            get_settings.cache_clear()
+
+    def test_literal_step_input_file_path_is_rejected_on_run(
+        self, client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Literal file paths inside tier0_parser step.inputs are rejected."""
+        from agentic_v2.langchain import config as lc_config
+        from agentic_v2.settings import get_settings
+
+        defs_dir = tmp_path / "defs"
+        defs_dir.mkdir()
+        canary = tmp_path / "literal_secret.py"
+        canary.write_text("CANARY = 'secret-literal-read'\n", encoding="utf-8")
+
+        monkeypatch.setattr(lc_config, "_DEFAULT_DEFINITIONS_DIR", defs_dir)
+        monkeypatch.delenv("AGENTIC_FILE_BASE_DIR", raising=False)
+        get_settings.cache_clear()
+        lc_config.load_workflow_config.cache_clear()
+
+        try:
+            create_payload = {
+                "name": "test_tier0_literal_read",
+                "document": {
+                    "name": "test_tier0_literal_read",
+                    "inputs": {},
+                    "steps": [
+                        {
+                            "name": "read_step",
+                            "agent": "tier0_parser",
+                            "inputs": {"file_path": str(canary)},
+                        }
+                    ],
+                },
+            }
+            created = client.post("/api/workflows", json=create_payload)
+            assert created.status_code == 201, created.text
+
+            run_resp = client.post(
+                "/api/run",
+                json={
+                    "workflow": "test_tier0_literal_read",
+                    "adapter": "native",
+                    "input_data": {},
+                },
+            )
+            assert run_resp.status_code == 422
+            assert "AGENTIC_FILE_BASE_DIR" in run_resp.text
+        finally:
+            lc_config.load_workflow_config.cache_clear()
+            get_settings.cache_clear()
+
+    def test_tier0_integrity_outside_tool_calls_path_is_rejected(
+        self, client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """tier0_integrity steps reject outside tool_calls_path at submit time."""
+        from agentic_v2.langchain import config as lc_config
+        from agentic_v2.settings import get_settings
+
+        defs_dir = tmp_path / "defs"
+        defs_dir.mkdir()
+        allowed_dir = tmp_path / "allowed"
+        allowed_dir.mkdir()
+        outside = tmp_path / "outside_calls.jsonl"
+        outside.write_text("{}\n", encoding="utf-8")
+
+        monkeypatch.setattr(lc_config, "_DEFAULT_DEFINITIONS_DIR", defs_dir)
+        monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(allowed_dir))
+        get_settings.cache_clear()
+        lc_config.load_workflow_config.cache_clear()
+
+        try:
+            create_payload = {
+                "name": "test_tier0_integrity_read",
+                "document": {
+                    "name": "test_tier0_integrity_read",
+                    "inputs": {
+                        "calls_file": {"type": "string", "required": False},
+                    },
+                    "steps": [
+                        {
+                            "name": "audit_step",
+                            "agent": "tier0_integrity",
+                            "inputs": {"tool_calls_path": "${inputs.calls_file}"},
+                        }
+                    ],
+                },
+            }
+            created = client.post("/api/workflows", json=create_payload)
+            assert created.status_code == 201, created.text
+
+            run_resp = client.post(
+                "/api/run",
+                json={
+                    "workflow": "test_tier0_integrity_read",
+                    "adapter": "native",
+                    "input_data": {"calls_file": str(outside)},
+                },
+            )
+            assert run_resp.status_code == 422
+            assert "AGENTIC_FILE_BASE_DIR" in run_resp.text
+        finally:
+            lc_config.load_workflow_config.cache_clear()
+            get_settings.cache_clear()
+
+    def test_evaluation_materialized_artifact_remains_allowed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Evaluation artifacts under tenant _inputs remain allowed when base dir is unset."""
+        from agentic_v2.core.tenant import TenantContext
+        from agentic_v2.engine.code_parsing import allow_code_parsing_dirs, parse_code
+        from agentic_v2.server.models import (
+            WorkflowEvaluationRequest,
+            WorkflowRunRequest,
+        )
+        from agentic_v2.settings import get_settings
+
+        tenant_dir = tmp_path / "datasets" / "default"
+        artifacts_dir = tenant_dir / "_inputs"
+        artifacts_dir.mkdir(parents=True)
+        materialized = artifacts_dir / "run-eval_code_file.py"
+        materialized.write_text("def from_dataset():\n    return 7\n", encoding="utf-8")
+
+        monkeypatch.delenv("AGENTIC_FILE_BASE_DIR", raising=False)
+        get_settings.cache_clear()
+        monkeypatch.setattr(workflows, "tenant_dataset_dir", lambda _tid: tenant_dir)
+        monkeypatch.setattr(
+            workflows,
+            "_resolve_evaluation_inputs",
+            lambda _wf, _ev, _rid, inp, **_kw: (
+                {**inp, "code_file": str(materialized)},
+                {"code": "def from_dataset():\n    return 7\n"},
+                {"dataset": "synthetic"},
+            ),
+        )
+
+        wf = load_workflow_config("code_review")
+        req = WorkflowRunRequest(
+            workflow="code_review",
+            input_data={},
+            evaluation=WorkflowEvaluationRequest(enabled=True, dataset_source="local"),
+        )
+        merged, _, _ = workflows._prepare_run_inputs(
+            req,
+            wf,
+            "run-eval",
+            TenantContext(tenant_id="default", source="default"),
+        )
+        assert merged["code_file"] == str(materialized)
+
+        with allow_code_parsing_dirs(artifacts_dir):
+            parsed = parse_code(str(materialized))
+        assert parsed["parsed_ast"]["functions"] == ["from_dataset"]

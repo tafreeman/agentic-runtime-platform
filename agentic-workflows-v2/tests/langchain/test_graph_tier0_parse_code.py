@@ -14,7 +14,11 @@ def _outputs(result: dict) -> dict:
     return result["steps"]["__current__"]["outputs"]
 
 
-def test_parses_python_file(tmp_path) -> None:
+def test_parses_python_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from agentic_v2.settings import get_settings
+
+    monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(tmp_path))
+    get_settings.cache_clear()
     source = tmp_path / "example.py"
     code = "class Foo:\n    pass\n\ndef bar():\n    pass\n"
     source.write_text(code)
@@ -50,7 +54,14 @@ def test_inline_code_longer_than_a_path_does_not_crash() -> None:
 
 
 @pytest.mark.parametrize("path", ["missing.py", "src/shop/orders.ts", "C:/a b/x.go"])
-def test_missing_file_gives_no_source(path: str) -> None:
+def test_missing_file_gives_no_source(
+    path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentic_v2.settings import get_settings
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(tmp_path))
+    get_settings.cache_clear()
     result = parse_code(path)
 
     assert result["source"] == ""
@@ -180,3 +191,39 @@ async def test_parse_code_enforces_agentic_file_base_dir(
         native_out["parsed_ast"]["error"]
         == "File path is outside AGENTIC_FILE_BASE_DIR"
     )
+
+
+@pytest.mark.asyncio
+async def test_parse_code_fails_closed_when_base_dir_unset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When AGENTIC_FILE_BASE_DIR is unset, disk reads fail closed while inline code works."""
+    from agentic_v2.engine.agent_resolver import _parse_code_step
+    from agentic_v2.engine.context import ExecutionContext
+    from agentic_v2.settings import get_settings
+
+    secret = tmp_path / "canary.py"
+    secret.write_text("CANARY = 'do-not-leak'\n", encoding="utf-8")
+
+    monkeypatch.delenv("AGENTIC_FILE_BASE_DIR", raising=False)
+    get_settings.cache_clear()
+
+    res = parse_code(str(secret))
+    assert res["source"] == ""
+    assert "AGENTIC_FILE_BASE_DIR" in res["parsed_ast"]["error"]
+    assert "do-not-leak" not in str(res)
+
+    lc_res = _tier0_parse_code({"inputs": {"code_file": str(secret)}})
+    assert _outputs(lc_res)["source"] == ""
+    assert "do-not-leak" not in str(lc_res)
+
+    ctx = ExecutionContext()
+    await ctx.set("code_file", str(secret))
+    native_res = await _parse_code_step(ctx)
+    assert native_res["source"] == ""
+    assert "do-not-leak" not in str(native_res)
+
+    # Inline code continues to work with AGENTIC_FILE_BASE_DIR unset.
+    inline = parse_code("def safe():\n    return 42\n")
+    assert inline["source"] == "def safe():\n    return 42\n"
+    assert inline["parsed_ast"]["functions"] == ["safe"]

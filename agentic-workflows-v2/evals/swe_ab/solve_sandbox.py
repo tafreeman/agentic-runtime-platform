@@ -129,6 +129,7 @@ def audit_actual_diff(
         confine_to=sample_payload.get("confine_to"),
         max_changed_lines=sample_payload.get("max_changed_lines"),
         preflight_checks=preflight_checks,
+        enforce_file_base_dir=False,
     )
 
 
