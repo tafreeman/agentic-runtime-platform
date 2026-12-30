@@ -42,6 +42,7 @@ export interface WorkflowEditorHeaderProps {
   isValidating: boolean;
   isSaving: boolean;
   isTestDrawerOpen?: boolean;
+  isStepTestRunning?: boolean;
   onToggleTestDrawer?: () => void;
   testStepButtonRef?: RefObject<HTMLButtonElement | null>;
   onModeSwitch: (next: EditorMode) => void;
@@ -64,6 +65,7 @@ export default function WorkflowEditorHeader({
   isValidating,
   isSaving,
   isTestDrawerOpen = false,
+  isStepTestRunning = false,
   onToggleTestDrawer,
   testStepButtonRef,
   onModeSwitch,
@@ -77,7 +79,7 @@ export default function WorkflowEditorHeader({
   const detailPath = `/workflows/${encodeURIComponent(name ?? "")}`;
 
   const handleLeaveClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!isDirty || !onRequestLeave) return;
+    if ((!isDirty && !isStepTestRunning) || !onRequestLeave) return;
     if (
       event.metaKey ||
       event.ctrlKey ||
@@ -196,14 +198,26 @@ export default function WorkflowEditorHeader({
               disabled={apiDown}
               aria-pressed={isTestDrawerOpen}
               className={`h-9 ${
-                isTestDrawerOpen
+                isTestDrawerOpen || isStepTestRunning
                   ? "border-el-info bg-el-info-soft text-el-info hover:bg-el-info-soft"
                   : ""
               }`}
               {...apiActionProps}
             >
-              <Play aria-hidden="true" className="size-3.5" />
+              {isStepTestRunning ? (
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+              ) : (
+                <Play aria-hidden="true" className="size-3.5" />
+              )}
               Test step
+              {isStepTestRunning && (
+                <span
+                  data-testid="header-step-test-running-badge"
+                  className="font-mono text-micro"
+                >
+                  · Running
+                </span>
+              )}
             </Button>
           )}
           <Button asChild variant="outline" size="sm" className="h-9">

@@ -295,4 +295,54 @@ describe("editorReducer", () => {
     expect(refetched.savedSource).toBe("name: wf\n# remote yaml edit\n");
     expect(refetched.hasRemoteUpdate).toBe(true);
   });
+
+  it("patches per-step seed configs and updates live replay state without losing them on selection or edits", () => {
+    let s = editorReducer(initialEditorState, {
+      type: "patchStepSeedConfig",
+      stepName: "parse_diff",
+      patch: {
+        seedMode: "manual_json",
+        evaluateWhen: false,
+        selectedRunFilename: "run-1.json",
+        seedJsonText: '{"raw_patch": "diff"}',
+        hasManualEdit: true,
+      },
+    });
+    expect(s.stepSeedConfigs.parse_diff).toEqual({
+      seedMode: "manual_json",
+      outputView: "diff",
+      selectedRunFilename: "run-1.json",
+      evaluateWhen: false,
+      seedJsonText: '{"raw_patch": "diff"}',
+      hasManualEdit: true,
+    });
+
+    s = editorReducer(s, {
+      type: "updateStepLiveState",
+      stepName: "parse_diff",
+      updater: (prev) => ({
+        ...prev,
+        isRunning: true,
+        liveStatus: "running",
+        streamLog: [
+          ...prev.streamLog,
+          { id: "start-0", label: "Started parse_diff", tone: "info" },
+        ],
+      }),
+    });
+    expect(s.liveStateByStep.parse_diff?.isRunning).toBe(true);
+    expect(s.liveStateByStep.parse_diff?.streamLog).toHaveLength(1);
+
+    // Selecting another step or editing the document preserves per-step test state.
+    s = editorReducer(s, {
+      type: "select",
+      selection: { kind: "node", id: "analyze" },
+    });
+    s = editorReducer(s, {
+      type: "editDocument",
+      document: { name: "wf", steps: [{ name: "parse_diff" }] },
+    });
+    expect(s.stepSeedConfigs.parse_diff?.seedJsonText).toBe('{"raw_patch": "diff"}');
+    expect(s.liveStateByStep.parse_diff?.isRunning).toBe(true);
+  });
 });

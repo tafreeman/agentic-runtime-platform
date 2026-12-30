@@ -80,7 +80,7 @@ export default function WorkflowEditorInspector({
   onRemoveDependency,
 }: Readonly<WorkflowEditorInspectorProps>) {
   return (
-    <div className="relative flex min-w-0 flex-col gap-4 overflow-hidden rounded-lg border border-el-divider bg-el-surface p-[18px]">
+    <div className="relative flex min-w-0 flex-col gap-4 overflow-y-auto rounded-lg border border-el-divider bg-el-surface p-[18px] xl:max-h-[680px]">
       <span
         aria-hidden="true"
         className="absolute inset-x-0 top-0 h-0.5 bg-el-accent"

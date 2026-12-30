@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -15,16 +15,11 @@ import {
   listTools,
   probeModels,
 } from "../api/client";
+import type { StepTestResult } from "../api/types";
 import { RouteLeaveGuard } from "../components/common/RouteLeaveGuard";
 import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import { LiveStatus } from "../components/el/LiveStatus";
 import { Button } from "../components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from "../components/ui/sheet";
 import InlineError from "../components/states/InlineError";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import { useWorkflowEditor } from "../hooks/useWorkflows";
@@ -36,10 +31,19 @@ import WorkflowEditorValidation from "./workflow-editor/WorkflowEditorValidation
 import StepTestDrawer from "./workflow-editor/StepTestDrawer";
 import { getValidationBadge } from "./workflow-editor/styles";
 import { useEditorStepActions } from "./workflow-editor/useEditorStepActions";
+import type {
+  StepLiveState,
+  StepSeedConfig,
+} from "./workflowEditor/editorState";
+import { useStepTestRunner } from "./workflowEditor/useStepTestRunner";
 import { useWorkflowEditorMutations } from "./workflowEditor/useWorkflowEditorMutations";
 import { useWorkflowEditorState } from "./workflowEditor/useWorkflowEditorState";
 
-type PendingNavigation = { to: string };
+type PendingNavigation = {
+  to: string;
+  hasUnsavedChanges: boolean;
+  hasRunningReplay: boolean;
+};
 
 function useEditorCatalogs() {
   const personasQuery = useQuery({
@@ -150,7 +154,41 @@ export default function WorkflowEditorPage() {
     hasRemoteUpdate,
     pinnedOutputs,
     lastStepTestResults,
+    stepSeedConfigs,
+    liveStateByStep,
   } = state;
+
+  const updateStepLiveState = useCallback(
+    (stepName: string, updater: (prev: StepLiveState) => StepLiveState) => {
+      dispatch({ type: "updateStepLiveState", stepName, updater });
+    },
+    [dispatch]
+  );
+
+  const handleRecordStepTestResult = useCallback(
+    (stepName: string, result: StepTestResult) => {
+      dispatch({ type: "recordStepTestResult", stepName, result });
+    },
+    [dispatch]
+  );
+
+  const handlePatchStepSeedConfig = useCallback(
+    (stepName: string, patch: Partial<StepSeedConfig>) => {
+      dispatch({ type: "patchStepSeedConfig", stepName, patch });
+    },
+    [dispatch]
+  );
+
+  const stepTestRunner = useStepTestRunner({
+    updateStepLiveState,
+    onRecordResult: handleRecordStepTestResult,
+    abortOnUnmount: true,
+  });
+
+  const hasRunningStepTests = useMemo(
+    () => Object.values(liveStateByStep).some((stepState) => stepState.isRunning),
+    [liveStateByStep]
+  );
 
   const pinnedStepIds = useMemo(
     () => new Set(Object.keys(pinnedOutputs)),
@@ -205,10 +243,79 @@ export default function WorkflowEditorPage() {
 
   const handleConfirmLeave = () => {
     if (!pendingNavigation) return;
+    stepTestRunner.abortAll();
     allowLeaveRef.current = true;
     navigate(pendingNavigation.to);
     setPendingNavigation(null);
   };
+
+  const routeLeaveCopy = useMemo(() => {
+    if (hasRunningStepTests && isDirty) {
+      return {
+        title: "Discard changes and cancel replay?",
+        description:
+          "You have unsaved changes and a running step replay. Leaving this page will discard your changes and cancel the active stream.",
+        confirmLabel: "Discard and leave",
+        cancelLabel: "Stay on page",
+      };
+    }
+    if (hasRunningStepTests) {
+      return {
+        title: "Cancel running step test?",
+        description:
+          "A step replay is currently running. Leaving this page will cancel the active stream.",
+        confirmLabel: "Cancel replay and leave",
+        cancelLabel: "Stay on page",
+      };
+    }
+    return {
+      title: "Discard unsaved changes?",
+      description:
+        "You have unsaved changes to this workflow. Leaving this page will discard them.",
+      confirmLabel: "Discard and leave",
+      cancelLabel: "Keep editing",
+    };
+  }, [hasRunningStepTests, isDirty]);
+
+  const confirmationCopy = useMemo(() => {
+    if (!pendingNavigation) {
+      return {
+        title: "Discard unsaved changes?",
+        description:
+          "You have unsaved changes to this workflow. Leaving this page will discard them.",
+        confirmLabel: "Discard changes",
+        cancelLabel: "Keep editing",
+      };
+    }
+    if (
+      pendingNavigation.hasRunningReplay &&
+      pendingNavigation.hasUnsavedChanges
+    ) {
+      return {
+        title: "Discard changes and cancel replay?",
+        description:
+          "You have unsaved changes and a running step replay. Leaving this page will discard your changes and cancel the active stream.",
+        confirmLabel: "Discard and leave",
+        cancelLabel: "Stay on page",
+      };
+    }
+    if (pendingNavigation.hasRunningReplay) {
+      return {
+        title: "Cancel running step test?",
+        description:
+          "A step replay is currently running. Leaving this page will cancel the active stream.",
+        confirmLabel: "Cancel replay and leave",
+        cancelLabel: "Stay on page",
+      };
+    }
+    return {
+      title: "Discard unsaved changes?",
+      description:
+        "You have unsaved changes to this workflow. Leaving this page will discard them.",
+      confirmLabel: "Discard changes",
+      cancelLabel: "Keep editing",
+    };
+  }, [pendingNavigation]);
 
   const showNotice = isLoading || isError || !data;
 
@@ -228,12 +335,19 @@ export default function WorkflowEditorPage() {
         isValidating={validateMutation.isPending}
         isSaving={saveMutation.isPending}
         isTestDrawerOpen={isTestDrawerOpen}
+        isStepTestRunning={hasRunningStepTests}
         onToggleTestDrawer={() => setIsTestDrawerOpen((open) => !open)}
         testStepButtonRef={testStepButtonRef}
         onModeSwitch={actions.handleModeSwitch}
         onValidate={() => validateMutation.mutate()}
         onSave={() => saveMutation.mutate()}
-        onRequestLeave={(to) => setPendingNavigation({ to })}
+        onRequestLeave={(to) =>
+          setPendingNavigation({
+            to,
+            hasUnsavedChanges: isDirty,
+            hasRunningReplay: hasRunningStepTests,
+          })
+        }
       />
 
       {hasRemoteUpdate && !showNotice && (
@@ -307,32 +421,7 @@ export default function WorkflowEditorPage() {
             onRemoveDependency={actions.handleRemoveDependency}
           />
 
-          <WorkflowEditorValidation
-            badge={badge}
-            issues={issues}
-            isValidating={validateMutation.isPending}
-            validateError={validateMutation.isError ? validateMutation.error : null}
-            saveError={saveMutation.isError ? saveMutation.error : null}
-          />
-        </div>
-      )}
-
-      {!showNotice && name && (
-        <Sheet open={isTestDrawerOpen} onOpenChange={setIsTestDrawerOpen}>
-          <SheetContent
-            side="right"
-            showCloseButton={false}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              testStepButtonRef.current?.focus();
-            }}
-            className="flex h-full flex-col gap-0 overflow-hidden bg-el-surface p-0 data-[side=right]:w-full sm:data-[side=right]:w-[92vw] sm:data-[side=right]:max-w-[1200px] xl:data-[side=right]:w-[78vw]"
-          >
-            <SheetTitle className="sr-only">Step Test Drawer</SheetTitle>
-            <SheetDescription className="sr-only">
-              Configure seed inputs, stream live step execution, and compare
-              outputs against a baseline run.
-            </SheetDescription>
+          {name && (
             <StepTestDrawer
               workflowName={name}
               draftDocument={draftDocument}
@@ -343,10 +432,16 @@ export default function WorkflowEditorPage() {
               onSelectStep={(nextStepName) =>
                 actions.setSelection({ kind: "node", id: nextStepName })
               }
-              onClose={() => setIsTestDrawerOpen(false)}
+              isCollapsed={!isTestDrawerOpen}
+              onToggleCollapse={() => setIsTestDrawerOpen((open) => !open)}
               apiDown={apiDown}
               pinnedOutputs={pinnedOutputs}
               lastStepTestResults={lastStepTestResults}
+              stepSeedConfigs={stepSeedConfigs}
+              onPatchStepSeedConfig={handlePatchStepSeedConfig}
+              liveStateByStep={liveStateByStep}
+              onRunStep={stepTestRunner.runStep}
+              onStopStep={stepTestRunner.stopStep}
               onPinOutput={(stepName, outputs) =>
                 dispatch({ type: "pinStepOutput", stepName, outputs })
               }
@@ -354,18 +449,26 @@ export default function WorkflowEditorPage() {
                 dispatch({ type: "unpinStepOutput", stepName })
               }
               onClearAllPins={() => dispatch({ type: "clearPinnedOutputs" })}
-              onRecordResult={(stepName, result) =>
-                dispatch({ type: "recordStepTestResult", stepName, result })
-              }
+              onRecordResult={handleRecordStepTestResult}
             />
-          </SheetContent>
-        </Sheet>
+          )}
+
+          <WorkflowEditorValidation
+            badge={badge}
+            issues={issues}
+            isValidating={validateMutation.isPending}
+            validateError={validateMutation.isError ? validateMutation.error : null}
+            saveError={saveMutation.isError ? saveMutation.error : null}
+          />
+        </div>
       )}
 
       <RouteLeaveGuard
-        isDirty={isDirty}
-        description="You have unsaved changes to this workflow. Leaving this page will discard them."
-        confirmLabel="Discard and leave"
+        isDirty={isDirty || hasRunningStepTests}
+        title={routeLeaveCopy.title}
+        description={routeLeaveCopy.description}
+        confirmLabel={routeLeaveCopy.confirmLabel}
+        cancelLabel={routeLeaveCopy.cancelLabel}
         shouldBlock={() => !allowLeaveRef.current}
       />
 
@@ -374,8 +477,10 @@ export default function WorkflowEditorPage() {
         onOpenChange={(open) => {
           if (!open) setPendingNavigation(null);
         }}
-        description="You have unsaved changes to this workflow. Leaving this page will discard them."
-        confirmLabel="Discard changes"
+        title={confirmationCopy.title}
+        description={confirmationCopy.description}
+        confirmLabel={confirmationCopy.confirmLabel}
+        cancelLabel={confirmationCopy.cancelLabel}
         onConfirm={handleConfirmLeave}
       />
     </div>
