@@ -209,7 +209,7 @@ class TestMcpOutputStorage:
             )
 
             binary_data = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
-            file_path, rel_path = storage.save_binary_output(
+            file_path, _rel_path = storage.save_binary_output(
                 binary_data, "server", "tool", mime_type="image/png"
             )
 
@@ -235,7 +235,7 @@ class TestMcpOutputStorage:
             original_data = b"Test binary data"
             base64_data = base64.b64encode(original_data).decode("utf-8")
 
-            file_path, rel_path = storage.save_base64_output(
+            file_path, _rel_path = storage.save_base64_output(
                 base64_data, "server", "tool"
             )
 

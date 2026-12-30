@@ -450,7 +450,7 @@ def greet(name: str) -> str:
             llm_client=llm_client,
         )
 
-        code = await coder.generate_code(
+        await coder.generate_code(
             description="Create a greeting function",
             language="python",
         )

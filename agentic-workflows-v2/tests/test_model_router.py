@@ -374,7 +374,7 @@ class TestModelRouter:
         original_chain = router.get_chain(ModelTier.TIER_2)
 
         # Use scoped routing
-        with router.scoped(ModelTier.TIER_2, ["scoped:model1"]) as scoped:
+        with router.scoped(ModelTier.TIER_2, ["scoped:model1"]):
             chain = router.get_chain(ModelTier.TIER_2)
             assert chain[0] == "scoped:model1"
 

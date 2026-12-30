@@ -408,7 +408,7 @@ class TestFallbackChainRecovery:
             call_log,
         )
 
-        task_id, result = await orch._execute_subtask_with_fallback(st)
+        task_id, _result = await orch._execute_subtask_with_fallback(st)
 
         assert task_id == "fallback_task"
         assert (
@@ -426,7 +426,7 @@ class TestFallbackChainRecovery:
             call_log,
         )
 
-        _, result = await orch._execute_subtask_with_fallback(st)
+        _, _result = await orch._execute_subtask_with_fallback(st)
 
         assert call_log == [
             "primary",

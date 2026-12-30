@@ -146,7 +146,7 @@ async def test_loop_until_still_terminates_at_loop_max_without_convergence() -> 
         _make_reviewer(approve_after_passes=99, seen=seen),
         loop_max=3,
     )
-    result = await StepExecutor().execute(step, ctx)
+    await StepExecutor().execute(step, ctx)
 
     assert len(seen) == 3
     steps_view = ctx.get_sync("steps")

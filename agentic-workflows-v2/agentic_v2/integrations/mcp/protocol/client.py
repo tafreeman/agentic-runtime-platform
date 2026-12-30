@@ -396,7 +396,7 @@ class McpProtocolClient:
         logger.debug("Closing protocol client")
 
         # Reject all pending requests
-        for request_id, future in self._pending_requests.items():
+        for future in self._pending_requests.values():
             if not future.done():
                 future.set_exception(
                     McpProtocolError("Connection closed while request pending")
@@ -500,7 +500,7 @@ class McpProtocolClient:
         # Reject all pending requests. Snapshot the items first: set_exception()
         # can schedule callbacks that pop() from _pending_requests, which would
         # raise "dictionary changed size during iteration" under concurrent load.
-        for request_id, future in list(self._pending_requests.items()):
+        for future in list(self._pending_requests.values()):
             if not future.done():
                 future.set_exception(McpProtocolError(f"Transport error: {error}"))
 
@@ -514,7 +514,7 @@ class McpProtocolClient:
         # Reject all pending requests. Snapshot the items first: set_exception()
         # can schedule callbacks that pop() from _pending_requests, which would
         # raise "dictionary changed size during iteration" under concurrent load.
-        for request_id, future in list(self._pending_requests.items()):
+        for future in list(self._pending_requests.values()):
             if not future.done():
                 future.set_exception(McpProtocolError("Transport closed unexpectedly"))
 

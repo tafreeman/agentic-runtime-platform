@@ -911,7 +911,6 @@ class TestNullSafeAndCoalesce:
         ctx = ExecutionContext()
 
         r2_code = "def api_v3(): pass  # final"
-        r1_code = "def api_v2(): pass"
         original_code = "def api(): pass"
 
         r2 = StepResult(step_name="rework2", status=StepStatus.SUCCESS)

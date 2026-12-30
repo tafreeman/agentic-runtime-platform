@@ -114,7 +114,7 @@ class TestRecordFailure:
 
     def test_retry_after_is_full_lockout_duration(self) -> None:
         """Retry-after on fresh lockout equals the lockout duration."""
-        throttle, clk = _make_throttle(threshold=3, lockout=60.0)
+        throttle, _clk = _make_throttle(threshold=3, lockout=60.0)
         ip = "10.0.0.5"
         for _ in range(3):
             throttle.record_failure(ip)

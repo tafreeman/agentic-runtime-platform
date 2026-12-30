@@ -32,21 +32,19 @@ _SKIP_REASON_EVAL = (
 )
 
 try:
-    from tools.llm.llm_client import LLMClient, LLMClientError
+    from tools.llm.llm_client import LLMClient
 
     HAS_TOOLS = True
 except ImportError:
     HAS_TOOLS = False
 
 try:
-    from agentic_v2.agents import BaseAgent, CoderAgent
+    from agentic_v2.agents import CoderAgent
     from agentic_v2.contracts import (
         CodeGenerationInput,
         CodeGenerationOutput,
-        TaskInput,
-        TaskOutput,
     )
-    from agentic_v2.models import LLMClientWrapper, MockBackend, ModelTier
+    from agentic_v2.models import LLMClientWrapper, MockBackend
 
     HAS_RUNTIME = True
 except ImportError:

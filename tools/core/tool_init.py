@@ -33,7 +33,6 @@ Usage:
 
 from __future__ import annotations
 
-import io
 import json
 import logging
 import os
@@ -44,7 +43,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 from tools.core._encoding import _is_already_wrapped as _is_already_wrapped
 from tools.core._encoding import _is_pytest_running as _is_pytest_running

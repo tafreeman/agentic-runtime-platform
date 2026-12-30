@@ -10,7 +10,6 @@ Target:
 
 from __future__ import annotations
 
-import tools.llm.model_registry as registry_module
 from tools.llm.model_registry import (
     REGISTRY,
     _LM_STUDIO_BASE_URL,

@@ -61,12 +61,12 @@ class TestPrecisionRecall:
 
     def test_no_predicted_positives(self) -> None:
         """No positive predictions -> precision 0.0."""
-        precision, recall = calculate_precision_recall([0, 0, 0], [1, 1, 0])
+        precision, _recall = calculate_precision_recall([0, 0, 0], [1, 1, 0])
         assert precision == 0.0
 
     def test_no_actual_positives(self) -> None:
         """No actual positives -> recall 0.0."""
-        precision, recall = calculate_precision_recall([1, 0], [0, 0])
+        _precision, recall = calculate_precision_recall([1, 0], [0, 0])
         assert recall == 0.0
 
     def test_mixed(self) -> None:
