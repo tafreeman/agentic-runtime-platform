@@ -316,10 +316,6 @@ def _drop_unapprovable_tools(tools: list[Any]) -> list[Any]:
     return kept
 
 
-# Backward-compatibility aliases
-_build_tool_contracts = build_tool_contracts
-
-
 # ---------------------------------------------------------------------------
 # Token and message utilities
 # ---------------------------------------------------------------------------
@@ -509,10 +505,6 @@ async def complete_chat_with_fallback(
         **extra,
     )
     return result
-
-
-# Backward-compatibility alias
-_complete_chat_with_fallback = complete_chat_with_fallback
 
 
 # ---------------------------------------------------------------------------
@@ -707,6 +699,3 @@ async def _dispatch_single_tool_call(
 
 
 _default_dispatch_single_tool_call = _dispatch_single_tool_call
-
-# Backward-compatibility alias
-_run_tool_calls = run_tool_calls
