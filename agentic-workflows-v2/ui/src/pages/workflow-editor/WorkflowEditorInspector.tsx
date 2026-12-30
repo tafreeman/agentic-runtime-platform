@@ -20,6 +20,7 @@ export interface WorkflowEditorInspectorProps {
   mode: EditorMode;
   selection: Selection;
   draftSource: string;
+  modeSwitchError: string | null;
   isReadOnly: boolean;
   selectedEdge: EdgeInfo | null;
   selectedStep: RawStep | null;
@@ -27,9 +28,25 @@ export interface WorkflowEditorInspectorProps {
   catalogs: EditorCatalogs;
   onEditSource: (source: string) => void;
   onPatchMapping: (inputKey: string, expression: string) => void;
+  onRemoveMapping: (inputKey: string) => void;
   onPatchWhen: (when: string) => void;
   onRemoveEdge: () => void;
   onPatchStep: (patch: RawStep) => void;
+  onRenameStep: (newName: string) => void;
+  onPatchStepInput: (inputKey: string, expression: string) => void;
+  onRemoveStepInput: (inputKey: string) => void;
+  onRenameStepInputKey: (
+    oldKey: string,
+    newKey: string,
+    expression: string
+  ) => void;
+  onPatchStepOutput: (outputKey: string, value: string) => void;
+  onRemoveStepOutput: (outputKey: string) => void;
+  onRenameStepOutputKey: (
+    oldKey: string,
+    newKey: string,
+    value: string
+  ) => void;
   onDeleteStep: () => void;
   onAddDependency: (source: string) => void;
   onRemoveDependency: (source: string) => void;
@@ -39,6 +56,7 @@ export default function WorkflowEditorInspector({
   mode,
   selection,
   draftSource,
+  modeSwitchError,
   isReadOnly,
   selectedEdge,
   selectedStep,
@@ -46,9 +64,17 @@ export default function WorkflowEditorInspector({
   catalogs,
   onEditSource,
   onPatchMapping,
+  onRemoveMapping,
   onPatchWhen,
   onRemoveEdge,
   onPatchStep,
+  onRenameStep,
+  onPatchStepInput,
+  onRemoveStepInput,
+  onRenameStepInputKey,
+  onPatchStepOutput,
+  onRemoveStepOutput,
+  onRenameStepOutputKey,
   onDeleteStep,
   onAddDependency,
   onRemoveDependency,
@@ -76,6 +102,14 @@ export default function WorkflowEditorInspector({
               <span className="text-el-faint">{draftSource.length} chars</span>
             </span>
           </div>
+          {modeSwitchError && (
+            <div
+              role="alert"
+              className="border-b border-el-danger/30 bg-el-danger-soft px-3 py-2 text-xs text-el-danger"
+            >
+              {modeSwitchError}
+            </div>
+          )}
           <div className="p-3">
             {/* Dense technical editor: 14px minimum (design system
                 §10.2); focus-ring replaces the 50%-tint ring. */}
@@ -84,6 +118,7 @@ export default function WorkflowEditorInspector({
               onChange={(event) => onEditSource(event.target.value)}
               spellCheck={false}
               readOnly={isReadOnly}
+              aria-invalid={modeSwitchError !== null}
               className="h-[430px] w-full resize-none rounded-md border border-el-control-border bg-el-raised p-3 font-mono text-sm leading-[1.55] text-el-ink focus-ring"
               aria-label="Workflow source"
             />
@@ -96,6 +131,7 @@ export default function WorkflowEditorInspector({
           edge={selectedEdge}
           readOnly={isReadOnly}
           onPatchMapping={onPatchMapping}
+          onRemoveMapping={onRemoveMapping}
           onPatchWhen={onPatchWhen}
           onRemoveEdge={onRemoveEdge}
         />
@@ -111,6 +147,13 @@ export default function WorkflowEditorInspector({
           models={catalogs.models}
           readOnly={isReadOnly}
           onPatch={onPatchStep}
+          onRenameStep={onRenameStep}
+          onPatchInput={onPatchStepInput}
+          onRemoveInput={onRemoveStepInput}
+          onRenameInputKey={onRenameStepInputKey}
+          onPatchOutput={onPatchStepOutput}
+          onRemoveOutput={onRemoveStepOutput}
+          onRenameOutputKey={onRenameStepOutputKey}
           onDelete={onDeleteStep}
           onAddDependency={onAddDependency}
           onRemoveDependency={onRemoveDependency}

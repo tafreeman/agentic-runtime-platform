@@ -100,10 +100,32 @@ export function useRunDetail(filename: string | undefined) {
   });
 }
 
-export function useRunsSummary(workflow?: string) {
+export interface UseRunsSummaryOptions {
+  workflow?: string;
+  q?: string;
+  since?: string;
+  until?: string;
+}
+
+export function useRunsSummary(
+  workflowOrOptions?: string | UseRunsSummaryOptions,
+) {
+  const options: UseRunsSummaryOptions =
+    typeof workflowOrOptions === "string"
+      ? { workflow: workflowOrOptions }
+      : (workflowOrOptions ?? {});
+  const workflow = options.workflow || undefined;
+  const q = options.q?.trim() || undefined;
+  const since = options.since || undefined;
+  const until = options.until || undefined;
+  const hasFilterOptions = Boolean(q || since || until);
+
   return useQuery({
-    queryKey: ["runs-summary", workflow],
-    queryFn: () => getRunsSummary(workflow),
+    queryKey: ["runs-summary", workflow, q, since, until],
+    queryFn: () =>
+      hasFilterOptions
+        ? getRunsSummary({ workflow, q, since, until })
+        : getRunsSummary(workflow),
   });
 }
 

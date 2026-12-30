@@ -85,6 +85,121 @@ export function addStep(
   return { document: withSteps(document, [...getSteps(document), step]), name };
 }
 
+/** Validate a proposed step name against non-empty and uniqueness rules. */
+export function validateStepName(
+  document: RawDocument,
+  oldName: string,
+  newName: string
+): string | null {
+  const trimmed = newName.trim();
+  if (!trimmed) return "Step name cannot be blank.";
+  if (trimmed === oldName) return null;
+  const exists = getSteps(document).some((step) => step.name === trimmed);
+  if (exists) return `A step named "${trimmed}" already exists.`;
+  return null;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function rewriteStepRefsInValue(
+  value: unknown,
+  pattern: RegExp,
+  newName: string
+): unknown {
+  if (typeof value === "string") {
+    return value.replace(pattern, (_match, prefix: string) => `${prefix}steps.${newName}.`);
+  }
+  if (Array.isArray(value)) {
+    let changed = false;
+    const next = value.map((item) => {
+      const updated = rewriteStepRefsInValue(item, pattern, newName);
+      if (updated !== item) changed = true;
+      return updated;
+    });
+    return changed ? next : value;
+  }
+  if (typeof value === "object" && value !== null) {
+    let changed = false;
+    const entries = Object.entries(value as Record<string, unknown>).map(
+      ([k, v]) => {
+        const updated = rewriteStepRefsInValue(v, pattern, newName);
+        if (updated !== v) changed = true;
+        return [k, updated] as const;
+      }
+    );
+    return changed ? Object.fromEntries(entries) : value;
+  }
+  return value;
+}
+
+/**
+ * Rename a step and cascade references across `depends_on`, step `inputs`,
+ * step `when` expressions, and workflow-level `outputs` using token-boundary
+ * matching so partial prefix matches remain intact.
+ *
+ * Returns the original document unchanged if `oldName` does not exist or
+ * `newName` is blank, unchanged, or duplicates an existing step name.
+ */
+export function renameStep(
+  document: RawDocument,
+  oldName: string,
+  newName: string
+): RawDocument {
+  const trimmed = newName.trim();
+  if (!trimmed || trimmed === oldName) return document;
+  if (!getStep(document, oldName)) return document;
+  if (validateStepName(document, oldName, trimmed) !== null) return document;
+
+  const refPattern = new RegExp(
+    `(^|[^A-Za-z0-9_])steps\\.${escapeRegExp(oldName)}\\.`,
+    "g"
+  );
+
+  const steps = getSteps(document).map((step) => {
+    let next: RawStep = step;
+    if (step.name === oldName) {
+      next = { ...next, name: trimmed };
+    }
+    if (Array.isArray(next.depends_on)) {
+      const deps = next.depends_on;
+      if (deps.includes(oldName)) {
+        next = {
+          ...next,
+          depends_on: deps.map((dep) => (dep === oldName ? trimmed : dep)),
+        };
+      }
+    }
+    if (next.inputs !== undefined) {
+      const updatedInputs = rewriteStepRefsInValue(next.inputs, refPattern, trimmed);
+      if (updatedInputs !== next.inputs) {
+        next = { ...next, inputs: updatedInputs };
+      }
+    }
+    if (typeof next.when === "string") {
+      const updatedWhen = rewriteStepRefsInValue(next.when, refPattern, trimmed);
+      if (updatedWhen !== next.when) {
+        next = { ...next, when: updatedWhen };
+      }
+    }
+    return next;
+  });
+
+  const nextDoc = withSteps(document, steps);
+  if (nextDoc.outputs !== undefined) {
+    const updatedOutputs = rewriteStepRefsInValue(
+      nextDoc.outputs,
+      refPattern,
+      trimmed
+    );
+    if (updatedOutputs !== nextDoc.outputs) {
+      return { ...nextDoc, outputs: updatedOutputs };
+    }
+  }
+  return nextDoc;
+}
+
 /**
  * Drop input entries on `step` whose expressions reference `sourceName`.
  * Returns the original object when nothing referenced it.
@@ -195,6 +310,120 @@ export function patchStepInput(
       : {};
   inputs[inputKey] = expression;
   return patchStep(document, stepName, { inputs });
+}
+
+/** Remove one input entry from a step. */
+export function removeStepInput(
+  document: RawDocument,
+  stepName: string,
+  inputKey: string
+): RawDocument {
+  const step = getStep(document, stepName);
+  if (typeof step?.inputs !== "object" || step.inputs === null) return document;
+  const current = step.inputs as Record<string, unknown>;
+  if (!(inputKey in current)) return document;
+  const next = { ...current };
+  delete next[inputKey];
+  return patchStep(document, stepName, { inputs: next });
+}
+
+/** Rename an input key on a step while preserving key order. */
+export function renameStepInputKey(
+  document: RawDocument,
+  stepName: string,
+  oldKey: string,
+  newKey: string,
+  expression: string
+): RawDocument {
+  const trimmed = newKey.trim();
+  if (!trimmed) return document;
+  if (trimmed === oldKey) {
+    return patchStepInput(document, stepName, oldKey, expression);
+  }
+  const step = getStep(document, stepName);
+  const current =
+    typeof step?.inputs === "object" && step.inputs !== null
+      ? (step.inputs as Record<string, unknown>)
+      : {};
+  const entries: [string, unknown][] = [];
+  let replaced = false;
+  for (const [key, val] of Object.entries(current)) {
+    if (key === oldKey) {
+      entries.push([trimmed, expression]);
+      replaced = true;
+    } else if (key !== trimmed) {
+      entries.push([key, val]);
+    }
+  }
+  if (!replaced) {
+    entries.push([trimmed, expression]);
+  }
+  return patchStep(document, stepName, { inputs: Object.fromEntries(entries) });
+}
+
+/** Update or add one output mapping on a step. */
+export function patchStepOutput(
+  document: RawDocument,
+  stepName: string,
+  outputKey: string,
+  value: string
+): RawDocument {
+  const step = getStep(document, stepName);
+  const outputs =
+    typeof step?.outputs === "object" && step.outputs !== null
+      ? { ...(step.outputs as Record<string, unknown>) }
+      : {};
+  outputs[outputKey] = value;
+  return patchStep(document, stepName, { outputs });
+}
+
+/** Remove one output entry from a step. */
+export function removeStepOutput(
+  document: RawDocument,
+  stepName: string,
+  outputKey: string
+): RawDocument {
+  const step = getStep(document, stepName);
+  if (typeof step?.outputs !== "object" || step.outputs === null) return document;
+  const current = step.outputs as Record<string, unknown>;
+  if (!(outputKey in current)) return document;
+  const next = { ...current };
+  delete next[outputKey];
+  return patchStep(document, stepName, { outputs: next });
+}
+
+/** Rename an output key on a step while preserving key order. */
+export function renameStepOutputKey(
+  document: RawDocument,
+  stepName: string,
+  oldKey: string,
+  newKey: string,
+  value: string
+): RawDocument {
+  const trimmed = newKey.trim();
+  if (!trimmed) return document;
+  if (trimmed === oldKey) {
+    return patchStepOutput(document, stepName, oldKey, value);
+  }
+  const step = getStep(document, stepName);
+  const current =
+    typeof step?.outputs === "object" && step.outputs !== null
+      ? (step.outputs as Record<string, unknown>)
+      : {};
+  const entries: [string, unknown][] = [];
+  let replaced = false;
+  for (const [key, val] of Object.entries(current)) {
+    if (key === oldKey) {
+      entries.push([trimmed, value]);
+      replaced = true;
+    } else if (key !== trimmed) {
+      entries.push([key, val]);
+    }
+  }
+  if (!replaced) {
+    entries.push([trimmed, value]);
+  }
+  return patchStep(document, stepName, { outputs: Object.fromEntries(entries) });
 }
 
 /**

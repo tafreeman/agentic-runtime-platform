@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import RunsPage from "../pages/RunsPage";
 import type { RunSummary } from "../api/types";
 
@@ -14,7 +15,7 @@ const mockTriggerBlobDownload = vi.fn();
 
 vi.mock("../hooks/useRuns", () => ({
   useRuns: (...args: unknown[]) => mockUseRuns(...args),
-  useRunsSummary: () => mockUseRunsSummary(),
+  useRunsSummary: (...args: unknown[]) => mockUseRunsSummary(...args),
   useRunDetail: (...args: unknown[]) => mockUseRunDetail(...args),
 }));
 
@@ -968,6 +969,209 @@ describe("RunsPage", () => {
       renderPage();
 
       expect(screen.getByRole("button", { name: /Export/i })).toBeEnabled();
+    });
+
+    it("keeps all five status dropdown counts accurate from scoped summary across >50 runs and unifies totals", () => {
+      const fiftyFailedRuns = Array.from({ length: 50 }, (_, idx) =>
+        makeRun({
+          filename: `fail-${idx}.json`,
+          run_id: `fail-${idx}`,
+          workflow_name: "code_review",
+          status: "failed",
+        }),
+      );
+      mockUseRuns.mockReturnValue({
+        data: fiftyFailedRuns,
+        totalMatched: 142,
+        hasNextPage: true,
+        isLoading: false,
+      });
+      mockUseRunsSummary.mockImplementation((opts?: { workflow?: string }) => {
+        if (opts && opts.workflow === "code_review") {
+          return {
+            data: {
+              total_runs: 142,
+              success: 94,
+              failed: 38,
+              running: 6,
+              cancelled: 4,
+              avg_duration_ms: 4200,
+              workflows: ["code_review"],
+            },
+          };
+        }
+        return {
+          data: {
+            total_runs: 428,
+            success: 361,
+            failed: 52,
+            running: 9,
+            cancelled: 6,
+            avg_duration_ms: 4200,
+            workflows: ["code_review", "doc_audit"],
+          },
+        };
+      });
+
+      renderPage();
+
+      // Filter by workflow and Failed status.
+      fireEvent.change(screen.getByLabelText("Filter by workflow"), {
+        target: { value: "code_review" },
+      });
+      const statusSelect = screen.getByLabelText("Filter by status");
+      fireEvent.change(statusSelect, { target: { value: "failed" } });
+
+      // All five status options reflect the server-computed scoped summary counts,
+      // never collapsing unselected statuses to zero.
+      expect(within(statusSelect).getByRole("option", { name: "All statuses · 142" })).toBeInTheDocument();
+      expect(within(statusSelect).getByRole("option", { name: "Success · 94" })).toBeInTheDocument();
+      expect(within(statusSelect).getByRole("option", { name: "Failed · 38" })).toBeInTheDocument();
+      expect(within(statusSelect).getByRole("option", { name: "Running · 6" })).toBeInTheDocument();
+      expect(within(statusSelect).getByRole("option", { name: "Cancelled · 4" })).toBeInTheDocument();
+
+      // Header, search match badge, and footer all agree on totalMatched (142).
+      const matchingCounters = screen.getAllByText(/matching runs/);
+      expect(matchingCounters).toHaveLength(2);
+      for (const counter of matchingCounters) {
+        expect(counter).toHaveTextContent(/Showing 50 of 142 matching runs/);
+      }
+      expect(screen.getByRole("status")).toHaveTextContent("142 matches");
+
+      // Scoreline KPIs remain backed by the global unfiltered summary.
+      const strip = screen.getByRole("region", { name: "run statistics" });
+      expect(strip).toHaveTextContent("428");
+      expect(strip).toHaveTextContent("361");
+      expect(strip).toHaveTextContent("52");
+    });
+
+    it("lists all active filters in the zero-match empty state and recovers via Clear filters", () => {
+      mockUseRuns.mockReturnValue({
+        data: [],
+        totalMatched: 0,
+        isLoading: false,
+      });
+      mockUseRunsSummary.mockReturnValue({
+        data: {
+          total_runs: 10,
+          success: 6,
+          failed: 4,
+          running: 0,
+          cancelled: 0,
+          avg_duration_ms: 1200,
+          workflows: ["code_review", "doc_audit"],
+        },
+      });
+
+      renderPage();
+
+      fireEvent.change(screen.getByLabelText("Filter by status"), {
+        target: { value: "failed" },
+      });
+      fireEvent.change(screen.getByLabelText("Filter by workflow"), {
+        target: { value: "code_review" },
+      });
+      fireEvent.change(screen.getByLabelText("Filter by date range"), {
+        target: { value: "7d" },
+      });
+      fireEvent.change(
+        screen.getByLabelText("Search runs by workflow name or run ID"),
+        { target: { value: "timeout" } },
+      );
+
+      // Export disables on zero matches.
+      const exportBtn = screen.getByRole("button", { name: /Export/i });
+      expect(exportBtn).toBeDisabled();
+      expect(exportBtn).toHaveAttribute("title", "No matching runs to export");
+
+      // Active-filter bar renders removable chips for all four filters.
+      const activeBar = screen.getByLabelText("Active filters");
+      expect(activeBar).toHaveTextContent("Status: Failed");
+      expect(activeBar).toHaveTextContent("Workflow: code_review");
+      expect(activeBar).toHaveTextContent("Date: Last 7d");
+      expect(activeBar).toHaveTextContent('Search: "timeout"');
+
+      // Table empty state lists every active filter.
+      const table = screen.getByRole("table", { name: "Runs" });
+      expect(table).toHaveTextContent(
+        'No runs match Status: Failed, Workflow: code_review, Date: Last 7d, Search: "timeout"',
+      );
+
+      // Clicking Clear filters in the empty state resets all four filters.
+      const tableClearBtn = within(table).getByRole("button", {
+        name: "Clear filters",
+      });
+      fireEvent.click(tableClearBtn);
+
+      expect(screen.getByLabelText("Filter by status")).toHaveValue("all");
+      expect(screen.getByLabelText("Filter by workflow")).toHaveValue("all");
+      expect(screen.getByLabelText("Filter by date range")).toHaveValue("all");
+      expect(
+        screen.getByLabelText("Search runs by workflow name or run ID"),
+      ).toHaveValue("");
+      expect(screen.queryByLabelText("Active filters")).not.toBeInTheDocument();
+
+      // Re-apply a filter and clear via the filter bar's Clear filters button.
+      fireEvent.change(screen.getByLabelText("Filter by status"), {
+        target: { value: "running" },
+      });
+      const barClearBtn = within(
+        screen.getByLabelText("Active filters"),
+      ).getByRole("button", { name: "Clear filters" });
+      fireEvent.click(barClearBtn);
+      expect(screen.getByLabelText("Filter by status")).toHaveValue("all");
+    });
+
+    it("emits a success toast after untruncated export and a warning toast when truncated", async () => {
+      const successSpy = vi.spyOn(toast, "success").mockImplementation(() => "");
+      const warningSpy = vi.spyOn(toast, "warning").mockImplementation(() => "");
+      mockUseRuns.mockReturnValue({
+        data: [makeRun()],
+        totalMatched: 12,
+        isLoading: false,
+      });
+      mockExportRuns
+        .mockResolvedValueOnce({
+          blob: new Blob(["id\n1"], { type: "text/csv" }),
+          filename: "runs-export.csv",
+          truncated: false,
+          totalMatched: 12,
+        })
+        .mockResolvedValueOnce({
+          blob: new Blob(["[]"], { type: "application/json" }),
+          filename: "runs-export.json",
+          truncated: true,
+          totalMatched: 6200,
+        });
+
+      renderPage();
+
+      // Open Export dropdown and trigger CSV export.
+      const exportBtn = screen.getByRole("button", { name: /Export/i });
+      fireEvent.pointerDown(exportBtn);
+      fireEvent.click(exportBtn);
+      const csvItem = await screen.findByRole("menuitem", { name: "Export CSV" });
+      fireEvent.click(csvItem);
+
+      await waitFor(() =>
+        expect(successSpy).toHaveBeenCalledWith("Exported 12 runs as CSV."),
+      );
+      expect(mockTriggerBlobDownload).toHaveBeenCalledTimes(1);
+
+      // Trigger truncated JSON export.
+      fireEvent.pointerDown(exportBtn);
+      fireEvent.click(exportBtn);
+      const jsonItem = await screen.findByRole("menuitem", { name: "Export JSON" });
+      fireEvent.click(jsonItem);
+
+      await waitFor(() =>
+        expect(warningSpy).toHaveBeenCalledWith(
+          expect.stringContaining("Export capped at 5,000 runs"),
+        ),
+      );
+
+      successSpy.mockRestore();
+      warningSpy.mockRestore();
     });
   });
 });

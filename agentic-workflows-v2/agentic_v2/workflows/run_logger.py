@@ -1200,14 +1200,28 @@ class RunLogger:
 
         return None
 
-    def summary(self, workflow_name: str | None = None) -> dict[str, Any]:
+    def summary(
+        self,
+        workflow_name: str | None = None,
+        *,
+        query: str | None = None,
+        since: datetime | str | None = None,
+        until: datetime | str | None = None,
+    ) -> dict[str, Any]:
         """Quick summary of all logged runs computed in a single streaming pass."""
+        since_utc = _coerce_utc_datetime(since, field="since")
+        until_utc = _coerce_utc_datetime(until, field="until")
+        query_lower = (
+            query.strip().lower() if isinstance(query, str) and query.strip() else None
+        )
         safe_name = _sanitize_filename_segment(workflow_name) if workflow_name else None
         needs_name_confirm = bool(workflow_name and safe_name != workflow_name)
 
         total_runs = 0
         success_count = 0
         failed_count = 0
+        running_count = 0
+        cancelled_count = 0
         duration_sum = 0.0
         duration_count = 0
         workflows: set[str] = set()
@@ -1284,12 +1298,34 @@ class RunLogger:
                             continue
                         if needs_name_confirm and meta.workflow_name != workflow_name:
                             continue
+                        if query_lower is not None and not _matches_run_query(
+                            meta, query_lower
+                        ):
+                            continue
+                        if since_utc is not None:
+                            if (
+                                meta.start_time_utc is None
+                                or meta.start_time_utc < since_utc
+                            ):
+                                continue
+                        if until_utc is not None:
+                            if (
+                                meta.start_time_utc is None
+                                or meta.start_time_utc > until_utc
+                            ):
+                                continue
 
                         total_runs += 1
-                        if meta.status == "success":
+                        if _matches_run_status(meta.status, StepStatus.SUCCESS.value):
                             success_count += 1
-                        elif meta.status == "failed":
+                        elif _matches_run_status(meta.status, StepStatus.FAILED.value):
                             failed_count += 1
+                        elif _matches_run_status(meta.status, StepStatus.RUNNING.value):
+                            running_count += 1
+                        elif _matches_run_status(
+                            meta.status, StepStatus.CANCELLED.value
+                        ):
+                            cancelled_count += 1
                         if meta.total_duration_ms is not None:
                             duration_sum += meta.total_duration_ms
                             duration_count += 1
@@ -1318,6 +1354,8 @@ class RunLogger:
             "total_runs": total_runs,
             "success": success_count,
             "failed": failed_count,
+            "running": running_count,
+            "cancelled": cancelled_count,
             "avg_duration_ms": (
                 duration_sum / duration_count if duration_count else None
             ),
