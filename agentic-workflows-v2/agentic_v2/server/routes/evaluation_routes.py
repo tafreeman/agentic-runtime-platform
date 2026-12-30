@@ -1,12 +1,5 @@
 """Evaluation dataset listing and preview routes.
 
-**Migration Note (Sprint B SB-1):**
-Dataset sample endpoints now use path-based URLs. Old query-param endpoints
-are deprecated and will redirect (302) to the new paths for one release cycle.
-
-* Old: ``GET /eval/datasets/sample-list?dataset_source=X&dataset_id=Y``
-* New: ``GET /eval/datasets/{source}/{dataset_id:path}/samples``
-
 Provides:
 
 * ``GET /api/eval/datasets`` -- list repository and local datasets for the
@@ -14,22 +7,19 @@ Provides:
 * ``GET /api/workflows/{workflow_name}/preview-dataset-inputs`` -- preview
   dataset-to-input field mapping before execution.
 * ``GET /api/eval/datasets/{source}/{dataset_id:path}/samples`` -- paginated
-  sample list (NEW).
+  sample list.
 * ``GET /api/eval/datasets/{source}/{dataset_id:path}/samples/{sample_index}`` --
-  single sample detail (NEW).
+  single sample detail.
 """
 
 from __future__ import annotations
 
 import asyncio
-import inspect as inspect
 import logging
 from typing import Annotated, Any, Final
-from urllib.parse import quote, urlencode
 
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
 
 from ...core.tenant import TenantContext, get_tenant_context, tenant_dataset_dir
 from ...install_hints import LANGCHAIN_MISSING_MESSAGE
@@ -66,27 +56,6 @@ router = APIRouter(tags=["evaluation"])
 
 _FILTER_MAX_CONCURRENCY: Final[int] = 4
 _REPOSITORY_FILTER_TIMEOUT_SECONDS: Final[float] = 5.0
-
-
-def _encode_dataset_path(dataset_source: str, dataset_id: str) -> str:
-    """Encode path params while preserving dataset-id slashes."""
-    encoded_source = quote(dataset_source, safe="")
-    encoded_dataset_id = quote(dataset_id, safe="/")
-    return f"/api/eval/datasets/{encoded_source}/{encoded_dataset_id}/samples"
-
-
-def _safe_relative_redirect(url: str) -> str:
-    """Return ``url`` only if it is a site-relative path, else reject it.
-
-    Every redirect in this module is built on a constant ``/api/eval/...``
-    prefix, so a caller cannot currently steer it off-site. Asserting that
-    explicitly keeps the property local to the redirect instead of resting on
-    the prefix staying constant, and is the barrier CodeQL recognizes for
-    ``py/url-redirection``.
-    """
-    if not url.startswith("/") or url.startswith("//") or "\\" in url:
-        raise HTTPException(status_code=400, detail="Invalid redirect target")
-    return url
 
 
 def _extract_sample_summary_text(sample: dict[str, Any], field_names: list[str]) -> str:
@@ -447,68 +416,13 @@ async def preview_dataset_inputs(
     }
 
 
-@router.get(
-    "/eval/datasets/sample-list",
-    response_model=DatasetSampleListResponse,
-    deprecated=True,
-)
-async def list_dataset_samples(
-    dataset_source: str,
-    dataset_id: str,
-    offset: int = 0,
-    limit: int = 20,
-    workflow: str | None = None,
-) -> RedirectResponse:
-    """List paginated dataset sample summaries.
-
-    **DEPRECATED (Sprint B SB-1):** Use path-based URL instead:
-    ``GET /eval/datasets/{source}/{dataset_id:path}/samples``
-
-    This endpoint returns a 302 redirect to the new path. It will be removed
-    in the next major release.
-    """
-    new_path = _encode_dataset_path(dataset_source, dataset_id)
-    params: dict[str, str] = {"offset": str(offset), "limit": str(limit)}
-    if workflow:
-        params["workflow"] = workflow
-    redirect_url = f"{new_path}?{urlencode(params)}"
-    return RedirectResponse(url=_safe_relative_redirect(redirect_url), status_code=302)
-
-
-@router.get(
-    "/eval/datasets/sample-detail",
-    response_model=DatasetSampleDetailResponse,
-    deprecated=True,
-)
-async def get_dataset_sample_detail(
-    dataset_source: str,
-    dataset_id: str,
-    sample_index: int = 0,
-    workflow: str | None = None,
-) -> RedirectResponse:
-    """Get full detail for a single dataset sample.
-
-    **DEPRECATED (Sprint B SB-1):** Use path-based URL instead:
-    ``GET /eval/datasets/{source}/{dataset_id:path}/samples/{sample_index}``
-
-    This endpoint returns a 302 redirect to the new path. It will be removed
-    in the next major release.
-    """
-    new_path = f"{_encode_dataset_path(dataset_source, dataset_id)}/{sample_index}"
-    params: dict[str, str] = {}
-    if workflow:
-        params["workflow"] = workflow
-    redirect_url = new_path if not params else f"{new_path}?{urlencode(params)}"
-    return RedirectResponse(url=_safe_relative_redirect(redirect_url), status_code=302)
-
-
 # ---------------------------------------------------------------------------
-# Sprint B SB-1: New path-based endpoints
+# Dataset sample endpoints
 # ---------------------------------------------------------------------------
 
 
 def _validate_sample_list_params(source: str, offset: int, limit: int) -> None:
-    """Validate pagination/source params for the sample-list endpoint."""
+    """Validate pagination/source params for the sample list endpoint."""
     _validate_sample_detail_source(source)
     if limit < 1 or limit > 100:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 100")
@@ -556,7 +470,7 @@ def _resolve_sample_count(batch: list[Any]) -> int:
 
 
 def _validate_sample_detail_source(source: str) -> None:
-    """Validate the dataset source for the sample-detail endpoint."""
+    """Validate the dataset source for the sample detail endpoint."""
     if source not in ("repository", "local"):
         raise HTTPException(status_code=422, detail=f"Invalid source: {source!r}")
 
@@ -636,10 +550,7 @@ async def list_dataset_samples_path_based(
     *,
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> DatasetSampleListResponse:
-    """List paginated dataset sample summaries (path-based URL).
-
-    **New in Sprint B SB-1.** Replaces the query-param ``/sample-list`` endpoint.
-    """
+    """List paginated dataset sample summaries (path-based URL)."""
     _validate_sample_list_params(source, offset, limit)
 
     batch = await asyncio.to_thread(
@@ -694,10 +605,7 @@ async def get_dataset_sample_detail_path_based(
     *,
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> DatasetSampleDetailResponse:
-    """Get full detail for a single dataset sample (path-based URL).
-
-    **New in Sprint B SB-1.** Replaces the query-param ``/sample-detail`` endpoint.
-    """
+    """Get full detail for a single dataset sample (path-based URL)."""
     _validate_sample_detail_source(source)
 
     sample, meta = await asyncio.to_thread(

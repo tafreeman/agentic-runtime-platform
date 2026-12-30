@@ -1036,7 +1036,7 @@ class DatasetSampleSummary(BaseModel):
 class DatasetSampleListResponse(BaseModel):
     """Paginated list of dataset sample summaries.
 
-    Returned by ``GET /api/eval/datasets/sample-list``.
+    Returned by ``GET /api/eval/datasets/{source}/{dataset_id}/samples``.
 
     Attributes:
         dataset_source: Origin of the dataset (``"repository"`` or ``"local"``).
@@ -1058,7 +1058,7 @@ class DatasetSampleListResponse(BaseModel):
 class DatasetSampleDetailResponse(BaseModel):
     """Full detail for a single dataset sample.
 
-    Returned by ``GET /api/eval/datasets/sample-detail``.
+    Returned by ``GET /api/eval/datasets/{source}/{dataset_id}/samples/{sample_index}``.
 
     Attributes:
         dataset_source: Origin of the dataset.
