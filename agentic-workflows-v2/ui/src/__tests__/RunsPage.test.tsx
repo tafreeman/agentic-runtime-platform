@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import RunsPage from "../pages/RunsPage";
@@ -6,6 +6,7 @@ import type { RunSummary } from "../api/types";
 
 const mockUseRuns = vi.fn();
 const mockUseRunsSummary = vi.fn();
+const mockUseRunDetail = vi.fn();
 const mockSetCli = vi.fn();
 const mockApiAvailability = vi.fn();
 const mockExportRuns = vi.fn();
@@ -14,6 +15,7 @@ const mockTriggerBlobDownload = vi.fn();
 vi.mock("../hooks/useRuns", () => ({
   useRuns: (...args: unknown[]) => mockUseRuns(...args),
   useRunsSummary: () => mockUseRunsSummary(),
+  useRunDetail: (...args: unknown[]) => mockUseRunDetail(...args),
 }));
 
 vi.mock("../api/client", async () => {
@@ -44,9 +46,11 @@ vi.mock("../components/runs/RunDetailPanel", async () => {
     default: function MockRunDetailPanel({
       filename,
       onClose,
+      onCompareWithParent,
     }: {
       filename: string;
       onClose?: () => void;
+      onCompareWithParent?: (parentRunId: string, currentFilename: string) => void;
     }) {
       const [touchedFor, setTouchedFor] = useState<string | null>(null);
       return (
@@ -56,6 +60,15 @@ vi.mock("../components/runs/RunDetailPanel", async () => {
             panel-touch
           </button>
           {touchedFor && <span>panel state from {touchedFor}</span>}
+          {onCompareWithParent && (
+            <button
+              type="button"
+              data-compare-with-parent=""
+              onClick={() => onCompareWithParent("parent.json", filename)}
+            >
+              panel-compare-parent
+            </button>
+          )}
           {onClose && (
             <button type="button" onClick={onClose}>
               panel-close
@@ -94,6 +107,13 @@ describe("RunsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseRunsSummary.mockReturnValue({ data: undefined });
+    mockUseRunDetail.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
     mockApiAvailability.mockReturnValue({
       apiDown: false,
       checking: false,
@@ -748,6 +768,142 @@ describe("RunsPage", () => {
       fireEvent.keyDown(searchInput, { key: "Enter" });
 
       expect(screen.queryByText(/^Inspector for /)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("two-run comparison and trace diff drawer", () => {
+    function threeRuns() {
+      return [
+        makeRun({ filename: "a.json", run_id: "run_a", workflow_name: "code_review" }),
+        makeRun({ filename: "b.json", run_id: "run_b", workflow_name: "code_review" }),
+        makeRun({ filename: "c.json", run_id: "run_c", workflow_name: "doc_indexer" }),
+      ];
+    }
+
+    function mockRunDetails() {
+      mockUseRunDetail.mockImplementation((filename: string) => ({
+        data: {
+          run_id: filename.replace(/\.json$/, ""),
+          workflow_name: "code_review",
+          status: "success",
+          success_rate: 1,
+          total_duration_ms: filename === "a.json" ? 1000 : 1500,
+          step_count: 1,
+          failed_step_count: 0,
+          start_time: "2026-01-01T00:00:00Z",
+          end_time: "2026-01-01T00:00:01Z",
+          steps: [
+            {
+              step_name: "analyze",
+              status: "success",
+              model_used: filename === "a.json" ? "gpt-4o-mini" : "claude-3-5-sonnet",
+              tier: 1,
+              duration_ms: filename === "a.json" ? 1000 : 1500,
+              tokens_used: filename === "a.json" ? 500 : 750,
+              input: {},
+              output: { ok: filename === "a.json" ? "old" : "new" },
+              error: null,
+            },
+          ],
+          extra: {},
+        },
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      }));
+    }
+
+    it("selects two runs without opening the inspector, swaps A/B, clears, and opens trace diff drawer", () => {
+      mockUseRuns.mockReturnValue({ data: threeRuns(), isLoading: false });
+      mockRunDetails();
+      renderPage();
+
+      expect(screen.queryByTestId("runs-compare-bar")).not.toBeInTheDocument();
+
+      const cbA = screen.getByRole("checkbox", { name: "Select run run_a for comparison" });
+      const cbB = screen.getByRole("checkbox", { name: "Select run run_b for comparison" });
+      const cbC = screen.getByRole("checkbox", { name: "Select run run_c for comparison" });
+
+      // Checking run A shows the compare bar without opening the single-run inspector.
+      fireEvent.click(cbA);
+      expect(screen.queryByText("Inspector for a.json")).not.toBeInTheDocument();
+      const bar = screen.getByTestId("runs-compare-bar");
+      expect(bar).toHaveTextContent("1 run selected");
+      expect(within(bar).getByRole("button", { name: "Compare 2 runs" })).toBeDisabled();
+      expect(within(bar).getByRole("button", { name: /Swap A\/B/i })).toBeDisabled();
+
+      // Checking run B enables Compare 2 runs and disables the 3rd checkbox.
+      fireEvent.click(cbB);
+      expect(bar).toHaveTextContent("2 runs selected");
+      expect(bar).toHaveTextContent("A: run_a · B: run_b");
+      expect(cbC).toBeDisabled();
+
+      // Swap A/B reverses order in the bar.
+      fireEvent.click(within(bar).getByRole("button", { name: /Swap A\/B/i }));
+      expect(bar).toHaveTextContent("A: run_b · B: run_a");
+
+      // Clicking Compare 2 runs opens the RunTraceDiffDrawer with both runs loaded.
+      fireEvent.click(within(bar).getByRole("button", { name: "Compare 2 runs" }));
+      expect(screen.getByTestId("run-trace-diff-drawer")).toBeInTheDocument();
+      expect(screen.getByTestId("trace-diff-subtitle")).toHaveTextContent("A: b vs B: a");
+
+      // Clear clears the compare selection bar.
+      fireEvent.click(within(bar).getByRole("button", { name: "Clear" }));
+      expect(screen.queryByTestId("runs-compare-bar")).not.toBeInTheDocument();
+    });
+
+    it("closes the trace diff drawer on Escape without losing active table filters", () => {
+      mockUseRuns.mockReturnValue({ data: threeRuns(), isLoading: false });
+      mockRunDetails();
+      renderPage();
+
+      // Apply a search filter first.
+      const searchInput = screen.getByLabelText("Search runs by workflow name or run ID");
+      fireEvent.change(searchInput, { target: { value: "code_review" } });
+      expect(screen.queryByRole("button", { name: "Inspect run run_c" })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_a for comparison" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_b for comparison" }));
+      fireEvent.click(screen.getByRole("button", { name: "Compare 2 runs" }));
+      expect(screen.getByTestId("run-trace-diff-drawer")).toBeInTheDocument();
+
+      // Pressing Escape closes the drawer and preserves the search filter.
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByTestId("run-trace-diff-drawer")).not.toBeInTheDocument();
+      expect(searchInput).toHaveValue("code_review");
+      expect(screen.queryByRole("button", { name: "Inspect run run_c" })).not.toBeInTheDocument();
+    });
+
+    it("opens the trace diff drawer when RunDetailPanel triggers Compare with parent", () => {
+      mockUseRuns.mockReturnValue({ data: threeRuns(), isLoading: false });
+      mockRunDetails();
+      renderPage();
+
+      fireEvent.click(screen.getByRole("button", { name: "Inspect run run_b" }));
+      expect(screen.getByText("Inspector for b.json")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "panel-compare-parent" }));
+      expect(screen.queryByText("Inspector for b.json")).not.toBeInTheDocument();
+      expect(screen.getByTestId("run-trace-diff-drawer")).toBeInTheDocument();
+      expect(screen.getByTestId("trace-diff-subtitle")).toHaveTextContent("A: parent vs B: b");
+    });
+
+    it("returns to the inspector and its compare button when the parent diff closes", async () => {
+      mockUseRuns.mockReturnValue({ data: threeRuns(), isLoading: false });
+      mockRunDetails();
+      renderPage();
+
+      fireEvent.click(screen.getByRole("button", { name: "Inspect run run_b" }));
+      const opener = screen.getByRole("button", { name: "panel-compare-parent" });
+      opener.focus();
+      fireEvent.click(opener);
+      fireEvent.click(screen.getByRole("button", { name: "Close trace diff" }));
+
+      expect(screen.getByText("Inspector for b.json")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "panel-compare-parent" })).toHaveFocus(),
+      );
     });
   });
 
