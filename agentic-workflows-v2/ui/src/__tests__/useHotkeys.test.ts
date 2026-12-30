@@ -154,4 +154,57 @@ describe("useHotkeys", () => {
     expect(prev).toHaveBeenCalledOnce();
     expect(escape).toHaveBeenCalledOnce();
   });
+
+  it("ignores Escape when event.defaultPrevented is true", () => {
+    const escape = vi.fn();
+    renderHook(() => useHotkeys({ escape }));
+
+    const ev = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    ev.preventDefault();
+    globalThis.dispatchEvent(ev);
+
+    expect(escape).not.toHaveBeenCalled();
+  });
+
+  it.each(["dialog", "alertdialog", "menu", "listbox"] as const)(
+    "ignores Escape when focus sits inside a %s overlay",
+    (role) => {
+      const escape = vi.fn();
+      const overlay = document.createElement("div");
+      overlay.setAttribute("role", role);
+      const btn = document.createElement("button");
+      overlay.appendChild(btn);
+      document.body.appendChild(overlay);
+      btn.focus();
+
+      renderHook(() => useHotkeys({ escape }));
+      btn.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+
+      expect(escape).not.toHaveBeenCalled();
+      overlay.remove();
+    },
+  );
+
+  it.each(["dialog", "alertdialog"] as const)(
+    "ignores Escape when an open %s exists in the document even if focus is on body",
+    (role) => {
+      const escape = vi.fn();
+      const overlay = document.createElement("div");
+      overlay.setAttribute("role", role);
+      document.body.appendChild(overlay);
+      (document.activeElement as HTMLElement | null)?.blur?.();
+
+      renderHook(() => useHotkeys({ escape }));
+      fireKey("Escape");
+
+      expect(escape).not.toHaveBeenCalled();
+      overlay.remove();
+    },
+  );
 });

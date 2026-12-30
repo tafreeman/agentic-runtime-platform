@@ -6,7 +6,6 @@ import InlineError from "../states/InlineError";
 import { ScrollableRegion } from "../ui/scrollable-region";
 
 import { Button } from "./Button";
-import { EL_STATUS } from "./status";
 
 export interface ApprovalFile {
   /** A repo-relative path, verbatim. */
@@ -352,7 +351,7 @@ function ResolvedLine({
     <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-sm leading-[22px] text-el-secondary [&_code]:font-mono [&_code]:text-[0.9em]">
       <span className={cn("font-medium", denied ? "text-el-danger" : "text-el-warning")}>
         <span aria-hidden="true">
-          {denied ? EL_STATUS.failed.glyph : EL_STATUS.warn.glyph}
+          {denied ? "✕" : "!"}
         </span>{" "}
         {denied ? "Denied" : "Timed out"}
       </span>

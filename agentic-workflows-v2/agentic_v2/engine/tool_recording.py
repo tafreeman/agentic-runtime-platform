@@ -44,21 +44,6 @@ logger = logging.getLogger(__name__)
 SCHEMA_VERSION = "1"
 DEFAULT_MAX_RESULT_BYTES = 1024 * 1024  # 1 MiB
 _SAFE_DIR_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
-_ALLOWED_RECORD_KEYS = frozenset(
-    {
-        "schema_version",
-        "run_id",
-        "sample_id",
-        "call_id",
-        "tool",
-        "arguments",
-        "result",
-        "gate_decision",
-        "step",
-        "started_at",
-        "finished_at",
-    }
-)
 
 
 def utc_now_iso() -> str:

@@ -439,12 +439,10 @@ class ConnectionManager:
                 grace period.
         """
         try:
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
         except RuntimeError:
-            # No event loop — acceptable in unit tests that don't run one;
+            # No running event loop — acceptable in unit tests that don't run one;
             # production code always calls broadcast() from within a loop.
-            return
-        if not loop.is_running():
             return
 
         existing = self._pending_clears.get(run_id)
@@ -521,19 +519,17 @@ class ConnectionManager:
         """
         self.event_buffers.pop(run_id, None)
         self._run_tenants.pop(run_id, None)
-        # Schedule the durable store clear without blocking.
-        # We use asyncio.ensure_future so this works whether or not
-        # we are inside a running event loop.
+        # Schedule the durable store clear without blocking when inside
+        # a running event loop.
         try:
-            loop = asyncio.get_event_loop()
-            if loop.is_running():
-                _task = asyncio.ensure_future(self._clear_store(run_id))
-                _task.add_done_callback(
-                    lambda _t: None
-                )  # prevent GC of fire-and-forget task
+            loop = asyncio.get_running_loop()
+            _task = loop.create_task(self._clear_store(run_id))
+            _task.add_done_callback(
+                lambda _t: None
+            )  # prevent GC of fire-and-forget task
         except RuntimeError:
-            # No event loop — store clear will be skipped; this is acceptable
-            # in unit tests that don't run an event loop.
+            # No running event loop — store clear will be skipped; this is
+            # acceptable in unit tests that don't run an event loop.
             pass
 
     async def _clear_store(self, run_id: str) -> None:

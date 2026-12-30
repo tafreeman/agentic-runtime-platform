@@ -93,7 +93,7 @@ primitive instead of another helper.
 | `keyboardGuards.ts` | Stops shortcuts from firing while someone types in a field |
 | `ReRunSheet.tsx` | Confirms a re-run from one step |
 | `ApprovalGate.tsx` | Shows a pending approval with approve and deny buttons |
-| `Button.tsx`, `status.ts` | Button and status words that the two components above use |
+| `Button.tsx` | Shared button primitive that the two components above use |
 
 The run detail page uses `ReRunSheet`. The live run page uses `ApprovalGate` when
 the server's approval queue is on (see

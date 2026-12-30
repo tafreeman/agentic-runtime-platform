@@ -49,11 +49,15 @@ vi.mock("../components/runs/RunDetail", () => ({
     steps,
     selectedStep,
     onForkFromStep,
+    onResumeFromStep,
+    resumeAvailable,
     stepForkability,
   }: {
-    steps?: Array<{ step_name: string }>;
+    steps?: Array<{ step_name: string; status?: string }>;
     selectedStep: string | null;
     onForkFromStep?: (stepName: string) => void;
+    onResumeFromStep?: (stepName: string) => void;
+    resumeAvailable?: boolean;
     stepForkability?: ReadonlyMap<
       string,
       { forkable: boolean; reason?: string | null; source?: string }
@@ -67,7 +71,7 @@ vi.mock("../components/runs/RunDetail", () => ({
           const canFork = info ? info.forkable : true;
           return (
             <button
-              key={step.step_name}
+              key={`fork-${step.step_name}`}
               type="button"
               disabled={!canFork}
               aria-label={`Fork from ${step.step_name}`}
@@ -82,6 +86,20 @@ vi.mock("../components/runs/RunDetail", () => ({
             </button>
           );
         })}
+      {onResumeFromStep &&
+        (steps ?? [])
+          .filter((step) => step.status === "failed")
+          .map((step) => (
+            <button
+              key={`resume-${step.step_name}`}
+              type="button"
+              disabled={!resumeAvailable}
+              aria-label={`Step re-run from ${step.step_name}`}
+              onClick={() => onResumeFromStep(step.step_name)}
+            >
+              Re-run from {step.step_name}
+            </button>
+          ))}
     </div>
   ),
 }));
@@ -500,17 +518,304 @@ describe("RunDetailPanel characterization", () => {
 
     setup(makeRun({ status: "failed" }));
 
-    const trigger = await screen.findByRole("button", {
-      name: /Re-run from review_code/i,
-    });
+    // Without an active checkpoint, Fork from step is the primary CTA.
+    expect(
+      screen.getByRole("button", { name: /Fork from step/i })
+    ).toBeEnabled();
     await waitFor(() =>
       expect(
         screen.getByText("No active checkpoint is available for this run.")
       ).toBeInTheDocument()
     );
-    expect(trigger).toBeDisabled();
+
+    // Secondary menu shows disabled resume item and enabled replay item.
+    const moreBtn = screen.getByRole("button", { name: /More actions/i });
+    fireEvent.pointerDown(moreBtn, { button: 0, ctrlKey: false });
+
+    const resumeItem = await screen.findByRole("menuitem", {
+      name: /Re-run from review_code/i,
+    });
+    expect(resumeItem).toHaveAttribute("aria-disabled", "true");
+    const replayItem = screen.getByRole("menuitem", {
+      name: /Replay with same inputs/i,
+    });
+    expect(replayItem).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("consolidates the action bar into one primary CTA and one More actions menu on a failed run with a checkpoint", async () => {
+    mockGetRunResumePlan.mockResolvedValueOnce({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      available: true,
+      reason: null,
+      adapter: "langchain",
+      failed_step: "review_code",
+      failure_reason: null,
+      failed_model: null,
+      suggested_model_override: null,
+      reused_artifacts: ["write_output"],
+      downstream_steps: [{ step_name: "review_code", tier: 2 }],
+      tier_routes: [],
+    });
+
+    setup(makeRun({ status: "failed" }));
+
     expect(
-      screen.getByRole("button", { name: /Replay with same inputs/i })
+      await screen.findByRole("button", { name: /^Re-run from review_code$/i })
+    ).toBeEnabled();
+    // Fork and Replay are housed in the secondary menu, not competing in the bar.
+    expect(screen.queryByRole("button", { name: /Fork from step/i })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Replay with same inputs/i })
+    ).toBeNull();
+
+    const moreBtn = screen.getByRole("button", { name: /More actions/i });
+    fireEvent.pointerDown(moreBtn, { button: 0, ctrlKey: false });
+
+    expect(
+      await screen.findByRole("menuitem", { name: /Fork from step/i })
+    ).toHaveTextContent(/optional overrides/i);
+    expect(
+      screen.getByRole("menuitem", { name: /Replay with same inputs/i })
+    ).toHaveTextContent(/original captured inputs/i);
+  });
+
+  it("routes per-step Re-run on a second failed step to that exact stepName via forkRun", async () => {
+    const multiFailRun = makeRun({
+      status: "failed",
+      failed_step_count: 2,
+      steps: [
+        step("write", "success"),
+        step("review_code", "failed"),
+        step("deploy", "failed", { error: "Deploy timed out", model_used: "m2", tier: 3 }),
+      ],
+    });
+    mockGetRunResumePlan.mockResolvedValueOnce({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      available: true,
+      reason: null,
+      adapter: "langchain",
+      failed_step: "review_code",
+      failure_reason: "Review error",
+      failed_model: "m1",
+      suggested_model_override: null,
+      reused_artifacts: ["write.draft"],
+      downstream_steps: [
+        { step_name: "review_code", tier: 2 },
+        { step_name: "deploy", tier: 3 },
+      ],
+      tier_routes: [],
+    });
+    mockGetRunCheckpoints.mockResolvedValueOnce({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      status: "failed",
+      has_live_checkpoint: true,
+      default_source: "live_checkpoint",
+      changed_files: [],
+      changed_files_notice: null,
+      steps: [
+        {
+          step_name: "write",
+          status: "success",
+          tier: 1,
+          duration_ms: 100,
+          model_used: "m1",
+          forkable: true,
+          non_forkable_reason: null,
+          source: "live_checkpoint",
+          checkpoint_id: "cp-1",
+          reused_artifacts: [],
+          downstream_steps: [{ step_name: "write", tier: 1 }],
+          inputs_snapshot: {},
+        },
+        {
+          step_name: "review_code",
+          status: "failed",
+          tier: 2,
+          duration_ms: 200,
+          model_used: "m1",
+          forkable: true,
+          non_forkable_reason: null,
+          source: "live_checkpoint",
+          checkpoint_id: "cp-2",
+          reused_artifacts: ["write.draft"],
+          downstream_steps: [
+            { step_name: "review_code", tier: 2 },
+            { step_name: "deploy", tier: 3 },
+          ],
+          inputs_snapshot: {},
+        },
+        {
+          step_name: "deploy",
+          status: "failed",
+          tier: 3,
+          duration_ms: 300,
+          model_used: "m2",
+          forkable: true,
+          non_forkable_reason: null,
+          source: "live_checkpoint",
+          checkpoint_id: "cp-3",
+          reused_artifacts: ["write.draft", "review_code.notes"],
+          downstream_steps: [{ step_name: "deploy", tier: 3 }],
+          inputs_snapshot: {},
+        },
+      ],
+      tier_routes: [],
+    });
+    mockForkRun.mockResolvedValueOnce({
+      run_id: "review_flow-deploy-retry",
+      forked_from_run: "run-1",
+      forked_from_step: "deploy",
+      rehydrated_from: "live_checkpoint",
+      status: "running",
+      changed_files: [],
+      changed_files_notice: null,
+    });
+
+    setup(multiFailRun);
+
+    const deployResumeBtn = await screen.findByRole("button", {
+      name: "Step re-run from deploy",
+    });
+    await waitFor(() => expect(deployResumeBtn).toBeEnabled());
+
+    fireEvent.click(deployResumeBtn);
+
+    expect(
+      await screen.findByRole("heading", { name: /Re-run from deploy/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText("review_code.notes")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Re-run 1 step" }));
+
+    await waitFor(() =>
+      expect(mockForkRun).toHaveBeenCalledWith("run-1", {
+        from_step: "deploy",
+        use_live_checkpoint: true,
+      })
+    );
+    expect(mockResumeRun).not.toHaveBeenCalled();
+    expect(await screen.findByText("Live resumed route")).toBeInTheDocument();
+  });
+
+  it("shows loading state and disables fork submit while checkpoints are pending, then backfills inputs_snapshot", async () => {
+    let resolveCheckpoints!: (val: unknown) => void;
+    const pendingCheckpoints = new Promise((resolve) => {
+      resolveCheckpoints = resolve;
+    });
+    mockGetRunCheckpoints.mockImplementation(() => pendingCheckpoints);
+
+    setup(makeRun({ status: "failed" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Fork from step/i }));
+
+    expect(await screen.findByTestId("checkpoints-loading")).toHaveTextContent(
+      /Loading checkpoint details/i
+    );
+    expect(screen.queryByTestId("fork-source-badge")).toBeNull();
+    expect(screen.queryByText("Rehydrated from run log")).toBeNull();
+    expect(screen.getByRole("button", { name: /Fork & run/i })).toBeDisabled();
+
+    await act(async () => {
+      resolveCheckpoints({
+        run_id: "run-1",
+        workflow_name: "review_flow",
+        status: "failed",
+        has_live_checkpoint: false,
+        default_source: "run_log",
+        changed_files: [],
+        changed_files_notice: null,
+        steps: [
+          {
+            step_name: "write",
+            status: "success",
+            tier: 1,
+            duration_ms: 100,
+            model_used: "m1",
+            forkable: true,
+            non_forkable_reason: null,
+            source: "run_log",
+            checkpoint_id: null,
+            reused_artifacts: [],
+            downstream_steps: [{ step_name: "write", tier: 1 }],
+            inputs_snapshot: { topic: "hydrated-after-load" },
+          },
+        ],
+        tier_routes: [],
+      });
+      await pendingCheckpoints;
+    });
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("checkpoints-loading")).toBeNull()
+    );
+    expect(screen.getByLabelText("Input overrides (JSON)")).toHaveValue(
+      JSON.stringify({ topic: "hydrated-after-load" }, null, 2)
+    );
+    expect(
+      screen.getByRole("button", { name: "Fork & run 1 step" })
+    ).toBeEnabled();
+  });
+
+  it("shows an InlineError with working retry and hides fabricated run_log badge when checkpoints fetch fails", async () => {
+    mockGetRunCheckpoints.mockRejectedValue(
+      new Error('API 500: {"detail":"checkpoint store unavailable"}')
+    );
+
+    setup(makeRun({ status: "failed" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Fork from step/i }));
+
+    const errBanner = await screen.findByTestId("checkpoints-error");
+    expect(errBanner).toHaveTextContent(/Couldn't load checkpoint details/i);
+    expect(errBanner).toHaveTextContent(/checkpoint store unavailable/i);
+    expect(screen.queryByTestId("fork-source-badge")).toBeNull();
+    expect(screen.queryByText("Rehydrated from run log")).toBeNull();
+    expect(screen.getByRole("button", { name: /Fork & run/i })).toBeDisabled();
+
+    // Retry succeeds and recovers the fork sheet.
+    mockGetRunCheckpoints.mockResolvedValue({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      status: "failed",
+      has_live_checkpoint: true,
+      default_source: "live_checkpoint",
+      changed_files: [],
+      changed_files_notice: null,
+      steps: [
+        {
+          step_name: "write",
+          status: "success",
+          tier: 1,
+          duration_ms: 100,
+          model_used: "m1",
+          forkable: true,
+          non_forkable_reason: null,
+          source: "live_checkpoint",
+          checkpoint_id: "cp-1",
+          reused_artifacts: [],
+          downstream_steps: [{ step_name: "write", tier: 1 }],
+          inputs_snapshot: { topic: "recovered" },
+        },
+      ],
+      tier_routes: [],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("checkpoints-error")).toBeNull()
+    );
+    expect(screen.getByTestId("fork-source-badge")).toHaveTextContent(
+      "Live checkpoint"
+    );
+    expect(screen.getByLabelText("Input overrides (JSON)")).toHaveValue(
+      JSON.stringify({ topic: "recovered" }, null, 2)
+    );
+    expect(
+      screen.getByRole("button", { name: "Fork & run 1 step" })
     ).toBeEnabled();
   });
 

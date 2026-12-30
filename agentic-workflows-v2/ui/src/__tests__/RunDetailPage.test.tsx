@@ -58,6 +58,12 @@ function renderAtRoute(filename: string) {
   return render(wrap(<RunDetailPage />, `/runs/${filename}`));
 }
 
+async function openReplayMenuItem() {
+  const moreBtn = screen.getByRole("button", { name: /more actions/i });
+  fireEvent.pointerDown(moreBtn, { button: 0, ctrlKey: false });
+  return screen.findByRole("menuitem", { name: /replay with same inputs/i });
+}
+
 const RUN_FIXTURE = {
   run_id: "run-123",
   workflow_name: "review_flow",
@@ -205,7 +211,7 @@ describe("RunDetailPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("blocks replay when the log captured no inputs but the workflow requires some", () => {
+  it("blocks replay when the log captured no inputs but the workflow requires some", async () => {
     // Regression: old run logs carry `inputs: null`; replaying one against a
     // workflow with a required input produced a doomed run that died on the
     // live page with "Input validation failed … Missing required input".
@@ -228,19 +234,17 @@ describe("RunDetailPage", () => {
 
     renderAtRoute("run.json");
 
-    const replayButton = screen.getByRole("button", {
-      name: /replay with same inputs/i,
-    });
-    expect(replayButton).toBeDisabled();
-    expect(replayButton).toHaveAttribute(
+    const replayItem = await openReplayMenuItem();
+    expect(replayItem).toHaveAttribute("aria-disabled", "true");
+    expect(replayItem).toHaveAttribute(
       "title",
       expect.stringContaining("code_file")
     );
-    fireEvent.click(replayButton);
+    fireEvent.click(replayItem);
     expect(mockRunWorkflow).not.toHaveBeenCalled();
   });
 
-  it("allows replay without captured inputs when no inputs are required", () => {
+  it("allows replay without captured inputs when no inputs are required", async () => {
     mockUseRunDetail.mockReturnValue({
       data: { ...RUN_FIXTURE, inputs: null },
       isLoading: false,
@@ -259,9 +263,8 @@ describe("RunDetailPage", () => {
 
     renderAtRoute("run.json");
 
-    expect(
-      screen.getByRole("button", { name: /replay with same inputs/i })
-    ).toBeEnabled();
+    const replayItem = await openReplayMenuItem();
+    expect(replayItem).not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("confirms before replaying captured inputs and jumps to the live view", async () => {
@@ -271,11 +274,10 @@ describe("RunDetailPage", () => {
 
     renderAtRoute("run.json");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /replay with same inputs/i })
-    );
+    const replayItem = await openReplayMenuItem();
+    fireEvent.click(replayItem);
     expect(mockRunWorkflow).not.toHaveBeenCalled();
-    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
       "Provider calls and usage may occur",
     );
     fireEvent.click(screen.getByRole("button", { name: "Start replay" }));
@@ -313,23 +315,27 @@ describe("RunDetailPage", () => {
 
     renderAtRoute("run.json");
 
-    const replayButton = screen.getByRole("button", {
-      name: /replay with same inputs/i,
-    });
-    await waitFor(() => expect(replayButton).toBeDisabled());
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /fork from step/i })
+      ).toBeDisabled()
+    );
 
-    const reasonId = replayButton.getAttribute("aria-describedby");
+    const replayItem = await openReplayMenuItem();
+    expect(replayItem).toHaveAttribute("aria-disabled", "true");
+
+    const reasonId = replayItem.getAttribute("aria-describedby");
     expect(reasonId).toBeTruthy();
     const reason = document.getElementById(reasonId!);
     expect(reason).toHaveTextContent(/api server is unreachable/i);
     expect(reason).toHaveTextContent(/just dev/);
     expect(reason).toBeVisible();
 
-    fireEvent.click(replayButton);
+    fireEvent.click(replayItem);
     expect(mockRunWorkflow).not.toHaveBeenCalled();
   });
 
-  it("shows the missing-input reason as visible text, not only a tooltip", () => {
+  it("shows the missing-input reason as visible text, not only a tooltip", async () => {
     mockUseRunDetail.mockReturnValue({
       data: { ...RUN_FIXTURE, inputs: null },
       isLoading: false,
@@ -348,10 +354,8 @@ describe("RunDetailPage", () => {
 
     renderAtRoute("run.json");
 
-    const replayButton = screen.getByRole("button", {
-      name: /replay with same inputs/i,
-    });
-    expect(replayButton).toHaveAccessibleDescription(
+    const replayItem = await openReplayMenuItem();
+    expect(replayItem).toHaveAccessibleDescription(
       /replay unavailable: run log has no captured value for required input: code_file/i,
     );
   });
@@ -412,10 +416,9 @@ describe("RunDetailPage", () => {
 
     renderAtRoute("run.json");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /replay with same inputs/i }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Start replay" }));
+    const replayItem = await openReplayMenuItem();
+    fireEvent.click(replayItem);
+    fireEvent.click(await screen.findByRole("button", { name: "Start replay" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/replay failed; this run is unchanged/i);

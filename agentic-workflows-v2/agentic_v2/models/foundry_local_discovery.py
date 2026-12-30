@@ -31,14 +31,12 @@ raising.
 
 from __future__ import annotations
 
-import logging
-import os
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
-logger = logging.getLogger(__name__)
+from ._local_http_discovery import iter_model_entries, probe_json, resolve_base_url
 
 DEFAULT_BASE_URL = "http://127.0.0.1:60160"
 ENV_BASE_URL = "FOUNDRY_LOCAL_BASE_URL"
@@ -46,6 +44,7 @@ ENV_BASE_URL = "FOUNDRY_LOCAL_BASE_URL"
 _MODELS_PATH = "/v1/models"
 _TIMEOUT_SECONDS = 5.0
 _MODEL_PREFIX = "foundry-local:"
+_ID_KEYS = ("id", "name", "alias")
 _DEVICE_KEYS = ("device", "executionProvider", "execution_provider")
 
 
@@ -62,22 +61,6 @@ class FoundryLocalModelInfo:
         return {"id": self.id, "name": self.name, "device": self.device}
 
 
-def _get_json(url: str) -> dict[str, Any] | None:
-    """GET ``url`` and return a parsed JSON object, or ``None`` on any failure."""
-    try:
-        response = httpx.get(url, timeout=_TIMEOUT_SECONDS)
-        response.raise_for_status()
-        data = response.json()
-    except Exception as exc:
-        logger.debug("Foundry Local probe failed for %s: %s", url, exc)
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def _base_url() -> str:
-    return os.environ.get(ENV_BASE_URL, DEFAULT_BASE_URL).rstrip("/")
-
-
 def _device_hint(entry: dict[str, Any]) -> str | None:
     for key in _DEVICE_KEYS:
         value = entry.get(key)
@@ -87,26 +70,12 @@ def _device_hint(entry: dict[str, Any]) -> str | None:
 
 
 def _parse_models(data: dict[str, Any]) -> list[FoundryLocalModelInfo]:
-    entries = data.get("data") or data.get("models") or []
-    if not isinstance(entries, list):
-        return []
-
-    discovered: list[FoundryLocalModelInfo] = []
-    seen: set[str] = set()
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        name = entry.get("id") or entry.get("name") or entry.get("alias")
-        if not isinstance(name, str) or not name:
-            continue
-        model_id = name if name.startswith(_MODEL_PREFIX) else f"{_MODEL_PREFIX}{name}"
-        if model_id in seen:
-            continue
-        seen.add(model_id)
-        discovered.append(
-            FoundryLocalModelInfo(id=model_id, name=name, device=_device_hint(entry))
+    return [
+        FoundryLocalModelInfo(id=model_id, name=name, device=_device_hint(entry))
+        for model_id, name, entry in iter_model_entries(
+            data, prefix=_MODEL_PREFIX, id_keys=_ID_KEYS
         )
-    return discovered
+    ]
 
 
 def discover_foundry_local_models() -> list[FoundryLocalModelInfo]:
@@ -116,7 +85,13 @@ def discover_foundry_local_models() -> list[FoundryLocalModelInfo]:
     misconfigured, or its response does not match the shapes this parser
     tolerates. Never raises.
     """
-    data = _get_json(f"{_base_url()}{_MODELS_PATH}")
+    url = f"{resolve_base_url(ENV_BASE_URL, DEFAULT_BASE_URL)}{_MODELS_PATH}"
+    data = probe_json(
+        url,
+        provider_label="Foundry Local",
+        timeout=_TIMEOUT_SECONDS,
+        http_get=httpx.get,
+    )
     if not data:
         return []
     return _parse_models(data)
