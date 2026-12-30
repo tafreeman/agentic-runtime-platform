@@ -71,42 +71,21 @@ export default function RunDetailSteps({
       <div className="space-y-1">
         {steps.map((step) => {
           const active = step.step_name === selected.step_name;
-          const forkInfo = stepForkability?.get(step.step_name);
-          const canFork = forkInfo ? forkInfo.forkable : true;
-          const forkTitle = canFork
-            ? `Fork from ${step.step_name}`
-            : (forkInfo?.reason ?? `Step ${step.step_name} is not forkable`);
           return (
-            <div key={step.step_name} className="flex items-center gap-1.5">
-              <button
-                type="button"
-                aria-pressed={active}
-                onClick={() => onSelectStep(step.step_name)}
-                className={`focus-ring flex min-h-10 min-w-0 flex-1 items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-micro transition-colors ${
-                  active
-                    ? "border-el-accent-strong bg-el-accent-soft text-el-ink"
-                    : "border-el-control-border bg-el-surface text-el-secondary hover:bg-el-subtle hover:text-el-ink"
-                }`}
-              >
-                <span className="min-w-0 truncate font-mono">{step.step_name}</span>
-                <StatusBadge status={step.status} />
-              </button>
-              {onForkFromStep ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={!canFork}
-                  aria-label={`Fork from ${step.step_name}`}
-                  title={forkTitle}
-                  onClick={() => onForkFromStep(step.step_name)}
-                  className="h-10 flex-none gap-1 px-2.5 text-micro"
-                >
-                  <GitBranch aria-hidden="true" className="size-3.5" />
-                  <span>Fork</span>
-                </Button>
-              ) : null}
-            </div>
+            <button
+              key={step.step_name}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onSelectStep(step.step_name)}
+              className={`focus-ring flex min-h-10 w-full min-w-0 items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-micro transition-colors ${
+                active
+                  ? "border-el-accent-strong bg-el-accent-soft text-el-ink"
+                  : "border-el-control-border bg-el-surface text-el-secondary hover:bg-el-subtle hover:text-el-ink"
+              }`}
+            >
+              <span className="min-w-0 truncate font-mono">{step.step_name}</span>
+              <StatusBadge status={step.status} />
+            </button>
           );
         })}
       </div>

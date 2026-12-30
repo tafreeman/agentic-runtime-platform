@@ -49,6 +49,9 @@ export function titleForRoute(
   if (normalized === "/workflows") {
     return withSuffix("Workflows");
   }
+  if (normalized === "/workflows/new") {
+    return withSuffix("New workflow");
+  }
 
   const workflowEdit = /^\/workflows\/([^/]+)\/edit$/.exec(normalized);
   if (workflowEdit?.[1]) {

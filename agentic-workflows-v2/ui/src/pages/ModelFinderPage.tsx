@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Cpu, SlidersHorizontal } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
 import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
@@ -10,6 +10,10 @@ import TierBoard from "../components/settings/TierBoard";
 import { Button } from "../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { getModelRecommendations } from "../api/client";
+import {
+  invalidateModelContext,
+  useIsModelContextFetching,
+} from "../hooks/useModelProbeQuery";
 import type {
   ModelCandidate,
   ModelSortField,
@@ -132,6 +136,7 @@ export default function ModelFinderPage() {
 }
 
 function ModelFinderContent() {
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab") as ModelRouterTab | null;
   const tab: ModelRouterTab =
@@ -215,8 +220,11 @@ function ModelFinderContent() {
   const allFitWithHeadroom =
     !isLoading && runnableCount > 0 && headroomCount === runnableCount;
 
+  const contextFetching = useIsModelContextFetching();
+  const busy = refreshing || contextFetching;
+
   const rescan = () => {
-    void refetch();
+    void invalidateModelContext(queryClient);
   };
 
   return (
@@ -229,14 +237,14 @@ function ModelFinderContent() {
           variant="ghost"
           size="xs"
           onClick={rescan}
-          disabled={refreshing}
-          aria-busy={refreshing}
+          disabled={busy}
+          aria-busy={busy}
           aria-label="Rescan model recommendations"
           className="text-xs font-normal text-el-secondary"
         >
           <SlidersHorizontal
             aria-hidden="true"
-            className={refreshing ? "animate-spin" : ""}
+            className={busy ? "animate-spin" : ""}
           />
           rescan
         </Button>

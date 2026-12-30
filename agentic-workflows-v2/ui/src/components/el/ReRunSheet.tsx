@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { AlertTriangle, GitBranch } from "lucide-react";
+import { AlertTriangle, GitBranch, Loader2 } from "lucide-react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+import InlineError from "../states/InlineError";
 import { Button } from "./Button";
 
 const ABSENT = "—";
@@ -118,6 +119,12 @@ export interface ReRunSheetProps {
   submitting?: boolean;
   /** The failure, shown inline under the facts. */
   error?: string | null;
+  /** True while checkpoint metadata is still loading (disables confirm). */
+  loadingCheckpoints?: boolean;
+  /** Error from fetching checkpoint metadata (renders InlineError + disables confirm). */
+  checkpointsError?: unknown;
+  /** Retries the failed checkpoint fetch when checkpointsError is set. */
+  onRetryCheckpoints?: () => void;
 }
 
 const COMMA_LIST =
@@ -162,18 +169,24 @@ export function ReRunSheet({
   routes,
   submitting = false,
   error,
+  loadingCheckpoints = false,
+  checkpointsError,
+  onRetryCheckpoints,
 }: Readonly<ReRunSheetProps>) {
   const fixId = useId();
   const stepSelectId = useId();
   const overridesId = useId();
   const modelSelectId = useId();
   const isFork = mode === "fork";
+  const hasCheckpointsError = Boolean(checkpointsError);
   const selectedStepOption = stepOptions?.find((opt) => opt.stepName === fromStep);
   const selectedNotForkable = Boolean(
     selectedStepOption && !selectedStepOption.forkable
   );
   const nothingToDispatch = dispatches !== null && dispatches.length === 0;
   const confirmDisabled =
+    loadingCheckpoints ||
+    hasCheckpointsError ||
     nothingToDispatch ||
     selectedNotForkable ||
     Boolean(inputOverridesError);
@@ -234,6 +247,24 @@ export function ReRunSheet({
         <DialogDescription className="text-sm leading-[22px] text-el-secondary">
           {reason ?? (isFork ? DEFAULT_FORK_LEDE : DEFAULT_LEDE)}
         </DialogDescription>
+
+        {loadingCheckpoints ? (
+          <div
+            role="status"
+            data-testid="checkpoints-loading"
+            className="flex items-center gap-2 rounded-md border border-el-divider bg-el-subtle px-3 py-2 text-xs text-el-muted"
+          >
+            <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+            <span>Loading checkpoint details…</span>
+          </div>
+        ) : hasCheckpointsError ? (
+          <InlineError
+            data-testid="checkpoints-error"
+            message="Couldn't load checkpoint details."
+            error={checkpointsError}
+            onRetry={onRetryCheckpoints}
+          />
+        ) : null}
 
         {changedFiles && changedFiles.length > 0 ? (
           <div

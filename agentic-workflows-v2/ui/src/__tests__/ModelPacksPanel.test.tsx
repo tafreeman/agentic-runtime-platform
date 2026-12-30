@@ -24,7 +24,7 @@ const api = vi.hoisted(() => ({
   getModelPackDependencies: vi.fn(),
   archiveModelPack: vi.fn(),
   importModelPack: vi.fn(),
-  // The pack builder reads tier settings; the probe is only read from cache.
+  // The pack builder reads tier settings and probes models via useModelProbeQuery.
   getTierSettings: vi.fn(),
   probeModels: vi.fn(),
   // Pack actions are gated on the shared backend-health cache.
@@ -88,6 +88,14 @@ const TIER_SETTINGS: TierSettingsResponse = {
   known_capabilities: ["tools", "vision", "thinking"],
 };
 
+const EMPTY_PROBE: ModelProbeResponse = {
+  available_providers: [],
+  unavailable_providers: [],
+  tier_defaults: {},
+  no_llm_mode: false,
+  models: [],
+};
+
 const OTHER_PACK: ModelPack = {
   ...PACK,
   id: "fast-local",
@@ -137,6 +145,7 @@ describe("ModelPacksPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.getTierSettings.mockResolvedValue(TIER_SETTINGS);
+    api.probeModels.mockResolvedValue(EMPTY_PROBE);
     api.healthCheck.mockResolvedValue({ status: "ok", version: "test" });
     api.listWorkflows.mockResolvedValue({ workflows: ["review", "code-review"] });
     api.listModelPacks.mockResolvedValue(RESPONSE);
@@ -481,9 +490,8 @@ describe("ModelPacksPanel", () => {
 
     it("judges a tier by the overrides, not by tier settings or the probe", async () => {
       api.listModelPacks.mockResolvedValue({ ...RESPONSE, packs: [OVERRIDDEN] });
-      const { queryClient } = renderPanel();
       // The probe gives llama3 only "thinking" and haiku "vision": both lose to the pack.
-      queryClient.setQueryData(["model-probe"], {
+      api.probeModels.mockResolvedValue({
         available_providers: [],
         unavailable_providers: [],
         tier_defaults: {},
@@ -493,6 +501,7 @@ describe("ModelPacksPanel", () => {
           { id: "anthropic:haiku", provider: "anthropic", tier: 1, available: true, capabilities: ["vision"] },
         ],
       } satisfies ModelProbeResponse);
+      renderPanel();
       await screen.findByText("Review stable");
 
       // Tier settings say gpt-4o has vision+tools and llama3 has nothing; the
@@ -615,7 +624,7 @@ describe("ModelPacksPanel", () => {
     });
   });
 
-  it("reads prices from the cached probe without starting a new one", async () => {
+  it("fetches probeModels on mount to populate price labels and the free-only filter", async () => {
     const probe: ModelProbeResponse = {
       available_providers: [],
       unavailable_providers: [],
@@ -639,8 +648,8 @@ describe("ModelPacksPanel", () => {
         },
       ],
     };
-    const { queryClient } = renderPanel();
-    queryClient.setQueryData(["model-probe"], probe);
+    api.probeModels.mockResolvedValue(probe);
+    renderPanel();
     await screen.findByText("Review stable");
 
     const toggle = await screen.findByLabelText("Free and local only");
@@ -649,7 +658,7 @@ describe("ModelPacksPanel", () => {
     const models = within(screen.getByRole("list", { name: "Models" }));
     expect(models.getAllByRole("listitem")).toHaveLength(1);
     expect(models.getByText("Local")).toBeInTheDocument();
-    expect(api.probeModels).not.toHaveBeenCalled();
+    expect(api.probeModels).toHaveBeenCalledTimes(1);
   });
 
   it("offers every probed model beside the tier-settings ones, without duplicates", async () => {
@@ -667,8 +676,8 @@ describe("ModelPacksPanel", () => {
         { id: "gemini:flash", provider: "gemini", tier: 1, available: true, capabilities: ["vision"] },
       ],
     };
-    const { queryClient } = renderPanel();
-    queryClient.setQueryData(["model-probe"], probe);
+    api.probeModels.mockResolvedValue(probe);
+    renderPanel();
     await screen.findByText("Review stable");
 
     const palette = within(screen.getByRole("list", { name: "Models" }));
@@ -682,20 +691,17 @@ describe("ModelPacksPanel", () => {
     // The probe-only model can be added to a tier like any other.
     await addToTier("gemini:flash", "3");
     await waitFor(() => expect(chainList("3")).toHaveTextContent("gemini:flash"));
-    expect(api.probeModels).not.toHaveBeenCalled();
+    expect(api.probeModels).toHaveBeenCalledTimes(1);
   });
 
-  it("shows a loading line while the page's probe runs and fills in when it resolves", async () => {
+  it("shows a loading line while the probe runs and fills in when it resolves", async () => {
     let resolveProbe: (value: ModelProbeResponse) => void = () => {};
     const pending = new Promise<ModelProbeResponse>((resolve) => {
       resolveProbe = resolve;
     });
-    const { queryClient } = renderPanel();
+    api.probeModels.mockReturnValue(pending);
+    renderPanel();
     await screen.findByText("Review stable");
-    expect(screen.queryByText("Loading all models and prices…")).toBeNull();
-
-    // The page-level query starts the probe; the panel only watches the shared cache.
-    void queryClient.fetchQuery({ queryKey: ["model-probe"], queryFn: () => pending });
 
     expect(await screen.findByText("Loading all models and prices…")).toBeInTheDocument();
     expect(within(screen.getByRole("list", { name: "Models" })).getAllByRole("listitem")).toHaveLength(3);
@@ -713,15 +719,16 @@ describe("ModelPacksPanel", () => {
     await waitFor(() => expect(screen.queryByText("Loading all models and prices…")).toBeNull());
     expect(within(screen.getByRole("list", { name: "Models" })).getAllByRole("listitem")).toHaveLength(4);
     expect(screen.getByLabelText("Free and local only")).toBeEnabled();
-    expect(api.probeModels).not.toHaveBeenCalled();
+    expect(api.probeModels).toHaveBeenCalledTimes(1);
   });
 
-  it("disables the free-only filter when no probe is cached", async () => {
+  it("disables the free-only filter when the probe returns no price labels", async () => {
+    api.probeModels.mockResolvedValue(EMPTY_PROBE);
     renderPanel();
     await screen.findByText("Review stable");
 
     expect(await screen.findByLabelText("Free and local only")).toBeDisabled();
-    expect(api.probeModels).not.toHaveBeenCalled();
+    expect(api.probeModels).toHaveBeenCalledTimes(1);
   });
 
   it("locks the builder for an archived pack", async () => {

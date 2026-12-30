@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import RunsPage from "../pages/RunsPage";
@@ -63,6 +63,7 @@ vi.mock("../components/runs/RunDetailPanel", async () => {
           {onCompareWithParent && (
             <button
               type="button"
+              data-compare-with-parent=""
               onClick={() => onCompareWithParent("parent.json", filename)}
             >
               panel-compare-parent
@@ -666,6 +667,33 @@ describe("RunsPage", () => {
       expect(screen.queryByText("Inspector for a.json")).not.toBeInTheDocument();
     });
 
+    it.each([
+      ["dialog", undefined],
+      ["alertdialog", undefined],
+      ["menu", "open"],
+    ] as const)(
+      "keeps the inspector open on Escape while a %s overlay is open, then closes on a second Escape once dismissed",
+      (role, dataState) => {
+        mockUseRuns.mockReturnValue({ data: twoRuns(), isLoading: false });
+        renderPage();
+
+        fireEvent.click(screen.getByRole("button", { name: "Inspect run a1" }));
+        expect(screen.getByText("Inspector for a.json")).toBeInTheDocument();
+
+        const overlay = document.createElement("div");
+        overlay.setAttribute("role", role);
+        if (dataState) overlay.setAttribute("data-state", dataState);
+        document.body.appendChild(overlay);
+
+        fireEvent.keyDown(window, { key: "Escape" });
+        expect(screen.getByText("Inspector for a.json")).toBeInTheDocument();
+
+        overlay.remove();
+        fireEvent.keyDown(window, { key: "Escape" });
+        expect(screen.queryByText("Inspector for a.json")).not.toBeInTheDocument();
+      },
+    );
+
     it("narrows the row/column layout once a run is selected", () => {
       mockUseRuns.mockReturnValue({ data: twoRuns(), isLoading: false });
       renderPage();
@@ -859,6 +887,23 @@ describe("RunsPage", () => {
       expect(screen.queryByText("Inspector for b.json")).not.toBeInTheDocument();
       expect(screen.getByTestId("run-trace-diff-drawer")).toBeInTheDocument();
       expect(screen.getByTestId("trace-diff-subtitle")).toHaveTextContent("A: parent vs B: b");
+    });
+
+    it("returns to the inspector and its compare button when the parent diff closes", async () => {
+      mockUseRuns.mockReturnValue({ data: threeRuns(), isLoading: false });
+      mockRunDetails();
+      renderPage();
+
+      fireEvent.click(screen.getByRole("button", { name: "Inspect run run_b" }));
+      const opener = screen.getByRole("button", { name: "panel-compare-parent" });
+      opener.focus();
+      fireEvent.click(opener);
+      fireEvent.click(screen.getByRole("button", { name: "Close trace diff" }));
+
+      expect(screen.getByText("Inspector for b.json")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "panel-compare-parent" })).toHaveFocus(),
+      );
     });
   });
 

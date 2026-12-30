@@ -1,5 +1,8 @@
 import { useEffect } from "react";
-import { getCharacterShortcutKey } from "../components/el/keyboardGuards";
+import {
+  getCharacterShortcutKey,
+  isEscapeBlockedByOverlay,
+} from "../components/el/keyboardGuards";
 
 export type HotkeyAction =
   | "new"       // n — trigger "new" action on current page
@@ -15,16 +18,19 @@ export type HotkeyMap = Partial<Record<HotkeyAction, () => void>>;
  *
  * Character shortcuts (`n`, `f`, `/`, `j`, `k`) respect the shared shortcut
  * preference mode (`single`, `modifier`, or `off`) and are suppressed when a
- * text input or overlay has focus. `Escape` always fires so users can dismiss
- * overlays regardless of input state or shortcut mode.
+ * text input or overlay has focus. `Escape` fires even from non-overlay text
+ * inputs and when shortcuts are off, but stands down when an overlay (dialog,
+ * alertdialog, menu, listbox) owns the Escape key.
  *
  * @param handlers - Map of action name to callback.
  */
 export function useHotkeys(handlers: HotkeyMap): void {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {
-      // Esc always fires — used to dismiss/clear regardless of input state or shortcut mode.
+      // Esc fires regardless of non-overlay input state or shortcut mode,
+      // unless an active overlay or earlier handler already owns it.
       if (e.key === "Escape") {
+        if (isEscapeBlockedByOverlay(e)) return;
         handlers.escape?.();
         return;
       }

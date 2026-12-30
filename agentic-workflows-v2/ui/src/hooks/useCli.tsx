@@ -38,6 +38,7 @@ interface CliContextValue {
 // eslint-disable-next-line react-refresh/only-export-components
 export function cliForPath(pathname: string, previous: CliCommand = null): CliCommand {
   if (pathname === "/workflows") return "agentic list workflows";
+  if (pathname === "/workflows/new" || pathname === "/workflows/new/") return null;
   const edit = /^\/workflows\/([^/]+)\/edit\/?$/.exec(pathname);
   if (edit?.[1]) return `agentic validate ${decodeURIComponent(edit[1])}`;
   const detail = /^\/workflows\/([^/]+)\/?$/.exec(pathname);

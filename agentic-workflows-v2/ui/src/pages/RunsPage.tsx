@@ -3,6 +3,7 @@ import { ArrowLeftRight } from "lucide-react";
 import { toast } from "sonner";
 import { useRuns, useRunsSummary } from "../hooks/useRuns";
 import { useHotkeys } from "../hooks/useHotkeys";
+import { hasOpenOverlay, isInOverlay } from "../components/el/keyboardGuards";
 import { formatShortcutHint, useShortcutMode } from "../hooks/useShortcutMode";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import {
@@ -164,7 +165,6 @@ export default function RunsPage() {
     const active = document.activeElement;
     compareReturnFocusRef.current =
       active instanceof HTMLElement && active !== document.body ? active : null;
-    setSelected(null);
     setComparePair({ runA, runB });
   }
 
@@ -173,8 +173,15 @@ export default function RunsPage() {
     requestAnimationFrame(() => {
       const target = compareReturnFocusRef.current;
       compareReturnFocusRef.current = null;
-      if (target && target.isConnected) {
+      // "Compare with parent" sits in the inspector, which unmounts while the
+      // drawer is open, so the button to return to is a new element.
+      const parentButton = asideRef.current?.querySelector<HTMLElement>(
+        "[data-compare-with-parent]",
+      );
+      if (target?.isConnected) {
         target.focus();
+      } else if (parentButton) {
+        parentButton.focus();
       } else if (compareButtonRef.current?.isConnected) {
         compareButtonRef.current.focus();
       } else {
@@ -185,6 +192,7 @@ export default function RunsPage() {
 
   function openCompareSelected(): void {
     if (compareSelection.length !== 2) return;
+    setSelected(null);
     openCompareDrawer(compareSelection[0]!.filename, compareSelection[1]!.filename);
   }
 
@@ -215,6 +223,7 @@ export default function RunsPage() {
     prev: () => setCursor((c) => Math.max(c - 1, 0)),
     filter: () => inputRef.current?.focus(),
     escape: () => {
+      if (hasOpenOverlay() || isInOverlay(document.activeElement)) return;
       if (comparePair) {
         closeCompareDrawer();
       } else {
@@ -342,7 +351,7 @@ export default function RunsPage() {
               <RunsTableSection
                 isLoading={isLoading}
                 runs={filtered}
-                selectedFilename={selected?.filename ?? null}
+                selectedFilename={comparePair ? null : (selected?.filename ?? null)}
                 cursor={cursor}
                 emptyMessage={emptyMessage}
                 inspectorId={inspectorId}

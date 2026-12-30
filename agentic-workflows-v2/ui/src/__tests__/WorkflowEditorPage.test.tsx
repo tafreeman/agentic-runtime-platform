@@ -60,6 +60,10 @@ vi.mock("../api/client", () => ({
     ],
     no_llm_mode: true,
   }),
+  listRuns: vi.fn().mockResolvedValue([]),
+  getRunDetail: vi.fn(),
+  replayWorkflowStep: vi.fn(),
+  streamRunEvents: vi.fn(),
 }));
 
 vi.mock("../components/dag/WorkflowDAG", () => ({
@@ -658,5 +662,33 @@ describe("WorkflowEditorPage", () => {
       expect(screen.getByRole("button", { name: "file_read" })).toBeInTheDocument();
     });
     expectLabelInName(container);
+  });
+
+  it("opens StepTestDrawer in a slide-over Sheet, switches steps from the header, and restores focus on close", async () => {
+    renderPage();
+
+    const testStepButton = screen.getByRole("button", { name: /test step/i });
+    fireEvent.click(testStepButton);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByTestId("step-test-drawer")).toBeInTheDocument();
+
+    // Switch step directly from the sheet header selector
+    const stepSelector = screen.getByLabelText("Select step to test");
+    expect(stepSelector).toHaveValue("ingest");
+    fireEvent.change(stepSelector, { target: { value: "review" } });
+    expect(stepSelector).toHaveValue("review");
+
+    // Close the sheet and verify focus returns to the Test step button
+    fireEvent.click(
+      screen.getByRole("button", { name: /close step test drawer/i })
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(testStepButton);
+    });
   });
 });

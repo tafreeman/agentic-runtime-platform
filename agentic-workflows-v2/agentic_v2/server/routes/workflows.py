@@ -61,16 +61,20 @@ from ..execution import (
 from ..file_validation import reject_files_outside_base
 from ..models import (
     ListWorkflowsResponse,
+    ListWorkflowTemplatesResponse,
     StepReplayRequest,
+    WorkflowCreateRequest,
     WorkflowEditorRequest,
     WorkflowEditorResponse,
     WorkflowRunRequest,
     WorkflowRunResponse,
+    WorkflowTemplateModel,
     WorkflowValidationResponse,
 )
 from ..pack_validation import pack_error_issues
 from ..result_normalization import _resolve_evaluation_inputs
 from ..run_registry import run_registry
+from ..workflow_templates import list_workflow_templates
 from .runs import _resolve_run_or_404
 
 logger = logging.getLogger(__name__)
@@ -192,6 +196,82 @@ async def list_workflows() -> ListWorkflowsResponse:
     """List available workflows."""
     workflows = lc_list_workflows()
     return ListWorkflowsResponse(workflows=workflows)
+
+
+@router.get("/workflows/templates", response_model=ListWorkflowTemplatesResponse)
+async def get_workflow_templates() -> ListWorkflowTemplatesResponse:
+    """Return curated starter workflow templates for guided creation."""
+    templates = [WorkflowTemplateModel(**item) for item in list_workflow_templates()]
+    return ListWorkflowTemplatesResponse(templates=templates)
+
+
+@router.post(
+    "/workflows",
+    response_model=WorkflowEditorResponse,
+    status_code=201,
+    responses={
+        409: {"description": "Conflict"},
+        422: {"description": "Unprocessable Entity"},
+        503: {"description": "Service Unavailable"},
+    },
+)
+async def create_workflow(request: WorkflowCreateRequest) -> WorkflowEditorResponse:
+    """Validate and create a new workflow definition on disk."""
+    if not isinstance(request.document, dict):
+        raise HTTPException(
+            status_code=422, detail="Workflow document must be a mapping."
+        )
+
+    document = dict(request.document)
+    raw_name = request.name if request.name is not None else document.get("name", "")
+    name = raw_name.strip() if isinstance(raw_name, str) else ""
+    if not name:
+        raise HTTPException(status_code=422, detail="Workflow name is required.")
+
+    document["name"] = name
+    if request.description is not None:
+        trimmed_desc = request.description.strip()
+        if trimmed_desc:
+            document["description"] = trimmed_desc
+
+    try:
+        # Validate path-safety and identifier rules first.
+        get_workflow_path(name, must_exist=False)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    # Reject duplicate workflow names (either .yaml or .yml).
+    try:
+        get_workflow_path(name, must_exist=True)
+    except FileNotFoundError:
+        pass
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    else:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Workflow {name!r} already exists.",
+        )
+
+    try:
+        path, persisted_document, _config, yaml_text = save_workflow_document(
+            name, document
+        )
+        load_workflow_config.cache_clear()
+        invalidate_compiled_workflow(name)
+        return _workflow_editor_response(
+            name,
+            str(path),
+            persisted_document,
+            yaml_text,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Workflow definitions directory is not writable: {exc}",
+        ) from exc
 
 
 @router.get("/adapters", response_model=None)
