@@ -28,6 +28,7 @@ import type {
   StepTestResult,
 } from "../../api/types";
 import type { RawDocument, RawStep } from "../../components/editor/documentModel";
+import { LiveStatus } from "../../components/el/LiveStatus";
 import { Button } from "../../components/ui/button";
 import InlineError from "../../components/states/InlineError";
 import { PANEL_CLASS } from "./styles";
@@ -844,27 +845,35 @@ export default function StepTestDrawer({
               </div>
             </div>
 
-            {displayStatus && (
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-el-muted">Status:</span>
-                <span
-                  data-testid="step-test-status"
-                  className={`inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[11px] font-medium ${
-                    displayStatus === "success"
-                      ? "bg-el-success-soft text-el-success"
-                      : displayStatus === "failed"
-                        ? "bg-el-danger-soft text-el-danger"
-                        : displayStatus === "skipped"
-                          ? "bg-el-warning-soft text-el-warning"
-                          : "bg-el-info-soft text-el-info"
-                  }`}
-                >
-                  {displayStatus}
-                </span>
-              </div>
-            )}
+            <LiveStatus atomic srOnly={!displayStatus}>
+              {displayStatus && (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-el-muted">Status:</span>
+                  <span
+                    data-testid="step-test-status"
+                    className={`inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[11px] font-medium ${
+                      displayStatus === "success"
+                        ? "bg-el-success-soft text-el-success"
+                        : displayStatus === "failed"
+                          ? "bg-el-danger-soft text-el-danger"
+                          : displayStatus === "skipped"
+                            ? "bg-el-warning-soft text-el-warning"
+                            : "bg-el-info-soft text-el-info"
+                    }`}
+                  >
+                    {displayStatus}
+                  </span>
+                </div>
+              )}
+            </LiveStatus>
 
-            <div className="flex-1 space-y-2 overflow-y-auto font-mono text-xs">
+            <div
+              role="log"
+              aria-live="polite"
+              aria-relevant="additions"
+              aria-label="Step replay stream log"
+              className="flex-1 space-y-2 overflow-y-auto font-mono text-xs"
+            >
               {streamLog.length === 0 ? (
                 <div className="rounded-md border border-dashed border-el-divider p-3 text-el-muted">
                   {stepName
@@ -916,15 +925,15 @@ export default function StepTestDrawer({
                   </div>
                 ))
               )}
+            </div>
+
+            <LiveStatus tone="alert" srOnly={!runError}>
               {runError && (
-                <div
-                  role="alert"
-                  className="rounded-md border border-el-danger/40 bg-el-danger-soft p-2 text-el-danger"
-                >
+                <div className="rounded-md border border-el-danger/40 bg-el-danger-soft p-2 font-mono text-xs text-el-danger">
                   {runError}
                 </div>
               )}
-            </div>
+            </LiveStatus>
           </div>
 
           {/* Right Pane: Output diff vs baseline */}
@@ -993,38 +1002,45 @@ export default function StepTestDrawer({
             </div>
 
             {/* Skipped notice */}
-            {currentResult?.status === "skipped" && (
-              <div
-                data-testid="step-test-skipped-notice"
-                className="flex items-center gap-2 rounded-md border border-el-warning/40 bg-el-warning-soft px-2.5 py-2 text-xs text-el-warning"
-              >
-                <SkipForward aria-hidden="true" className="size-3.5 flex-none" />
-                <span>
-                  Step was skipped because its{" "}
-                  <code className="font-mono">when</code> expression evaluated
-                  to false.
-                </span>
-              </div>
-            )}
-
-            {/* Contract diagnostics */}
-            {currentResult &&
-              currentResult.contract_diagnostics.length > 0 && (
+            <LiveStatus atomic srOnly={currentResult?.status !== "skipped"}>
+              {currentResult?.status === "skipped" && (
                 <div
-                  data-testid="step-test-contract-diagnostics"
-                  className="space-y-1 rounded-md border border-el-danger/40 bg-el-danger-soft p-2.5 text-xs text-el-danger"
+                  data-testid="step-test-skipped-notice"
+                  className="flex items-center gap-2 rounded-md border border-el-warning/40 bg-el-warning-soft px-2.5 py-2 text-xs text-el-warning"
                 >
-                  <div className="font-semibold">Contract diagnostics</div>
-                  <ul className="list-disc space-y-0.5 pl-4 font-mono text-[11px]">
-                    {currentResult.contract_diagnostics.map((diag, idx) => (
-                      <li key={idx}>
-                        {diag.artifact ?? diag.field ?? "output"}:{" "}
-                        {diag.message ?? diag.code ?? JSON.stringify(diag)}
-                      </li>
-                    ))}
-                  </ul>
+                  <SkipForward aria-hidden="true" className="size-3.5 flex-none" />
+                  <span>
+                    Step was skipped because its{" "}
+                    <code className="font-mono">when</code> expression evaluated
+                    to false.
+                  </span>
                 </div>
               )}
+            </LiveStatus>
+
+            {/* Contract diagnostics */}
+            <LiveStatus
+              atomic
+              srOnly={!(currentResult && currentResult.contract_diagnostics.length > 0)}
+            >
+              {currentResult &&
+                currentResult.contract_diagnostics.length > 0 && (
+                  <div
+                    data-testid="step-test-contract-diagnostics"
+                    className="space-y-1 rounded-md border border-el-danger/40 bg-el-danger-soft p-2.5 text-xs text-el-danger"
+                  >
+                    <div className="font-semibold">Contract diagnostics</div>
+                    <ul className="list-disc space-y-0.5 pl-4 font-mono text-[11px]">
+                      {currentResult.contract_diagnostics.map((diag, idx) => (
+                        <li key={idx}>
+                          {diag.artifact ?? diag.field ?? "output"}:{" "}
+                          {diag.message ?? diag.code ?? JSON.stringify(diag)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+            </LiveStatus>
 
             {/* Diff or Raw JSON viewer */}
             <div className="min-h-[140px] flex-1 overflow-auto rounded-md border border-el-divider bg-el-canvas p-2.5 font-mono text-xs leading-relaxed">
