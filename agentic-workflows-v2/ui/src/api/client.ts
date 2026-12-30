@@ -537,10 +537,28 @@ export async function getRunDetail(filename: string): Promise<RunDetail> {
   return body as RunDetail;
 }
 
-/** Get aggregate run stats. */
-export function getRunsSummary(workflow?: string): Promise<RunsSummary> {
-  const params = workflow ? `?workflow=${encodeURIComponent(workflow)}` : "";
-  return fetchJSON(`${BASE}/runs/summary${params}`);
+export interface GetRunsSummaryOptions {
+  workflow?: string;
+  q?: string;
+  since?: string;
+  until?: string;
+}
+
+/** Get aggregate run stats, optionally scoped by workflow, search query, and date bounds. */
+export function getRunsSummary(
+  workflowOrOptions?: string | GetRunsSummaryOptions
+): Promise<RunsSummary> {
+  const options: GetRunsSummaryOptions =
+    typeof workflowOrOptions === "string"
+      ? { workflow: workflowOrOptions }
+      : (workflowOrOptions ?? {});
+  const params = new URLSearchParams();
+  if (options.workflow) params.set("workflow", options.workflow);
+  if (options.q?.trim()) params.set("q", options.q.trim());
+  if (options.since) params.set("since", options.since);
+  if (options.until) params.set("until", options.until);
+  const qs = params.toString();
+  return fetchJSON(`${BASE}/runs/summary${qs ? `?${qs}` : ""}`);
 }
 
 /** Inspect checkpoint availability and build a failed-step resume plan. */
