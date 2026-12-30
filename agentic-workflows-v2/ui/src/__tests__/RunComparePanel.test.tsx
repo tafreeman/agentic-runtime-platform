@@ -5,6 +5,7 @@ import type { EvalComparisonResponse, RunSummary } from "../api/types";
 
 const clientMocks = vi.hoisted(() => ({
   compareRuns: vi.fn(),
+  listEvaluationRubrics: vi.fn(),
 }));
 
 vi.mock("../api/client", () => clientMocks);
@@ -100,15 +101,38 @@ describe("RunComparePanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     availability.current = { apiDown: false, checking: false, reason: undefined };
+    clientMocks.listEvaluationRubrics.mockResolvedValue({
+      rubrics: [
+        {
+          id: "code_review_v1",
+          workflow: "code_review",
+          label: "code_review_v1 (code_review)",
+        },
+        {
+          id: "bug_resolution_v1",
+          workflow: "bug_resolution",
+          label: "bug_resolution_v1 (bug_resolution)",
+        },
+      ],
+    });
   });
 
   it("renders the comparison result with winner accent and delta table", async () => {
     clientMocks.compareRuns.mockResolvedValue(COMPARISON);
     renderPanel([RUN_A, RUN_B]);
 
-    // Rubric id flows through the request (trimmed, null when empty).
-    fireEvent.change(screen.getByPlaceholderText("Default rubric"), {
-      target: { value: "review_default" },
+    // Wait for registered rubrics to populate the selector.
+    const rubricSelect = screen.getByLabelText("Rubric");
+    expect(rubricSelect).toHaveValue("");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("option", { name: "code_review_v1 (code_review)" }),
+      ).toBeInTheDocument(),
+    );
+
+    // Select a registered rubric from the dropdown.
+    fireEvent.change(rubricSelect, {
+      target: { value: "code_review_v1" },
     });
     pickAndCompare();
 
@@ -118,7 +142,7 @@ describe("RunComparePanel", () => {
       {
         run_a: "run-1.json",
         run_b: "run-2.json",
-        rubric_id: "review_default",
+        rubric_id: "code_review_v1",
       },
       expect.anything()
     );
@@ -275,5 +299,90 @@ describe("RunComparePanel", () => {
 
     expect(within(candidateB).queryByText("0.0")).not.toBeInTheDocument();
     expect(within(candidateB).getAllByText("no data")).toHaveLength(2);
+  });
+
+  it("sends rubric_id: null for Default rubric and supports optional custom rubric ID", async () => {
+    clientMocks.compareRuns.mockResolvedValue(COMPARISON);
+    renderPanel([RUN_A, RUN_B]);
+
+    pickAndCompare();
+    await screen.findByTestId("compare-result");
+    expect(clientMocks.compareRuns).toHaveBeenCalledWith(
+      {
+        run_a: "run-1.json",
+        run_b: "run-2.json",
+        rubric_id: null,
+      },
+      expect.anything(),
+    );
+
+    // Switch to custom rubric ID and verify trimmed value is sent.
+    fireEvent.change(screen.getByLabelText("Rubric"), {
+      target: { value: "__custom__" },
+    });
+    fireEvent.change(screen.getByLabelText("Custom rubric ID"), {
+      target: { value: "  custom_strict_v2  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+
+    await waitFor(() =>
+      expect(clientMocks.compareRuns).toHaveBeenLastCalledWith(
+        {
+          run_a: "run-1.json",
+          run_b: "run-2.json",
+          rubric_id: "custom_strict_v2",
+        },
+        expect.anything(),
+      ),
+    );
+  });
+
+  it("filters Candidate A and Candidate B independently while keeping pinned summary chips visible", () => {
+    const codeReviewRun = makeRun({
+      filename: "cr-1.json",
+      run_id: "a4f29b",
+      workflow_name: "code_review",
+      evaluation_score: 91,
+      evaluation_grade: "A",
+    });
+    const prTriageRun = makeRun({
+      filename: "pt-1.json",
+      run_id: "91c80e",
+      workflow_name: "pr_triage",
+      evaluation_score: null,
+      evaluation_grade: null,
+    });
+    renderPanel([codeReviewRun, prTriageRun]);
+
+    // Pick Candidate A, then search Candidate B for a completely different workflow.
+    fireEvent.click(
+      screen.getByRole("button", { name: /code_review.*a4f29b.*for candidate A/i }),
+    );
+    fireEvent.change(screen.getByLabelText("Search Candidate B"), {
+      target: { value: "pr_triage" },
+    });
+
+    // Candidate A's list is NOT filtered by Candidate B's search box.
+    expect(
+      screen.getByRole("button", { name: /code_review.*a4f29b.*for candidate A/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /code_review.*a4f29b.*for candidate B/i }),
+    ).not.toBeInTheDocument();
+
+    // Pick Candidate B and verify both pinned chips stay visible with remove buttons.
+    fireEvent.click(
+      screen.getByRole("button", { name: /pr_triage.*91c80e.*for candidate B/i }),
+    );
+    const chipA = screen.getByTestId("pinned-candidate-a");
+    const chipB = screen.getByTestId("pinned-candidate-b");
+    expect(chipA).toHaveTextContent("code_review · a4f29b · A");
+    expect(chipB).toHaveTextContent("pr_triage · 91c80e · Unscored");
+
+    // Removing Candidate A clears its chip and disables Compare runs.
+    fireEvent.click(screen.getByRole("button", { name: "Remove Candidate A" }));
+    expect(screen.queryByTestId("pinned-candidate-a")).not.toBeInTheDocument();
+    expect(screen.getByTestId("pinned-candidate-b")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Compare runs" })).toBeDisabled();
   });
 });

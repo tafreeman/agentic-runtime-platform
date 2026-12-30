@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { compareRuns } from "../../api/client";
+import { ChevronDown, X } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { compareRuns, listEvaluationRubrics } from "../../api/client";
 import type {
   EvalCandidateSummary,
   EvalComparisonResponse,
@@ -13,7 +14,9 @@ import NoData from "../states/NoData";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { describeApiError } from "../../lib/apiErrors";
 import { gradeColorClass, gradeLetter, scoreToPercent } from "../../lib/grades";
-import SearchableRunPicker from "./SearchableRunPicker";
+import SearchableRunPicker, { shortRunId } from "./SearchableRunPicker";
+
+const CUSTOM_RUBRIC_VALUE = "__custom__";
 
 /** Null-safe fixed-point score for the delta table ("—" when absent). */
 function formatScore(score: number | null): string {
@@ -40,11 +43,23 @@ function sideColorClass(delta: number | null, side: "a" | "b"): string {
   return side === better ? "text-el-success" : "text-el-danger";
 }
 
-/** One candidate picker column (A or B) backed by the shared searchable picker. */
+/** Compact label for a pinned candidate chip (workflow · shortId · grade/Unscored). */
+function formatCandidateChipLabel(run: RunSummary): string {
+  const workflow = run.workflow_name ?? "—";
+  const shortId = shortRunId(run);
+  const scoreLabel =
+    run.evaluation_score != null
+      ? (gradeLetter(run.evaluation_grade, run.evaluation_score) ?? "Scored")
+      : "Unscored";
+  return `${workflow} · ${shortId} · ${scoreLabel}`;
+}
+
+/** One candidate picker column (A or B) with pinned summary chip and independent search. */
 function RunPickerColumn({
   slot,
   runs,
   query,
+  onQueryChange,
   selected,
   blockedFilename,
   onSelect,
@@ -52,26 +67,70 @@ function RunPickerColumn({
   slot: "A" | "B";
   runs: RunSummary[];
   query: string;
+  onQueryChange: (value: string) => void;
   selected: string | null;
   blockedFilename: string | null;
   onSelect: (filename: string | null) => void;
 }>) {
+  const selectedRun = useMemo(
+    () => (selected ? (runs.find((r) => r.filename === selected) ?? null) : null),
+    [runs, selected],
+  );
+
+  const chipStyle =
+    slot === "A"
+      ? "border-el-accent/30 bg-el-accent-soft text-el-accent-strong"
+      : "border-el-control-border bg-el-subtle text-el-ink";
+
   return (
-    <div className="min-w-0">
-      <span className="mb-1.5 block text-xs font-medium text-el-secondary">
-        Candidate {slot}
-      </span>
-      <div className="overflow-hidden rounded-md border border-el-divider bg-el-canvas">
-        <SearchableRunPicker
-          runs={runs}
-          query={query}
-          selectedFilename={selected}
-          blockedFilename={blockedFilename}
-          candidateSlot={slot}
-          emptyText="No runs yet"
-          onSelect={onSelect}
-        />
+    <div className="min-w-0 space-y-2.5">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-el-ink">
+          Candidate {slot}
+        </span>
       </div>
+
+      {selectedRun && (
+        <div
+          data-testid={`pinned-candidate-${slot.toLowerCase()}`}
+          className="flex flex-wrap gap-1.5"
+        >
+          <span
+            className={`inline-flex max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${chipStyle}`}
+          >
+            <span className="truncate font-mono">
+              {formatCandidateChipLabel(selectedRun)}
+            </span>
+            <button
+              type="button"
+              onClick={() => onSelect(null)}
+              aria-label={`Remove Candidate ${slot}`}
+              className="focus-ring inline-flex h-4 w-4 flex-none items-center justify-center rounded hover:bg-black/10"
+            >
+              <X aria-hidden="true" className="size-3" />
+            </button>
+          </span>
+        </div>
+      )}
+
+      <input
+        type="text"
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        placeholder={`Search Candidate ${slot}...`}
+        aria-label={`Search Candidate ${slot}`}
+        className="focus-ring h-8 w-full rounded-md border border-el-control-border bg-el-surface px-2.5 text-xs text-el-ink placeholder:text-el-muted focus:border-el-focus"
+      />
+
+      <SearchableRunPicker
+        runs={runs}
+        query={query}
+        selectedFilename={selected}
+        blockedFilename={blockedFilename}
+        candidateSlot={slot}
+        emptyText="No runs yet"
+        onSelect={onSelect}
+      />
     </div>
   );
 }
@@ -200,24 +259,39 @@ function ComparisonResult({
 }
 
 /**
- * "Compare runs" panel for the Evaluations page: pick two recorded runs from
- * the full loaded list, score both head-to-head under one rubric
- * (POST /api/eval/compare), and render the winner strip plus a per-criterion
- * delta table.
+ * "Compare runs" panel for the Evaluations page: pick two recorded runs with
+ * independent search and pinned summary chips, choose a registered rubric (or
+ * Default rubric), score both head-to-head (POST /api/eval/compare), and render
+ * the winner strip plus a per-criterion delta table.
  */
 export default function RunComparePanel({
   runs,
-  query,
+  query = "",
 }: Readonly<{
   runs: RunSummary[];
-  /** Picker filter, owned by the page and shared with the Evaluate tab. */
-  query: string;
+  /** Optional initial query seed for standalone callers/tests. */
+  query?: string;
 }>) {
   const [runA, setRunA] = useState<string | null>(null);
   const [runB, setRunB] = useState<string | null>(null);
-  const [rubricId, setRubricId] = useState("");
+  const [queryA, setQueryA] = useState(query);
+  const [queryB, setQueryB] = useState(query);
+  const [rubricSelection, setRubricSelection] = useState("");
+  const [customRubricId, setCustomRubricId] = useState("");
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const apiDownReasonId = useId();
+  const rubricSelectId = useId();
+
+  const rubricsQuery = useQuery({
+    queryKey: ["eval-rubrics"],
+    queryFn: () =>
+      typeof listEvaluationRubrics === "function"
+        ? listEvaluationRubrics()
+        : Promise.resolve({ rubrics: [] }),
+    staleTime: 5 * 60_000,
+    enabled: !apiDown,
+  });
+  const registeredRubrics = rubricsQuery.data?.rubrics ?? [];
 
   const compareMutation = useMutation({ mutationFn: compareRuns });
 
@@ -237,22 +311,28 @@ export default function RunComparePanel({
     ? describeApiError(compareMutation.error)
     : null;
 
+  const resolvedRubricId =
+    rubricSelection === CUSTOM_RUBRIC_VALUE
+      ? customRubricId.trim() || null
+      : rubricSelection.trim() || null;
+
   const handleCompare = () => {
     if (!runA || !runB) return;
     compareMutation.mutate({
       run_a: runA,
       run_b: runB,
-      rubric_id: rubricId.trim() || null,
+      rubric_id: resolvedRubricId,
     });
   };
 
   return (
     <div className="p-4 sm:p-5">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_220px]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_240px]">
         <RunPickerColumn
           slot="A"
           runs={pickerRuns}
-          query={query}
+          query={queryA}
+          onQueryChange={setQueryA}
           selected={runA}
           blockedFilename={runB}
           onSelect={setRunA}
@@ -260,53 +340,87 @@ export default function RunComparePanel({
         <RunPickerColumn
           slot="B"
           runs={pickerRuns}
-          query={query}
+          query={queryB}
+          onQueryChange={setQueryB}
           selected={runB}
           blockedFilename={runA}
           onSelect={setRunB}
         />
 
-        <div>
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-el-secondary">
-              Rubric ID <span className="font-normal text-el-muted">(optional)</span>
-            </span>
-            <input
-              value={rubricId}
-              onChange={(event) => setRubricId(event.target.value)}
-              placeholder="Default rubric"
-              className="focus-ring w-full rounded-md border border-el-control-border bg-el-canvas px-2 py-1.5 font-mono text-micro text-el-ink placeholder:text-el-muted focus:border-el-focus"
-            />
-          </label>
-          <button
-            type="button"
-            disabled={!canCompare}
-            onClick={handleCompare}
-            aria-describedby={apiDown ? apiDownReasonId : undefined}
-            className="focus-ring mt-3 flex min-h-9 w-full items-center justify-center rounded-md bg-el-action px-2 py-2 text-xs font-semibold text-el-action-ink transition-colors hover:bg-el-action/90 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {compareMutation.isPending ? "Comparing…" : "Compare runs"}
-          </button>
-          {apiDown && (
-            <p id={apiDownReasonId} className="mt-2 text-micro text-el-muted">
-              {apiDownReason}
-            </p>
-          )}
-          <LiveStatus tone="status">
-            {compareMutation.isPending && (
-              <div className="mt-2 text-micro text-el-muted">
-                Scoring both runs under one rubric…
+        <div className="flex flex-col justify-between gap-4 lg:border-l lg:border-el-divider-soft lg:pl-5">
+          <div className="space-y-2">
+            <label
+              htmlFor={rubricSelectId}
+              className="block text-xs font-semibold text-el-ink"
+            >
+              Rubric
+            </label>
+            <div className="relative">
+              <select
+                id={rubricSelectId}
+                value={rubricSelection}
+                onChange={(event) => setRubricSelection(event.target.value)}
+                className="focus-ring w-full appearance-none rounded-md border border-el-control-border bg-el-surface py-2 pr-8 pl-3 text-xs text-el-ink focus:border-el-focus"
+              >
+                <option value="">Default rubric</option>
+                {registeredRubrics.map((rubric) => (
+                  <option key={rubric.id} value={rubric.id}>
+                    {rubric.label}
+                  </option>
+                ))}
+                <option value={CUSTOM_RUBRIC_VALUE}>Custom rubric ID…</option>
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-el-muted"
+              />
+            </div>
+
+            {rubricSelection === CUSTOM_RUBRIC_VALUE && (
+              <input
+                type="text"
+                value={customRubricId}
+                onChange={(event) => setCustomRubricId(event.target.value)}
+                placeholder="Enter custom rubric ID"
+                aria-label="Custom rubric ID"
+                className="focus-ring w-full rounded-md border border-el-control-border bg-el-surface px-2.5 py-1.5 font-mono text-micro text-el-ink placeholder:text-el-muted focus:border-el-focus"
+              />
+            )}
+          </div>
+
+          <div>
+            <button
+              type="button"
+              disabled={!canCompare}
+              onClick={handleCompare}
+              aria-describedby={apiDown ? apiDownReasonId : undefined}
+              className="focus-ring flex min-h-9 w-full items-center justify-center rounded-md bg-el-action px-3 py-2 text-xs font-semibold text-el-action-ink transition-colors hover:bg-el-action/90 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {compareMutation.isPending ? "Comparing…" : "Compare runs"}
+            </button>
+            {apiDown && (
+              <p id={apiDownReasonId} className="mt-2 text-micro text-el-muted">
+                {apiDownReason}
+              </p>
+            )}
+            <LiveStatus tone="status">
+              {compareMutation.isPending && (
+                <div className="mt-2 text-micro text-el-muted">
+                  Scoring both runs under one rubric…
+                </div>
+              )}
+            </LiveStatus>
+            {compareFailure && (
+              <div role="alert" className="mt-2 text-micro text-el-danger">
+                <span className="block">
+                  Comparison failed: {compareFailure.summary}
+                </span>
+                <span className="block text-el-secondary">
+                  {compareFailure.remedy}
+                </span>
               </div>
             )}
-          </LiveStatus>
-          {compareFailure && (
-            <div role="alert" className="mt-2 text-micro text-el-danger">
-              <span className="block">Comparison failed: {compareFailure.summary}</span>
-              <span className="block text-el-secondary">
-                {compareFailure.remedy}
-              </span>
-            </div>
-          )}
+          </div>
         </div>
       </div>
 

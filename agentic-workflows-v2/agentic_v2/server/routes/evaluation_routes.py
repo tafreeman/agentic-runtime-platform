@@ -1,9 +1,11 @@
-"""Evaluation dataset listing and preview routes.
+"""Evaluation dataset listing, rubric discovery, and preview routes.
 
 Provides:
 
 * ``GET /api/eval/datasets`` -- list repository and local datasets for the
   evaluation picker UI.
+* ``GET /api/eval/rubrics`` -- list registered rubric identifiers from
+  workflow definitions.
 * ``GET /api/workflows/{workflow_name}/preview-dataset-inputs`` -- preview
   dataset-to-input field mapping before execution.
 * ``GET /api/eval/datasets/{source}/{dataset_id:path}/samples`` -- paginated
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from typing import Annotated, Any, Final
 
 import yaml
@@ -23,6 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ...core.tenant import TenantContext, get_tenant_context, tenant_dataset_dir
 from ...install_hints import LANGCHAIN_MISSING_MESSAGE
+from ...workflows.loader import WorkflowLoader
 from ..audit_log import audit_request_event
 from ..evaluation import (
     adapt_sample_to_workflow_inputs,
@@ -39,7 +43,9 @@ from ..models import (
     DatasetSampleDetailResponse,
     DatasetSampleListResponse,
     DatasetSampleSummary,
+    EvaluationRubricOption,
     ListEvaluationDatasetsResponse,
+    ListEvaluationRubricsResponse,
 )
 from ..result_normalization import _call_with_supported_kwargs
 
@@ -321,6 +327,60 @@ async def list_evaluation_datasets(
         local=local,
         eval_sets=eval_sets,
     )
+
+
+def _list_registered_rubrics(
+    definitions_dir: Path | None = None,
+) -> list[EvaluationRubricOption]:
+    """Discover registered rubric IDs declared in workflow YAML definitions."""
+    loader = WorkflowLoader(definitions_dir=definitions_dir)
+    if not loader.definitions_dir.exists():
+        return []
+
+    seen: dict[str, EvaluationRubricOption] = {}
+    for path in sorted(loader.definitions_dir.iterdir()):
+        if path.suffix not in (".yaml", ".yml") or not path.is_file():
+            continue
+        try:
+            with path.open(encoding="utf-8") as handle:
+                data = yaml.safe_load(handle)
+        except (OSError, yaml.YAMLError) as exc:
+            logger.debug("Skipping unreadable workflow %s: %s", path.name, exc)
+            continue
+        if not isinstance(data, dict):
+            continue
+        evaluation = data.get("evaluation")
+        if not isinstance(evaluation, dict):
+            continue
+        raw_rubric_id = evaluation.get("rubric_id")
+        if not isinstance(raw_rubric_id, str) or not raw_rubric_id.strip():
+            continue
+        rubric_id = raw_rubric_id.strip()
+        if rubric_id in seen:
+            continue
+        raw_workflow = data.get("name")
+        workflow_name = (
+            raw_workflow.strip()
+            if isinstance(raw_workflow, str) and raw_workflow.strip()
+            else path.stem
+        )
+        seen[rubric_id] = EvaluationRubricOption(
+            id=rubric_id,
+            workflow=workflow_name,
+            label=f"{rubric_id} ({workflow_name})",
+        )
+
+    return sorted(seen.values(), key=lambda item: item.id)
+
+
+@router.get(
+    "/eval/rubrics",
+    response_model=ListEvaluationRubricsResponse,
+)
+async def list_evaluation_rubrics() -> ListEvaluationRubricsResponse:
+    """List registered rubric identifiers from workflow definitions."""
+    rubrics = await asyncio.to_thread(_list_registered_rubrics)
+    return ListEvaluationRubricsResponse(rubrics=rubrics)
 
 
 @router.get(

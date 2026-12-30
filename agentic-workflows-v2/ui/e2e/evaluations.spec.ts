@@ -55,16 +55,15 @@ test.describe('evaluations', () => {
       ).toBe(true);
     }
 
-    // The compact tabbed actions band renders below the data-gated main content
-    // with Evaluate run and Compare runs tabs.
+    // Header triggers toggle the elevated Evaluate run and Compare runs drawer
+    // above the Scorecard and Recent evaluations table.
+    const evaluateTrigger = page.getByRole('button', { name: 'Evaluate run' });
+    const compareTrigger = page.getByRole('button', { name: 'Compare runs' });
+    await expect(evaluateTrigger).toBeVisible();
+    await expect(compareTrigger).toBeVisible();
+    await compareTrigger.click();
     const actionsBand = page.getByRole('region', { name: 'evaluation actions' });
     await expect(actionsBand).toBeVisible();
-    await expect(
-      actionsBand.getByRole('tab', { name: 'Evaluate run' }),
-    ).toBeVisible();
-    await expect(
-      actionsBand.getByRole('tab', { name: 'Compare runs' }),
-    ).toBeVisible();
 
     // Main content settles into exactly one structural state. Wait for either
     // the scorecard (populated) or the empty-state line (empty); the list query

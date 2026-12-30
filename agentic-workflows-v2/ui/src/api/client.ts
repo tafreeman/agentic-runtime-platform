@@ -16,6 +16,7 @@ import type {
   EvalComparisonResponse,
   EvaluationDatasetsResponse,
   HealthCheckResponse,
+  ListEvaluationRubricsResponse,
   ListObserversResponse,
   ListPersonasResponse,
   ListToolsResponse,
@@ -634,6 +635,11 @@ export function cancelRun(runId: string): Promise<RunCancelResponse> {
 /** List repository and local datasets for evaluation mode. */
 export function listEvaluationDatasets(): Promise<EvaluationDatasetsResponse> {
   return fetchJSON(`${BASE}/eval/datasets`);
+}
+
+/** List registered rubric identifiers from workflow definitions. */
+export function listEvaluationRubrics(): Promise<ListEvaluationRubricsResponse> {
+  return fetchJSON(`${BASE}/eval/rubrics`);
 }
 
 /** Preview how dataset sample fields will map to workflow inputs. */

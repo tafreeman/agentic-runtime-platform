@@ -358,6 +358,16 @@ export interface EvaluationDatasetsResponse {
   eval_sets: EvaluationSetOption[];
 }
 
+export interface EvaluationRubricOption {
+  id: string;
+  workflow?: string | null;
+  label: string;
+}
+
+export interface ListEvaluationRubricsResponse {
+  rubrics: EvaluationRubricOption[];
+}
+
 export interface EvaluationCriterionScore {
   criterion: string;
   score: number;
