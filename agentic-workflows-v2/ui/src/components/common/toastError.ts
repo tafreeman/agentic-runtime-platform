@@ -1,6 +1,5 @@
 import { toast } from "sonner";
-import { describeApiError } from "../../lib/apiErrors";
-import { apiErrorMessage } from "./apiErrorText";
+import { apiErrorMessage, describeApiError } from "../../lib/apiErrors";
 
 /**
  * Failure toast. API errors get the shared human-readable summary (with the

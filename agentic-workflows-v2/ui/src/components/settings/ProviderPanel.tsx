@@ -10,8 +10,8 @@ import type {
 } from "../../api/types";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { invalidateModelContext } from "../../hooks/useModelProbeQuery";
+import { formatApiError } from "../../lib/apiErrors";
 import BPill from "../common/BPill";
-import { apiErrorText } from "../common/apiErrorText";
 import { toastFailure } from "../common/toastError";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
@@ -263,7 +263,7 @@ export default function ProviderPanel() {
       });
       setProbeErrors((current) => ({
         ...current,
-        [providerId]: apiErrorText(err),
+        [providerId]: formatApiError(err),
       }));
       toastFailure(err);
     },

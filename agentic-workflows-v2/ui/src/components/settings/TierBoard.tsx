@@ -9,8 +9,8 @@ import type {
   TierSettingsUpdateRequest,
 } from "../../api/types";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
+import { formatApiError } from "../../lib/apiErrors";
 import BPill from "../common/BPill";
-import { apiErrorText } from "../common/apiErrorText";
 import { toastFailure } from "../common/toastError";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
@@ -285,7 +285,7 @@ export default function TierBoard() {
       )}
       {saveMutation.isError && (
         <div role="alert" className="mb-3 text-sm text-el-danger">
-          save failed: {apiErrorText(saveMutation.error)}
+          save failed: {formatApiError(saveMutation.error)}
         </div>
       )}
       {apiDown && data && (

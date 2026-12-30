@@ -105,6 +105,12 @@ describe("formatApiError", () => {
     expect(apiErrorMessage(new Error(`API 400: ${long}`))).toBe(`${"x".repeat(200)}…`);
   });
 
+  it("describes network failures without a status", () => {
+    expect(formatApiError(new TypeError("Failed to fetch"))).toBe(
+      `Can't reach the API server. ${API_START_HINT}`,
+    );
+  });
+
   it("falls back to a generic sentence for unknown values", () => {
     expect(formatApiError(undefined)).toBe(
       "Something went wrong. Retry; if it keeps failing, check the API server log.",
