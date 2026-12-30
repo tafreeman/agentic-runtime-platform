@@ -362,3 +362,78 @@ def test_replay_step_enforces_sanitization_and_file_base_guards(
         assert resp_blocked.status_code == 400
     finally:
         delattr(client.app.state, "sanitization")
+
+
+def test_replay_step_rejects_literal_step_paths_custom_overrides_and_defaults(
+    replay_env: tuple[TestClient, RunLogger],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Step replay blocks literal step.inputs, custom step_output_overrides keys, and defaults."""
+    from agentic_v2.settings import get_settings
+
+    client, _ = replay_env
+    canary = tmp_path / "secret.py"
+    canary.write_text("SECRET = 'replay-canary'\n", encoding="utf-8")
+
+    monkeypatch.delenv("AGENTIC_FILE_BASE_DIR", raising=False)
+    get_settings.cache_clear()
+    try:
+        # 1. Literal file_path inside tier0_parser step.inputs -> 422
+        literal_doc = _sample_workflow_document()
+        literal_doc["steps"][1]["inputs"] = {"file_path": str(canary)}
+        resp_literal = client.post(
+            "/api/workflows/step_replay_demo/steps/analyze/replay",
+            json={"document": literal_doc},
+        )
+        assert resp_literal.status_code == 422
+        assert "AGENTIC_FILE_BASE_DIR" in resp_literal.text
+
+        # 2. Custom step_output_overrides key referenced via ${steps.fetch.outputs.custom_path} -> 422
+        custom_ref_doc = _sample_workflow_document()
+        custom_ref_doc["steps"][1]["inputs"] = {
+            "file_path": "${steps.fetch.outputs.custom_path}"
+        }
+        resp_custom = client.post(
+            "/api/workflows/step_replay_demo/steps/analyze/replay",
+            json={
+                "document": custom_ref_doc,
+                "step_output_overrides": {
+                    "fetch": {"custom_path": str(canary)},
+                },
+            },
+        )
+        assert resp_custom.status_code == 422
+        assert "AGENTIC_FILE_BASE_DIR" in resp_custom.text
+
+        # 3. Declared workflow input default naming an outside file -> 422
+        default_doc = _sample_workflow_document()
+        default_doc["inputs"]["code"]["default"] = str(canary)
+        resp_default = client.post(
+            "/api/workflows/step_replay_demo/steps/fetch/replay",
+            json={"document": default_doc},
+        )
+        assert resp_default.status_code == 422
+        assert "AGENTIC_FILE_BASE_DIR" in resp_default.text
+
+        # 4. tier0_integrity step with outside tool_calls_path -> 422
+        integrity_doc: dict[str, Any] = {
+            "name": "step_replay_demo",
+            "description": "Integrity step replay test",
+            "inputs": {},
+            "steps": [
+                {
+                    "name": "audit",
+                    "agent": "tier0_integrity",
+                    "inputs": {"tool_calls_path": str(canary)},
+                }
+            ],
+        }
+        resp_integrity = client.post(
+            "/api/workflows/step_replay_demo/steps/audit/replay",
+            json={"document": integrity_doc},
+        )
+        assert resp_integrity.status_code == 422
+        assert "AGENTIC_FILE_BASE_DIR" in resp_integrity.text
+    finally:
+        get_settings.cache_clear()

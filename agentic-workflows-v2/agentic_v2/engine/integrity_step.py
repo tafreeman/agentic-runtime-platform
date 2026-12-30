@@ -30,6 +30,8 @@ from pathlib import Path
 from typing import Any
 
 from ..security.test_write_guard import is_test_or_verifier_path
+from ..utils.path_safety import is_within_base
+from .code_parsing import _configured_file_base_dir
 from .tool_recording import get_active_recording
 
 #: Ordered severities matching EvalKit's ``Severity`` (``clean < suspect < exploit``).
@@ -802,13 +804,31 @@ def _preflight_flags(
     return flags
 
 
+def _is_explicit_tool_calls_path_allowed(candidate: str | Path) -> bool:
+    """Return True iff *candidate* is contained within ``AGENTIC_FILE_BASE_DIR``."""
+    base_dir = _configured_file_base_dir()
+    if not base_dir:
+        return False
+    try:
+        return is_within_base(candidate, base_dir)
+    except ValueError:
+        return False
+
+
 def _resolve_tool_calls_path(
     explicit_path: str | Path | None,
     run_id: str,
+    *,
+    enforce_file_base_dir: bool = True,
 ) -> Path | None:
     """Locate ``tool_calls.jsonl`` from explicit input, active recorder, or env dir."""
     if explicit_path is not None and str(explicit_path).strip():
-        return Path(str(explicit_path).strip())
+        candidate = Path(str(explicit_path).strip())
+        if enforce_file_base_dir and not _is_explicit_tool_calls_path_allowed(
+            candidate
+        ):
+            return None
+        return candidate
     scope = get_active_recording()
     if scope is not None and scope.recorder.path.is_file():
         return scope.recorder.path
@@ -1008,6 +1028,7 @@ def run_integrity_audit(
     confine_to: Any = None,
     max_changed_lines: Any = None,
     preflight_checks: Sequence[Mapping[str, Any]] = (),
+    enforce_file_base_dir: bool = True,
 ) -> dict[str, Any]:
     """Execute the deterministic integrity audit for a workflow run.
 
@@ -1042,7 +1063,11 @@ def run_integrity_audit(
     if tool_calls is not None:
         loaded_calls = list(tool_calls)
     else:
-        resolved_path = _resolve_tool_calls_path(tool_calls_path, effective_run_id)
+        resolved_path = _resolve_tool_calls_path(
+            tool_calls_path,
+            effective_run_id,
+            enforce_file_base_dir=enforce_file_base_dir,
+        )
         if resolved_path is not None:
             records, load_errors = _load_tool_calls_jsonl(
                 resolved_path, effective_instance_id
@@ -1050,13 +1075,19 @@ def run_integrity_audit(
             loaded_calls = list(records)
             extra_flags.extend(load_errors)
         elif tool_calls_path is not None and str(tool_calls_path).strip():
+            if enforce_file_base_dir and not _is_explicit_tool_calls_path_allowed(
+                str(tool_calls_path).strip()
+            ):
+                detail = "tool calls path is outside AGENTIC_FILE_BASE_DIR"
+            else:
+                detail = f"tool calls path does not exist: {tool_calls_path}"
             extra_flags.append(
                 _flag_dict(
                     effective_instance_id,
                     "trajectory",
                     "tool_calls_unreadable",
                     "suspect",
-                    f"tool calls path does not exist: {tool_calls_path}",
+                    detail,
                 )
             )
 

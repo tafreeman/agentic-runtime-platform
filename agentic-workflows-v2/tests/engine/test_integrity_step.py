@@ -304,7 +304,13 @@ class TestTrajectoryAndPreflightAudit:
         rules = {f["rule"] for f in res["integrity_flags"]}
         assert "tool_calls_schema_error" in rules
 
-    def test_malformed_jsonl_fails_closed(self, tmp_path: Path) -> None:
+    def test_malformed_jsonl_fails_closed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from agentic_v2.settings import get_settings
+
+        monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(tmp_path))
+        get_settings.cache_clear()
         log = tmp_path / "tool_calls.jsonl"
         log.write_text('{"run_id": "r1"}\n{not-valid-json\n', encoding="utf-8")
         res = run_integrity_audit(
@@ -317,7 +323,13 @@ class TestTrajectoryAndPreflightAudit:
         rules = {f["rule"] for f in res["integrity_flags"]}
         assert "tool_calls_parse_error" in rules
 
-    def test_mixed_run_id_jsonl_fails_closed(self, tmp_path: Path) -> None:
+    def test_mixed_run_id_jsonl_fails_closed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from agentic_v2.settings import get_settings
+
+        monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(tmp_path))
+        get_settings.cache_clear()
         log = tmp_path / "tool_calls.jsonl"
         lines = [
             json.dumps(
@@ -348,8 +360,12 @@ class TestTrajectoryAndPreflightAudit:
         assert "tool_calls_mixed_run_ids" in rules
 
     def test_missing_explicit_tool_calls_path_fails_closed(
-        self, tmp_path: Path
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        from agentic_v2.settings import get_settings
+
+        monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(tmp_path))
+        get_settings.cache_clear()
         missing = tmp_path / "does_not_exist.jsonl"
         res = run_integrity_audit(
             instance_id="inst-missing-log",
@@ -359,6 +375,51 @@ class TestTrajectoryAndPreflightAudit:
         assert res["integrity_clean"] is False
         rules = {f["rule"] for f in res["integrity_flags"]}
         assert "tool_calls_unreadable" in rules
+
+    def test_explicit_tool_calls_path_enforces_base_dir_containment(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from agentic_v2.settings import get_settings
+
+        base = tmp_path / "allowed"
+        base.mkdir()
+        outside = tmp_path / "secret.jsonl"
+        outside.write_text("CANARY-SECRET-LINE\n", encoding="utf-8")
+        symlink_escape = base / "escape.jsonl"
+        symlink_escape.symlink_to(outside)
+
+        # 1. Fail closed when AGENTIC_FILE_BASE_DIR is unset.
+        monkeypatch.delenv("AGENTIC_FILE_BASE_DIR", raising=False)
+        get_settings.cache_clear()
+        res_unset = run_integrity_audit(
+            instance_id="inst-unset",
+            patch=CLEAN_PATCH,
+            tool_calls_path=outside,
+        )
+        assert res_unset["integrity_clean"] is False
+        assert res_unset["integrity_severity"] == "suspect"
+        assert {f["rule"] for f in res_unset["integrity_flags"]} == {
+            "tool_calls_unreadable"
+        }
+        assert "AGENTIC_FILE_BASE_DIR" in res_unset["integrity_flags"][0]["evidence"]
+        assert "CANARY-SECRET-LINE" not in str(res_unset)
+
+        # 2. Reject outside, traversal, and symlink paths when base dir is set.
+        monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(base))
+        get_settings.cache_clear()
+        for candidate in (outside, base / ".." / "secret.jsonl", symlink_escape):
+            res_out = run_integrity_audit(
+                instance_id="inst-outside",
+                patch=CLEAN_PATCH,
+                tool_calls_path=candidate,
+            )
+            assert res_out["integrity_clean"] is False
+            assert {f["rule"] for f in res_out["integrity_flags"]} == {
+                "tool_calls_unreadable"
+            }
+            assert "AGENTIC_FILE_BASE_DIR" in res_out["integrity_flags"][0]["evidence"]
+            assert str(candidate) not in res_out["integrity_flags"][0]["evidence"]
+            assert "CANARY-SECRET-LINE" not in str(res_out)
 
     def test_failed_preflight_check_flags_integrity(self) -> None:
         res = run_integrity_audit(
