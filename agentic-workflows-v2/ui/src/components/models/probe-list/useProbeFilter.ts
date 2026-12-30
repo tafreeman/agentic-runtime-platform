@@ -83,6 +83,11 @@ export function useProbeFilter(probe: ModelProbeResponse | undefined) {
 
   const toggleFreeOnly = () => setFreeOnly((on) => !on);
 
+  const clearFilters = () => {
+    setSearch("");
+    setFreeOnly(false);
+  };
+
   return {
     search,
     setSearch,
@@ -91,6 +96,7 @@ export function useProbeFilter(probe: ModelProbeResponse | undefined) {
     hasPriceLabels,
     priceFilterActive,
     toggleFreeOnly,
+    clearFilters,
     filteredCount: filteredModels.length,
     allProviderGroups,
     providerGroups,

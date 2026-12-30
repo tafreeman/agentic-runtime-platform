@@ -167,6 +167,7 @@ export default function SettingsPage() {
               probe={probe}
               probing={probing}
               probeError={probeError ?? null}
+              onRetryProbe={rescan}
               onOpenInPlayground={openModelInPlayground}
             />
           </div>

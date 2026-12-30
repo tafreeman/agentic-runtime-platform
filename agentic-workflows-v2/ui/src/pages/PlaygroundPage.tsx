@@ -1,15 +1,21 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { SlidersHorizontal } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
 import ChatPlaygroundPanel from "../components/models/ChatPlaygroundPanel";
 import { Button } from "../components/ui/button";
-import { useModelProbeQuery } from "../hooks/useModelProbeQuery";
+import {
+  invalidateModelContext,
+  useIsModelContextFetching,
+  useModelProbeQuery,
+} from "../hooks/useModelProbeQuery";
 
 /**
  * Standalone interactive chat playground (`/playground`, optional `?model=<id>`).
  * Mounts {@link ChatPlaygroundPanel} with the shared `["model-probe"]` query.
  */
 export default function PlaygroundPage() {
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const initialModel = searchParams.get("model") ?? "";
 
@@ -17,8 +23,14 @@ export default function PlaygroundPage() {
     data: probe,
     isFetching: probing,
     error: probeError,
-    refetch: refetchProbe,
   } = useModelProbeQuery();
+
+  const contextFetching = useIsModelContextFetching();
+  const busy = probing || contextFetching;
+
+  const rescan = () => {
+    void invalidateModelContext(queryClient);
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -27,15 +39,15 @@ export default function PlaygroundPage() {
           type="button"
           variant="ghost"
           size="xs"
-          onClick={() => void refetchProbe()}
-          disabled={probing}
-          aria-busy={probing}
+          onClick={rescan}
+          disabled={busy}
+          aria-busy={busy}
           aria-label="Rescan providers"
           className="text-xs font-normal text-el-secondary"
         >
           <SlidersHorizontal
             aria-hidden="true"
-            className={probing ? "animate-spin" : ""}
+            className={busy ? "animate-spin" : ""}
           />
           rescan
         </Button>
@@ -47,7 +59,7 @@ export default function PlaygroundPage() {
           probe={probe}
           probeLoading={probing}
           probeError={probeError ?? null}
-          onRetryProbe={() => void refetchProbe()}
+          onRetryProbe={rescan}
           initialModel={initialModel}
         />
       </div>

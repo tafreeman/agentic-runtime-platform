@@ -1,9 +1,19 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ModelProbeResponse } from "../api/types";
 import ProviderProbeList from "../components/models/ProviderProbeList";
 import { expectLabelInName } from "./a11yLabelInName";
+
+const mockLoadLmStudioModel = vi.fn();
+
+vi.mock("../api/client", async () => {
+  const actual = await vi.importActual("../api/client");
+  return {
+    ...actual,
+    loadLmStudioModel: (...args: unknown[]) => mockLoadLmStudioModel(...args),
+  };
+});
 
 // Keep the list off the network: the health check is only read for the
 // disabled-load hint, which these tests do not exercise.
@@ -69,16 +79,20 @@ const UNLABELLED: ModelProbeResponse = {
   })),
 };
 
-function renderList(initial: ModelProbeResponse | undefined = PROBE) {
+function renderList(
+  initial: ModelProbeResponse | undefined = PROBE,
+  options: { probeError?: Error | null; onRetryProbe?: () => void } = {},
+) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   const ui = (probe: ModelProbeResponse | undefined) => (
     <QueryClientProvider client={queryClient}>
       <ProviderProbeList
         probe={probe}
         probing={false}
-        probeError={null}
+        probeError={options.probeError ?? null}
+        onRetryProbe={options.onRetryProbe}
         onOpenInPlayground={vi.fn()}
       />
     </QueryClientProvider>
@@ -258,5 +272,84 @@ describe("ProviderProbeList free and local filter", () => {
       }),
     ).toBeInTheDocument();
     expectLabelInName(container);
+  });
+
+  it("clears both search and free-only filters via Clear filters button", () => {
+    renderList();
+    fireEvent.click(toggle());
+    const searchInput = screen.getByLabelText("Search catalog models");
+    fireEvent.change(searchInput, { target: { value: "does-not-exist" } });
+
+    expect(screen.getByText(/no models match/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    expect(searchInput).toHaveValue("");
+    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    expect(count()).toHaveTextContent("5 / 5 models");
+    expect(screen.getByTestId("provider-row-anthropic")).toBeInTheDocument();
+  });
+});
+
+describe("ProviderProbeList error recovery", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("renders InlineError with Retry for non-unreachable probeError", () => {
+    const onRetryProbe = vi.fn();
+    renderList(undefined, {
+      probeError: new Error('API 500: {"detail":"backend error"}'),
+      onRetryProbe,
+    });
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/Couldn't probe provider models\./);
+    expect(alert).toHaveTextContent(/backend error/);
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(onRetryProbe).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders InlineError with Retry for LM Studio load failure", async () => {
+    mockLoadLmStudioModel
+      .mockRejectedValueOnce(new Error('API 500: {"detail":"out of vram"}'))
+      .mockResolvedValueOnce({
+        model: "lmstudio:qwen3-8b",
+        status: "loaded",
+        instance_id: "inst-1",
+        load_time_seconds: 1.2,
+        running: true,
+      });
+
+    renderList({
+      available_providers: ["lmstudio"],
+      unavailable_providers: [],
+      tier_defaults: {},
+      no_llm_mode: false,
+      models: [
+        {
+          id: "lmstudio:qwen3-8b",
+          provider: "lmstudio",
+          tier: 2,
+          available: true,
+          running: false,
+          price_label: "local",
+        },
+      ],
+    });
+
+    expandProvider("lmstudio");
+    fireEvent.click(
+      screen.getByRole("button", { name: /Load lmstudio:qwen3-8b in LM Studio/i }),
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Couldn't load LM Studio model\./);
+    expect(alert).toHaveTextContent(/out of vram/);
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => expect(mockLoadLmStudioModel).toHaveBeenCalledTimes(2));
+    expect(mockLoadLmStudioModel).toHaveBeenNthCalledWith(2, "lmstudio:qwen3-8b");
   });
 });
