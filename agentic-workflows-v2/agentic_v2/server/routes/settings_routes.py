@@ -171,6 +171,42 @@ def _provider_error_category(exc: Exception) -> tuple[str, str]:
     return "unknown", "The provider probe failed."
 
 
+def _probe_builtin_provider(provider_type: str) -> tuple[bool, int]:
+    """Probe one built-in provider without touching unrelated providers.
+
+    Returns ``(available, discovered_model_count)`` using only the matching
+    cloud or local discovery helper. Respects ``no_llm_mode`` for cloud
+    providers and never exposes credentials.
+    """
+    from ...models.cloud_discovery import discover_cloud_provider_models
+    from ...models.foundry_local_discovery import discover_foundry_local_models
+    from ...models.local_discovery import (
+        discover_lmstudio_models,
+        discover_onnx_models,
+    )
+    from ...models.model_utils import PROVIDER_ENV_KEYS, is_provider_available
+    from ...models.ollama_discovery import discover_ollama_models
+    from ...settings import is_agentic_no_llm_enabled
+
+    provider_name = "gh" if provider_type == "gh" else provider_type
+    if provider_name == "ollama":
+        return True, len(discover_ollama_models())
+    if provider_name == "lmstudio":
+        return True, len(discover_lmstudio_models())
+    if provider_name == "onnx":
+        return True, len(discover_onnx_models())
+    if provider_name == "foundry_local":
+        discovered_foundry = discover_foundry_local_models()
+        return bool(discovered_foundry), len(discovered_foundry)
+
+    available = provider_name in PROVIDER_ENV_KEYS and is_provider_available(
+        provider_name
+    )
+    if not available or is_agentic_no_llm_enabled():
+        return available, 0
+    return available, len(discover_cloud_provider_models(provider_name))
+
+
 @router.post(
     "/settings/providers/{provider_id}/probe",
     response_model=ProviderProbeResponse,
@@ -189,26 +225,18 @@ async def probe_provider(provider_id: str) -> ProviderProbeResponse:
     checked_at = datetime.now(UTC)
     endpoint = _provider_probe_endpoint(provider)
     if endpoint is None:
-        # Cloud providers without an endpoint use the runtime's authoritative
-        # availability probe. This performs the same real listing used at
-        # startup and never exposes the credential.
+        # Built-in providers without a custom base_url run a targeted probe for
+        # just this provider instead of sweeping all cloud and local backends.
         try:
-            from .models import probe_models
-
-            result = await probe_models()
-            provider_name = "gh" if provider.type == "gh" else provider.type
-            discovered = [
-                model
-                for model in result.get("models", [])
-                if model.get("provider") == provider_name
-            ]
-            available = provider_name in result.get("available_providers", [])
+            available, discovered_count = await asyncio.to_thread(
+                _probe_builtin_provider, provider.type
+            )
             return ProviderProbeResponse(
                 provider_id=provider.id,
                 status="available" if available else "unavailable",
                 checked_at=checked_at,
                 latency_ms=round((time.perf_counter() - started) * 1000, 2),
-                discovered_model_count=len(discovered),
+                discovered_model_count=discovered_count,
                 error_category=None if available else "configuration",
                 detail=(
                     "Provider responded to the runtime probe."
@@ -224,6 +252,18 @@ async def probe_provider(provider_id: str) -> ProviderProbeResponse:
                 latency_ms=round((time.perf_counter() - started) * 1000, 2),
                 error_category="runtime_probe",
                 detail=str(exc.detail),
+            )
+        except Exception as exc:
+            logger.exception(
+                "Targeted provider probe failed for %s: %s", provider.id, exc
+            )
+            return ProviderProbeResponse(
+                provider_id=provider.id,
+                status="error",
+                checked_at=checked_at,
+                latency_ms=round((time.perf_counter() - started) * 1000, 2),
+                error_category="runtime_probe",
+                detail="The provider probe failed.",
             )
 
     # A store written before the binding rule may still pair a server

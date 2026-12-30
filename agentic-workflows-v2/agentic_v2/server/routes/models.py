@@ -8,7 +8,10 @@ which backends are active without restarting the server.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -75,16 +78,62 @@ async def probe_models() -> dict[str, Any]:
         from ...models.cloud_discovery import discover_cloud_models
         from ...settings import is_agentic_no_llm_enabled
 
+        langchain_models = sys.modules.get("agentic_v2.langchain.models")
+
         def _probe() -> dict[str, Any]:
-            # Both calls perform blocking network I/O (Ollama/LM Studio httpx
-            # requests, up to ~5s each). Run together in a thread so the async
-            # event loop is never frozen for concurrent requests.
-            # Fetch the cloud listing ONCE and share it between the registry
-            # drift pass and the catalog merge — each previously ran its own
-            # full sweep per request (only OpenRouter's slice is TTL-cached).
-            cloud_listing = (
-                None if is_agentic_no_llm_enabled() else discover_cloud_models()
+            # Run cloud, Ollama, LM Studio, and ONNX discovery concurrently in a
+            # bounded pool inside this worker thread so the async event loop is
+            # never blocked and worst-case latency is bounded to the single
+            # slowest probe (~8s) rather than their sum. The single cloud
+            # listing is shared between registry drift detection and catalog
+            # enumeration.
+            no_llm = is_agentic_no_llm_enabled()
+            sig = inspect.signature(enumerate_known_models)
+            can_prefetch_local = (
+                langchain_models is not None
+                and {"ollama_models", "lmstudio_models", "onnx_models"}.issubset(
+                    sig.parameters
+                )
+                and hasattr(langchain_models, "discover_ollama_models")
+                and hasattr(langchain_models, "discover_lmstudio_models")
+                and hasattr(langchain_models, "discover_onnx_models")
             )
+
+            if langchain_models is not None and can_prefetch_local:
+                tasks: dict[str, Any] = {
+                    "ollama": langchain_models.discover_ollama_models,
+                    "lmstudio": langchain_models.discover_lmstudio_models,
+                    "onnx": langchain_models.discover_onnx_models,
+                }
+                if not no_llm:
+                    tasks["cloud"] = discover_cloud_models
+
+                discovered: dict[str, Any] = {}
+                with ThreadPoolExecutor(max_workers=len(tasks)) as executor:
+                    futures = {name: executor.submit(fn) for name, fn in tasks.items()}
+                    for name, future in futures.items():
+                        try:
+                            discovered[name] = future.result()
+                        except Exception as exc:  # defensive — probes are best-effort
+                            logger.debug(
+                                "Model probe %s discovery failed: %s",
+                                name,
+                                exc,
+                                exc_info=True,
+                            )
+                            discovered[name] = []
+
+                cloud_listing = None if no_llm else discovered.get("cloud", [])
+                result = probe_and_update_tier_defaults(cloud_listing=cloud_listing)
+                result["models"] = enumerate_known_models(
+                    cloud_listing=cloud_listing,
+                    ollama_models=discovered.get("ollama", []),
+                    lmstudio_models=discovered.get("lmstudio", []),
+                    onnx_models=discovered.get("onnx", []),
+                )
+                return result
+
+            cloud_listing = None if no_llm else discover_cloud_models()
             result = probe_and_update_tier_defaults(cloud_listing=cloud_listing)
             result["models"] = enumerate_known_models(cloud_listing=cloud_listing)
             return result

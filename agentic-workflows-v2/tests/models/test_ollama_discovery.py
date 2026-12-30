@@ -495,3 +495,93 @@ def test_non_list_models_field_never_raises(
     assert discover_ollama_models() == []
     assert ollama_discovery.local_model_names() == frozenset()
     assert ollama_discovery.is_served_locally("llama3:8b") is False
+
+
+@pytest.mark.unit
+def test_discover_ollama_models_runs_all_three_gets_concurrently(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """/api/ps, local /api/tags, and hosted /api/tags execute concurrently.
+
+    Uses a 3-party barrier so the test fails decisively if discovery reverts to
+    sequential execution, and verifies local-first deduplication + /api/ps
+    running flags even when hosted /api/tags responds before local /api/tags.
+    """
+    import threading
+    import time
+
+    monkeypatch.setenv("OLLAMA_API_KEY", "secret-key")
+    barrier = threading.Barrier(3, timeout=2.0)
+
+    routes = {
+        _LOCAL_PS: {"models": [{"name": "gemma4:31b"}]},
+        _LOCAL_TAGS: {
+            "models": [
+                {"name": "gemma4:31b", "capabilities": ["completion"]},
+                {"name": "shared:latest"},
+            ]
+        },
+        _CLOUD_TAGS: {
+            "models": [
+                {"name": "shared:latest"},
+                {"name": "gpt-oss:120b-cloud"},
+            ]
+        },
+    }
+
+    def _fake_get(
+        url: str, headers: dict[str, str] | None = None, timeout: Any = None
+    ) -> _FakeResponse:
+        barrier.wait()
+        if url == _LOCAL_PS:
+            time.sleep(0.03)
+        elif url == _LOCAL_TAGS:
+            time.sleep(0.02)
+        return _FakeResponse(routes[url])
+
+    monkeypatch.setattr(ollama_discovery.httpx, "get", _fake_get)
+
+    started = time.perf_counter()
+    result = discover_ollama_models()
+    elapsed = time.perf_counter() - started
+
+    assert elapsed < 1.0
+    assert [m.id for m in result] == [
+        "ollama:gemma4:31b",
+        "ollama:shared:latest",
+        "ollama:gpt-oss:120b-cloud",
+    ]
+    by_id = {m.id: m for m in result}
+    assert by_id["ollama:gemma4:31b"].running is True
+    assert by_id["ollama:gemma4:31b"].served_locally is True
+    # Local occurrence won deduplication even though cloud finished first.
+    assert by_id["ollama:shared:latest"].served_locally is True
+    assert by_id["ollama:shared:latest"].cloud is False
+    assert by_id["ollama:gpt-oss:120b-cloud"].cloud is True
+    assert by_id["ollama:gpt-oss:120b-cloud"].served_locally is False
+
+
+@pytest.mark.unit
+def test_discover_ollama_models_isolates_probe_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unexpected exception in one probe never prevents the others from merging."""
+    monkeypatch.setenv("OLLAMA_API_KEY", "secret-key")
+    monkeypatch.setattr(
+        ollama_discovery,
+        "_running_model_names",
+        lambda base_url: (_ for _ in ()).throw(RuntimeError("ps boom")),
+    )
+    _install_fake_get(
+        monkeypatch,
+        {
+            _LOCAL_TAGS: {"models": [{"name": "local-a"}]},
+            _CLOUD_TAGS: {"models": [{"name": "cloud-b"}]},
+        },
+        [],
+    )
+
+    result = discover_ollama_models()
+    assert [m.id for m in result] == ["ollama:local-a", "ollama:cloud-b"]
+    assert result[0].running is False
+    assert result[1].cloud is True
