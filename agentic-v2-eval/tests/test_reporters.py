@@ -153,6 +153,56 @@ class TestJsonReporter:
         generate_json_report(_SAMPLE_RESULTS, output)
         assert output.exists()
 
+    def test_generate_and_to_string_metadata_parity(self, tmp_path: Path) -> None:
+        """generate() and to_string() produce consistent metadata including total_results."""
+        config = JsonReportConfig(include_timestamp=False)
+        reporter = JsonReporter(config)
+        caller_metadata: dict[str, Any] = {"run_id": "run-42", "label": "café"}
+        sample_path = tmp_path / "example"
+        results: list[dict[str, Any]] = [
+            {"name": "αβγ", "path": sample_path, "score": 0.9},
+            {"name": "test_b", "score": 0.5},
+        ]
+
+        string_output = reporter.to_string(results, metadata=caller_metadata)
+        file_path = reporter.generate(
+            results,
+            tmp_path / "nested" / "dir" / "report.json",
+            metadata=caller_metadata,
+        )
+
+        # Caller metadata dict must not be mutated
+        assert caller_metadata == {"run_id": "run-42", "label": "café"}
+
+        file_output = file_path.read_text(encoding="utf-8")
+        assert file_output == string_output
+        assert "café" in file_output
+        assert "αβγ" in file_output
+
+        data = json.loads(file_output)
+        assert data["metadata"] == {
+            "run_id": "run-42",
+            "label": "café",
+            "total_results": 2,
+        }
+        assert data["results"][0]["path"] == str(sample_path)
+
+    def test_to_string_and_generate_include_timestamp_and_total_results(
+        self, tmp_path: Path
+    ) -> None:
+        """Default config includes both generated_at and total_results in to_string and generate."""
+        reporter = JsonReporter()
+
+        from_string = json.loads(reporter.to_string(_SAMPLE_RESULTS))
+        output = reporter.generate(_SAMPLE_RESULTS, tmp_path / "report.json")
+        from_file = json.loads(output.read_text(encoding="utf-8"))
+
+        for payload in (from_string, from_file):
+            assert payload["metadata"]["total_results"] == len(_SAMPLE_RESULTS)
+            assert "generated_at" in payload["metadata"]
+            assert payload["summary"] == from_string["summary"]
+            assert payload["results"] == _SAMPLE_RESULTS
+
 
 class TestHtmlReporter:
     """Tests for HtmlReporter."""

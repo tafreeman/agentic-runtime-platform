@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
 
+from ._base import _BaseReporter, _generate_with_default
 from ._summary import calculate_summary
 
 CLOSING_DIV_TAG: Final[str] = "</div>"
@@ -121,7 +122,7 @@ class HtmlReportConfig:
     score_thresholds: tuple[float, float] = (0.5, 0.8)  # (low, high)
 
 
-class HtmlReporter:
+class HtmlReporter(_BaseReporter):
     """Generate HTML format evaluation reports.
 
     Example:
@@ -136,30 +137,6 @@ class HtmlReporter:
             config: Report configuration. Uses defaults if None.
         """
         self.config = config or HtmlReportConfig()
-
-    def generate(
-        self,
-        results: list[dict[str, Any]],
-        output_path: str | Path,
-        metadata: dict[str, Any] | None = None,
-    ) -> Path:
-        """Generate HTML report file.
-
-        Args:
-            results: List of evaluation results.
-            output_path: Path for output file.
-            metadata: Optional additional metadata.
-
-        Returns:
-            Path to generated report.
-        """
-        output_path = Path(output_path)
-        content = self.to_string(results, metadata)
-
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(content, encoding="utf-8")
-
-        return output_path
 
     def to_string(
         self,
@@ -344,5 +321,4 @@ def generate_html_report(
         ...     "results.html"
         ... )
     """
-    reporter = HtmlReporter()
-    reporter.generate(results, output_file)
+    _generate_with_default(HtmlReporter, results, output_file)
