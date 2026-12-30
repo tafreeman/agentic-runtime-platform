@@ -354,13 +354,23 @@ async def export_runs(
 @router.get("/runs/summary", response_model=RunsSummaryResponse)
 async def runs_summary(
     workflow: str | None = None,
+    q: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
     *,
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> dict[str, Any]:
     """Aggregate stats across runs."""
-    return await run_blocking_io(
-        _tenant_run_logger(tenant).summary, workflow_name=workflow
-    )
+    try:
+        return await run_blocking_io(
+            _tenant_run_logger(tenant).summary,
+            workflow_name=workflow,
+            query=q,
+            since=since,
+            until=until,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def _revalidate_steps(steps: list[Any], filename: str) -> list[Any]:

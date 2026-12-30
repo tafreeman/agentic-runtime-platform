@@ -1,8 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import CreateWorkflowDialog from "../components/workflows/CreateWorkflowDialog";
+import CreateWorkflowDialog, {
+  computeAvailableWorkflowName,
+  validateWorkflowName,
+  type CreateWorkflowDialogCloseReason,
+} from "../components/workflows/CreateWorkflowDialog";
 import { ApiRequestError } from "../api/client";
 import type { WorkflowTemplate } from "../api/types";
 
@@ -95,7 +99,37 @@ const SAMPLE_TEMPLATES: WorkflowTemplate[] = [
   },
 ];
 
-function renderDialog(onClose = vi.fn()) {
+function EditorRouteWithBack() {
+  const navigate = useNavigate();
+  return (
+    <div data-testid="editor-route">
+      Editor Route
+      <button type="button" onClick={() => navigate(-1)}>
+        Back
+      </button>
+    </div>
+  );
+}
+
+interface RenderDialogOptions {
+  onClose?: (reason?: CreateWorkflowDialogCloseReason) => void;
+  existingNames?: readonly string[];
+  initialEntries?: string[];
+}
+
+function renderDialog(
+  onCloseOrOptions:
+    | ((reason?: CreateWorkflowDialogCloseReason) => void)
+    | RenderDialogOptions = vi.fn<(reason?: CreateWorkflowDialogCloseReason) => void>(),
+) {
+  const options: RenderDialogOptions =
+    typeof onCloseOrOptions === "function"
+      ? { onClose: onCloseOrOptions }
+      : onCloseOrOptions;
+  const onClose =
+    options.onClose ?? vi.fn<(reason?: CreateWorkflowDialogCloseReason) => void>();
+  const initialEntries = options.initialEntries ?? ["/workflows/new"];
+
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -106,15 +140,25 @@ function renderDialog(onClose = vi.fn()) {
 
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/workflows/new"]}>
+      <MemoryRouter initialEntries={initialEntries}>
         <Routes>
           <Route
+            path="/"
+            element={<div data-testid="dashboard-route">Dashboard Route</div>}
+          />
+          <Route
             path="/workflows/new"
-            element={<CreateWorkflowDialog open onClose={onClose} />}
+            element={
+              <CreateWorkflowDialog
+                open
+                onClose={onClose}
+                existingNames={options.existingNames}
+              />
+            }
           />
           <Route
             path="/workflows/:name/edit"
-            element={<div data-testid="editor-route">Editor Route</div>}
+            element={<EditorRouteWithBack />}
           />
           <Route
             path="/workflows/:name"
@@ -249,9 +293,121 @@ describe("CreateWorkflowDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenLastCalledWith("dismiss");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close modal" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenLastCalledWith("dismiss");
 
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledTimes(3);
+    expect(onClose).toHaveBeenLastCalledWith("dismiss");
+  });
+
+  it("pre-fills an incremented collision-free default name when my_first_workflow exists", async () => {
+    renderDialog({ existingNames: ["MY_FIRST_WORKFLOW"] });
+    await screen.findByText("Deterministic Starter");
+
+    const nameInput = screen.getByLabelText("Workflow name");
+    expect(nameInput).toHaveValue("my_first_workflow_2");
+    expect(screen.getByTestId("template-yaml-preview")).toHaveTextContent(
+      "name: my_first_workflow_2",
+    );
+    expect(
+      screen.getByText("Letters, numbers, underscores, hyphens, and dots only."),
+    ).toBeInTheDocument();
+  });
+
+  it("validates spaces, non-ASCII characters, and empty names inline before submission", async () => {
+    renderDialog();
+    await screen.findByText("Deterministic Starter");
+
+    const nameInput = screen.getByLabelText("Workflow name");
+    const submitBtn = screen.getByRole("button", { name: /create workflow/i });
+
+    // Spaces are rejected inline
+    fireEvent.change(nameInput, { target: { value: "my invalid flow" } });
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(nameInput).toHaveAttribute(
+      "aria-describedby",
+      "workflow-name-error workflow-name-help",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /letters, numbers, underscores, hyphens, and dots/i,
+    );
+    expect(submitBtn).toBeDisabled();
+
+    // Non-ASCII characters are rejected inline
+    fireEvent.change(nameInput, { target: { value: "café_workflow" } });
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(submitBtn).toBeDisabled();
+
+    // Empty name is rejected inline
+    fireEvent.change(nameInput, { target: { value: "" } });
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent(/required/i);
+    expect(submitBtn).toBeDisabled();
+
+    expect(mockCreateWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("shows an inline duplicate error and disables Create workflow for existing names", async () => {
+    renderDialog({ existingNames: ["code_review"] });
+    await screen.findByText("Deterministic Starter");
+
+    const nameInput = screen.getByLabelText("Workflow name");
+    const submitBtn = screen.getByRole("button", { name: /create workflow/i });
+
+    fireEvent.change(nameInput, { target: { value: "CODE_REVIEW" } });
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent(/already exists/i);
+    expect(submitBtn).toBeDisabled();
+    expect(mockCreateWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("replaces /workflows/new history entry on create and reports 'created' reason", async () => {
+    mockCreateWorkflow.mockResolvedValue({
+      name: "my_first_workflow_2",
+      path: "/tmp/my_first_workflow_2.yaml",
+      yaml_text: "name: my_first_workflow_2\n",
+      document: DETERMINISTIC_TEMPLATE.document,
+      step_count: 2,
+    });
+
+    const { onClose } = renderDialog({
+      existingNames: ["my_first_workflow"],
+      initialEntries: ["/", "/workflows/new"],
+    });
+    await screen.findByText("Deterministic Starter");
+
+    fireEvent.click(screen.getByRole("button", { name: /create workflow/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("editor-route")).toBeInTheDocument();
+    });
+    expect(onClose).toHaveBeenCalledWith("created");
+
+    // Pressing Back from the created workflow returns to the dashboard, not /workflows/new
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByTestId("dashboard-route")).toBeInTheDocument();
+  });
+
+  it("computes sequential available names and validates edge cases", () => {
+    expect(computeAvailableWorkflowName([])).toBe("my_first_workflow");
+    expect(computeAvailableWorkflowName(["my_first_workflow"])).toBe(
+      "my_first_workflow_2",
+    );
+    expect(
+      computeAvailableWorkflowName([
+        "MY_FIRST_WORKFLOW",
+        "my_first_workflow_2",
+        "my_first_workflow_3",
+      ]),
+    ).toBe("my_first_workflow_4");
+    expect(validateWorkflowName("valid_name-1.0", [])).toBeNull();
+    expect(validateWorkflowName("has space", [])).not.toBeNull();
+    expect(validateWorkflowName("naïve", [])).not.toBeNull();
+    expect(validateWorkflowName("dup", ["DUP"])).toMatch(/already exists/i);
   });
 
   it("renders the template YAML preview as a keyboard-focusable ScrollableRegion", async () => {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from contextlib import suppress
 from typing import Any
 from unittest.mock import AsyncMock
@@ -712,3 +713,279 @@ class TestWebSocketEndpointAuthThrottle:
         # Not yet locked: failures recorded but below threshold.
         locked, _retry = throttle.is_locked("testclient")
         assert locked is False
+
+
+class TestConnectionManagerBoundedQueues:
+    """Regression tests for per-connection bounded send queues and writer tasks."""
+
+    @pytest.mark.asyncio
+    async def test_slow_client_does_not_stall_broadcast_fast_clients_or_sse(
+        self,
+    ) -> None:
+        """A 1,500 ms slow WebSocket client must not stall broadcast, fast sockets, or SSE."""
+        mgr = ConnectionManager(send_timeout=5.0, client_queue_size=16)
+
+        slow_ws = _mock_websocket()
+
+        async def _slow_send(_msg: dict[str, Any]) -> None:
+            await asyncio.sleep(1.5)
+
+        slow_ws.send_json = AsyncMock(side_effect=_slow_send)
+        await mgr.connect(slow_ws, "run-hol")
+
+        fast_received_at: list[float] = []
+        fast_clients: list[AsyncMock] = []
+        for _ in range(4):
+            ws = _mock_websocket()
+
+            async def _fast_send(
+                _msg: dict[str, Any],
+                _timestamps: list[float] = fast_received_at,
+            ) -> None:
+                _timestamps.append(time.perf_counter())
+
+            ws.send_json = AsyncMock(side_effect=_fast_send)
+            await mgr.connect(ws, "run-hol")
+            fast_clients.append(ws)
+
+        sse_queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=16)
+        mgr.register_sse_listener("run-hol", sse_queue)
+
+        msg = {
+            "type": "step_start",
+            "run_id": "run-hol",
+            "step": "step-1",
+            "timestamp": "2026-04-21T00:00:00Z",
+        }
+
+        t0 = time.perf_counter()
+        await mgr.broadcast("run-hol", msg)
+        broadcast_ms = (time.perf_counter() - t0) * 1000.0
+
+        sse_event = sse_queue.get_nowait()
+        sse_ms = (time.perf_counter() - t0) * 1000.0
+
+        try:
+            assert sse_event == msg
+            assert len(fast_received_at) == 4
+            max_fast_ms = max((ts - t0) * 1000.0 for ts in fast_received_at)
+            assert broadcast_ms < 100.0, f"broadcast stalled: {broadcast_ms:.2f} ms"
+            assert max_fast_ms < 100.0, f"fast WS stalled: {max_fast_ms:.2f} ms"
+            assert sse_ms < 100.0, f"SSE stalled: {sse_ms:.2f} ms"
+        finally:
+            mgr.disconnect(slow_ws, "run-hol")
+            for ws in fast_clients:
+                mgr.disconnect(ws, "run-hol")
+            mgr.unregister_sse_listener("run-hol", sse_queue)
+            await asyncio.sleep(0)
+
+    @pytest.mark.asyncio
+    async def test_fifo_message_order_preserved_per_connection(self) -> None:
+        """Per-connection writer tasks deliver queued messages in strict FIFO order."""
+        mgr = ConnectionManager(client_queue_size=32)
+        delivered: list[str] = []
+
+        ws = _mock_websocket()
+
+        async def _recording_send(msg: dict[str, Any]) -> None:
+            await asyncio.sleep(0)
+            delivered.append(str(msg["step"]))
+
+        ws.send_json = AsyncMock(side_effect=_recording_send)
+        await mgr.connect(ws, "run-fifo")
+
+        try:
+            expected = [f"step-{i}" for i in range(15)]
+            for step in expected:
+                await mgr.broadcast(
+                    "run-fifo",
+                    {
+                        "type": "step_start",
+                        "run_id": "run-fifo",
+                        "step": step,
+                        "timestamp": "2026-04-21T00:00:00Z",
+                    },
+                )
+
+            queue = mgr._send_queues[ws]
+            await asyncio.wait_for(queue.join(), timeout=2.0)
+            assert delivered == expected
+        finally:
+            mgr.disconnect(ws, "run-fifo")
+            await asyncio.sleep(0)
+
+    @pytest.mark.asyncio
+    async def test_evicts_slow_client_on_queue_full(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A client whose bounded queue fills up is evicted without affecting fast clients."""
+        mgr = ConnectionManager(client_queue_size=2, send_timeout=5.0)
+        unblock_slow = asyncio.Event()
+
+        slow_ws = _mock_websocket()
+
+        async def _blocked_send(_msg: dict[str, Any]) -> None:
+            await unblock_slow.wait()
+
+        slow_ws.send_json = AsyncMock(side_effect=_blocked_send)
+        fast_ws = _mock_websocket()
+
+        await mgr.connect(slow_ws, "run-full")
+        await mgr.connect(fast_ws, "run-full")
+        slow_task = mgr._writer_tasks[slow_ws]
+
+        try:
+            with caplog.at_level("WARNING"):
+                # Event 0 is dequeued by slow_ws's writer task and blocks in send_json.
+                # Events 1 and 2 fill the bounded queue (maxsize=2).
+                # Event 3 overflows the queue and evicts slow_ws.
+                for i in range(4):
+                    await mgr.broadcast(
+                        "run-full",
+                        {
+                            "type": "step_start",
+                            "run_id": "run-full",
+                            "step": f"step-{i}",
+                            "timestamp": "2026-04-21T00:00:00Z",
+                        },
+                    )
+
+            await asyncio.sleep(0)
+            assert slow_ws not in mgr.connections.get("run-full", [])
+            assert slow_ws not in mgr._send_queues
+            assert slow_ws not in mgr._send_locks
+            assert slow_ws not in mgr._writer_tasks
+            assert slow_task.cancelled() or slow_task.done()
+            assert fast_ws in mgr.connections["run-full"]
+            assert fast_ws.send_json.await_count == 4
+            assert any("send queue full" in r.message for r in caplog.records)
+        finally:
+            unblock_slow.set()
+            mgr.disconnect(fast_ws, "run-full")
+            await asyncio.sleep(0)
+
+    @pytest.mark.asyncio
+    async def test_evicts_stalled_client_on_send_timeout(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A stalled send exceeding send_timeout logs a warning and disconnects the client."""
+        mgr = ConnectionManager(send_timeout=0.05, client_queue_size=8)
+        never_set = asyncio.Event()
+
+        stalled_ws = _mock_websocket()
+
+        async def _stalled_send(_msg: dict[str, Any]) -> None:
+            await never_set.wait()
+
+        stalled_ws.send_json = AsyncMock(side_effect=_stalled_send)
+        await mgr.connect(stalled_ws, "run-timeout")
+
+        with caplog.at_level("WARNING"):
+            await mgr.broadcast(
+                "run-timeout",
+                {
+                    "type": "step_start",
+                    "run_id": "run-timeout",
+                    "step": "step-1",
+                    "timestamp": "2026-04-21T00:00:00Z",
+                },
+            )
+            await asyncio.sleep(0.12)
+
+        assert "run-timeout" not in mgr.connections
+        assert stalled_ws not in mgr._send_queues
+        assert stalled_ws not in mgr._send_locks
+        assert stalled_ws not in mgr._writer_tasks
+        assert any("timed out" in r.message for r in caplog.records)
+
+    @pytest.mark.asyncio
+    async def test_disconnect_cancels_writer_task_and_cleans_state(self) -> None:
+        """disconnect() cancels the per-connection writer task and deletes queue state."""
+        mgr = ConnectionManager()
+        ws = _mock_websocket()
+        await mgr.connect(ws, "run-cleanup")
+
+        task = mgr._writer_tasks[ws]
+        assert not task.done()
+        assert ws in mgr._send_queues
+        assert ws in mgr._send_locks
+
+        mgr.disconnect(ws, "run-cleanup")
+        await asyncio.sleep(0)
+
+        assert task.cancelled() or task.done()
+        assert "run-cleanup" not in mgr.connections
+        assert ws not in mgr._send_queues
+        assert ws not in mgr._send_locks
+        assert ws not in mgr._writer_tasks
+
+    @pytest.mark.asyncio
+    async def test_replay_serializes_with_concurrent_live_writer(self) -> None:
+        """Per-connection send lock prevents overlapping send_json frames during replay."""
+        mgr = ConnectionManager(send_timeout=5.0, client_queue_size=16)
+
+        # Pre-populate replay buffer before client connects.
+        for i in range(2):
+            await mgr.broadcast(
+                "run-replay",
+                {
+                    "type": "step_start",
+                    "run_id": "run-replay",
+                    "step": f"hist-{i}",
+                    "timestamp": "2026-04-21T00:00:00Z",
+                },
+            )
+
+        in_flight = 0
+        max_in_flight = 0
+        sent_steps: list[str] = []
+        replay_started = asyncio.Event()
+
+        ws = _mock_websocket()
+
+        async def _guarded_send(msg: dict[str, Any]) -> None:
+            nonlocal in_flight, max_in_flight
+            in_flight += 1
+            max_in_flight = max(max_in_flight, in_flight)
+            replay_started.set()
+            await asyncio.sleep(0.01)
+            sent_steps.append(str(msg["step"]))
+            in_flight -= 1
+
+        ws.send_json = AsyncMock(side_effect=_guarded_send)
+        await mgr.connect(ws, "run-replay")
+
+        try:
+            replay_task = asyncio.create_task(mgr.replay(ws, "run-replay"))
+            await replay_started.wait()
+
+            # Broadcast a live event while replay is actively sending.
+            await mgr.broadcast(
+                "run-replay",
+                {
+                    "type": "step_start",
+                    "run_id": "run-replay",
+                    "step": "live-0",
+                    "timestamp": "2026-04-21T00:00:00Z",
+                },
+            )
+
+            await replay_task
+            await asyncio.wait_for(mgr._send_queues[ws].join(), timeout=2.0)
+
+            assert max_in_flight == 1
+            assert sent_steps == ["hist-0", "hist-1", "live-0"]
+        finally:
+            mgr.disconnect(ws, "run-replay")
+            await asyncio.sleep(0)
+
+    def test_invalid_send_timeout_or_queue_size_raises(self) -> None:
+        """Non-positive send_timeout or client_queue_size is rejected."""
+        with pytest.raises(ValueError, match="send_timeout"):
+            ConnectionManager(send_timeout=0)
+        with pytest.raises(ValueError, match="send_timeout"):
+            ConnectionManager(send_timeout=-1.0)
+        with pytest.raises(ValueError, match="client_queue_size"):
+            ConnectionManager(client_queue_size=0)
+        with pytest.raises(ValueError, match="client_queue_size"):
+            ConnectionManager(client_queue_size=-5)

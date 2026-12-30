@@ -11,8 +11,15 @@ import {
   nextStepName,
   patchStep,
   patchStepInput,
+  patchStepOutput,
   removeDependency,
   removeStep,
+  removeStepInput,
+  removeStepOutput,
+  renameStep,
+  renameStepInputKey,
+  renameStepOutputKey,
+  validateStepName,
 } from "../components/editor/documentModel";
 
 function doc(): Record<string, unknown> {
@@ -152,5 +159,115 @@ describe("documentModel", () => {
     expect(documentsEqual(a, clone)).toBe(true);
     const changed = patchStep(a, "review", { persona: "x" });
     expect(documentsEqual(a, changed)).toBe(false);
+  });
+
+  it("validateStepName rejects blank and duplicate names", () => {
+    const d = doc();
+    expect(validateStepName(d, "analyze", "")).toMatch(/blank/i);
+    expect(validateStepName(d, "analyze", "   ")).toMatch(/blank/i);
+    expect(validateStepName(d, "analyze", "review")).toMatch(/already exists/i);
+    expect(validateStepName(d, "analyze", "analyze")).toBeNull();
+    expect(validateStepName(d, "analyze", "parse_diff")).toBeNull();
+  });
+
+  it("renameStep cascades step.name, depends_on, inputs, when, and workflow outputs without prefix collisions", () => {
+    const original: Record<string, unknown> = {
+      name: "wf",
+      steps: [
+        {
+          name: "step_1",
+          agent: "tier1_analyzer",
+          depends_on: [],
+          inputs: {},
+          outputs: { diff: "diff_ctx" },
+        },
+        {
+          name: "step_10",
+          agent: "tier1_other",
+          depends_on: [],
+          inputs: {},
+          outputs: { meta: "meta_ctx" },
+        },
+        {
+          name: "review",
+          agent: "tier2_reviewer",
+          depends_on: ["step_1", "step_10"],
+          inputs: {
+            diff: "${steps.step_1.outputs.diff}",
+            meta: "${steps.step_10.outputs.meta}",
+            untouched: "${my_steps.step_1.outputs.diff}",
+          },
+          when: "steps.step_1.outputs.diff != '' && steps.step_10.outputs.meta != ''",
+        },
+      ],
+      outputs: {
+        final_diff: "${steps.step_1.outputs.diff}",
+        other_meta: "${steps.step_10.outputs.meta}",
+      },
+    };
+
+    const renamed = renameStep(original, "step_1", "parse_diff");
+    expect(getStep(renamed, "step_1")).toBeNull();
+    expect(getStep(renamed, "parse_diff")?.name).toBe("parse_diff");
+
+    const review = getStep(renamed, "review");
+    expect(review?.depends_on).toEqual(["parse_diff", "step_10"]);
+    expect(review?.inputs).toEqual({
+      diff: "${steps.parse_diff.outputs.diff}",
+      meta: "${steps.step_10.outputs.meta}",
+      untouched: "${my_steps.step_1.outputs.diff}",
+    });
+    expect(review?.when).toBe(
+      "steps.parse_diff.outputs.diff != '' && steps.step_10.outputs.meta != ''"
+    );
+    expect(renamed.outputs).toEqual({
+      final_diff: "${steps.parse_diff.outputs.diff}",
+      other_meta: "${steps.step_10.outputs.meta}",
+    });
+    // Original untouched.
+    expect(getStep(original, "step_1")?.name).toBe("step_1");
+  });
+
+  it("renameStep is a no-op for blank, duplicate, unchanged, or missing steps", () => {
+    const original = doc();
+    expect(renameStep(original, "analyze", "")).toBe(original);
+    expect(renameStep(original, "analyze", "review")).toBe(original);
+    expect(renameStep(original, "analyze", "analyze")).toBe(original);
+    expect(renameStep(original, "missing", "new_name")).toBe(original);
+  });
+
+  it("manages step inputs and outputs with remove and order-preserving key rename", () => {
+    let d = doc();
+    d = patchStepInput(d, "review", "severity", "${inputs.min_severity}");
+    expect(Object.keys(getStep(d, "review")?.inputs as Record<string, unknown>)).toEqual([
+      "report",
+      "severity",
+    ]);
+
+    d = renameStepInputKey(d, "review", "report", "diff_text", "${steps.analyze.outputs.report}");
+    expect(Object.keys(getStep(d, "review")?.inputs as Record<string, unknown>)).toEqual([
+      "diff_text",
+      "severity",
+    ]);
+
+    d = removeStepInput(d, "review", "severity");
+    expect(getStep(d, "review")?.inputs).toEqual({
+      diff_text: "${steps.analyze.outputs.report}",
+    });
+
+    d = patchStepOutput(d, "analyze", "summary", "string");
+    expect(Object.keys(getStep(d, "analyze")?.outputs as Record<string, unknown>)).toEqual([
+      "report",
+      "summary",
+    ]);
+
+    d = renameStepOutputKey(d, "analyze", "report", "findings", "report_ctx");
+    expect(Object.keys(getStep(d, "analyze")?.outputs as Record<string, unknown>)).toEqual([
+      "findings",
+      "summary",
+    ]);
+
+    d = removeStepOutput(d, "analyze", "summary");
+    expect(getStep(d, "analyze")?.outputs).toEqual({ findings: "report_ctx" });
   });
 });

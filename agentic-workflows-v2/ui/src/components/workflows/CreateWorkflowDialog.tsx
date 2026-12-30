@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { AlertCircle, ArrowRight, Loader2, X } from "lucide-react";
 import {
   Dialog,
@@ -27,6 +27,45 @@ const CATEGORY_FILTERS: readonly CategoryFilter[] = [
 ];
 
 const DEFAULT_WORKFLOW_NAME = "my_first_workflow";
+const WORKFLOW_NAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
+const EMPTY_EXISTING_NAMES: readonly string[] = [];
+
+export type CreateWorkflowDialogCloseReason = "dismiss" | "created";
+
+export function computeAvailableWorkflowName(
+  existingNames: readonly string[],
+  baseName: string = DEFAULT_WORKFLOW_NAME,
+): string {
+  const normalized = new Set(existingNames.map((name) => name.trim().toLowerCase()));
+  if (!normalized.has(baseName.toLowerCase())) {
+    return baseName;
+  }
+  let suffix = 2;
+  while (normalized.has(`${baseName}_${suffix}`.toLowerCase())) {
+    suffix += 1;
+  }
+  return `${baseName}_${suffix}`;
+}
+
+export function validateWorkflowName(
+  value: string,
+  existingNames: readonly string[],
+): string | null {
+  if (value.length === 0) {
+    return "Workflow name is required.";
+  }
+  if (!WORKFLOW_NAME_PATTERN.test(value)) {
+    return "Use only letters, numbers, underscores, hyphens, and dots.";
+  }
+  const normalizedValue = value.toLowerCase();
+  const exists = existingNames.some(
+    (name) => name.trim().toLowerCase() === normalizedValue,
+  );
+  if (exists) {
+    return `A workflow named "${value}" already exists.`;
+  }
+  return null;
+}
 
 interface TemplateStepSummary {
   name: string;
@@ -108,13 +147,16 @@ function buildPreviewYaml(
 
 export interface CreateWorkflowDialogProps {
   open: boolean;
-  onClose: () => void;
+  onClose: (reason?: CreateWorkflowDialogCloseReason) => void;
+  existingNames?: readonly string[];
 }
 
 export default function CreateWorkflowDialog({
   open,
   onClose,
+  existingNames = EMPTY_EXISTING_NAMES,
 }: Readonly<CreateWorkflowDialogProps>) {
+  const location = useLocation();
   const navigate = useNavigate();
   const {
     data: templates,
@@ -125,11 +167,29 @@ export default function CreateWorkflowDialog({
   } = useWorkflowTemplates(open);
   const createMutation = useCreateWorkflow();
 
+  const suggestedName = useMemo(
+    () => computeAvailableWorkflowName(existingNames),
+    [existingNames],
+  );
+
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("All");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [workflowName, setWorkflowName] = useState(DEFAULT_WORKFLOW_NAME);
+  const [workflowName, setWorkflowName] = useState(suggestedName);
+  const [hasEditedName, setHasEditedName] = useState(false);
   const [description, setDescription] = useState("");
   const [submitError, setSubmitError] = useState<unknown>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setHasEditedName(false);
+      setDescription("");
+      setSubmitError(null);
+      return;
+    }
+    if (!hasEditedName) {
+      setWorkflowName(suggestedName);
+    }
+  }, [open, hasEditedName, suggestedName]);
 
   const filteredTemplates = useMemo(() => {
     if (!templates) return [];
@@ -160,10 +220,15 @@ export default function CreateWorkflowDialog({
     [selectedTemplate, workflowName, description],
   );
 
+  const nameError = useMemo(
+    () => validateWorkflowName(workflowName, existingNames),
+    [workflowName, existingNames],
+  );
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedName = workflowName.trim();
-    if (!selectedTemplate || !trimmedName) {
+    if (!selectedTemplate || !trimmedName || nameError != null) {
       return;
     }
 
@@ -178,8 +243,8 @@ export default function CreateWorkflowDialog({
       const destination = isWorkflowBuilderEnabled()
         ? `/workflows/${encodedName}/edit`
         : `/workflows/${encodedName}`;
-      onClose();
-      navigate(destination);
+      onClose("created");
+      navigate(destination, { replace: location.pathname === "/workflows/new" });
     } catch (err) {
       setSubmitError(err);
     }
@@ -190,7 +255,7 @@ export default function CreateWorkflowDialog({
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) {
-          onClose();
+          onClose("dismiss");
         }
       }}
     >
@@ -359,6 +424,7 @@ export default function CreateWorkflowDialog({
 
             <form
               id="create-workflow-form"
+              noValidate
               onSubmit={(e) => void handleSubmit(e)}
               className="flex flex-1 flex-col gap-4"
             >
@@ -377,13 +443,36 @@ export default function CreateWorkflowDialog({
                   autoComplete="off"
                   spellCheck={false}
                   value={workflowName}
+                  aria-invalid={nameError != null}
+                  aria-describedby={
+                    nameError != null
+                      ? "workflow-name-error workflow-name-help"
+                      : "workflow-name-help"
+                  }
                   onChange={(e) => {
+                    setHasEditedName(true);
                     setWorkflowName(e.target.value);
                     if (submitError) setSubmitError(null);
                   }}
-                  placeholder="my_first_workflow"
-                  className="focus-ring w-full rounded-md border border-el-control-border bg-el-surface px-3 py-2 font-mono text-[13px] text-el-ink placeholder:text-el-muted"
+                  placeholder={suggestedName}
+                  className={
+                    nameError != null
+                      ? "focus-ring w-full rounded-md border border-el-danger bg-el-surface px-3 py-2 font-mono text-[13px] text-el-ink placeholder:text-el-muted"
+                      : "focus-ring w-full rounded-md border border-el-control-border bg-el-surface px-3 py-2 font-mono text-[13px] text-el-ink placeholder:text-el-muted"
+                  }
                 />
+                <p id="workflow-name-help" className="mt-1.5 text-xs text-el-muted">
+                  Letters, numbers, underscores, hyphens, and dots only.
+                </p>
+                {nameError != null && (
+                  <p
+                    id="workflow-name-error"
+                    role="alert"
+                    className="mt-1 text-xs text-el-danger"
+                  >
+                    {nameError}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -436,7 +525,7 @@ export default function CreateWorkflowDialog({
           <Button
             type="button"
             variant="outline"
-            onClick={onClose}
+            onClick={() => onClose("dismiss")}
             disabled={createMutation.isPending}
           >
             Cancel
@@ -447,6 +536,7 @@ export default function CreateWorkflowDialog({
             disabled={
               !selectedTemplate ||
               !workflowName.trim() ||
+              nameError != null ||
               createMutation.isPending
             }
           >

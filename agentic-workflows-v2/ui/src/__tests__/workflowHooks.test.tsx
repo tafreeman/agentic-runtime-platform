@@ -160,4 +160,37 @@ describe("workflow hooks", () => {
     );
     expect(datedHook.result.current.livePaused).toBe(true);
   });
+
+  it("passes scoped workflow, q, and since options through useRunsSummary", async () => {
+    clientMocks.getRunsSummary.mockResolvedValue({
+      total_runs: 142,
+      success: 94,
+      failed: 38,
+      running: 6,
+      cancelled: 4,
+      avg_duration_ms: 4200,
+      workflows: ["code_review"],
+    });
+
+    const wrapper = createWrapper();
+    const scoped = renderHook(
+      () =>
+        useRunsSummary({
+          workflow: "code_review",
+          q: "timeout",
+          since: "2026-05-01T00:00:00Z",
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(scoped.result.current.data?.total_runs).toBe(142));
+    expect(scoped.result.current.data?.running).toBe(6);
+    expect(scoped.result.current.data?.cancelled).toBe(4);
+    expect(clientMocks.getRunsSummary).toHaveBeenCalledWith({
+      workflow: "code_review",
+      q: "timeout",
+      since: "2026-05-01T00:00:00Z",
+      until: undefined,
+    });
+  });
 });

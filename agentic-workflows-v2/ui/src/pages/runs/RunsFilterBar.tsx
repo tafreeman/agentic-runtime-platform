@@ -1,6 +1,6 @@
 import { useId, type RefObject } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown, Download, Search } from "lucide-react";
+import { ChevronDown, Download, Search, X } from "lucide-react";
 import { LiveStatus } from "../../components/el/LiveStatus";
 import { Button } from "../../components/ui/button";
 import {
@@ -20,6 +20,7 @@ import {
   DATE_RANGE_LABEL,
   STATUS_FILTERS,
   STATUS_FILTER_LABEL,
+  type ActiveFilterItem,
   type DateRangeFilter,
   type RunCounts,
   type StatusFilter,
@@ -31,6 +32,7 @@ const selectClass =
 export interface RunsFilterBarProps {
   runs: RunSummary[] | undefined;
   counts: RunCounts;
+  hasScopedCounts?: boolean;
   totalMatched?: number;
   filter: StatusFilter;
   onFilterChange: (next: StatusFilter) => void;
@@ -49,20 +51,28 @@ export interface RunsFilterBarProps {
   onQueryChange: (next: string) => void;
   filteredCount: number;
   inputRef: RefObject<HTMLInputElement | null>;
+  activeFilters?: readonly ActiveFilterItem[];
+  hasActiveFilters?: boolean;
+  onClearFilters?: () => void;
 }
 
 function statusOptionText(
   status: StatusFilter,
   runs: RunSummary[] | undefined,
   counts: RunCounts,
+  hasScopedCounts: boolean,
   totalMatched: number | undefined,
   activeFilter: StatusFilter,
 ): string {
-  if (!runs) return STATUS_FILTER_LABEL[status];
+  if (!hasScopedCounts && !runs) return STATUS_FILTER_LABEL[status];
   if (status === "all") {
-    const count = activeFilter === "all" && totalMatched !== undefined
-      ? totalMatched
-      : runs.length;
+    if (counts.all !== undefined) {
+      return `${STATUS_FILTER_LABEL[status]} · ${counts.all}`;
+    }
+    const count =
+      activeFilter === "all" && totalMatched !== undefined
+        ? totalMatched
+        : (runs?.length ?? 0);
     return `${STATUS_FILTER_LABEL[status]} · ${count}`;
   }
   return `${STATUS_FILTER_LABEL[status]} · ${counts[status] ?? 0}`;
@@ -71,6 +81,7 @@ function statusOptionText(
 export default function RunsFilterBar({
   runs,
   counts,
+  hasScopedCounts = false,
   totalMatched,
   filter,
   onFilterChange,
@@ -89,10 +100,16 @@ export default function RunsFilterBar({
   onQueryChange,
   filteredCount,
   inputRef,
+  activeFilters = [],
+  hasActiveFilters = false,
+  onClearFilters,
 }: RunsFilterBarProps) {
   const triggerReasonId = useId();
-
   const [shortcutMode] = useShortcutMode();
+  const effectiveTotal = totalMatched ?? filteredCount;
+  const exportDisabled = apiDown || isExporting || effectiveTotal === 0;
+  const showMatchBadge = Boolean(query.trim()) || hasActiveFilters;
+
   return (
     <>
       {/* Filter row — status/workflow/date selects, live tail, export, trigger run */}
@@ -107,7 +124,14 @@ export default function RunsFilterBar({
           >
             {STATUS_FILTERS.map((f) => (
               <option key={f} value={f}>
-                {statusOptionText(f, runs, counts, totalMatched, filter)}
+                {statusOptionText(
+                  f,
+                  runs,
+                  counts,
+                  hasScopedCounts,
+                  totalMatched,
+                  filter,
+                )}
               </option>
             ))}
           </select>
@@ -179,7 +203,12 @@ export default function RunsFilterBar({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={apiDown || isExporting}
+                  disabled={exportDisabled}
+                  title={
+                    effectiveTotal === 0 && !apiDown && !isExporting
+                      ? "No matching runs to export"
+                      : undefined
+                  }
                   className="h-9"
                 >
                   <Download aria-hidden="true" className="size-3.5" />
@@ -224,6 +253,40 @@ export default function RunsFilterBar({
         </div>
       </div>
 
+      {/* Compact active-filter bar with removable chips and Clear filters */}
+      {hasActiveFilters && activeFilters.length > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-2"
+          aria-label="Active filters"
+        >
+          {activeFilters.map((item) => (
+            <span
+              key={item.key}
+              className="inline-flex items-center gap-1.5 rounded-md border border-el-divider bg-el-raised px-2.5 py-1 text-micro font-medium text-el-ink"
+            >
+              <span>{item.label}</span>
+              <button
+                type="button"
+                onClick={item.onRemove}
+                aria-label={`Remove ${item.label} filter`}
+                className="focus-ring inline-flex size-4 items-center justify-center rounded-sm text-el-muted transition-colors hover:text-el-ink"
+              >
+                <X aria-hidden="true" className="size-3" />
+              </button>
+            </span>
+          ))}
+          {onClearFilters && (
+            <button
+              type="button"
+              onClick={onClearFilters}
+              className="focus-ring ml-1 rounded-sm px-1.5 py-1 text-micro font-medium text-el-muted transition-colors hover:text-el-ink"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Search — the ring is drawn on the wrapper (focus-within) so it
           encloses the "/" glyph; the input's own outline is suppressed
           only because the wrapper's full-strength ring replaces it. */}
@@ -245,8 +308,8 @@ export default function RunsFilterBar({
           atomic
           className="text-micro tabular-nums text-el-muted"
         >
-          {query
-            ? `${filteredCount} match${filteredCount === 1 ? "" : "es"}`
+          {showMatchBadge
+            ? `${effectiveTotal} match${effectiveTotal === 1 ? "" : "es"}`
             : ""}
         </LiveStatus>
       </div>
