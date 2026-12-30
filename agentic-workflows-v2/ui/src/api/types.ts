@@ -568,7 +568,7 @@ export interface DatasetSampleSummary {
   field_names: string[];
 }
 
-/** Response for GET /api/eval/datasets/sample-list */
+/** Response for GET /api/eval/datasets/{source}/{dataset_id}/samples */
 export interface DatasetSampleListResponse {
   dataset_source: string;
   dataset_id: string;
@@ -578,7 +578,7 @@ export interface DatasetSampleListResponse {
   samples: DatasetSampleSummary[];
 }
 
-/** Response for GET /api/eval/datasets/sample-detail */
+/** Response for GET /api/eval/datasets/{source}/{dataset_id}/samples/{sample_index} */
 export interface DatasetSampleDetailResponse {
   dataset_source: string;
   dataset_id: string;

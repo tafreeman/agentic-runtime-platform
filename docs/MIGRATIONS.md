@@ -4,7 +4,28 @@ Check this page before you upgrade, because it lists the breaking changes since 
 
 ---
 
-## 1. Unused modules removed (2026-12-28)
+## 1. Query-string dataset sample routes removed (2026-12-29)
+
+### What changed
+
+`GET /api/eval/datasets/sample-list` and `GET /api/eval/datasets/sample-detail` were removed. They had been deprecated since the path-based routes replaced them, and they only answered with a 302 redirect to those routes. The UI already calls the path-based routes.
+
+### What breaks
+
+A client that still calls either route gets `404 Not Found`, where it used to get the redirect.
+
+### Replacement
+
+| Removed route | Use instead |
+| --- | --- |
+| `/api/eval/datasets/sample-list?dataset_source=X&dataset_id=Y` | `/api/eval/datasets/X/Y/samples` |
+| `/api/eval/datasets/sample-detail?dataset_source=X&dataset_id=Y&sample_index=N` | `/api/eval/datasets/X/Y/samples/N` |
+
+`offset`, `limit` and `workflow` stay in the query string, and a slash inside the dataset ID stays as it is.
+
+---
+
+## 2. Unused modules removed (2026-12-28)
 
 ### What changed
 
@@ -31,7 +52,7 @@ Call `LLMClient.generate_text()` in place of `LangChainAdapter`, and `LLMClient.
 
 ---
 
-## 2. Pre-1.0 compatibility shims and deprecated aliases removed (2026-12-28)
+## 3. Pre-1.0 compatibility shims and deprecated aliases removed (2026-12-28)
 
 ### What changed
 
@@ -56,7 +77,7 @@ Update imports to the canonical module or symbol listed in the table above.
 
 ---
 
-## 3. The shell tools take a bare command name (2026-12-28)
+## 4. The shell tools take a bare command name (2026-12-28)
 
 ### What changed
 
@@ -73,7 +94,7 @@ Use the bare name, such as `git`, and keep the program in a folder that is on `P
 
 ---
 
-## 4. The eval package's judges have no default model (2026-12-27)
+## 5. The eval package's judges have no default model (2026-12-27)
 
 ### What changed
 
@@ -89,7 +110,7 @@ Pass `model=` (or `model_override=` for `QualityEvaluator`), or set the judge on
 
 ---
 
-## 5. The root package is `agentic-runtime-tools`, and its clients are extras (2026-12-26)
+## 6. The root package is `agentic-runtime-tools`, and its clients are extras (2026-12-26)
 
 ### What changed
 
@@ -112,7 +133,7 @@ python -m pip install -e ".[llm,langchain]"
 
 ---
 
-## 6. Workflow steps must meet a contract, and file access is held to the base folder (2026-12-21)
+## 7. Workflow steps must meet a contract, and file access is held to the base folder (2026-12-21)
 
 ### What changed
 
@@ -136,7 +157,7 @@ Set `AGENTIC_FILE_BASE_DIR` to the smallest folder that holds the files you revi
 
 ---
 
-## 7. Environment references can no longer read server secrets (2026-12-14)
+## 8. Environment references can no longer read server secrets (2026-12-14)
 
 ### What changed
 
@@ -160,7 +181,7 @@ Put a model id in a variable named for a model (for example `REVIEW_MODEL`) and 
 
 ---
 
-## 8. Step inputs that read an unknown step are rejected at load time (2026-12-08)
+## 9. Step inputs that read an unknown step are rejected at load time (2026-12-08)
 
 ### What changed
 
@@ -178,7 +199,7 @@ Correct the step name in the reference, or to keep an optional value, wrap the r
 
 ---
 
-## 9. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
+## 10. Dead GitHub Models rungs and the `include_gh_backup` parameter removed (2026-10-12)
 
 ### What changed
 
@@ -195,7 +216,7 @@ Remove the keyword argument and the import, since the tier's local tail is alway
 
 ---
 
-## 10. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
+## 11. Step scoring reports `unavailable` instead of an automatic 0.7 (2026-09-10)
 
 ### What changed
 
@@ -211,7 +232,7 @@ Treat those fields as nullable in your consumer code and branch on `status` / `r
 
 ---
 
-## 11. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
+## 12. `agentic_v2.rag`, the `agentic rag` CLI and the `[rag]` extra removed (2026-08-10)
 
 ### What changed
 
@@ -228,7 +249,7 @@ Use groundkit for retrieval and call it from a tool or a workflow step. Remove `
 
 ---
 
-## 12. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
+## 13. `AGENTIC_SANITIZER_FAIL_OPEN` truthiness narrowed to exactly `"1"` (2026-05-09)
 
 ### What changed
 
@@ -247,7 +268,7 @@ describes the switch.
 
 ---
 
-## 13. `presentation/` system extracted to standalone repo (2026-04-22)
+## 14. `presentation/` system extracted to standalone repo (2026-04-22)
 
 ### What changed
 
@@ -286,7 +307,7 @@ Reversing the extraction would take significant rework, so do not try to re-impo
 
 ---
 
-## 14. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
+## 15. `AgentProtocol.run` signature tightened from `Any` to `object` (2026-04-21)
 
 ### What changed
 
@@ -325,7 +346,7 @@ If you need to narrow the type of `input_data` inside your implementation, use `
 
 ---
 
-## 15. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
+## 16. Event wire format — `contracts/events.py` discriminated union (2026-04-21)
 
 ### What changed
 
