@@ -551,7 +551,7 @@ describe("LivePage", () => {
     expect(within(alert).getByText("judge required but none configured")).toBeInTheDocument();
   });
 
-  it("shows Stop run button while active, disables it as Stopping… in flight, and invokes cancelRun", async () => {
+  it("gates Stop run behind AlertDialog, disables it as Stopping… in flight, and invokes cancelRun after confirmation", async () => {
     let resolveCancel!: (value: { run_id: string; status: string }) => void;
     mockCancelRun.mockImplementation(
       () =>
@@ -574,7 +574,17 @@ describe("LivePage", () => {
     expect(stopBtn).toBeEnabled();
     expect(stopBtn).toHaveTextContent("Stop run");
 
+    // Clicking Stop run opens the confirmation AlertDialog without calling cancelRun yet.
     fireEvent.click(stopBtn);
+    expect(mockCancelRun).not.toHaveBeenCalled();
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Stop this run?");
+    expect(dialog).toHaveTextContent("review_flow");
+    expect(dialog).toHaveTextContent("review_flow-1234abcd");
+
+    // Confirming invokes cancelRun and transitions the trigger button to Stopping…
+    fireEvent.click(screen.getByTestId("confirm-stop-run-button"));
 
     expect(mockCancelRun).toHaveBeenCalledWith("review_flow-1234abcd");
     expect(stopBtn).toBeDisabled();
@@ -584,6 +594,86 @@ describe("LivePage", () => {
     await waitFor(() => {
       expect(mockCancelRun).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("does not invoke cancelRun when the Stop run AlertDialog is dismissed", () => {
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "running",
+      error: null,
+      stepStates: new Map([["review", { status: "running" }]]),
+      events: [{ type: "workflow_start", workflow_name: "review_flow" }],
+      evaluation: null,
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage();
+
+    fireEvent.click(screen.getByTestId("stop-run-button"));
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep running" }));
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(mockCancelRun).not.toHaveBeenCalled();
+  });
+
+  it("keeps Stop run visible on connection-loss error and submits cancelRun after confirmation", async () => {
+    const refetch = vi.fn();
+    mockCancelRun.mockResolvedValueOnce({
+      run_id: "review_flow-1234abcd",
+      status: "cancelled",
+    });
+    mockUseRuns.mockReturnValue({ data: [], isLoading: false, refetch });
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "error",
+      error: "connection lost — the live stream stopped responding",
+      errorKind: "connection",
+      reconnect: vi.fn(),
+      stepStates: new Map([["review", { status: "running" }]]),
+      events: [{ type: "workflow_start", workflow_name: "review_flow" }],
+      evaluation: null,
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage();
+
+    const stopBtn = screen.getByTestId("stop-run-button");
+    expect(stopBtn).toBeEnabled();
+
+    fireEvent.click(stopBtn);
+    expect(mockCancelRun).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("confirm-stop-run-button"));
+    await waitFor(() => {
+      expect(mockCancelRun).toHaveBeenCalledWith("review_flow-1234abcd");
+    });
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it("hides Stop run on connection-loss error once a persisted terminal run record resolves", () => {
+    mockUseRuns.mockReturnValue({
+      data: [
+        {
+          run_id: "review_flow-1234abcd",
+          filename: "20260714_review_flow-1234abcd_cancelled.json",
+          status: "cancelled",
+        },
+      ],
+      isLoading: false,
+    });
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "error",
+      error: "connection lost — the live stream stopped responding",
+      errorKind: "connection",
+      stepStates: new Map([["review", { status: "running" }]]),
+      events: [{ type: "workflow_start", workflow_name: "review_flow" }],
+      evaluation: null,
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage();
+
+    expect(screen.queryByTestId("stop-run-button")).toBeNull();
+    expect(screen.getByTestId("workflow-status")).toHaveTextContent("Cancelled");
   });
 
   it("handles 409 conflict cleanly without showing an error alert when run already finished", async () => {
@@ -603,6 +693,7 @@ describe("LivePage", () => {
 
     const stopBtn = screen.getByTestId("stop-run-button");
     fireEvent.click(stopBtn);
+    fireEvent.click(screen.getByTestId("confirm-stop-run-button"));
 
     await waitFor(() => {
       expect(stopBtn).toBeEnabled();
@@ -624,6 +715,7 @@ describe("LivePage", () => {
 
     renderPage();
     fireEvent.click(screen.getByTestId("stop-run-button"));
+    fireEvent.click(screen.getByTestId("confirm-stop-run-button"));
 
     await waitFor(() =>
       expect(mockToastError).toHaveBeenCalledWith(

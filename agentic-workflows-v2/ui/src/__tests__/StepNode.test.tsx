@@ -97,6 +97,21 @@ describe("StepNode — live animation (Story 2.5)", () => {
     expect(rootOf(container)?.className).not.toContain("ring-el-graph-running-soft");
   });
 
+  it("renders Cancelled with no ring pulse, streaming bar, or ticking timer interval", () => {
+    const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+    const { container, getByTestId, queryByTestId } = renderStepNode({
+      status: "cancelled",
+      startTime: "2026-07-14T12:00:00Z",
+    });
+    expect(getByTestId("step-node-status")).toHaveTextContent("Cancelled");
+    expect(container.querySelector(".el-ring-pulse")).toBeNull();
+    expect(queryByTestId("step-node-ring-pulse")).toBeNull();
+    expect(queryByTestId("step-node-streaming-bar")).toBeNull();
+    expect(rootOf(container)?.className).not.toContain("ring-el-graph-running-soft");
+    expect(setIntervalSpy).not.toHaveBeenCalled();
+    setIntervalSpy.mockRestore();
+  });
+
   it("removes the halo when disconnected (animation paused)", () => {
     const { container } = renderStepNode({
       status: "running",

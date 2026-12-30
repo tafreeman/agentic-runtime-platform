@@ -618,7 +618,7 @@ async def _consume_langchain_stream(
                 step_start_times=step_start_times,
                 last_status_by_step=last_status_by_step,
                 scoring_listener=scoring_listener,
-                step_observers=step_observers,
+                step_observers=None,
             )
         except Exception:
             logger.warning(
@@ -791,6 +791,101 @@ def _build_stream_result(
     )
 
 
+_TERMINAL_STEP_STATUSES = frozenset(
+    {
+        StepStatus.SUCCESS,
+        StepStatus.FAILED,
+        StepStatus.SKIPPED,
+        StepStatus.CANCELLED,
+    }
+)
+
+
+async def _reconcile_cancelled_result(
+    result: WorkflowResult,
+    *,
+    workflow_name: str,
+    run_id: str,
+    adapter_name: str,
+) -> None:
+    """Ensure every step in a cancelled run reaches a terminal status and broadcasts
+    ``step_end`` before ``workflow_end(cancelled)`` is emitted."""
+    now_dt = datetime.now(UTC)
+    now_iso = now_dt.isoformat()
+    seen_names: set[str] = set()
+    to_broadcast: list[StepResult] = []
+
+    for step in result.steps:
+        seen_names.add(step.step_name)
+        if step.status in _TERMINAL_STEP_STATUSES:
+            continue
+        if step.status == StepStatus.PENDING:
+            step.status = StepStatus.SKIPPED
+            step.start_time = step.start_time or now_dt
+            step.end_time = step.end_time or now_dt
+            step.metadata.setdefault("skip_reason", "workflow cancelled")
+        else:
+            step.status = StepStatus.CANCELLED
+            step.start_time = step.start_time or now_dt
+            step.end_time = step.end_time or now_dt
+            step.error = step.error or "Workflow cancelled by user"
+            step.error_type = step.error_type or "CancelledError"
+        to_broadcast.append(step)
+
+    planned_names: list[str] = []
+    if adapter_name == "langchain":
+        try:
+            cfg = await asyncio.to_thread(load_workflow_config, workflow_name)
+            planned_names = [s.name for s in getattr(cfg, "steps", [])]
+        except Exception:
+            planned_names = []
+    else:
+        planned_names = _planned_native_step_names(adapter_name, workflow_name)
+
+    for step_name in planned_names:
+        if step_name in seen_names:
+            continue
+        seen_names.add(step_name)
+        skipped_step = StepResult(
+            step_name=step_name,
+            status=StepStatus.SKIPPED,
+            start_time=now_dt,
+            end_time=now_dt,
+            metadata={"skip_reason": "workflow cancelled"},
+        )
+        result.steps.append(skipped_step)
+        to_broadcast.append(skipped_step)
+
+    for step in to_broadcast:
+        try:
+            await websocket.manager.broadcast(
+                run_id,
+                {
+                    "type": "step_end",
+                    "run_id": run_id,
+                    "step": step.step_name,
+                    "status": step.status.value,
+                    "duration_ms": step.duration_ms or 0.0,
+                    "model_used": step.model_used,
+                    "tokens_used": None,
+                    "tier": step.tier,
+                    "input": step.input_data or {},
+                    "output": step.output_data or {},
+                    "error": step.error,
+                    "metadata": step.metadata or None,
+                    "timestamp": now_iso,
+                },
+            )
+        except Exception:
+            logger.warning(
+                "Could not broadcast reconciled %s step_end for run_id=%s step=%s",
+                step.status.value,
+                run_id,
+                step.step_name,
+                exc_info=True,
+            )
+
+
 async def _execute_run(
     workflow_name: str,
     run_id: str,
@@ -837,6 +932,13 @@ async def _execute_run(
     # the engine records as SUCCESS; surface them so no consumer of this
     # run mistakes it for a clean success.
     is_cancelled = result.overall_status == StepStatus.CANCELLED
+    if is_cancelled:
+        await _reconcile_cancelled_result(
+            result,
+            workflow_name=workflow_name,
+            run_id=run_id,
+            adapter_name=adapter_name,
+        )
     degraded = [] if is_cancelled else mark_degraded(result)
     if is_cancelled:
         status = StepStatus.CANCELLED.value
