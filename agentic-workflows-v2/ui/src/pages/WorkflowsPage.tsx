@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ChevronRight, LayoutTemplate, Pencil, Plus, Search } from "lucide-react";
+import { ChevronRight, Pencil, Plus, Search } from "lucide-react";
 import { useWorkflows } from "../hooks/useWorkflows";
 import { useRuns } from "../hooks/useRuns";
 import BTopBar from "../components/layout/BTopBar";
@@ -8,7 +8,9 @@ import StatusBadge from "../components/common/StatusBadge";
 import InlineError from "../components/states/InlineError";
 import NoData from "../components/states/NoData";
 import { Button } from "../components/ui/button";
-import CreateWorkflowDialog from "../components/workflows/CreateWorkflowDialog";
+import CreateWorkflowDialog, {
+  type CreateWorkflowDialogCloseReason,
+} from "../components/workflows/CreateWorkflowDialog";
 import { isWorkflowBuilderEnabled } from "../config/featureFlags";
 import { describeApiError, formatApiError } from "../lib/apiErrors";
 import type { RunSummary } from "../api/types";
@@ -52,9 +54,11 @@ export default function WorkflowsPage({
     }
   }, [defaultCreateOpen]);
 
-  const handleCloseCreate = () => {
+  const handleCloseCreate = (
+    reason: CreateWorkflowDialogCloseReason = "dismiss",
+  ) => {
     setCreateOpen(false);
-    if (location.pathname === "/workflows/new") {
+    if (reason !== "created" && location.pathname === "/workflows/new") {
       navigate("/workflows");
     }
   };
@@ -180,25 +184,15 @@ export default function WorkflowsPage({
                 <p className="mt-1 text-xs text-el-muted">
                   Start from a curated starter template or a minimal YAML skeleton.
                 </p>
-                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                <div className="mt-5 flex items-center justify-center">
                   <Button
                     type="button"
                     size="sm"
-                    data-testid="empty-new-workflow-button"
+                    data-testid="empty-create-workflow-button"
                     onClick={() => setCreateOpen(true)}
                   >
                     <Plus aria-hidden="true" className="size-3.5" />
-                    New workflow
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    data-testid="empty-browse-templates-button"
-                    onClick={() => setCreateOpen(true)}
-                  >
-                    <LayoutTemplate aria-hidden="true" className="size-3.5" />
-                    Browse templates
+                    Create workflow
                   </Button>
                 </div>
               </div>
@@ -269,7 +263,11 @@ export default function WorkflowsPage({
       </div>
 
       {createOpen && (
-        <CreateWorkflowDialog open={createOpen} onClose={handleCloseCreate} />
+        <CreateWorkflowDialog
+          open={createOpen}
+          onClose={handleCloseCreate}
+          existingNames={workflows}
+        />
       )}
     </div>
   );
