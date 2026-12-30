@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -15,21 +15,21 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import {
-  getRunDetail,
-  listRuns,
-  replayWorkflowStep,
-  streamRunEvents,
-} from "../../api/client";
-import type {
-  RunSummary,
-  StepReplayStreamEvent,
-  StepStatus,
-  StepTestResult,
-} from "../../api/types";
+import { getRunDetail, listRuns } from "../../api/client";
+import type { RunSummary, StepTestResult } from "../../api/types";
 import type { RawDocument, RawStep } from "../../components/editor/documentModel";
 import { Button } from "../../components/ui/button";
 import InlineError from "../../components/states/InlineError";
+import {
+  DEFAULT_STEP_SEED_CONFIG,
+  EMPTY_STEP_LIVE_STATE,
+  type StepLiveState,
+  type StepSeedConfig,
+} from "../workflowEditor/editorState";
+import {
+  useStepTestRunner,
+  type RunStepParams,
+} from "../workflowEditor/useStepTestRunner";
 import { PANEL_CLASS } from "./styles";
 import {
   buildSeedPayload,
@@ -41,34 +41,6 @@ import {
   parseSeedJson,
 } from "./stepTestUtils";
 
-type SeedMode = "from_run" | "manual_json";
-type OutputViewMode = "diff" | "raw_json";
-
-interface StreamLogItem {
-  id: string;
-  label: string;
-  tone: "info" | "success" | "warning" | "error";
-  elapsedSec?: number;
-}
-
-interface StepLiveState {
-  isRunning: boolean;
-  runError: string | null;
-  streamLog: StreamLogItem[];
-  liveStatus: StepStatus | null;
-  liveModel: string | null;
-  liveDurationMs: number | null;
-}
-
-const EMPTY_LIVE_STATE: StepLiveState = {
-  isRunning: false,
-  runError: null,
-  streamLog: [],
-  liveStatus: null,
-  liveModel: null,
-  liveDurationMs: null,
-};
-
 export interface StepTestDrawerProps {
   workflowName: string;
   draftDocument: RawDocument | null;
@@ -78,9 +50,19 @@ export interface StepTestDrawerProps {
   stepNames?: string[];
   onSelectStep?: (stepName: string) => void;
   onClose?: () => void;
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
   apiDown: boolean;
   pinnedOutputs: Record<string, Record<string, unknown>>;
   lastStepTestResults: Record<string, StepTestResult>;
+  stepSeedConfigs?: Record<string, StepSeedConfig>;
+  onPatchStepSeedConfig?: (
+    stepName: string,
+    patch: Partial<StepSeedConfig>
+  ) => void;
+  liveStateByStep?: Record<string, StepLiveState>;
+  onRunStep?: (params: RunStepParams) => Promise<void>;
+  onStopStep?: (stepName: string) => void;
   onPinOutput: (stepName: string, outputs: Record<string, unknown>) => void;
   onUnpinOutput: (stepName: string) => void;
   onClearAllPins: () => void;
@@ -119,9 +101,16 @@ export default function StepTestDrawer({
   stepNames,
   onSelectStep,
   onClose,
+  isCollapsed: controlledCollapsed,
+  onToggleCollapse,
   apiDown,
   pinnedOutputs,
   lastStepTestResults,
+  stepSeedConfigs: controlledSeedConfigs,
+  onPatchStepSeedConfig,
+  liveStateByStep: controlledLiveStateByStep,
+  onRunStep: controlledRunStep,
+  onStopStep: controlledStopStep,
   onPinOutput,
   onUnpinOutput,
   onClearAllPins,
@@ -140,32 +129,76 @@ export default function StepTestDrawer({
   }, [stepNames, draftDocument]);
 
   const inSheet = Boolean(onClose);
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const [seedMode, setSeedMode] = useState<SeedMode>("from_run");
-  const [outputView, setOutputView] = useState<OutputViewMode>("diff");
-  const [selectedRunFilename, setSelectedRunFilename] = useState<string>("");
-  const [evaluateWhen, setEvaluateWhen] = useState<boolean>(true);
-  const [seedJsonText, setSeedJsonText] = useState<string>("{}");
-  const [hasManualEdit, setHasManualEdit] = useState<boolean>(false);
-
-  const [liveStateByStep, setLiveStateByStep] = useState<
-    Record<string, StepLiveState>
-  >({});
-  const abortControllersRef = useRef<Record<string, AbortController>>({});
-
-  const updateStepLiveState = (
-    targetStep: string,
-    updater: (prev: StepLiveState) => StepLiveState
-  ) => {
-    setLiveStateByStep((prev) => ({
-      ...prev,
-      [targetStep]: updater(prev[targetStep] ?? EMPTY_LIVE_STATE),
-    }));
+  const [localCollapsed, setLocalCollapsed] = useState(false);
+  const isCollapsed = controlledCollapsed ?? localCollapsed;
+  const handleToggleCollapse = () => {
+    if (onToggleCollapse) {
+      onToggleCollapse();
+    } else {
+      setLocalCollapsed((c) => !c);
+    }
   };
 
+  const [localSeedConfigs, setLocalSeedConfigs] = useState<
+    Record<string, StepSeedConfig>
+  >({});
+  const effectiveSeedConfigs = controlledSeedConfigs ?? localSeedConfigs;
+
+  const patchStepSeedConfig = useCallback(
+    (targetStep: string, patch: Partial<StepSeedConfig>) => {
+      if (onPatchStepSeedConfig) {
+        onPatchStepSeedConfig(targetStep, patch);
+      } else {
+        setLocalSeedConfigs((prev) => ({
+          ...prev,
+          [targetStep]: {
+            ...(prev[targetStep] ?? DEFAULT_STEP_SEED_CONFIG),
+            ...patch,
+          },
+        }));
+      }
+    },
+    [onPatchStepSeedConfig]
+  );
+
+  const [localLiveStateByStep, setLocalLiveStateByStep] = useState<
+    Record<string, StepLiveState>
+  >({});
+  const updateLocalStepLiveState = useCallback(
+    (targetStep: string, updater: (prev: StepLiveState) => StepLiveState) => {
+      setLocalLiveStateByStep((prev) => ({
+        ...prev,
+        [targetStep]: updater(prev[targetStep] ?? EMPTY_STEP_LIVE_STATE),
+      }));
+    },
+    []
+  );
+  const fallbackRunner = useStepTestRunner({
+    updateStepLiveState: updateLocalStepLiveState,
+    onRecordResult,
+    abortOnUnmount: false,
+  });
+
+  const effectiveLiveStateByStep =
+    controlledLiveStateByStep ?? localLiveStateByStep;
+  const runStep = controlledRunStep ?? fallbackRunner.runStep;
+  const stopStep = controlledStopStep ?? fallbackRunner.stopStep;
+
+  const currentSeedConfig = stepName
+    ? (effectiveSeedConfigs[stepName] ?? DEFAULT_STEP_SEED_CONFIG)
+    : DEFAULT_STEP_SEED_CONFIG;
+  const {
+    seedMode,
+    outputView,
+    selectedRunFilename,
+    evaluateWhen,
+    seedJsonText,
+    hasManualEdit,
+  } = currentSeedConfig;
+
   const currentLiveState = stepName
-    ? (liveStateByStep[stepName] ?? EMPTY_LIVE_STATE)
-    : EMPTY_LIVE_STATE;
+    ? (effectiveLiveStateByStep[stepName] ?? EMPTY_STEP_LIVE_STATE)
+    : EMPTY_STEP_LIVE_STATE;
   const {
     isRunning,
     runError,
@@ -175,10 +208,19 @@ export default function StepTestDrawer({
     liveDurationMs,
   } = currentLiveState;
 
+  const runningStepNames = useMemo(
+    () =>
+      Object.entries(effectiveLiveStateByStep)
+        .filter(([, state]) => state.isRunning)
+        .map(([name]) => name),
+    [effectiveLiveStateByStep]
+  );
+  const hasAnyRunning = runningStepNames.length > 0;
+
   const runsQuery = useQuery({
     queryKey: ["step-test-runs", workflowName],
     queryFn: () => listRuns(workflowName, 20),
-    enabled: Boolean(workflowName) && !apiDown,
+    enabled: Boolean(workflowName) && !apiDown && !isCollapsed,
     staleTime: 15_000,
   });
 
@@ -187,10 +229,21 @@ export default function StepTestDrawer({
   // Default to the most recent run when available and in "from_run" mode.
   useEffect(() => {
     const firstRun = recentRuns[0];
-    if (seedMode === "from_run" && !selectedRunFilename && firstRun) {
-      setSelectedRunFilename(firstRun.filename);
+    if (
+      stepName &&
+      seedMode === "from_run" &&
+      !selectedRunFilename &&
+      firstRun
+    ) {
+      patchStepSeedConfig(stepName, { selectedRunFilename: firstRun.filename });
     }
-  }, [recentRuns, seedMode, selectedRunFilename]);
+  }, [
+    stepName,
+    recentRuns,
+    seedMode,
+    selectedRunFilename,
+    patchStepSeedConfig,
+  ]);
 
   const selectedRunSummary = useMemo(
     () => recentRuns.find((r) => r.filename === selectedRunFilename) ?? null,
@@ -200,7 +253,7 @@ export default function StepTestDrawer({
   const runDetailQuery = useQuery({
     queryKey: ["step-test-run-detail", selectedRunFilename],
     queryFn: () => getRunDetail(selectedRunFilename),
-    enabled: Boolean(selectedRunFilename) && !apiDown,
+    enabled: Boolean(selectedRunFilename) && !apiDown && !isCollapsed,
     staleTime: 60_000,
   });
 
@@ -219,15 +272,10 @@ export default function StepTestDrawer({
     });
   }, [stepName, seedMode, runDetailQuery.data, pinnedOutputs, referencedSteps]);
 
-  // Reset manual edit flag when switching selected step or source run.
-  useEffect(() => {
-    setHasManualEdit(false);
-  }, [stepName, selectedRunFilename, seedMode]);
-
   // Keep textarea synchronized with hydrated seed when not manually edited.
   // Skip overwriting with `{}` while a baseline run query is in an error state.
   useEffect(() => {
-    if (hasManualEdit) return;
+    if (!stepName || hasManualEdit) return;
     if (
       seedMode === "from_run" &&
       (runsQuery.isError || runDetailQuery.isError)
@@ -238,24 +286,20 @@ export default function StepTestDrawer({
       Object.keys(autoSeedPayload.workflow_inputs).length > 0
         ? autoSeedPayload
         : autoSeedPayload.steps;
-    setSeedJsonText(JSON.stringify(displayObj, null, 2));
+    const nextText = JSON.stringify(displayObj, null, 2);
+    if (nextText !== seedJsonText) {
+      patchStepSeedConfig(stepName, { seedJsonText: nextText });
+    }
   }, [
+    stepName,
     autoSeedPayload,
     hasManualEdit,
     seedMode,
+    seedJsonText,
     runsQuery.isError,
     runDetailQuery.isError,
+    patchStepSeedConfig,
   ]);
-
-  // Cleanup all active SSE streams on unmount
-  useEffect(() => {
-    const controllers = abortControllersRef.current;
-    return () => {
-      for (const controller of Object.values(controllers)) {
-        controller.abort();
-      }
-    };
-  }, []);
 
   const parsedSeed = useMemo(() => parseSeedJson(seedJsonText), [seedJsonText]);
 
@@ -291,233 +335,27 @@ export default function StepTestDrawer({
 
   const handleStopStep = () => {
     if (!stepName) return;
-    const controller = abortControllersRef.current[stepName];
-    if (!controller) return;
-    controller.abort();
-    delete abortControllersRef.current[stepName];
-    updateStepLiveState(stepName, (prev) => ({
-      ...prev,
-      isRunning: false,
-      liveStatus: prev.liveStatus === "running" ? null : prev.liveStatus,
-      streamLog: [
-        ...prev.streamLog,
-        {
-          id: `cancelled-${Date.now()}-${prev.streamLog.length}`,
-          label: `Cancelled ${stepName} by user`,
-          tone: "warning",
-        },
-      ],
-    }));
+    stopStep(stepName);
   };
 
   const handleRunStep = async () => {
     const targetStep = stepName;
     if (!targetStep || !parsedSeed.ok || isRunning) return;
 
-    abortControllersRef.current[targetStep]?.abort();
-    const controller = new AbortController();
-    abortControllersRef.current[targetStep] = controller;
-
-    const startedAt = performance.now();
-
-    const initialLogs: StreamLogItem[] = [];
-    if (seedMode === "from_run" && selectedRunSummary) {
-      initialLogs.push({
-        id: "hydrate-run",
-        label: `Hydrated from run ${selectedRunSummary.run_id ?? selectedRunSummary.filename}`,
-        tone: "success",
-        elapsedSec: 0.01,
-      });
-    }
-    if (upstreamPinnedNames.length > 0) {
-      initialLogs.push({
-        id: "hydrate-pins",
-        label: `Applied pinned outputs (${upstreamPinnedNames.join(", ")})`,
-        tone: "success",
-        elapsedSec: 0.02,
-      });
-    }
-
-    updateStepLiveState(targetStep, () => ({
-      isRunning: true,
-      runError: null,
-      streamLog: initialLogs,
-      liveStatus: "running",
-      liveModel: null,
-      liveDurationMs: null,
-    }));
-
-    try {
-      const response = await replayWorkflowStep(workflowName, targetStep, {
-        document: mode === "visual" ? draftDocument : null,
-        yaml_text: mode === "yaml" ? draftSource : null,
-        source_run_id:
-          seedMode === "from_run" && selectedRunSummary
-            ? (selectedRunSummary.run_id ?? selectedRunSummary.filename)
-            : null,
-        workflow_inputs: parsedSeed.payload.workflow_inputs,
-        pinned_steps: pinnedOutputs,
-        step_output_overrides: parsedSeed.payload.steps,
-        evaluate_when: evaluateWhen,
-      });
-
-      if (controller.signal.aborted) return;
-
-      const handleEvent = (ev: StepReplayStreamEvent) => {
-        if (controller.signal.aborted) return;
-        const elapsedSec = Math.max(0, (performance.now() - startedAt) / 1000);
-        if (ev.type === "keepalive") return;
-
-        if (ev.type === "step_start") {
-          const inputKeys = ev.input ? Object.keys(ev.input) : [];
-          updateStepLiveState(targetStep, (prev) => ({
-            ...prev,
-            liveStatus: "running",
-            streamLog: [
-              ...prev.streamLog,
-              {
-                id: `start-${prev.streamLog.length}`,
-                label:
-                  inputKeys.length > 0
-                    ? `Started ${targetStep} (${inputKeys.join(", ")})`
-                    : `Started ${targetStep}`,
-                tone: "info",
-                elapsedSec,
-              },
-            ],
-          }));
-          return;
-        }
-
-        if (ev.type === "step_end") {
-          const status = (ev.status ?? "success") as StepStatus;
-          const entries: StreamLogItem[] = [];
-          if (status === "skipped") {
-            entries.push({
-              id: `skip-${Date.now()}`,
-              label: `Skipped ${targetStep} (when condition evaluated to false)`,
-              tone: "warning",
-              elapsedSec,
-            });
-          } else if (status === "failed") {
-            entries.push({
-              id: `fail-${Date.now()}`,
-              label: ev.error ? `Failed: ${ev.error}` : `${targetStep} failed`,
-              tone: "error",
-              elapsedSec,
-            });
-          } else {
-            const label = ev.model_used
-              ? `Invoked ${ev.model_used} (${formatSeconds(ev.duration_ms)})`
-              : `Completed ${targetStep} (${formatSeconds(ev.duration_ms)})`;
-            entries.push({
-              id: `end-${Date.now()}`,
-              label,
-              tone: "success",
-              elapsedSec,
-            });
-          }
-
-          if (ev.contract_diagnostics && ev.contract_diagnostics.length > 0) {
-            entries.push({
-              id: `contract-fail-${Date.now()}`,
-              label: `Output contract failed (${ev.contract_diagnostics.length} issue${ev.contract_diagnostics.length === 1 ? "" : "s"})`,
-              tone: "error",
-              elapsedSec,
-            });
-          } else if (status === "success") {
-            entries.push({
-              id: `contract-ok-${Date.now()}`,
-              label: "Output contract passed",
-              tone: "success",
-              elapsedSec,
-            });
-          }
-
-          updateStepLiveState(targetStep, (prev) => ({
-            ...prev,
-            liveStatus: status,
-            liveModel: ev.model_used ?? prev.liveModel,
-            liveDurationMs:
-              typeof ev.duration_ms === "number"
-                ? ev.duration_ms
-                : prev.liveDurationMs,
-            streamLog: [...prev.streamLog, ...entries],
-          }));
-          return;
-        }
-
-        if (ev.type === "workflow_end") {
-          const finalResult: StepTestResult = ev.step_result ?? {
-            step_name: targetStep,
-            status: (ev.status ?? "success") as StepStatus,
-            outputs: (ev.outputs ?? {}) as Record<string, unknown>,
-            resolved_inputs: {},
-            contract_diagnostics: [],
-            duration_ms:
-              typeof ev.elapsed_seconds === "number"
-                ? ev.elapsed_seconds * 1000
-                : performance.now() - startedAt,
-            error: ev.errors?.[0] ?? null,
-          };
-          updateStepLiveState(targetStep, (prev) => ({
-            ...prev,
-            liveStatus: finalResult.status,
-            liveModel: finalResult.model_used ?? prev.liveModel,
-            liveDurationMs: finalResult.duration_ms,
-          }));
-          onRecordResult(targetStep, finalResult);
-          return;
-        }
-
-        if (ev.type === "error") {
-          const message = ev.error ?? "Step replay failed";
-          updateStepLiveState(targetStep, (prev) => ({
-            ...prev,
-            liveStatus: "failed",
-            runError: message,
-            streamLog: [
-              ...prev.streamLog,
-              {
-                id: `err-${prev.streamLog.length}`,
-                label: ev.error ?? "Step replay error",
-                tone: "error",
-                elapsedSec,
-              },
-            ],
-          }));
-        }
-      };
-
-      await streamRunEvents(response.run_id, handleEvent, controller.signal);
-    } catch (err) {
-      if (!controller.signal.aborted && (err as Error).name !== "AbortError") {
-        const message =
-          err instanceof Error ? err.message : "Failed to replay step";
-        updateStepLiveState(targetStep, (prev) => ({
-          ...prev,
-          runError: message,
-          liveStatus: "failed",
-          streamLog: [
-            ...prev.streamLog,
-            {
-              id: `catch-${prev.streamLog.length}`,
-              label: message,
-              tone: "error",
-              elapsedSec: (performance.now() - startedAt) / 1000,
-            },
-          ],
-        }));
-      }
-    } finally {
-      if (abortControllersRef.current[targetStep] === controller) {
-        delete abortControllersRef.current[targetStep];
-        updateStepLiveState(targetStep, (prev) => ({
-          ...prev,
-          isRunning: false,
-        }));
-      }
-    }
+    await runStep({
+      workflowName,
+      targetStep,
+      mode,
+      draftDocument,
+      draftSource,
+      seedMode,
+      selectedRunSummary,
+      workflowInputs: parsedSeed.payload.workflow_inputs,
+      stepOutputOverrides: parsedSeed.payload.steps,
+      pinnedOutputs,
+      upstreamPinnedNames,
+      evaluateWhen,
+    });
   };
 
   const handlePinCurrentOutput = () => {
@@ -550,7 +388,7 @@ export default function StepTestDrawer({
           {!inSheet && (
             <button
               type="button"
-              onClick={() => setIsCollapsed((c) => !c)}
+              onClick={handleToggleCollapse}
               aria-expanded={!isCollapsed}
               aria-label={
                 isCollapsed
@@ -598,6 +436,18 @@ export default function StepTestDrawer({
                 </span>
               </>
             )
+          )}
+          {hasAnyRunning && (
+            <span
+              data-testid="step-test-running-badge"
+              role="status"
+              className="inline-flex items-center gap-1.5 rounded-md bg-el-info-soft px-2 py-0.5 font-mono text-[11px] font-medium text-el-info"
+            >
+              <Loader2 aria-hidden="true" className="size-3 animate-spin" />
+              {runningStepNames.length === 1
+                ? `Running ${runningStepNames[0]}…`
+                : `Running ${runningStepNames.length} steps…`}
+            </span>
           )}
           {pinnedNames.length > 0 && (
             <span className="inline-flex items-center gap-1 rounded-md bg-el-info-soft px-2 py-0.5 font-mono text-[11px] font-medium text-el-info">
@@ -683,7 +533,14 @@ export default function StepTestDrawer({
               >
                 <button
                   type="button"
-                  onClick={() => setSeedMode("from_run")}
+                  onClick={() => {
+                    if (stepName && seedMode !== "from_run") {
+                      patchStepSeedConfig(stepName, {
+                        seedMode: "from_run",
+                        hasManualEdit: false,
+                      });
+                    }
+                  }}
                   aria-pressed={seedMode === "from_run"}
                   className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${
                     seedMode === "from_run"
@@ -695,7 +552,13 @@ export default function StepTestDrawer({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSeedMode("manual_json")}
+                  onClick={() => {
+                    if (stepName && seedMode !== "manual_json") {
+                      patchStepSeedConfig(stepName, {
+                        seedMode: "manual_json",
+                      });
+                    }
+                  }}
                   aria-pressed={seedMode === "manual_json"}
                   className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${
                     seedMode === "manual_json"
@@ -720,7 +583,14 @@ export default function StepTestDrawer({
                 <select
                   aria-label="Select baseline run"
                   value={selectedRunFilename}
-                  onChange={(e) => setSelectedRunFilename(e.target.value)}
+                  onChange={(e) => {
+                    if (stepName) {
+                      patchStepSeedConfig(stepName, {
+                        selectedRunFilename: e.target.value,
+                        hasManualEdit: false,
+                      });
+                    }
+                  }}
                   disabled={runsQuery.isLoading || recentRuns.length === 0}
                   className="w-full rounded-md border border-el-control-border bg-el-canvas px-2.5 py-1.5 font-mono text-xs text-el-ink focus-ring"
                 >
@@ -774,7 +644,13 @@ export default function StepTestDrawer({
               <input
                 type="checkbox"
                 checked={evaluateWhen}
-                onChange={(e) => setEvaluateWhen(e.target.checked)}
+                onChange={(e) => {
+                  if (stepName) {
+                    patchStepSeedConfig(stepName, {
+                      evaluateWhen: e.target.checked,
+                    });
+                  }
+                }}
                 className="size-3.5 rounded border-el-divider accent-el-info"
               />
               <span>
@@ -810,8 +686,12 @@ export default function StepTestDrawer({
               aria-label="Seed JSON payload"
               value={seedJsonText}
               onChange={(e) => {
-                setSeedJsonText(e.target.value);
-                setHasManualEdit(true);
+                if (stepName) {
+                  patchStepSeedConfig(stepName, {
+                    seedJsonText: e.target.value,
+                    hasManualEdit: true,
+                  });
+                }
               }}
               spellCheck={false}
               rows={8}
@@ -966,7 +846,11 @@ export default function StepTestDrawer({
                 >
                   <button
                     type="button"
-                    onClick={() => setOutputView("diff")}
+                    onClick={() => {
+                      if (stepName) {
+                        patchStepSeedConfig(stepName, { outputView: "diff" });
+                      }
+                    }}
                     aria-pressed={outputView === "diff"}
                     className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${
                       outputView === "diff"
@@ -978,7 +862,13 @@ export default function StepTestDrawer({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setOutputView("raw_json")}
+                    onClick={() => {
+                      if (stepName) {
+                        patchStepSeedConfig(stepName, {
+                          outputView: "raw_json",
+                        });
+                      }
+                    }}
                     aria-pressed={outputView === "raw_json"}
                     className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${
                       outputView === "raw_json"

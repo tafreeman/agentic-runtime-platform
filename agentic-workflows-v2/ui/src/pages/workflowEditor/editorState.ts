@@ -4,12 +4,59 @@ import {
   type RawDocument,
 } from "../../components/editor/documentModel";
 import type {
+  StepStatus,
   StepTestResult,
   WorkflowEditorDocument,
   WorkflowEditorValidationIssue,
 } from "../../api/types";
 
 export type EditorMode = "visual" | "yaml";
+
+export type SeedMode = "from_run" | "manual_json";
+export type OutputViewMode = "diff" | "raw_json";
+
+export interface StepTestStreamLogItem {
+  id: string;
+  label: string;
+  tone: "info" | "success" | "warning" | "error";
+  elapsedSec?: number;
+}
+
+export interface StepLiveState {
+  isRunning: boolean;
+  runError: string | null;
+  streamLog: StepTestStreamLogItem[];
+  liveStatus: StepStatus | null;
+  liveModel: string | null;
+  liveDurationMs: number | null;
+}
+
+export interface StepSeedConfig {
+  seedMode: SeedMode;
+  outputView: OutputViewMode;
+  selectedRunFilename: string;
+  evaluateWhen: boolean;
+  seedJsonText: string;
+  hasManualEdit: boolean;
+}
+
+export const EMPTY_STEP_LIVE_STATE: StepLiveState = {
+  isRunning: false,
+  runError: null,
+  streamLog: [],
+  liveStatus: null,
+  liveModel: null,
+  liveDurationMs: null,
+};
+
+export const DEFAULT_STEP_SEED_CONFIG: StepSeedConfig = {
+  seedMode: "from_run",
+  outputView: "diff",
+  selectedRunFilename: "",
+  evaluateWhen: true,
+  seedJsonText: "{}",
+  hasManualEdit: false,
+};
 
 export type Selection =
   | { kind: "node"; id: string }
@@ -30,6 +77,10 @@ export interface EditorState {
   pinnedOutputs: Record<string, Record<string, unknown>>;
   /** Session-scoped latest step test results keyed by step name. */
   lastStepTestResults: Record<string, StepTestResult>;
+  /** Session-scoped per-step seed configuration keyed by step name. */
+  stepSeedConfigs: Record<string, StepSeedConfig>;
+  /** Session-scoped per-step live replay stream state keyed by step name. */
+  liveStateByStep: Record<string, StepLiveState>;
 }
 
 export type EditorAction =
@@ -56,7 +107,19 @@ export type EditorAction =
   /** Clear all session-pinned step outputs. */
   | { type: "clearPinnedOutputs" }
   /** Record the latest test result for a step in editor session state. */
-  | { type: "recordStepTestResult"; stepName: string; result: StepTestResult };
+  | { type: "recordStepTestResult"; stepName: string; result: StepTestResult }
+  /** Patch a step's seed configuration in editor session state. */
+  | {
+      type: "patchStepSeedConfig";
+      stepName: string;
+      patch: Partial<StepSeedConfig>;
+    }
+  /** Update a step's live replay state in editor session state. */
+  | {
+      type: "updateStepLiveState";
+      stepName: string;
+      updater: (prev: StepLiveState) => StepLiveState;
+    };
 
 export const initialEditorState: EditorState = {
   mode: "visual",
@@ -70,6 +133,8 @@ export const initialEditorState: EditorState = {
   hasRemoteUpdate: false,
   pinnedOutputs: {},
   lastStepTestResults: {},
+  stepSeedConfigs: {},
+  liveStateByStep: {},
 };
 
 export function isEditorDirty(state: EditorState): boolean {
@@ -194,5 +259,30 @@ export function editorReducer(
           [action.stepName]: action.result,
         },
       };
+    case "patchStepSeedConfig": {
+      const current =
+        state.stepSeedConfigs[action.stepName] ?? DEFAULT_STEP_SEED_CONFIG;
+      return {
+        ...state,
+        stepSeedConfigs: {
+          ...state.stepSeedConfigs,
+          [action.stepName]: {
+            ...current,
+            ...action.patch,
+          },
+        },
+      };
+    }
+    case "updateStepLiveState": {
+      const current =
+        state.liveStateByStep[action.stepName] ?? EMPTY_STEP_LIVE_STATE;
+      return {
+        ...state,
+        liveStateByStep: {
+          ...state.liveStateByStep,
+          [action.stepName]: action.updater(current),
+        },
+      };
+    }
   }
 }

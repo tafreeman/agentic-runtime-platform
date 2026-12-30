@@ -1,9 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import WorkflowEditorPage from "../pages/WorkflowEditorPage";
-import type { WorkflowEditorDocument } from "../api/types";
+import type {
+  RunDetail,
+  RunSummary,
+  StepReplayStreamEvent,
+  WorkflowEditorDocument,
+} from "../api/types";
 import { expectLabelInName } from "./a11yLabelInName";
 
 const mockUseWorkflowEditor = vi.fn();
@@ -12,6 +17,10 @@ const mockSaveWorkflowEditorDocument = vi.fn();
 const mockValidateWorkflowEditor = vi.fn();
 const mockValidateWorkflowEditorDocument = vi.fn();
 const mockHealthCheck = vi.fn();
+const mockListRuns = vi.fn();
+const mockGetRunDetail = vi.fn();
+const mockReplayWorkflowStep = vi.fn();
+const mockStreamRunEvents = vi.fn();
 
 vi.mock("../hooks/useWorkflows", () => ({
   useWorkflowEditor: (...args: unknown[]) => mockUseWorkflowEditor(...args),
@@ -60,10 +69,10 @@ vi.mock("../api/client", () => ({
     ],
     no_llm_mode: true,
   }),
-  listRuns: vi.fn().mockResolvedValue([]),
-  getRunDetail: vi.fn(),
-  replayWorkflowStep: vi.fn(),
-  streamRunEvents: vi.fn(),
+  listRuns: (...args: unknown[]) => mockListRuns(...args),
+  getRunDetail: (...args: unknown[]) => mockGetRunDetail(...args),
+  replayWorkflowStep: (...args: unknown[]) => mockReplayWorkflowStep(...args),
+  streamRunEvents: (...args: unknown[]) => mockStreamRunEvents(...args),
 }));
 
 vi.mock("../components/dag/WorkflowDAG", () => ({
@@ -185,6 +194,8 @@ function makeEditorData(): WorkflowEditorDocument {
 describe("WorkflowEditorPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockListRuns.mockResolvedValue([]);
+    mockGetRunDetail.mockResolvedValue(undefined);
     mockHealthCheck.mockResolvedValue({
       status: "ok",
       version: "0.1.0",
@@ -664,31 +675,240 @@ describe("WorkflowEditorPage", () => {
     expectLabelInName(container);
   });
 
-  it("opens StepTestDrawer in a slide-over Sheet, switches steps from the header, and restores focus on close", async () => {
+  it("toggles StepTestDrawer as a non-modal docked panel without a blocking dialog overlay", () => {
     renderPage();
 
+    // Docked panel is mounted on load in collapsed state with no modal dialog.
+    const drawer = screen.getByTestId("step-test-drawer");
+    expect(drawer).toBeInTheDocument();
+    expect(drawer.className).toContain("col-span-full");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("step-test-drawer-body")).not.toBeInTheDocument();
+
     const testStepButton = screen.getByRole("button", { name: /test step/i });
+    expect(testStepButton).toHaveAttribute("aria-pressed", "false");
+
+    // Expand via header Test step button.
     fireEvent.click(testStepButton);
+    expect(testStepButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("step-test-drawer-body")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toBeInTheDocument();
-    expect(screen.getByTestId("step-test-drawer")).toBeInTheDocument();
-
-    // Switch step directly from the sheet header selector
+    // Switch step directly from the docked header selector.
     const stepSelector = screen.getByLabelText("Select step to test");
     expect(stepSelector).toHaveValue("ingest");
     fireEvent.change(stepSelector, { target: { value: "review" } });
     expect(stepSelector).toHaveValue("review");
 
-    // Close the sheet and verify focus returns to the Test step button
+    // Collapse via the docked header chevron button while staying mounted.
     fireEvent.click(
-      screen.getByRole("button", { name: /close step test drawer/i })
+      screen.getByRole("button", { name: /collapse step test drawer/i })
     );
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("step-test-drawer")).toBeInTheDocument();
+    expect(screen.queryByTestId("step-test-drawer-body")).not.toBeInTheDocument();
+    expect(testStepButton).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("preserves active SSE stream, manual seed edits, and controls across collapse/reopen while allowing live inspector edits", async () => {
+    const sampleRuns: RunSummary[] = [
+      {
+        filename: "20261229_review_run1.json",
+        run_id: "review-run1",
+        workflow_name: "review",
+        status: "success",
+        success_rate: 1,
+        total_duration_ms: 900,
+        step_count: 2,
+        failed_step_count: 0,
+        start_time: new Date(Date.now() - 60_000).toISOString(),
+        end_time: new Date(Date.now() - 59_000).toISOString(),
+      },
+    ];
+    const sampleDetail: RunDetail = {
+      run_id: "review-run1",
+      workflow_name: "review",
+      status: "success",
+      success_rate: 1,
+      total_duration_ms: 900,
+      step_count: 2,
+      failed_step_count: 0,
+      start_time: new Date(Date.now() - 60_000).toISOString(),
+      end_time: new Date(Date.now() - 59_000).toISOString(),
+      steps: [
+        {
+          step_name: "ingest",
+          status: "success",
+          input: {},
+          output: { report: "baseline report" },
+        },
+      ],
+    };
+    mockListRuns.mockResolvedValue(sampleRuns);
+    mockGetRunDetail.mockResolvedValue(sampleDetail);
+
+    let emitEvent: ((ev: StepReplayStreamEvent) => void) | null = null;
+    let capturedSignal: AbortSignal | undefined;
+    mockReplayWorkflowStep.mockResolvedValue({
+      run_id: "steptest-review-ingest-1",
+      status: "pending",
     });
+    mockStreamRunEvents.mockImplementation(
+      async (
+        _runId: string,
+        onEvent: (ev: StepReplayStreamEvent) => void,
+        signal?: AbortSignal
+      ) => {
+        emitEvent = onEvent;
+        capturedSignal = signal;
+        await new Promise<void>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            const err = new Error("Aborted");
+            err.name = "AbortError";
+            reject(err);
+          });
+        });
+      }
+    );
+
+    renderPage();
+
+    // Expand the docked panel.
+    const testStepButton = screen.getByRole("button", { name: /test step/i });
+    fireEvent.click(testStepButton);
+
     await waitFor(() => {
-      expect(document.activeElement).toBe(testStepButton);
+      expect(screen.getByLabelText("Select baseline run")).toHaveValue(
+        "20261229_review_run1.json"
+      );
     });
+
+    // Customize seed mode, evaluate_when, and manual seed JSON.
+    const evaluateWhenCheckbox = screen.getByRole("checkbox", {
+      name: /evaluate when condition/i,
+    });
+    fireEvent.click(evaluateWhenCheckbox);
+    expect(evaluateWhenCheckbox).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: "Manual JSON" }));
+    const customSeed = '{\n  "ingest": {\n    "report": "custom"\n  }\n}';
+    fireEvent.change(screen.getByLabelText("Seed JSON payload"), {
+      target: { value: customSeed },
+    });
+
+    // Start streaming replay.
+    fireEvent.click(screen.getByRole("button", { name: /run step/i }));
+    await waitFor(() => {
+      expect(emitEvent).not.toBeNull();
+    });
+
+    act(() => {
+      emitEvent!({ type: "step_start", step: "ingest", input: { report: "custom" } });
+    });
+
+    expect(screen.getByText(/Started ingest/i)).toBeInTheDocument();
+    expect(screen.getByTestId("header-step-test-running-badge")).toHaveTextContent(
+      /Running/i
+    );
+    expect(screen.getByTestId("step-test-running-badge")).toHaveTextContent(
+      /Running ingest/i
+    );
+
+    // Edit inspector fields directly while the replay is streaming (no blocking overlay).
+    fireEvent.change(screen.getByLabelText("Temperature"), {
+      target: { value: "0.5" },
+    });
+    expect(screen.getByLabelText("Temperature")).toHaveValue(0.5);
+
+    // Collapse the docked panel: stream stays active and running badges stay visible.
+    fireEvent.click(testStepButton);
+    expect(screen.queryByTestId("step-test-drawer-body")).not.toBeInTheDocument();
+    expect(capturedSignal?.aborted).toBe(false);
+    expect(screen.getByTestId("header-step-test-running-badge")).toBeInTheDocument();
+    expect(screen.getByTestId("step-test-running-badge")).toHaveTextContent(
+      /Running ingest/i
+    );
+
+    // Reopen the docked panel: stream log and manual seed config are intact.
+    fireEvent.click(testStepButton);
+    expect(screen.getByText(/Started ingest/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Manual JSON" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(
+      screen.getByRole("checkbox", { name: /evaluate when condition/i })
+    ).not.toBeChecked();
+    expect(
+      (screen.getByLabelText("Seed JSON payload") as HTMLTextAreaElement).value
+    ).toBe(customSeed);
+
+    // Clicking Stop aborts only the active step replay and logs cancellation.
+    fireEvent.click(screen.getByRole("button", { name: /^stop$/i }));
+    expect(capturedSignal?.aborted).toBe(true);
+    await waitFor(() => {
+      expect(screen.getByText(/Cancelled ingest by user/i)).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId("header-step-test-running-badge")
+    ).not.toBeInTheDocument();
+  });
+
+  it("guards leaving the editor page with UnsavedChangesDialog while a step replay is running", async () => {
+    let capturedSignal: AbortSignal | undefined;
+    mockReplayWorkflowStep.mockResolvedValue({
+      run_id: "steptest-review-ingest-leave",
+      status: "pending",
+    });
+    mockStreamRunEvents.mockImplementation(
+      async (
+        _runId: string,
+        _onEvent: (ev: StepReplayStreamEvent) => void,
+        signal?: AbortSignal
+      ) => {
+        capturedSignal = signal;
+        await new Promise<void>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            const err = new Error("Aborted");
+            err.name = "AbortError";
+            reject(err);
+          });
+        });
+      }
+    );
+
+    renderPage();
+
+    // Open docked panel and start a replay without dirtying the workflow document.
+    fireEvent.click(screen.getByRole("button", { name: /test step/i }));
+    fireEvent.click(screen.getByRole("button", { name: /run step/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("step-test-running-badge")).toBeInTheDocument();
+    });
+
+    // Browser beforeunload is active while a replay is running.
+    const unloadEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unloadEvent);
+    expect(unloadEvent.defaultPrevented).toBe(true);
+
+    // Clicking Back opens confirmation dialog; staying keeps the stream alive.
+    fireEvent.click(screen.getByRole("link", { name: "Back to workflow detail" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByText("Cancel running step test?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stay on page" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+    expect(capturedSignal?.aborted).toBe(false);
+    expect(screen.queryByText("Workflow detail route")).not.toBeInTheDocument();
+
+    // Confirming navigation aborts the active stream and navigates away.
+    fireEvent.click(screen.getByRole("link", { name: "Back to workflow detail" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel replay and leave" })
+    );
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(await screen.findByText("Workflow detail route")).toBeInTheDocument();
   });
 });
