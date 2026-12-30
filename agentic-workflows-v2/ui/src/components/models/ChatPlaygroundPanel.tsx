@@ -12,13 +12,12 @@ import type {
 import { Button } from "../ui/button";
 import { ScrollableRegion } from "../ui/scrollable-region";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
-import { describeApiError } from "../../lib/apiErrors";
+import { describeApiError, formatApiError } from "../../lib/apiErrors";
 import {
   loadVerifications,
   recordVerification,
   type ModelVerification,
 } from "../../lib/modelVerification";
-import { apiErrorText } from "../common/apiErrorText";
 import InlineError from "../states/InlineError";
 import { isSafeMediaUrl } from "../../lib/mediaUrl";
 
@@ -503,7 +502,7 @@ export default function ChatPlaygroundPanel({
         const unreachable = describeApiError(err).unreachable;
         failStream(
           request.model,
-          apiErrorText(err),
+          formatApiError(err),
           null,
           receivedOutput ? undefined : recoveryPayload,
           !unreachable,

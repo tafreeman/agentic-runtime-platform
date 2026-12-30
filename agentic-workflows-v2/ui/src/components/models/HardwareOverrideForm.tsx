@@ -12,8 +12,8 @@ import type {
 } from "../../api/hardware";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { invalidateModelContext } from "../../hooks/useModelProbeQuery";
+import { formatApiError } from "../../lib/apiErrors";
 import { Button } from "../ui/button";
-import { apiErrorText } from "../common/apiErrorText";
 import { toastFailure } from "../common/toastError";
 import InlineError from "../states/InlineError";
 
@@ -295,7 +295,7 @@ function HardwareOverrideFields({
 
       {mutationError && (
         <div role="alert" className="mt-3 text-xs text-el-danger">
-          failed to update hardware override: {apiErrorText(mutationError)}
+          failed to update hardware override: {formatApiError(mutationError)}
         </div>
       )}
 

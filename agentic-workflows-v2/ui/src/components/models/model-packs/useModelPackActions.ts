@@ -21,7 +21,7 @@ import type {
   ModelPackUpdateRequest,
   ModelPackValidationResponse,
 } from "../../../api/types";
-import { apiErrorText } from "../../common/apiErrorText";
+import { formatApiError } from "../../../lib/apiErrors";
 import { draftToUpdate, type PackDraft } from "../pack-builder/packDraft";
 import { downloadJson, refKey, toastFailure, type EditorState } from "./packUtils";
 
@@ -129,7 +129,7 @@ export function useModelPackActions({
       toast.success(`Saved immutable version ${pack.version}`);
       await selectAfterRefresh(pack);
     },
-    onError: (error) => onFormError(apiErrorText(error)),
+    onError: (error) => onFormError(formatApiError(error)),
   });
 
   const saveNewVersion = () => {
