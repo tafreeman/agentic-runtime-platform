@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import AppErrorBoundary from "../components/states/AppErrorBoundary";
-import EmptyState, { EmptyStateWithHome } from "../components/states/EmptyState";
+import EmptyState from "../components/states/EmptyState";
 import ErrorBanner from "../components/states/ErrorBanner";
 import NoData from "../components/states/NoData";
 import NotFoundPage from "../components/states/NotFoundPage";
@@ -26,17 +26,6 @@ describe("EmptyState", () => {
       </MemoryRouter>
     );
     expect(screen.getByRole("button", { name: "Create one" })).toBeInTheDocument();
-  });
-
-  it("EmptyStateWithHome renders dashboard link", () => {
-    render(
-      <MemoryRouter>
-        <EmptyStateWithHome entity="datasets" />
-      </MemoryRouter>
-    );
-    expect(screen.getByText("no datasets yet")).toBeInTheDocument();
-    const link = screen.getByRole("link");
-    expect(link).toHaveAttribute("href", "/");
   });
 });
 

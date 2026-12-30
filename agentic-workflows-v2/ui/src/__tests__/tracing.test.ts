@@ -7,7 +7,6 @@
  * - initTracing() is idempotent (second call is a no-op)
  * - getTraceId() parses traceparent correctly
  * - parseTraceparentId() validates W3C format
- * - captureTraceparentFromResponse() caches the last seen traceparent
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -17,7 +16,6 @@ import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
 
 import {
   parseTraceparentId,
-  captureTraceparentFromResponse,
   getTraceId,
   _resetTracingState,
   initTracing,
@@ -82,54 +80,11 @@ describe("parseTraceparentId", () => {
 });
 
 // ---------------------------------------------------------------------------
-// captureTraceparentFromResponse + getTraceId
-// ---------------------------------------------------------------------------
-
-describe("captureTraceparentFromResponse", () => {
-  it("updates the cached trace ID from a response header", () => {
-    const tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
-    const headers = new Headers({ traceparent: tp });
-    const response = { headers } as Response;
-
-    captureTraceparentFromResponse(response);
-
-    expect(getTraceId()).toBe("4bf92f3577b34da6a3ce929d0e0e4736");
-  });
-
-  it("does nothing when traceparent header is absent", () => {
-    const headers = new Headers();
-    const response = { headers } as Response;
-
-    captureTraceparentFromResponse(response);
-
-    expect(getTraceId()).toBeNull();
-  });
-
-  it("overwrites previous trace ID with a newer one", () => {
-    const tp1 = "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-00f067aa0ba902b7-01";
-    const tp2 = "00-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-00f067aa0ba902b7-01";
-
-    captureTraceparentFromResponse({ headers: new Headers({ traceparent: tp1 }) } as Response);
-    expect(getTraceId()).toBe("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-
-    captureTraceparentFromResponse({ headers: new Headers({ traceparent: tp2 }) } as Response);
-    expect(getTraceId()).toBe("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
-  });
-});
-
-// ---------------------------------------------------------------------------
 // getTraceId
 // ---------------------------------------------------------------------------
 
 describe("getTraceId", () => {
   it("returns null before any response is captured", () => {
-    expect(getTraceId()).toBeNull();
-  });
-
-  it("returns null after reset", () => {
-    const tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
-    captureTraceparentFromResponse({ headers: new Headers({ traceparent: tp }) } as Response);
-    _resetTracingState();
     expect(getTraceId()).toBeNull();
   });
 });

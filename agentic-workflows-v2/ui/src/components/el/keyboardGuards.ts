@@ -26,25 +26,6 @@ const SHIFTED_SYMBOL_TO_KEY: Readonly<Record<string, string>> = {
   "?": "/",
 };
 
-/** Elements that handle Enter (or a click) themselves. */
-const CONTROL_SELECTOR = [
-  "a",
-  "button",
-  "input",
-  "select",
-  "textarea",
-  "summary",
-  '[role="button"]',
-  '[role="link"]',
-  '[role="tab"]',
-  '[role="switch"]',
-  '[role="checkbox"]',
-  '[role="menuitem"]',
-  '[role="option"]',
-  '[contenteditable=""]',
-  '[contenteditable="true"]',
-].join(",");
-
 /** Surfaces that own the keyboard while open; the page behind must stay quiet. */
 const OVERLAY_SELECTOR = [
   '[role="dialog"]',
@@ -78,12 +59,6 @@ export function isTypingTarget(el: Element | null): boolean {
     attr === "true" ||
     attr === "plaintext-only"
   );
-}
-
-/** True when the element (or an ancestor) is a control that acts on Enter or click. */
-export function isControlTarget(el: Element | null): boolean {
-  if (!el || isPageLevel(el)) return false;
-  return el.closest(CONTROL_SELECTOR) !== null;
 }
 
 /** True when the element sits inside an open dialog, menu or listbox. */
