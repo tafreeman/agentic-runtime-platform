@@ -356,12 +356,13 @@ export interface ListRunsParams {
   q?: string;
   since?: string;
   until?: string;
+  includeTotal?: boolean;
 }
 
 export interface ListRunsPage {
   items: RunSummary[];
   nextCursor: string | null;
-  totalMatched: number;
+  totalMatched: number | null;
 }
 
 export type RunExportFormat = "json" | "csv";
@@ -382,6 +383,7 @@ function buildRunFilterParams(params: ListRunsParams): URLSearchParams {
   if (params.q && params.q.trim()) search.set("q", params.q.trim());
   if (params.since) search.set("since", params.since);
   if (params.until) search.set("until", params.until);
+  if (params.includeTotal === false) search.set("include_total", "false");
   return search;
 }
 
@@ -417,17 +419,22 @@ export async function listRunsPage(
   const parsedTotal = totalHeader !== null && totalHeader !== undefined
     ? Number.parseInt(totalHeader, 10)
     : Number.NaN;
+  const totalMatched = Number.isFinite(parsedTotal)
+    ? parsedTotal
+    : params.includeTotal === false
+      ? null
+      : items.length;
   return {
     items,
     nextCursor,
-    totalMatched: Number.isFinite(parsedTotal) ? parsedTotal : items.length,
+    totalMatched,
   };
 }
 
 /** Export filtered run summaries as a downloadable JSON or CSV blob. */
 export async function exportRuns(
   format: RunExportFormat,
-  params: Omit<ListRunsParams, "limit" | "cursor"> = {},
+  params: Omit<ListRunsParams, "limit" | "cursor" | "includeTotal"> = {},
 ): Promise<ExportDownloadResult> {
   const search = buildRunFilterParams(params);
   search.set("format", format);

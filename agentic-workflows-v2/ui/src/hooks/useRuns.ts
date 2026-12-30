@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   listRuns,
@@ -33,21 +33,43 @@ export function useRuns(workflow?: string, options?: UseRunsOptions) {
   const since = options?.since || undefined;
   const until = options?.until || undefined;
   const hasDateFilter = Boolean(since || until);
+  const filterKey = JSON.stringify([workflow, limit, status, q, since, until]);
+  const lastKnownTotalRef = useRef<{ key: string; total: number | undefined }>({
+    key: "",
+    total: undefined,
+  });
 
   const query = useInfiniteQuery<ListRunsPage>({
     queryKey: ["runs", workflow, limit, status, q, since, until],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
       if (typeof listRunsPage === "function") {
-        return listRunsPage({
+        const isCursorFetch = typeof pageParam === "string";
+        const hasKnownTotal =
+          lastKnownTotalRef.current.key === filterKey &&
+          lastKnownTotalRef.current.total !== undefined;
+        const includeTotal = !isCursorFetch && !hasKnownTotal;
+        const page = await listRunsPage({
           workflow,
           limit,
-          cursor: typeof pageParam === "string" ? pageParam : undefined,
+          cursor: isCursorFetch ? pageParam : undefined,
           status,
           q,
           since,
           until,
+          ...(includeTotal ? {} : { includeTotal: false }),
         });
+        if (typeof page.totalMatched === "number") {
+          lastKnownTotalRef.current = { key: filterKey, total: page.totalMatched };
+          return page;
+        }
+        if (
+          lastKnownTotalRef.current.key === filterKey &&
+          lastKnownTotalRef.current.total !== undefined
+        ) {
+          return { ...page, totalMatched: lastKnownTotalRef.current.total };
+        }
+        return page;
       }
       const items = await listRuns(workflow, limit);
       return { items, nextCursor: null, totalMatched: items.length };
@@ -79,7 +101,20 @@ export function useRuns(workflow?: string, options?: UseRunsOptions) {
 
   const pages = query.data?.pages;
   const lastPage = pages?.at(-1);
-  const totalMatched = lastPage?.totalMatched;
+  const pageTotal = pages?.reduceRight<number | undefined>(
+    (found, page) =>
+      found !== undefined
+        ? found
+        : typeof page.totalMatched === "number"
+          ? page.totalMatched
+          : undefined,
+    undefined,
+  );
+  const totalMatched =
+    pageTotal ??
+    (lastKnownTotalRef.current.key === filterKey
+      ? lastKnownTotalRef.current.total
+      : undefined);
   const pageCount = pages?.length ?? 0;
   const livePaused = live && (hasDateFilter || pageCount > 1);
 

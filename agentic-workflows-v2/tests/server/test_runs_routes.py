@@ -629,3 +629,66 @@ def test_runs_summary_supports_scoped_filters_and_status_facets(monkeypatch, tmp
     # Invalid since/until timestamps return 422.
     bad_resp = client.get("/api/runs/summary", params={"since": "bad-ts"})
     assert bad_resp.status_code == 422
+
+
+def test_list_runs_include_total_false_omits_total_header_and_bounds_parses(
+    monkeypatch, tmp_path
+):
+    """GET /api/runs?include_total=false omits X-Total-Matched and stops at limit+1."""
+    from agentic_v2.workflows import run_logger as rl_mod
+
+    rl_mod.clear_metadata_cache()
+    tenant_dir = tmp_path / "default"
+    tenant_dir.mkdir(parents=True, exist_ok=True)
+
+    for idx in range(25):
+        ts = f"20260520T00{idx:02d}00Z"
+        _write_run_file(
+            tenant_dir,
+            f"{ts}_code_review_run-{idx:02d}_completed.json",
+            f"run-{idx:02d}",
+        )
+
+    monkeypatch.setattr(runs_routes, "run_logger", RunLogger(runs_dir=tmp_path))
+    client = TestClient(make_configured_app())
+
+    loads_calls = 0
+    real_loads = json.loads
+
+    def _counting_loads(*args, **kwargs):
+        nonlocal loads_calls
+        loads_calls += 1
+        return real_loads(*args, **kwargs)
+
+    monkeypatch.setattr(rl_mod.json, "loads", _counting_loads)
+
+    r1 = client.get("/api/runs", params={"limit": 5, "include_total": "false"})
+    assert loads_calls == 6
+    assert r1.status_code == 200
+    assert "X-Total-Matched" not in r1.headers
+    cursor1 = r1.headers.get("X-Next-Cursor")
+    assert cursor1
+    assert [item["run_id"] for item in r1.json()] == [
+        f"run-{idx:02d}" for idx in range(24, 19, -1)
+    ]
+
+    # Cold cursor fetch also stops at limit + 1 and omits X-Total-Matched.
+    rl_mod.clear_metadata_cache()
+    loads_calls = 0
+    r2 = client.get(
+        "/api/runs",
+        params={"limit": 5, "cursor": cursor1, "include_total": "false"},
+    )
+    assert loads_calls == 6
+    assert r2.status_code == 200
+    assert "X-Total-Matched" not in r2.headers
+    assert r2.headers.get("X-Next-Cursor")
+    assert [item["run_id"] for item in r2.json()] == [
+        f"run-{idx:02d}" for idx in range(19, 14, -1)
+    ]
+
+    # Default GET /api/runs preserves exact X-Total-Matched.
+    r_default = client.get("/api/runs", params={"limit": 5})
+    assert r_default.status_code == 200
+    assert r_default.headers["X-Total-Matched"] == "25"
+    assert r_default.headers.get("X-Next-Cursor")

@@ -38,11 +38,11 @@ _JSON_SUFFIX = ".json"
 
 @dataclass(frozen=True, slots=True)
 class RunSummaryPage:
-    """Paginated slice of run summaries with cursor and total matched count."""
+    """Paginated slice of run summaries with cursor and optional total count."""
 
     items: list[dict[str, Any]]
     next_cursor: str | None
-    total_matched: int
+    total_matched: int | None
 
 
 def _encode_run_cursor(filename: str) -> str:
@@ -902,6 +902,7 @@ class RunLogger:
         since: datetime | str | None = None,
         until: datetime | str | None = None,
         return_page: Literal[False] = False,
+        include_total: bool = True,
     ) -> list[dict[str, Any]]: ...
 
     @overload
@@ -916,6 +917,7 @@ class RunLogger:
         since: datetime | str | None = None,
         until: datetime | str | None = None,
         return_page: Literal[True],
+        include_total: bool = True,
     ) -> RunSummaryPage: ...
 
     def list_run_summaries(
@@ -929,6 +931,7 @@ class RunLogger:
         since: datetime | str | None = None,
         until: datetime | str | None = None,
         return_page: bool = False,
+        include_total: bool = True,
     ) -> list[dict[str, Any]] | RunSummaryPage:
         """List recent valid run summaries backed by the process-wide metadata cache.
 
@@ -936,7 +939,8 @@ class RunLogger:
         by ``workflow_name``, ``status`` (normalizing ``"canceled"`` to
         ``"cancelled"``), substring ``query``, and UTC ``since``/``until`` bounds.
         When ``return_page=True``, returns a :class:`RunSummaryPage` containing
-        ``items``, ``next_cursor``, and ``total_matched``.
+        ``items``, ``next_cursor``, and ``total_matched`` (which is ``None`` when
+        ``include_total=False``).
         """
         cursor_filename = _decode_run_cursor(cursor) if cursor is not None else None
         since_utc = _coerce_utc_datetime(since, field="since")
@@ -952,7 +956,11 @@ class RunLogger:
 
         if limit <= 0:
             if return_page:
-                return RunSummaryPage(items=[], next_cursor=None, total_matched=0)
+                return RunSummaryPage(
+                    items=[],
+                    next_cursor=None,
+                    total_matched=0 if include_total else None,
+                )
             return []
 
         safe_name = _sanitize_filename_segment(workflow_name) if workflow_name else None
@@ -960,10 +968,23 @@ class RunLogger:
 
         candidates: list[tuple[Path, str, str, os.DirEntry[str]]] = []
         seen_keys: set[str] = set()
+        cached_by_dir: dict[str, dict[str, _RunFileMetadata]] = {}
         for directory in self._search_dirs():
             dir_key, entries = self._scan_dir_json_entries(
                 directory, safe_workflow_name=safe_name
             )
+            if dir_key not in cached_by_dir:
+                with _METADATA_CACHE_LOCK:
+                    dir_paths = _DIR_FILES_INDEX.get(dir_key)
+                    cached_by_dir[dir_key] = (
+                        {
+                            p: _METADATA_CACHE[p]
+                            for p in dir_paths
+                            if p in _METADATA_CACHE
+                        }
+                        if dir_paths
+                        else {}
+                    )
             for path, path_key, entry in entries:
                 if path_key in seen_keys:
                     continue
@@ -975,54 +996,87 @@ class RunLogger:
         results: list[dict[str, Any]] = []
         total_matched = 0
         has_more = False
-        has_filters = any(
-            v is not None
-            for v in (cursor_filename, status_filter, query_lower, since_utc, until_utc)
-        )
+        need_total = return_page and include_total
+        pending_updates: list[tuple[str, str, _RunFileMetadata]] = []
+        pending_evictions: list[tuple[str, str]] = []
 
-        for path, dir_key, path_key, entry in candidates:
-            # Fast path for legacy callers that only want the top `limit` items
-            # without pagination metadata or filters.
-            if not return_page and not has_filters and len(results) >= limit:
-                break
-            try:
-                st = entry.stat()
-            except OSError:
-                continue
-            meta = self._get_or_load_metadata(
-                path,
-                dir_key=dir_key,
-                path_key=path_key,
-                stat_result=st,
-            )
-            if meta is None or not meta.is_valid_run or meta.is_ephemeral:
-                continue
-            if needs_name_confirm and meta.workflow_name != workflow_name:
-                continue
-            if status_filter is not None and not _matches_run_status(
-                meta.status, status_filter
-            ):
-                continue
-            if query_lower is not None and not _matches_run_query(meta, query_lower):
-                continue
-            if since_utc is not None:
-                if meta.start_time_utc is None or meta.start_time_utc < since_utc:
-                    continue
-            if until_utc is not None:
-                if meta.start_time_utc is None or meta.start_time_utc > until_utc:
+        try:
+            for path, dir_key, path_key, entry in candidates:
+                # When exact total_matched is not needed, candidates at or above
+                # the cursor filename can be skipped before stat/parse because
+                # candidates are sorted descending by (path.name, str(path)).
+                if (
+                    not need_total
+                    and cursor_filename is not None
+                    and path.name >= cursor_filename
+                ):
                     continue
 
-            total_matched += 1
+                try:
+                    st = entry.stat()
+                except FileNotFoundError:
+                    pending_evictions.append((dir_key, path_key))
+                    continue
+                except OSError:
+                    continue
 
-            if cursor_filename is not None and meta.filename >= cursor_filename:
-                continue
+                cached_for_dir = cached_by_dir[dir_key]
+                cached = cached_for_dir.get(path_key)
+                if (
+                    cached is not None
+                    and cached.mtime_ns == st.st_mtime_ns
+                    and cached.file_size == st.st_size
+                ):
+                    meta: _RunFileMetadata | None = cached
+                else:
+                    parsed = self._parse_file_metadata(path, path.name, st)
+                    if parsed is None:
+                        pending_evictions.append((dir_key, path_key))
+                        continue
+                    meta = parsed
+                    pending_updates.append((dir_key, path_key, meta))
+                    cached_for_dir[path_key] = meta
 
-            if len(results) < limit:
-                results.append(meta.to_summary_dict())
-            else:
-                has_more = True
-                if not return_page:
-                    break
+                if meta is None or not meta.is_valid_run or meta.is_ephemeral:
+                    continue
+                if needs_name_confirm and meta.workflow_name != workflow_name:
+                    continue
+                if status_filter is not None and not _matches_run_status(
+                    meta.status, status_filter
+                ):
+                    continue
+                if query_lower is not None and not _matches_run_query(
+                    meta, query_lower
+                ):
+                    continue
+                if since_utc is not None:
+                    if meta.start_time_utc is None or meta.start_time_utc < since_utc:
+                        continue
+                if until_utc is not None:
+                    if meta.start_time_utc is None or meta.start_time_utc > until_utc:
+                        continue
+
+                if need_total:
+                    total_matched += 1
+
+                if cursor_filename is not None and meta.filename >= cursor_filename:
+                    continue
+
+                if len(results) < limit:
+                    results.append(meta.to_summary_dict())
+                    if not return_page and len(results) >= limit:
+                        break
+                else:
+                    has_more = True
+                    if not need_total:
+                        break
+        finally:
+            if pending_updates or pending_evictions:
+                with _METADATA_CACHE_LOCK:
+                    for u_dir_key, u_path_key, u_meta in pending_updates:
+                        _cache_put_locked(u_dir_key, u_path_key, u_meta)
+                    for e_dir_key, e_path_key in pending_evictions:
+                        _cache_evict_locked(e_dir_key, e_path_key)
 
         if return_page:
             next_cursor = (
@@ -1033,7 +1087,7 @@ class RunLogger:
             return RunSummaryPage(
                 items=results,
                 next_cursor=next_cursor,
-                total_matched=total_matched,
+                total_matched=total_matched if include_total else None,
             )
         return results
 

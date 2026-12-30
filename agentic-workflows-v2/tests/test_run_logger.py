@@ -1117,3 +1117,153 @@ class TestRunLoggerMetadataCache:
             rl.summary(since="not-a-timestamp")
         with pytest.raises(ValueError, match="Invalid until"):
             rl.summary(until="not-a-timestamp")
+
+    def test_list_run_summaries_include_total_false_bounds_parses_and_preserves_cursor(
+        self, tmp_path, monkeypatch
+    ):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+
+        # Write 25 valid runs plus 1 corrupt and 1 ephemeral file at the head
+        # (newest filenames) to verify the loop skips them and still finds
+        # limit + 1 valid matches.
+        for idx in range(25):
+            ts = f"20260501T00{idx:02d}00Z"
+            payload = {
+                "run_id": f"run-{idx:02d}",
+                "workflow_name": "code_review",
+                "status": "success",
+                "start_time": f"2026-05-01T00:{idx:02d}:00+00:00",
+                "steps": [],
+            }
+            (tmp_path / f"{ts}_code_review_run-{idx:02d}_success.json").write_text(
+                json.dumps(payload), encoding="utf-8"
+            )
+
+        (tmp_path / "20260501T235959Z_code_review_corrupt_failed.json").write_text(
+            "{not valid json", encoding="utf-8"
+        )
+        (tmp_path / "20260501T235958Z_code_review_ephemeral_success.json").write_text(
+            json.dumps(
+                {
+                    "run_id": "ephemeral-head",
+                    "workflow_name": "code_review",
+                    "status": "success",
+                    "extra": {"ephemeral": True},
+                    "steps": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        loads_calls = 0
+        real_loads = json.loads
+
+        def _counting_loads(*args, **kwargs):
+            nonlocal loads_calls
+            loads_calls += 1
+            return real_loads(*args, **kwargs)
+
+        monkeypatch.setattr(rl_mod.json, "loads", _counting_loads)
+
+        page1 = rl.list_run_summaries(limit=5, return_page=True, include_total=False)
+        assert page1.total_matched is None
+        assert len(page1.items) == 5
+        assert page1.next_cursor is not None
+        assert [item["run_id"] for item in page1.items] == [
+            f"run-{idx:02d}" for idx in range(24, 19, -1)
+        ]
+        # 2 head skipped files (corrupt + ephemeral) + 5 items + 1 lookahead = 8.
+        assert loads_calls == 8
+
+        # Clear cache and fetch page 2 using cursor: pre-cursor files must be
+        # skipped before stat/parse, so only limit + 1 = 6 files are parsed.
+        rl_mod.clear_metadata_cache()
+        loads_calls = 0
+        page2 = rl.list_run_summaries(
+            limit=5,
+            cursor=page1.next_cursor,
+            return_page=True,
+            include_total=False,
+        )
+        assert page2.total_matched is None
+        assert len(page2.items) == 5
+        assert page2.next_cursor is not None
+        assert [item["run_id"] for item in page2.items] == [
+            f"run-{idx:02d}" for idx in range(19, 14, -1)
+        ]
+        assert loads_calls == 6
+
+        # Walk remaining pages to ensure exact pagination with no skipped items.
+        collected = [item["run_id"] for item in page1.items] + [
+            item["run_id"] for item in page2.items
+        ]
+        cursor = page2.next_cursor
+        while cursor is not None:
+            nxt = rl.list_run_summaries(
+                limit=5, cursor=cursor, return_page=True, include_total=False
+            )
+            assert nxt.total_matched is None
+            collected.extend(item["run_id"] for item in nxt.items)
+            cursor = nxt.next_cursor
+
+        assert collected == [f"run-{idx:02d}" for idx in range(24, -1, -1)]
+
+        # limit <= 0 with include_total=False returns total_matched=None.
+        empty_page = rl.list_run_summaries(
+            limit=0, return_page=True, include_total=False
+        )
+        assert empty_page.items == []
+        assert empty_page.next_cursor is None
+        assert empty_page.total_matched is None
+
+    def test_list_run_summaries_batches_metadata_cache_lock_per_directory(
+        self, tmp_path, monkeypatch
+    ):
+        import threading
+
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+        for idx in range(20):
+            ts = f"20260501T00{idx:02d}00Z"
+            payload = {
+                "run_id": f"lock-{idx:02d}",
+                "workflow_name": "code_review",
+                "status": "success",
+                "steps": [],
+            }
+            (tmp_path / f"{ts}_code_review_lock-{idx:02d}_success.json").write_text(
+                json.dumps(payload), encoding="utf-8"
+            )
+
+        acquisitions = 0
+        real_lock = threading.RLock()
+
+        class _CountingLock:
+            def __enter__(self):
+                nonlocal acquisitions
+                acquisitions += 1
+                real_lock.acquire()
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                real_lock.release()
+                return False
+
+        monkeypatch.setattr(rl_mod, "_METADATA_CACHE_LOCK", _CountingLock())
+
+        cold_page = rl.list_run_summaries(limit=20, return_page=True)
+        assert cold_page.total_matched == 20
+        assert len(cold_page.items) == 20
+        # 1 lock in _scan_dir_json_entries + 1 snapshot + 1 batched flush = 3.
+        assert acquisitions <= 4
+
+        acquisitions = 0
+        warm_page = rl.list_run_summaries(limit=20, return_page=True)
+        assert warm_page.total_matched == 20
+        # No updates on warm hit: 1 scan + 1 snapshot = 2.
+        assert acquisitions <= 3
