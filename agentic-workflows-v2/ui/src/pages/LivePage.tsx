@@ -508,7 +508,7 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
             <div
               className={`flex min-h-[200px] flex-1 flex-col ${CARD_CLASS} p-[14px_16px]`}
             >
-              <StepLogPanel events={events} />
+              <StepLogPanel events={events} selectedStep={selectedStep} />
             </div>
 
             {evaluation && (

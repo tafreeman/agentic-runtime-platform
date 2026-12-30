@@ -647,6 +647,33 @@ describe("RunsPage", () => {
       expect(screen.queryByText("Inspector for a.json")).not.toBeInTheDocument();
     });
 
+    it.each([
+      ["dialog", undefined],
+      ["alertdialog", undefined],
+      ["menu", "open"],
+    ] as const)(
+      "keeps the inspector open on Escape while a %s overlay is open, then closes on a second Escape once dismissed",
+      (role, dataState) => {
+        mockUseRuns.mockReturnValue({ data: twoRuns(), isLoading: false });
+        renderPage();
+
+        fireEvent.click(screen.getByRole("button", { name: "Inspect run a1" }));
+        expect(screen.getByText("Inspector for a.json")).toBeInTheDocument();
+
+        const overlay = document.createElement("div");
+        overlay.setAttribute("role", role);
+        if (dataState) overlay.setAttribute("data-state", dataState);
+        document.body.appendChild(overlay);
+
+        fireEvent.keyDown(window, { key: "Escape" });
+        expect(screen.getByText("Inspector for a.json")).toBeInTheDocument();
+
+        overlay.remove();
+        fireEvent.keyDown(window, { key: "Escape" });
+        expect(screen.queryByText("Inspector for a.json")).not.toBeInTheDocument();
+      },
+    );
+
     it("narrows the row/column layout once a run is selected", () => {
       mockUseRuns.mockReturnValue({ data: twoRuns(), isLoading: false });
       renderPage();
