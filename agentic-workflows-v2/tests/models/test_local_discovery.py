@@ -138,24 +138,29 @@ class TestDiscoverLmStudioV1:
             "reasoning",
         )
         assert by_id["lmstudio:qwen/qwen3-8b"].running is False
-        assert calls == [f"http://127.0.0.1:1234{_V1}"]
+        assert set(calls) == {
+            f"http://127.0.0.1:1234{_V1}",
+            f"http://127.0.0.1:1234{_NATIVE}",
+            f"http://127.0.0.1:1234{_OPENAI}",
+        }
 
     def test_v1_sends_optional_bearer_token(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("LMSTUDIO_HOST", "http://127.0.0.1:1234")
         monkeypatch.setenv("LM_API_TOKEN", "lm-test-token")
-        seen: dict[str, Any] = {}
+        seen: dict[str, dict[str, Any]] = {}
 
         def _capture(url: str, headers: Any = None, timeout: Any = None) -> _Resp:
-            seen.update(url=url, headers=headers or {})
+            seen[url] = headers or {}
             return _Resp({"models": []})
 
         monkeypatch.setattr(local_discovery.httpx, "get", _capture)
 
         assert discover_lmstudio_models() == []
-        assert seen["url"] == f"http://127.0.0.1:1234{_V1}"
-        assert seen["headers"]["Authorization"] == "Bearer lm-test-token"
+        v1_url = f"http://127.0.0.1:1234{_V1}"
+        assert v1_url in seen
+        assert seen[v1_url]["Authorization"] == "Bearer lm-test-token"
 
 
 class TestDiscoverLmStudioNative:
@@ -242,12 +247,12 @@ class TestDiscoverLmStudioFallback:
             },
         )
         result = discover_lmstudio_models()
-        # Current v1 and legacy v0 are tried before the OpenAI shim.
-        assert calls == [
+        # Current v1, legacy v0, and OpenAI shim are all probed concurrently.
+        assert set(calls) == {
             f"http://127.0.0.1:1234{_V1}",
             f"http://127.0.0.1:1234{_NATIVE}",
             f"http://127.0.0.1:1234{_OPENAI}",
-        ]
+        }
         assert [info.id for info in result] == ["lmstudio:gemma-3-12b"]
         # The shim lists only loaded models, so every record is running;
         # it carries no type field, so no capability badges.
@@ -349,10 +354,11 @@ class TestDiscoverLmStudioPorts:
             {f"http://127.0.0.1:4321{_NATIVE}": _Resp({"data": [{"id": "m"}]})},
         )
         assert [info.id for info in discover_lmstudio_models()] == ["lmstudio:m"]
-        assert calls[:2] == [
+        assert set(calls) == {
             f"http://127.0.0.1:4321{_V1}",
             f"http://127.0.0.1:4321{_NATIVE}",
-        ]
+            f"http://127.0.0.1:4321{_OPENAI}",
+        }
 
 
 class TestResolveLmStudioHost:
@@ -373,13 +379,12 @@ class TestResolveLmStudioHost:
             {f"http://127.0.0.1:1234{_NATIVE}": _Resp({"data": []})},
         )
         first = resolve_lmstudio_host()
+        probed_on_first = len(calls)
         second = resolve_lmstudio_host()
         assert first == second == "http://127.0.0.1:1234"
         # Second call hit the lru_cache — no additional network probe.
-        assert calls == [
-            f"http://127.0.0.1:1234{_V1}",
-            f"http://127.0.0.1:1234{_NATIVE}",
-        ]
+        assert len(calls) == probed_on_first
+        assert f"http://127.0.0.1:1234{_NATIVE}" in calls
 
     def test_returns_first_reachable_default_port(
         self, monkeypatch: pytest.MonkeyPatch
@@ -661,3 +666,110 @@ class TestMalformedModelList:
         _route(monkeypatch, routes)
 
         assert discover_lmstudio_models() == []
+
+
+class TestDiscoverLmStudioConcurrency:
+    def test_probes_all_candidate_ports_and_api_variants_concurrently(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """All 2 ports x 3 API paths execute in parallel with strict precedence.
+
+        A 6-party barrier fails immediately if discovery reverts to sequential
+        probing. Lower-priority candidates respond faster, verifying that port
+        1234 still beats 12340 and v1 still beats v0 and openai.
+        """
+        import threading
+        import time
+
+        barrier = threading.Barrier(6, timeout=2.0)
+        routes = {
+            f"http://127.0.0.1:1234{_V1}": _Resp(
+                {"models": [{"key": "winner-1234-v1", "type": "llm"}]}
+            ),
+            f"http://127.0.0.1:1234{_NATIVE}": _Resp(
+                {"data": [{"id": "slower-1234-v0", "type": "llm"}]}
+            ),
+            f"http://127.0.0.1:1234{_OPENAI}": _Resp(
+                {"data": [{"id": "fast-1234-openai"}]}
+            ),
+            f"http://127.0.0.1:12340{_V1}": _Resp(
+                {"models": [{"key": "fast-12340-v1", "type": "llm"}]}
+            ),
+            f"http://127.0.0.1:12340{_NATIVE}": _Resp(
+                {"data": [{"id": "fast-12340-v0", "type": "llm"}]}
+            ),
+            f"http://127.0.0.1:12340{_OPENAI}": _Resp(
+                {"data": [{"id": "fast-12340-openai"}]}
+            ),
+        }
+
+        def _fake_get(url: str, headers: Any = None, timeout: Any = None) -> _Resp:
+            barrier.wait()
+            if url == f"http://127.0.0.1:1234{_V1}":
+                time.sleep(0.04)
+            return routes[url]
+
+        monkeypatch.setattr(local_discovery.httpx, "get", _fake_get)
+
+        catalog = local_discovery.discover_lmstudio_catalog()
+        assert catalog.api == "v1"
+        assert catalog.supports_load is True
+        assert [m.id for m in catalog.models] == ["lmstudio:winner-1234-v1"]
+
+    def test_host_precedence_1234_beats_faster_12340(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Even when :12340 responds immediately on v1 and :1234 only has v0 slowly,
+        :1234 still wins."""
+        import time
+
+        routes = {
+            f"http://127.0.0.1:1234{_NATIVE}": _Resp(
+                {"data": [{"id": "primary-port", "type": "llm"}]}
+            ),
+            f"http://127.0.0.1:12340{_V1}": _Resp(
+                {"models": [{"key": "legacy-port", "type": "llm"}]}
+            ),
+        }
+
+        def _fake_get(url: str, headers: Any = None, timeout: Any = None) -> _Resp:
+            if url.startswith("http://127.0.0.1:1234/"):
+                time.sleep(0.03)
+            resp = routes.get(url)
+            if resp is None:
+                raise httpx.ConnectError("connection refused")
+            return resp
+
+        monkeypatch.setattr(local_discovery.httpx, "get", _fake_get)
+
+        catalog = local_discovery.discover_lmstudio_catalog()
+        assert catalog.api == "v0"
+        assert [m.id for m in catalog.models] == ["lmstudio:primary-port"]
+
+    def test_api_precedence_v0_beats_faster_openai(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """When v1 is absent, v0 beats openai even if openai responds faster."""
+        import time
+
+        monkeypatch.setenv("LMSTUDIO_HOST", "http://127.0.0.1:1234")
+        routes = {
+            f"http://127.0.0.1:1234{_NATIVE}": _Resp(
+                {"data": [{"id": "from-v0", "type": "llm"}]}
+            ),
+            f"http://127.0.0.1:1234{_OPENAI}": _Resp({"data": [{"id": "from-openai"}]}),
+        }
+
+        def _fake_get(url: str, headers: Any = None, timeout: Any = None) -> _Resp:
+            if url.endswith(_NATIVE):
+                time.sleep(0.03)
+            resp = routes.get(url)
+            if resp is None:
+                raise httpx.ConnectError("connection refused")
+            return resp
+
+        monkeypatch.setattr(local_discovery.httpx, "get", _fake_get)
+
+        catalog = local_discovery.discover_lmstudio_catalog()
+        assert catalog.api == "v0"
+        assert [m.id for m in catalog.models] == ["lmstudio:from-v0"]

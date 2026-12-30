@@ -25,6 +25,7 @@ import logging
 import os
 import time
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
@@ -299,22 +300,53 @@ def discover_ollama_models() -> list[OllamaModelInfo]:
                 seen.add(info.id)
                 discovered.append(info)
 
+    # Probe local /api/ps, local /api/tags, and (when keyed) hosted ollama.com
+    # /api/tags concurrently so worst-case latency is a single timeout (~5s)
+    # rather than the sum of all three requests. Merge stays local-first so
+    # deduplication order is deterministic.
+    api_key = os.environ.get(ENV_API_KEY)
+    max_workers = 3 if api_key else 2
+    running: set[str] = set()
+    local_tags: dict[str, Any] | None = None
+    cloud_tags: dict[str, Any] | None = None
+
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        running_future = executor.submit(_running_model_names, base_url)
+        local_tags_future = executor.submit(_get_json, f"{base_url}{_TAGS_PATH}")
+        cloud_tags_future = (
+            executor.submit(
+                _get_json,
+                f"{CLOUD_HOST}{_TAGS_PATH}",
+                {"Authorization": f"Bearer {api_key}"},
+            )
+            if api_key
+            else None
+        )
+
+        try:
+            running = running_future.result()
+        except Exception as exc:  # defensive — _running_model_names is best-effort
+            logger.debug("Ollama /api/ps probe failed: %s", exc, exc_info=True)
+        try:
+            local_tags = local_tags_future.result()
+        except Exception as exc:  # defensive — _get_json is best-effort
+            logger.debug("Ollama local /api/tags probe failed: %s", exc, exc_info=True)
+        if cloud_tags_future is not None:
+            try:
+                cloud_tags = cloud_tags_future.result()
+            except Exception as exc:  # defensive — _get_json is best-effort
+                logger.debug(
+                    "Ollama cloud /api/tags probe failed: %s", exc, exc_info=True
+                )
+
     # Local server — includes proxied cloud models (remote_host) when signed in.
-    running = _running_model_names(base_url)
-    local_tags = _get_json(f"{base_url}{_TAGS_PATH}")
     if local_tags:
         _add(_parse_tags(local_tags, running, served_locally=True))
 
     # Hosted cloud catalog — only with an API key; /api/ps is local-only so the
     # running set does not apply.
-    api_key = os.environ.get(ENV_API_KEY)
-    if api_key:
-        cloud_tags = _get_json(
-            f"{CLOUD_HOST}{_TAGS_PATH}",
-            headers={"Authorization": f"Bearer {api_key}"},
-        )
-        if cloud_tags:
-            _add(_parse_tags(cloud_tags, set(), force_cloud=True))
+    if cloud_tags:
+        _add(_parse_tags(cloud_tags, set(), force_cloud=True))
 
     return discovered
 
