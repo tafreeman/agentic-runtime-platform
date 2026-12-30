@@ -36,7 +36,7 @@ pytestmark = pytest.mark.usefixtures("auto_approve_tools")
 
 def _run(coro: Any) -> Any:
     """Run a coroutine in a fresh event loop (avoids nest-asyncio dependency)."""
-    return asyncio.get_event_loop().run_until_complete(coro)
+    return asyncio.run(coro)
 
 
 @pytest.fixture(autouse=True)
