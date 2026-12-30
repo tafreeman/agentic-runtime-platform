@@ -704,4 +704,47 @@ describe("WorkflowDetailPage", () => {
     // Still on the workflow detail page (not navigated away).
     expect(screen.getByTestId("run-button")).toBeInTheDocument();
   });
+
+  it("passes per-field errors to RunConfigForm for missing required inputs and clears them on edit", async () => {
+    mockUseWorkflowDAG.mockReturnValue({
+      data: {
+        name: "review_flow",
+        description: "Review workflow",
+        nodes: [{ id: "ingest", agent: "collector", description: "", depends_on: [], tier: null }],
+        edges: [],
+        inputs: [
+          { name: "prompt", type: "string", description: "", default: "", required: true, enum: null },
+          { name: "code_file", type: "string", description: "", default: "", required: true, enum: null },
+        ],
+      },
+      isLoading: false,
+    });
+    formSpy.values = { ...defaultFormValues(), inputValues: { prompt: "", code_file: "" } };
+
+    renderPage();
+
+    fireEvent.click(screen.getByTestId("run-button"));
+
+    await waitFor(() => {
+      expect(formSpy.lastProps?.fieldErrors).toEqual({
+        prompt: "Required input 'prompt' must not be empty.",
+        code_file: "Required input 'code_file' must not be empty.",
+      });
+    });
+
+    // Editing 'prompt' clears only 'prompt' while keeping 'code_file' invalid.
+    const onChange = formSpy.lastProps?.onChange as (values: unknown) => void;
+    act(() => {
+      onChange({
+        ...defaultFormValues(),
+        inputValues: { prompt: "Summarize PR", code_file: "" },
+      });
+    });
+
+    await waitFor(() => {
+      expect(formSpy.lastProps?.fieldErrors).toEqual({
+        code_file: "Required input 'code_file' must not be empty.",
+      });
+    });
+  });
 });

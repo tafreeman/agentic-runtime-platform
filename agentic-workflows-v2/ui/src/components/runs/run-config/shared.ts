@@ -15,7 +15,7 @@ export const CARD_CLASS = "rounded-lg border border-el-divider bg-el-surface";
  * radius-md, and the 2px --el-focus ring on keyboard focus (§10.2).
  */
 export const CONTROL_CLASS =
-  "focus-ring rounded-md border border-el-control-border bg-el-raised px-2 py-1.5 font-mono text-xs text-el-ink placeholder:text-el-muted disabled:opacity-60";
+  "focus-ring rounded-md border border-el-control-border bg-el-raised px-2 py-1.5 font-mono text-xs text-el-ink placeholder:text-el-muted aria-invalid:border-el-danger disabled:opacity-60";
 
 /** Small uppercase field label (the 11px `label` tier). */
 export const FIELD_LABEL_CLASS = "text-xs font-medium text-el-muted";

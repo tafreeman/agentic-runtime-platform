@@ -833,6 +833,14 @@ describe("RunDetailPanel characterization", () => {
 
     const lineageBtn = screen.getByTestId("fork-lineage-link");
     expect(lineageBtn).toHaveTextContent("Forked from review_flow-parent-1 at review_code");
+    expect(lineageBtn.className).toContain("min-h-6");
+    expect(lineageBtn.className).toContain("py-1");
+    expect(lineageBtn.className).not.toContain("py-0.5");
+
+    const copyBtn = screen.getByRole("button", { name: "review_flow-fork-2" });
+    expect(copyBtn.className).toContain("min-h-6");
+    expect(copyBtn.className).not.toContain("after:-bottom-3");
+
     fireEvent.click(lineageBtn);
     // Navigating to /runs/review_flow-parent-1 keeps the /runs/:filename route mounted.
     expect(lineageBtn).toBeInTheDocument();
@@ -994,17 +1002,23 @@ describe("RunDetailPanel characterization", () => {
       JSON.stringify({ draft: "original" }, null, 2)
     );
 
-    // Enter invalid JSON -> confirm disabled and alert shown.
+    // Enter invalid JSON -> confirm disabled and alert linked via aria-invalid/aria-describedby.
     fireEvent.change(overridesInput, { target: { value: "{bad json" } });
-    expect(screen.getByRole("alert")).toHaveTextContent(/Invalid JSON/i);
+    const overridesAlert = screen.getByRole("alert");
+    expect(overridesAlert).toHaveTextContent(/Invalid JSON in input overrides/i);
+    expect(overridesAlert.id).not.toBe("");
+    expect(overridesInput).toHaveAttribute("aria-invalid", "true");
+    expect(overridesInput).toHaveAttribute("aria-describedby", overridesAlert.id);
     expect(
       screen.getByRole("button", { name: "Fork & run 2 steps" })
     ).toBeDisabled();
 
-    // Fix JSON and select model override.
+    // Fix JSON and select model override -> clears aria-invalid and alert.
     fireEvent.change(overridesInput, {
       target: { value: '{"draft": "updated"}' },
     });
+    expect(overridesInput).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.change(screen.getByLabelText("Model override"), {
       target: { value: "openai:gpt-4o" },
     });

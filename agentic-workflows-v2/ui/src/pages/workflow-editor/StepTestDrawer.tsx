@@ -29,6 +29,7 @@ import type {
 } from "../../api/types";
 import type { RawDocument, RawStep } from "../../components/editor/documentModel";
 import { Button } from "../../components/ui/button";
+import { FieldError, useFieldError } from "../../components/el/FieldError";
 import InlineError from "../../components/states/InlineError";
 import { PANEL_CLASS } from "./styles";
 import {
@@ -258,6 +259,10 @@ export default function StepTestDrawer({
   }, []);
 
   const parsedSeed = useMemo(() => parseSeedJson(seedJsonText), [seedJsonText]);
+  const seedErrorMessage = !parsedSeed.ok
+    ? `Invalid JSON in Seed JSON payload: ${parsedSeed.error}`
+    : null;
+  const seedFieldError = useFieldError(seedErrorMessage);
 
   const missingKeys = useMemo(
     () =>
@@ -815,13 +820,14 @@ export default function StepTestDrawer({
               }}
               spellCheck={false}
               rows={8}
-              className="min-h-[140px] w-full flex-1 resize-y rounded-md border border-el-control-border bg-el-canvas p-2.5 font-mono text-xs leading-relaxed text-el-ink focus-ring"
+              {...seedFieldError.controlProps}
+              className="min-h-[140px] w-full flex-1 resize-y rounded-md border border-el-control-border bg-el-canvas p-2.5 font-mono text-xs leading-relaxed text-el-ink focus-ring aria-invalid:border-el-danger"
             />
-            {!parsedSeed.ok && (
-              <p role="alert" className="font-mono text-xs text-el-danger">
-                Invalid JSON: {parsedSeed.error}
-              </p>
-            )}
+            <FieldError
+              id={seedFieldError.errorId}
+              message={seedErrorMessage}
+              className="font-mono text-xs text-el-danger"
+            />
           </div>
 
           {/* Center Pane: Live stream */}

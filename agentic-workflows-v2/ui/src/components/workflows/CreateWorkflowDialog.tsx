@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Button } from "../ui/button";
+import { FieldError, useFieldError } from "../el/FieldError";
 import InlineError from "../states/InlineError";
 import { useCreateWorkflow, useWorkflowTemplates } from "../../hooks/useWorkflows";
 import { isWorkflowBuilderEnabled } from "../../config/featureFlags";
@@ -129,6 +130,9 @@ export default function CreateWorkflowDialog({
   const [workflowName, setWorkflowName] = useState(DEFAULT_WORKFLOW_NAME);
   const [description, setDescription] = useState("");
   const [submitError, setSubmitError] = useState<unknown>(null);
+  const submitErrorMessage =
+    submitError != null ? formatApiError(submitError) : null;
+  const nameFieldError = useFieldError(submitErrorMessage);
 
   const filteredTemplates = useMemo(() => {
     if (!templates) return [];
@@ -381,7 +385,8 @@ export default function CreateWorkflowDialog({
                     if (submitError) setSubmitError(null);
                   }}
                   placeholder="my_first_workflow"
-                  className="focus-ring w-full rounded-md border border-el-control-border bg-el-surface px-3 py-2 font-mono text-[13px] text-el-ink placeholder:text-el-muted"
+                  {...nameFieldError.controlProps}
+                  className="focus-ring w-full rounded-md border border-el-control-border bg-el-surface px-3 py-2 font-mono text-[13px] text-el-ink placeholder:text-el-muted aria-invalid:border-el-danger"
                 />
               </div>
 
@@ -403,15 +408,18 @@ export default function CreateWorkflowDialog({
                 />
               </div>
 
-              {submitError != null && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-md border border-el-danger-control-border bg-el-danger-soft px-3 py-2 text-xs text-el-danger"
-                >
-                  <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                  <span>{formatApiError(submitError)}</span>
-                </div>
-              )}
+              <FieldError
+                id={nameFieldError.errorId}
+                as="div"
+                className="flex items-start gap-2 rounded-md border border-el-danger-control-border bg-el-danger-soft px-3 py-2 text-xs text-el-danger"
+              >
+                {submitErrorMessage ? (
+                  <>
+                    <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    <span>{submitErrorMessage}</span>
+                  </>
+                ) : null}
+              </FieldError>
 
               <div className="flex flex-1 flex-col">
                 <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-el-muted">

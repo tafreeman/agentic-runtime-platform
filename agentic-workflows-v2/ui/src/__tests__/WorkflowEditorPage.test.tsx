@@ -691,4 +691,27 @@ describe("WorkflowEditorPage", () => {
       expect(document.activeElement).toBe(testStepButton);
     });
   });
+
+  it("links StepTestDrawer Seed JSON payload textarea to a FieldError alert on invalid JSON", async () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /test step/i }));
+    await screen.findByTestId("step-test-drawer");
+
+    const seedTextarea = screen.getByLabelText("Seed JSON payload");
+    expect(seedTextarea).not.toHaveAttribute("aria-invalid");
+
+    fireEvent.change(seedTextarea, { target: { value: "{not valid json" } });
+
+    expect(seedTextarea).toHaveAttribute("aria-invalid", "true");
+    const errorId = seedTextarea.getAttribute("aria-describedby");
+    expect(errorId).toBeTruthy();
+    const alert = document.getElementById(errorId!);
+    expect(alert).toHaveAttribute("role", "alert");
+    expect(alert).toHaveTextContent(/Invalid JSON in Seed JSON payload/i);
+
+    fireEvent.change(seedTextarea, { target: { value: "{}" } });
+    expect(seedTextarea).not.toHaveAttribute("aria-invalid");
+    expect(document.getElementById(errorId!)).toBeNull();
+  });
 });

@@ -380,8 +380,9 @@ describe("RunConfigForm", () => {
       <RunConfigForm inputs={inputs} workflowName="test" onChange={onChange} />
     );
 
+    const fileInput = screen.getByTestId("input-photo");
     const file = new File(["broken"], "broken.png", { type: "image/png" });
-    fireEvent.change(screen.getByTestId("input-photo"), {
+    fireEvent.change(fileInput, {
       target: { files: [file] },
     });
 
@@ -390,6 +391,10 @@ describe("RunConfigForm", () => {
         /failed to read broken.png/i
       )
     );
+    const alert = screen.getByRole("alert");
+    expect(alert.id).not.toBe("");
+    expect(fileInput).toHaveAttribute("aria-invalid", "true");
+    expect(fileInput).toHaveAttribute("aria-describedby", alert.id);
     readSpy.mockRestore();
   });
 
@@ -648,5 +653,39 @@ describe("RunConfigForm", () => {
     });
     expect(screen.getByText("Evaluation set").tagName).toBe("LABEL");
     expect(screen.getByLabelText("Evaluation set").tagName).toBe("SELECT");
+  });
+
+  it("links per-field validation errors via aria-invalid and aria-describedby", () => {
+    const inputs: WorkflowInputSchema[] = [
+      makeInput({ name: "prompt", type: "string", required: true }),
+      makeInput({ name: "mode", enum: ["fast", "deep"], required: true }),
+      makeInput({ name: "payload", type: "object", required: true }),
+      makeInput({ name: "attachment", type: "file", required: true }),
+    ];
+    const fieldErrors = {
+      prompt: "Required input 'prompt' must not be empty.",
+      mode: "Required input 'mode' must not be empty.",
+      payload: "Required input 'payload' must not be empty.",
+      attachment: "Required input 'attachment' must not be empty.",
+    };
+
+    renderForm(
+      <RunConfigForm
+        inputs={inputs}
+        workflowName="test"
+        fieldErrors={fieldErrors}
+        onChange={vi.fn()}
+      />
+    );
+
+    for (const name of Object.keys(fieldErrors) as Array<keyof typeof fieldErrors>) {
+      const control = screen.getByTestId(`input-${name}`);
+      expect(control).toHaveAttribute("aria-invalid", "true");
+      const errorId = control.getAttribute("aria-describedby");
+      expect(errorId).toBeTruthy();
+      const alert = document.getElementById(errorId!);
+      expect(alert).toHaveAttribute("role", "alert");
+      expect(alert).toHaveTextContent(fieldErrors[name]);
+    }
   });
 });

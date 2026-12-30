@@ -11,6 +11,7 @@ import {
 
 import InlineError from "../states/InlineError";
 import { Button } from "./Button";
+import { FieldError, useFieldError } from "./FieldError";
 
 const ABSENT = "—";
 const DEFAULT_LEDE =
@@ -73,6 +74,17 @@ function sourceBadgeLabel(source: ReRunSourceBadge["source"]): string {
   if (source === "live_checkpoint") return "Live checkpoint";
   if (source === "native_checkpoint") return "Saved checkpoint";
   return "Rehydrated from run log";
+}
+
+function formatInputOverridesError(
+  error: string | null | undefined
+): string | null {
+  if (!error) return null;
+  if (/input overrides/i.test(error)) return error;
+  if (/^invalid json\b/i.test(error)) {
+    return error.replace(/^invalid json\b/i, "Invalid JSON in input overrides");
+  }
+  return `Input overrides: ${error}`;
 }
 
 export interface ReRunSheetProps {
@@ -183,6 +195,14 @@ export function ReRunSheet({
   const selectedNotForkable = Boolean(
     selectedStepOption && !selectedStepOption.forkable
   );
+  const stepErrorMessage =
+    selectedNotForkable && selectedStepOption?.nonForkableReason
+      ? selectedStepOption.nonForkableReason
+      : null;
+  const formattedInputOverridesError =
+    formatInputOverridesError(inputOverridesError);
+  const stepFieldError = useFieldError(stepErrorMessage);
+  const overridesFieldError = useFieldError(formattedInputOverridesError);
   const nothingToDispatch = dispatches !== null && dispatches.length === 0;
   const confirmDisabled =
     loadingCheckpoints ||
@@ -310,7 +330,8 @@ export function ReRunSheet({
               aria-label="Start from step"
               value={fromStep}
               onChange={(event) => onFromStepChange(event.target.value)}
-              className="focus-ring h-9 w-full rounded-md border border-el-control-border bg-el-surface px-2.5 font-mono text-xs text-el-ink"
+              {...stepFieldError.controlProps}
+              className="focus-ring h-9 w-full rounded-md border border-el-control-border bg-el-surface px-2.5 font-mono text-xs text-el-ink aria-invalid:border-el-danger"
             >
               {stepOptions.map((opt) => (
                 <option
@@ -324,11 +345,10 @@ export function ReRunSheet({
                 </option>
               ))}
             </select>
-            {selectedNotForkable && selectedStepOption?.nonForkableReason ? (
-              <p role="alert" className="m-0 text-micro text-el-danger">
-                {selectedStepOption.nonForkableReason}
-              </p>
-            ) : null}
+            <FieldError
+              id={stepFieldError.errorId}
+              message={stepErrorMessage}
+            />
           </div>
         ) : null}
 
@@ -422,13 +442,13 @@ export function ReRunSheet({
               onChange={(event) => onInputOverridesTextChange(event.target.value)}
               placeholder='{"key": "value"}'
               spellCheck={false}
-              className="focus-ring w-full rounded-md border border-el-control-border bg-el-surface p-2.5 font-mono text-xs leading-5 text-el-ink placeholder:text-el-muted"
+              {...overridesFieldError.controlProps}
+              className="focus-ring w-full rounded-md border border-el-control-border bg-el-surface p-2.5 font-mono text-xs leading-5 text-el-ink placeholder:text-el-muted aria-invalid:border-el-danger"
             />
-            {inputOverridesError ? (
-              <p role="alert" className="m-0 text-micro text-el-danger">
-                {inputOverridesError}
-              </p>
-            ) : null}
+            <FieldError
+              id={overridesFieldError.errorId}
+              message={formattedInputOverridesError}
+            />
           </div>
         ) : null}
 
