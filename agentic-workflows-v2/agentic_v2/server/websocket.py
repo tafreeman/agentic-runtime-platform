@@ -83,6 +83,8 @@ router = APIRouter(tags=["streaming"])
 # import) since it must stay valid even when the settings import itself is
 # what failed.
 _FALLBACK_RETENTION_SECONDS: Final[int] = 3600
+_DEFAULT_SEND_TIMEOUT: Final[float] = 5.0
+_DEFAULT_CLIENT_QUEUE_SIZE: Final[int] = 256
 
 
 class ConnectionManager:
@@ -122,6 +124,8 @@ class ConnectionManager:
         max_buffer_size: int = 500,
         replay_store: ReplayStore | None = None,
         retention_seconds: float | None = None,
+        send_timeout: float = _DEFAULT_SEND_TIMEOUT,
+        client_queue_size: int = _DEFAULT_CLIENT_QUEUE_SIZE,
     ):
         """Initialize the connection manager.
 
@@ -142,12 +146,27 @@ class ConnectionManager:
                 is built at import time, before env vars are necessarily
                 configured. Pass an explicit value (e.g. a tiny one in
                 tests) to bypass settings entirely.
+            send_timeout: Maximum seconds to wait for a single WebSocket
+                ``send_json`` call before disconnecting the stalled client.
+            client_queue_size: Maximum number of outbound messages buffered
+                per WebSocket connection before the slow client is evicted.
         """
+        if send_timeout <= 0:
+            raise ValueError("send_timeout must be > 0")
+        if client_queue_size < 1:
+            raise ValueError("client_queue_size must be >= 1")
+
         # map run_id -> list of websockets
         self.connections: dict[str, list[WebSocket]] = {}
         # Replay buffer: run_id -> deque of events (O(1) eviction via maxlen)
         self.event_buffers: dict[str, deque[dict[str, Any]]] = {}
         self._max_buffer_size = max_buffer_size
+        self._send_timeout = send_timeout
+        self._client_queue_size = client_queue_size
+        # Per-connection bounded outbound queue, send lock, and writer task
+        self._send_queues: dict[WebSocket, asyncio.Queue[dict[str, Any]]] = {}
+        self._send_locks: dict[WebSocket, asyncio.Lock] = {}
+        self._writer_tasks: dict[WebSocket, asyncio.Task[None]] = {}
         # SSE listeners: run_id -> list of asyncio.Queue
         self._sse_listeners: dict[str, list[asyncio.Queue[dict[str, Any]]]] = {}
         # Durable replay store — defaults to in-memory; replaced by initialize_store()
@@ -205,6 +224,71 @@ class ConnectionManager:
             )
             return False
 
+    def get_send_lock(self, websocket: WebSocket) -> asyncio.Lock | None:
+        """Return the per-connection send lock for *websocket*, if registered."""
+        return self._send_locks.get(websocket)
+
+    def _ensure_connection_queue(
+        self, websocket: WebSocket, run_id: str
+    ) -> asyncio.Queue[dict[str, Any]]:
+        """Ensure *websocket* has a bounded send queue, lock, and writer task."""
+        queue = self._send_queues.get(websocket)
+        if queue is not None:
+            return queue
+
+        queue = asyncio.Queue(maxsize=self._client_queue_size)
+        lock = asyncio.Lock()
+        self._send_queues[websocket] = queue
+        self._send_locks[websocket] = lock
+        loop = asyncio.get_running_loop()
+        task = loop.create_task(self._writer_loop(websocket, run_id, queue, lock))
+        self._writer_tasks[websocket] = task
+        return queue
+
+    async def _writer_loop(
+        self,
+        websocket: WebSocket,
+        run_id: str,
+        queue: asyncio.Queue[dict[str, Any]],
+        lock: asyncio.Lock,
+    ) -> None:
+        """Drain *queue* and send JSON messages to *websocket* in FIFO order."""
+        try:
+            while True:
+                message = await queue.get()
+                try:
+                    async with lock:
+                        async with asyncio.timeout(self._send_timeout):
+                            await websocket.send_json(message)
+                except TimeoutError:
+                    logger.warning(
+                        "WebSocket send timed out after %.2fs for run %s; "
+                        "removing stalled socket",
+                        self._send_timeout,
+                        run_id,
+                    )
+                    self.disconnect(websocket, run_id)
+                    return
+                except (WebSocketDisconnect, ConnectionError, RuntimeError):
+                    logger.debug(
+                        "Failed to send to WebSocket client for run %s; "
+                        "removing dead socket",
+                        run_id,
+                    )
+                    self.disconnect(websocket, run_id)
+                    return
+                except Exception:
+                    logger.exception(
+                        "Unexpected send error for run %s; removing dead socket",
+                        run_id,
+                    )
+                    self.disconnect(websocket, run_id)
+                    return
+                finally:
+                    queue.task_done()
+        except asyncio.CancelledError:
+            raise
+
     async def connect(self, websocket: WebSocket, run_id: str) -> None:
         """Accept a WebSocket connection and associate it with a run.
 
@@ -216,9 +300,10 @@ class ConnectionManager:
         if run_id not in self.connections:
             self.connections[run_id] = []
         self.connections[run_id].append(websocket)
+        self._ensure_connection_queue(websocket, run_id)
 
     def disconnect(self, websocket: WebSocket, run_id: str) -> None:
-        """Remove a WebSocket from the run's connection list.
+        """Remove a WebSocket from the run's connection list and cancel its writer.
 
         Args:
             websocket: The disconnected WebSocket instance.
@@ -229,6 +314,17 @@ class ConnectionManager:
                 self.connections[run_id].remove(websocket)
             if not self.connections[run_id]:
                 del self.connections[run_id]
+
+        self._send_queues.pop(websocket, None)
+        self._send_locks.pop(websocket, None)
+        task = self._writer_tasks.pop(websocket, None)
+        if task is not None and not task.done():
+            try:
+                current = asyncio.current_task()
+            except RuntimeError:
+                current = None
+            if task is not current:
+                task.cancel()
 
     async def initialize_store(self) -> None:
         """Auto-select and connect the durable replay store from settings.
@@ -304,12 +400,28 @@ class ConnectionManager:
         if not events:
             events = list(self.event_buffers.get(run_id, []))
 
-        for event in events:
-            try:
-                await websocket.send_json(event)
-            except (ConnectionError, RuntimeError) as exc:
-                logger.debug("Replay interrupted for run %s: %s", run_id, exc)
-                break
+        lock = self._send_locks.get(websocket)
+        if lock is not None:
+            async with lock:
+                for event in events:
+                    try:
+                        async with asyncio.timeout(self._send_timeout):
+                            await websocket.send_json(event)
+                    except (
+                        TimeoutError,
+                        WebSocketDisconnect,
+                        ConnectionError,
+                        RuntimeError,
+                    ) as exc:
+                        logger.debug("Replay interrupted for run %s: %s", run_id, exc)
+                        break
+        else:
+            for event in events:
+                try:
+                    await websocket.send_json(event)
+                except (WebSocketDisconnect, ConnectionError, RuntimeError) as exc:
+                    logger.debug("Replay interrupted for run %s: %s", run_id, exc)
+                    break
 
     async def broadcast(self, run_id: str, message: dict[str, Any]) -> None:
         """Broadcast an event to all WebSocket clients and SSE listeners for a run.
@@ -351,35 +463,38 @@ class ConnectionManager:
                 exc_info=True,
             )
 
-        # Snapshot the connection list before iterating so that concurrent
-        # connect/disconnect calls cannot modify the list mid-loop (send_json
-        # awaits, yielding control to other coroutines that may mutate it).
-        dead: list[WebSocket] = []
-        for connection in list(self.connections.get(run_id, [])):
+        # Push to SSE listeners first so WebSocket backpressure never delays SSE.
+        for sse_queue in self._sse_listeners.get(run_id, []):
             try:
-                await connection.send_json(message)
-            except (WebSocketDisconnect, ConnectionError, RuntimeError):
-                logger.debug(
-                    "Failed to send to WebSocket client for run %s; removing dead socket",
-                    run_id,
-                )
-                dead.append(connection)
-            except Exception:
-                logger.exception(
-                    "Unexpected send error for run %s; removing dead socket", run_id
-                )
-                dead.append(connection)
-        for ws in dead:
-            self.disconnect(ws, run_id)
-
-        # Push to SSE listeners
-        for queue in self._sse_listeners.get(run_id, []):
-            try:
-                queue.put_nowait(message)
+                sse_queue.put_nowait(message)
             except asyncio.QueueFull:
                 logger.warning(
                     "SSE listener queue full for run %s, dropping event", run_id
                 )
+
+        # Enqueue into each WebSocket's bounded outbound queue without awaiting
+        # network I/O; per-connection writer tasks drain queues independently.
+        connections = list(self.connections.get(run_id, []))
+        full_sockets: list[WebSocket] = []
+        for connection in connections:
+            send_queue = self._ensure_connection_queue(connection, run_id)
+            try:
+                send_queue.put_nowait(message)
+            except asyncio.QueueFull:
+                logger.warning(
+                    "WebSocket send queue full for run %s (maxsize=%d); "
+                    "disconnecting slow client",
+                    run_id,
+                    self._client_queue_size,
+                )
+                full_sockets.append(connection)
+        for ws in full_sockets:
+            self.disconnect(ws, run_id)
+
+        if connections:
+            # Yield once so fast per-connection writer tasks flush immediately
+            # without blocking on slow sockets.
+            await asyncio.sleep(0)
 
         # Retention: a terminal event means no more events are coming for
         # this run, so schedule (not immediate — grace period for late
@@ -780,7 +895,13 @@ async def _send_trace_context(websocket: WebSocket, run_id: str) -> None:
             }
             if tracestate:
                 trace_ctx_msg["tracestate"] = tracestate
-            await websocket.send_json(trace_ctx_msg)
+            lock = manager.get_send_lock(websocket)
+            if lock is not None:
+                async with lock:
+                    async with asyncio.timeout(manager._send_timeout):
+                        await websocket.send_json(trace_ctx_msg)
+            else:
+                await websocket.send_json(trace_ctx_msg)
     except Exception:
         logger.debug(
             "WebSocket: failed to send trace_context for run %s", run_id, exc_info=True
