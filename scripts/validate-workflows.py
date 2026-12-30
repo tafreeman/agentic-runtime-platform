@@ -21,8 +21,7 @@ from typing import Any
 import yaml
 
 try:
-    import jsonschema
-    from jsonschema import Draft202012Validator, ValidationError
+    from jsonschema import Draft202012Validator
     from jsonschema.exceptions import SchemaError
 
     _JSONSCHEMA_AVAILABLE = True

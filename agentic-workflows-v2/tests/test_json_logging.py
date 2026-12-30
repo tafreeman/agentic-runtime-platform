@@ -192,7 +192,6 @@ def test_fallback_to_text_when_pythonjsonlogger_missing() -> None:
     buf = StringIO()
 
     # Temporarily hide the pythonjsonlogger package from the import system
-    original_modules = sys.modules.copy()
     # Remove the module from cache and block it
     for key in list(sys.modules.keys()):
         if "pythonjsonlogger" in key:

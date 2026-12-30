@@ -290,7 +290,7 @@ async def test_6a_tracked_provider_shares_one_cost_tracker(
     backend = _FakeBackend([_answer("ok")])
     tracker = CostTracker()
 
-    response_dict, model_used, tokens = await complete_turn_via_ek(
+    response_dict, _model_used, tokens = await complete_turn_via_ek(
         router=router,
         backend=backend,
         tier=_TIER,
@@ -396,7 +396,7 @@ async def test_6a_attempt_callback_reports_physical_fallback_attempts(
     attempts: list[ProviderAttempt] = []
     events: list[Any] = []
 
-    response_dict, model_used, tokens = await complete_turn_via_ek(
+    response_dict, _model_used, tokens = await complete_turn_via_ek(
         router=router,
         backend=backend,
         tier=_TIER,

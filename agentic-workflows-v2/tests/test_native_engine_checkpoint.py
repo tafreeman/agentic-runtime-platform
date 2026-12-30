@@ -308,7 +308,7 @@ class TestNativeEngineCheckpoint:
         engine = NativeEngine(checkpoint_db_path=db_path)
         engine._dag_executor = DAGExecutor(step_executor=mock_step_exec)
 
-        result = await engine.resume(dag, thread_id="t-resume")
+        await engine.resume(dag, thread_id="t-resume")
 
         # Step "a" should be skipped (already checkpointed as SUCCESS)
         assert "a" not in executed_steps

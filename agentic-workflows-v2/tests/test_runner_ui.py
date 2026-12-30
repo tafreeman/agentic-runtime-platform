@@ -122,7 +122,7 @@ class TestGetAvailableModels:
     def test_returns_dict_of_providers(self, tmp_path: Path) -> None:
         from tools.agents.benchmarks import runner_ui
 
-        discovery_file = self._write_discovery(tmp_path)
+        self._write_discovery(tmp_path)
         with patch.object(
             runner_ui,
             "load_discovered_models",

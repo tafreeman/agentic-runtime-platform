@@ -35,7 +35,6 @@ from typing import Any
 
 # The agentic_v2 package is installed in the image; import the real production
 # CAS components so the torture test exercises shipped code, not a reimplementation.
-from agentic_v2.models.model_stats import ModelStats
 from agentic_v2.models.redis_state import (
     _COUNTER_FIELDS,
     RedisCircuitBreakerStore,

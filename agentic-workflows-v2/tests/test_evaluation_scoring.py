@@ -213,7 +213,7 @@ class TestValidateEvaluationPayloadSchema:
     def test_empty_criteria_list_is_valid(self) -> None:
         payload = _valid_payload()
         payload["criteria"] = []
-        ok, errors = validate_evaluation_payload_schema(payload)
+        ok, _errors = validate_evaluation_payload_schema(payload)
         assert ok is True
 
 
@@ -446,7 +446,7 @@ class TestResolveRubric:
             "agentic_v2.scoring.evaluation_scoring._load_eval_config",
             return_value={},
         ):
-            rubric_id, version, weights, criteria = _resolve_rubric(None, None)
+            rubric_id, version, weights, _criteria = _resolve_rubric(None, None)
             assert rubric_id == "workflow_default"
             assert version == "1.0"
             assert "correctness" in weights
@@ -982,7 +982,7 @@ class TestComposeHybridScore:
         assert 0.0 <= score <= 1.0
 
     def test_with_judge_includes_all_three(self) -> None:
-        score, weights = _compose_hybrid_score(
+        _score, weights = _compose_hybrid_score(
             objective_score_0_1=0.8,
             advisory_score_0_1=0.6,
             judge_score_0_1=0.9,
@@ -992,7 +992,7 @@ class TestComposeHybridScore:
         assert "judge" in weights
 
     def test_custom_component_weights(self) -> None:
-        score, weights = _compose_hybrid_score(
+        score, _weights = _compose_hybrid_score(
             objective_score_0_1=1.0,
             advisory_score_0_1=0.0,
             judge_score_0_1=None,

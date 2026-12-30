@@ -37,10 +37,8 @@ try:
     from tools.agents.benchmarks.evaluator_reporting import (
         print_evaluation_report,
         save_evaluation_report,
-        summarize_batch_results,
     )
     from tools.agents.benchmarks.llm_evaluator import (
-        EvaluationResult,
         evaluate_with_llm,
     )
 

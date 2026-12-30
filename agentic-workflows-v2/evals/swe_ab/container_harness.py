@@ -39,7 +39,7 @@ def _run(args: list[str], *, timeout: int) -> tuple[int, str]:
 def container_preflight() -> str | None:
     """Why the containerised harness cannot run, or None if it is ready."""
     try:
-        code, out = _run(
+        _code, out = _run(
             [
                 "docker",
                 "run",

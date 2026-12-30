@@ -1,5 +1,13 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { ChevronDown, Download, GitBranch, Play, RotateCcw, X } from "lucide-react";
+import {
+  ChevronDown,
+  Download,
+  GitBranch,
+  GitCompareArrows,
+  Play,
+  RotateCcw,
+  X,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRunDetail } from "../../hooks/useRuns";
@@ -20,6 +28,7 @@ import {
 import { toastFailure } from "../common/toastError";
 import type { RunCheckpointsResponse } from "../../api/types";
 import RunDetailSteps, { type StepForkabilityInfo } from "./RunDetail";
+import RunTraceDiffDrawer from "./RunTraceDiffDrawer";
 import { ReRunSheet } from "../el/ReRunSheet";
 import DurationDisplay from "../common/DurationDisplay";
 import CopyId from "../common/CopyId";
@@ -61,6 +70,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
+import { Sheet, SheetContent, SheetTitle } from "../ui/sheet";
 
 export interface RunDetailPanelProps {
   /** The run's storage filename (used to fetch detail + evaluation data). */
@@ -78,6 +88,13 @@ export interface RunDetailPanelProps {
    * `/runs/:filename` route, restoring the pre-redesign full-page layout.
    */
   layout?: "aside" | "page";
+  /**
+   * Optional handler invoked when the user clicks "Compare with parent" on a
+   * forked run (used by RunsPage to open its side-by-side RunTraceDiffDrawer).
+   * When omitted (e.g. standalone `/runs/:filename`), RunDetailPanel opens
+   * RunTraceDiffDrawer in an overlay drawer itself.
+   */
+  onCompareWithParent?: (parentRunId: string, currentFilename: string) => void;
 }
 
 function snapshotTextForStep(
@@ -103,6 +120,7 @@ export default function RunDetailPanel({
   filename,
   onClose,
   layout = "aside",
+  onCompareWithParent,
 }: Readonly<RunDetailPanelProps>) {
   const { data: run, isLoading, isError, error, refetch } =
     useRunDetail(filename);
@@ -122,6 +140,10 @@ export default function RunDetailPanel({
   const [inputOverridesText, setInputOverridesText] = useState("");
   const [inputOverridesDirty, setInputOverridesDirty] = useState(false);
   const [modelOverride, setModelOverride] = useState("");
+  const [localComparePair, setLocalComparePair] = useState<{
+    runA: string;
+    runB: string;
+  } | null>(null);
   const [replayDialogOpen, setReplayDialogOpen] = useState(false);
   const navigate = useNavigate();
   const { setCli } = useCli();
@@ -667,6 +689,32 @@ export default function RunDetailPanel({
               {replay.isPending ? "Replaying…" : "Replay with same inputs"}
             </Button>
           )}
+          {forkedFromRun ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="compare-with-parent-button"
+              data-compare-with-parent=""
+              disabled={apiDown}
+              title={
+                apiDown
+                  ? (apiDownReason ?? "Backend API is unavailable.")
+                  : `Compare trace against parent run ${forkedFromRun}`
+              }
+              onClick={() => {
+                if (onCompareWithParent) {
+                  onCompareWithParent(forkedFromRun, filename);
+                } else {
+                  setLocalComparePair({ runA: forkedFromRun, runB: filename });
+                }
+              }}
+              className="h-9"
+            >
+              <GitCompareArrows aria-hidden="true" />
+              <span>Compare with parent</span>
+            </Button>
+          ) : null}
           {showSecondaryMenu ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -1050,6 +1098,33 @@ export default function RunDetailPanel({
           }
         />
       ) : null}
+
+      <Sheet
+        open={localComparePair !== null}
+        onOpenChange={(open) => {
+          if (!open) setLocalComparePair(null);
+        }}
+      >
+        <SheetContent
+          showCloseButton={false}
+          aria-describedby={undefined}
+          className="gap-0 bg-el-canvas p-0 data-[side=right]:w-full sm:data-[side=right]:max-w-3xl"
+        >
+          <SheetTitle className="sr-only">Compare run with its parent</SheetTitle>
+          {localComparePair ? (
+            <RunTraceDiffDrawer
+              runA={localComparePair.runA}
+              runB={localComparePair.runB}
+              onSwap={() =>
+                setLocalComparePair((prev) =>
+                  prev ? { runA: prev.runB, runB: prev.runA } : prev
+                )
+              }
+              onClose={() => setLocalComparePair(null)}
+            />
+          ) : null}
+        </SheetContent>
+      </Sheet>
 
       <AlertDialog open={replayDialogOpen} onOpenChange={setReplayDialogOpen}>
         <AlertDialogContent>
