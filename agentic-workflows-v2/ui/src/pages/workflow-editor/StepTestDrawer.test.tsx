@@ -639,4 +639,37 @@ describe("StepTestDrawer", () => {
       screen.queryByTestId("step-test-run-detail-error")
     ).not.toBeInTheDocument();
   });
+
+  it("exposes the live stream log and output diff viewer as keyboard-focusable ScrollableRegions", () => {
+    renderWithQuery(
+      <StepTestDrawer
+        workflowName="code_review"
+        draftDocument={DRAFT_DOC}
+        draftSource=""
+        mode="visual"
+        selectedStep={STYLE_CHECK_STEP}
+        apiDown={false}
+        pinnedOutputs={{}}
+        lastStepTestResults={{}}
+        onPinOutput={vi.fn()}
+        onUnpinOutput={vi.fn()}
+        onClearAllPins={vi.fn()}
+        onRecordResult={vi.fn()}
+      />
+    );
+
+    const streamLog = screen.getByRole("region", {
+      name: "Step test live stream log",
+    });
+    expect(streamLog).toHaveAttribute("data-slot", "scrollable-region");
+    expect(streamLog).toHaveAttribute("tabindex", "0");
+    expect(streamLog).toHaveClass("focus-ring-inset");
+
+    const outputRegion = screen.getByRole("region", {
+      name: "Output diff vs baseline",
+    });
+    expect(outputRegion).toHaveAttribute("data-slot", "scrollable-region");
+    expect(outputRegion).toHaveAttribute("tabindex", "0");
+    expect(outputRegion).toHaveClass("focus-ring-inset");
+  });
 });

@@ -253,4 +253,17 @@ describe("CreateWorkflowDialog", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it("renders the template YAML preview as a keyboard-focusable ScrollableRegion", async () => {
+    renderDialog();
+    await screen.findByText("Deterministic Starter");
+
+    const preview = screen.getByTestId("template-yaml-preview");
+    expect(preview.tagName).toBe("PRE");
+    expect(preview).toHaveAttribute("data-slot", "scrollable-region");
+    expect(preview).toHaveAttribute("role", "region");
+    expect(preview).toHaveAttribute("aria-label", "Template YAML preview");
+    expect(preview).toHaveAttribute("tabindex", "0");
+    expect(preview).toHaveClass("focus-ring-inset");
+  });
 });

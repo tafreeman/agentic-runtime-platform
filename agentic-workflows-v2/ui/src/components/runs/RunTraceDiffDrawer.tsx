@@ -10,6 +10,7 @@ import { computeLineDiff, formatJsonForDiff, type DiffLine } from "../../lib/lin
 import StatusBadge, { statusMeta, STATUS_TONE_TEXT } from "../common/StatusBadge";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
+import { ScrollableRegion } from "../ui/scrollable-region";
 import { Switch } from "../ui/switch";
 import {
   computeRunTraceDiff,
@@ -281,7 +282,8 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
             No errors recorded for this step in either run.
           </div>
         ) : diffLayout === "unified" ? (
-          <div
+          <ScrollableRegion
+            aria-label={`${step.stepName} unified diff`}
             data-testid={`step-diff-lines-${step.key}`}
             className="max-h-80 overflow-auto rounded-md border border-el-divider bg-el-sunken py-1 font-mono text-xs leading-5"
           >
@@ -303,9 +305,10 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
                     : `  ${line.text}`}
               </div>
             ))}
-          </div>
+          </ScrollableRegion>
         ) : (
-          <div
+          <ScrollableRegion
+            aria-label={`${step.stepName} split diff`}
             data-testid={`step-diff-split-${step.key}`}
             className="max-h-80 overflow-auto rounded-md border border-el-divider bg-el-sunken font-mono text-xs leading-5"
           >
@@ -342,7 +345,7 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
                 </div>
               </div>
             ))}
-          </div>
+          </ScrollableRegion>
         )}
       </div>
     </div>

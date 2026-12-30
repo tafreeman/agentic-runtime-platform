@@ -12,6 +12,7 @@ import BAsciiBar from "../../common/BAsciiBar";
 import StatusBadge from "../../common/StatusBadge";
 import TierMark from "../../common/TierMark";
 import InlineError from "../../states/InlineError";
+import { ScrollableRegion } from "../../ui/scrollable-region";
 import type { EvalTone } from "./runDetailModel";
 
 /**
@@ -160,9 +161,13 @@ export function YamlTabBody({
             />
           </div>
         ) : yamlQuery.data?.source ? (
-          <pre className="overflow-x-auto whitespace-pre p-4 font-mono text-micro leading-relaxed text-el-secondary">
+          <ScrollableRegion
+            as="pre"
+            aria-label={`${workflowName} workflow YAML`}
+            className="overflow-x-auto whitespace-pre p-4 font-mono text-micro leading-relaxed text-el-secondary"
+          >
             {yamlQuery.data.source}
-          </pre>
+          </ScrollableRegion>
         ) : (
           <div className="p-4 text-xs text-el-muted">
             Workflow YAML unavailable

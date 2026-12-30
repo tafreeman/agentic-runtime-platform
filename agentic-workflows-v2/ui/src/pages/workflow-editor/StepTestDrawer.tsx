@@ -29,6 +29,7 @@ import type {
 } from "../../api/types";
 import type { RawDocument, RawStep } from "../../components/editor/documentModel";
 import { Button } from "../../components/ui/button";
+import { ScrollableRegion } from "../../components/ui/scrollable-region";
 import InlineError from "../../components/states/InlineError";
 import { PANEL_CLASS } from "./styles";
 import {
@@ -864,7 +865,11 @@ export default function StepTestDrawer({
               </div>
             )}
 
-            <div className="flex-1 space-y-2 overflow-y-auto font-mono text-xs">
+            <ScrollableRegion
+              aria-label="Step test live stream log"
+              data-testid="step-test-stream-log"
+              className="flex-1 space-y-2 overflow-y-auto font-mono text-xs"
+            >
               {streamLog.length === 0 ? (
                 <div className="rounded-md border border-dashed border-el-divider p-3 text-el-muted">
                   {stepName
@@ -924,7 +929,7 @@ export default function StepTestDrawer({
                   {runError}
                 </div>
               )}
-            </div>
+            </ScrollableRegion>
           </div>
 
           {/* Right Pane: Output diff vs baseline */}
@@ -1027,7 +1032,11 @@ export default function StepTestDrawer({
               )}
 
             {/* Diff or Raw JSON viewer */}
-            <div className="min-h-[140px] flex-1 overflow-auto rounded-md border border-el-divider bg-el-canvas p-2.5 font-mono text-xs leading-relaxed">
+            <ScrollableRegion
+              aria-label="Output diff vs baseline"
+              data-testid="step-test-output-region"
+              className="min-h-[140px] flex-1 overflow-auto rounded-md border border-el-divider bg-el-canvas p-2.5 font-mono text-xs leading-relaxed"
+            >
               {!currentResult ? (
                 <div className="text-el-muted">
                   Run the selected step to inspect output JSON, contract
@@ -1067,7 +1076,7 @@ export default function StepTestDrawer({
                   </pre>
                 </div>
               )}
-            </div>
+            </ScrollableRegion>
           </div>
         </div>
       )}

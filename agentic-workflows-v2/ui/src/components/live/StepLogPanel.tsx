@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import type { ExecutionEvent } from "../../api/types";
 import { ChevronDown, ChevronRight, Search, X } from "lucide-react";
 import { LiveStatus } from "../el/LiveStatus";
+import { ScrollableRegion } from "../ui/scrollable-region";
 
 export type LogSeverity = "error" | "warning" | "info";
 export type SeverityFilter = "all" | LogSeverity;
@@ -340,7 +341,7 @@ export default function StepLogPanel({
             </div>
           </div>
 
-          <div
+          <ScrollableRegion
             id={panelId}
             role="log"
             className="flex-1 overflow-y-auto font-mono text-micro"
@@ -372,7 +373,7 @@ export default function StepLogPanel({
                 />
               ))
             )}
-          </div>
+          </ScrollableRegion>
         </>
       )}
     </div>
