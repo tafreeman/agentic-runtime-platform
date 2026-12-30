@@ -77,9 +77,35 @@ export default function RunsPage() {
     filtered,
     counts,
     emptyMessage,
+    hasActiveFilters,
+    activeFilters,
+    clearFilters,
   } = useRunsFilters(serverRuns, summary?.workflows);
 
   const serverWorkflow = workflowFilter === "all" ? undefined : workflowFilter;
+  const hasScopedSummaryFilters = Boolean(
+    serverWorkflow || debouncedQuery || since,
+  );
+  const { data: scopedSummaryData } = useRunsSummary(
+    hasScopedSummaryFilters
+      ? {
+          workflow: serverWorkflow,
+          q: debouncedQuery || undefined,
+          since,
+        }
+      : undefined,
+  );
+  const scopedSummary = hasScopedSummaryFilters ? scopedSummaryData : summary;
+  const statusCounts = scopedSummary
+    ? {
+        all: scopedSummary.total_runs ?? 0,
+        success: scopedSummary.success ?? 0,
+        failed: scopedSummary.failed ?? 0,
+        running: scopedSummary.running ?? 0,
+        cancelled: scopedSummary.cancelled ?? 0,
+      }
+    : counts;
+
   const runQueryOptions = {
     live: liveTail,
     ...(filter !== "all" ? { status: filter } : {}),
@@ -117,6 +143,11 @@ export default function RunsPage() {
       if (result.truncated) {
         toast.warning(
           `Export capped at 5,000 runs (${result.totalMatched?.toLocaleString() ?? "more"} matched). Narrow filters for a complete export.`,
+        );
+      } else {
+        const exportedCount = result.totalMatched ?? filtered.length;
+        toast.success(
+          `Exported ${exportedCount.toLocaleString()} run${exportedCount === 1 ? "" : "s"} as ${format.toUpperCase()}.`,
         );
       }
     } catch (err) {
@@ -289,10 +320,31 @@ export default function RunsPage() {
                     real total — say so instead of presenting the window as
                     "total". */}
                 <p className="mt-1 text-xs text-el-muted">
-                  Showing{" "}
-                  <span className="tabular-nums">{runs ? runs.length : <NoData />}</span>{" "}
-                  of <span className="tabular-nums">{totalRuns ?? <NoData />}</span>{" "}
-                  recorded runs
+                  {hasActiveFilters ? (
+                    <>
+                      Showing{" "}
+                      <span className="tabular-nums">
+                        {runs ? filtered.length : <NoData />}
+                      </span>{" "}
+                      of{" "}
+                      <span className="tabular-nums">
+                        {runs ? (totalMatched ?? filtered.length) : <NoData />}
+                      </span>{" "}
+                      matching runs
+                    </>
+                  ) : (
+                    <>
+                      Showing{" "}
+                      <span className="tabular-nums">
+                        {runs ? runs.length : <NoData />}
+                      </span>{" "}
+                      of{" "}
+                      <span className="tabular-nums">
+                        {totalRuns ?? <NoData />}
+                      </span>{" "}
+                      recorded runs
+                    </>
+                  )}
                   {filterHint && (
                     <>
                       {" "}· filter with{" "}
@@ -317,7 +369,8 @@ export default function RunsPage() {
 
               <RunsFilterBar
                 runs={runs}
-                counts={counts}
+                counts={statusCounts}
+                hasScopedCounts={scopedSummary !== undefined}
                 totalMatched={totalMatched}
                 filter={filter}
                 onFilterChange={setFilter}
@@ -336,6 +389,9 @@ export default function RunsPage() {
                 onQueryChange={setQuery}
                 filteredCount={filtered.length}
                 inputRef={inputRef}
+                activeFilters={activeFilters}
+                hasActiveFilters={hasActiveFilters}
+                onClearFilters={clearFilters}
               />
 
               {/* Error (non-blocking — stale rows may still be shown below).
@@ -360,6 +416,8 @@ export default function RunsPage() {
                 compareFilenames={compareFilenames}
                 onToggleCompare={toggleCompareRun}
                 compact={sidePanelOpen}
+                hasActiveFilters={hasActiveFilters}
+                onClearFilters={clearFilters}
               />
 
               {!isLoading && runs !== undefined && (
