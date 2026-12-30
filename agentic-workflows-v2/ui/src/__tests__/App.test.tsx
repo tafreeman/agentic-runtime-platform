@@ -1,5 +1,10 @@
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter, useLocation, useParams } from "react-router-dom";
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useLocation,
+  useParams,
+} from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Shell-level health probe (ApiOfflineBanner reads the shared
@@ -82,19 +87,20 @@ async function renderAppAt(path: string, workflowBuilderEnabled: boolean) {
     default: () => <div>Not Found Page</div>,
   }));
 
-  const { default: App } = await import("../App");
+  const { createAppRoutes } = await import("../App");
   const { QueryClient, QueryClientProvider } = await import(
     "@tanstack/react-query"
   );
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  const router = createMemoryRouter(createAppRoutes(workflowBuilderEnabled), {
+    initialEntries: [path],
+  });
 
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   );
 }

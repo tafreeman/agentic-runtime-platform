@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   deriveGraph,
   documentsEqual,
@@ -15,6 +15,7 @@ import {
   listTools,
   probeModels,
 } from "../api/client";
+import { RouteLeaveGuard } from "../components/common/RouteLeaveGuard";
 import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import { LiveStatus } from "../components/el/LiveStatus";
 import { Button } from "../components/ui/button";
@@ -26,7 +27,6 @@ import {
 } from "../components/ui/sheet";
 import InlineError from "../components/states/InlineError";
 import { useApiAvailability } from "../hooks/useApiAvailability";
-import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard";
 import { useWorkflowEditor } from "../hooks/useWorkflows";
 import { describeApiError } from "../lib/apiErrors";
 import WorkflowEditorCanvas from "./workflow-editor/WorkflowEditorCanvas";
@@ -125,6 +125,7 @@ function EditorStatusNotice({
 
 export default function WorkflowEditorPage() {
   const { name } = useParams<{ name: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const { data, isLoading, isError, error, refetch } = useWorkflowEditor(name, true);
   const { apiDown, reason: apiReason } = useApiAvailability();
@@ -132,8 +133,13 @@ export default function WorkflowEditorPage() {
   const [state, dispatch] = useWorkflowEditorState(data);
   const [isTestDrawerOpen, setIsTestDrawerOpen] = useState(false);
   const testStepButtonRef = useRef<HTMLButtonElement | null>(null);
+  const allowLeaveRef = useRef(false);
   const [pendingConfirmation, setPendingConfirmation] =
     useState<PendingConfirmation | null>(null);
+
+  useEffect(() => {
+    allowLeaveRef.current = false;
+  }, [location.key]);
   const {
     mode,
     selection,
@@ -190,8 +196,6 @@ export default function WorkflowEditorPage() {
   const isReadOnly = Boolean(data?.read_only);
   const badge = getValidationBadge(issues);
 
-  useUnsavedChangesGuard(isDirty);
-
   const actions = useEditorStepActions({
     draftDocument,
     mode,
@@ -207,6 +211,7 @@ export default function WorkflowEditorPage() {
   const handleConfirmPending = () => {
     if (!pendingConfirmation) return;
     if (pendingConfirmation.kind === "navigate") {
+      allowLeaveRef.current = true;
       navigate(pendingConfirmation.to);
     } else {
       actions.confirmModeSwitch(pendingConfirmation.nextMode);
@@ -358,6 +363,13 @@ export default function WorkflowEditorPage() {
           </SheetContent>
         </Sheet>
       )}
+
+      <RouteLeaveGuard
+        isDirty={isDirty}
+        description="You have unsaved changes to this workflow. Leaving this page will discard them."
+        confirmLabel="Discard and leave"
+        shouldBlock={() => !allowLeaveRef.current}
+      />
 
       <UnsavedChangesDialog
         open={pendingConfirmation !== null}
