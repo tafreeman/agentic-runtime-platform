@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ._base import _BaseReporter, _generate_with_default
 from ._summary import calculate_summary
 
 
@@ -34,7 +35,7 @@ class MarkdownReportConfig:
     max_results_in_table: int = 100
 
 
-class MarkdownReporter:
+class MarkdownReporter(_BaseReporter):
     """Generate Markdown format evaluation reports.
 
     Example:
@@ -49,30 +50,6 @@ class MarkdownReporter:
             config: Report configuration. Uses defaults if None.
         """
         self.config = config or MarkdownReportConfig()
-
-    def generate(
-        self,
-        results: list[dict[str, Any]],
-        output_path: str | Path,
-        metadata: dict[str, Any] | None = None,
-    ) -> Path:
-        """Generate Markdown report file.
-
-        Args:
-            results: List of evaluation results.
-            output_path: Path for output file.
-            metadata: Optional additional metadata.
-
-        Returns:
-            Path to generated report.
-        """
-        output_path = Path(output_path)
-        content = self.to_string(results, metadata)
-
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(content, encoding="utf-8")
-
-        return output_path
 
     def to_string(
         self,
@@ -234,5 +211,4 @@ def generate_markdown_report(
         ...     "results.md"
         ... )
     """
-    reporter = MarkdownReporter()
-    reporter.generate(results, output_file)
+    _generate_with_default(MarkdownReporter, results, output_file)

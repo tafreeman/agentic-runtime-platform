@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ._base import _BaseReporter, _generate_with_default
 from ._summary import calculate_summary
 
 
@@ -33,7 +34,7 @@ class JsonReportConfig:
     sort_keys: bool = False
 
 
-class JsonReporter:
+class JsonReporter(_BaseReporter):
     """Generate JSON format evaluation reports.
 
     Example:
@@ -48,53 +49,6 @@ class JsonReporter:
             config: Report configuration. Uses defaults if None.
         """
         self.config = config or JsonReportConfig()
-
-    def generate(
-        self,
-        results: list[dict[str, Any]],
-        output_path: str | Path,
-        metadata: dict[str, Any] | None = None,
-    ) -> Path:
-        """Generate JSON report file.
-
-        Args:
-            results: List of evaluation results.
-            output_path: Path for output file.
-            metadata: Optional additional metadata to include.
-
-        Returns:
-            Path to generated report.
-        """
-        output_path = Path(output_path)
-
-        report: dict[str, Any] = {}
-
-        if self.config.include_metadata:
-            report["metadata"] = metadata or {}
-
-            if self.config.include_timestamp:
-                report["metadata"]["generated_at"] = datetime.now().isoformat()
-
-            report["metadata"]["total_results"] = len(results)
-
-        report["results"] = results
-
-        # Calculate summary statistics
-        report["summary"] = self._calculate_summary(results)
-
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-
-        with output_path.open("w", encoding="utf-8") as f:
-            json.dump(
-                report,
-                f,
-                indent=self.config.indent,
-                sort_keys=self.config.sort_keys,
-                ensure_ascii=False,
-                default=str,  # Handle non-serializable types
-            )
-
-        return output_path
 
     def _calculate_summary(self, results: list[dict[str, Any]]) -> dict[str, Any]:
         """Calculate summary statistics from results."""
@@ -117,9 +71,11 @@ class JsonReporter:
         report: dict[str, Any] = {}
 
         if self.config.include_metadata:
-            report["metadata"] = metadata or {}
+            report_metadata: dict[str, Any] = dict(metadata) if metadata else {}
             if self.config.include_timestamp:
-                report["metadata"]["generated_at"] = datetime.now().isoformat()
+                report_metadata["generated_at"] = datetime.now().isoformat()
+            report_metadata["total_results"] = len(results)
+            report["metadata"] = report_metadata
 
         report["results"] = results
         report["summary"] = self._calculate_summary(results)
@@ -151,5 +107,4 @@ def generate_json_report(
         ...     "results.json"
         ... )
     """
-    reporter = JsonReporter()
-    reporter.generate(results, output_file)
+    _generate_with_default(JsonReporter, results, output_file)
