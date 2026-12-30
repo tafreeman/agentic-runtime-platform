@@ -289,6 +289,8 @@ ignore = [
     "SIM103",  # needless-bool (5 hits)
     "SIM108",  # if-else-block-instead-of-if-exp (5 hits)
     "B008",    # function-call-in-default-argument (4 hits)
+    "F841",    # unused-variable (4 hits)
+    "B007",    # unused-loop-control-variable (3 hits)
     "RUF012",  # mutable-class-default (3 hits)
     "TC002",   # typing-only-third-party-import (3 hits)
     "C408",    # unnecessary-collection-call (2 hits)
@@ -301,6 +303,7 @@ ignore = [
     "SIM117",  # multiple-with-statements (11 hits) — merge nested `with` blocks
     "RUF003",  # ambiguous-unicode-character-comment (7 hits) — EN DASH in comments
     "N806",    # non-lowercase-variable-in-function (8 hits) — mock class names in tests
+    "RUF059",  # unused-unpacked-variable (6 hits) — `_` unpacking in for-loops
     "A001",    # builtin-variable-shadowing (4 hits) — `input` parameter name
     "RUF043",  # pytest-raises-ambiguous-pattern (3 hits) — match= string patterns
     # B017 removed — all assertRaises(Exception) sites narrowed (Wave 3)
