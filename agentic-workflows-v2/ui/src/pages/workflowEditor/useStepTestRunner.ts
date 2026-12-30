@@ -7,6 +7,7 @@ import type {
   StepTestResult,
 } from "../../api/types";
 import type { RawDocument } from "../../components/editor/documentModel";
+import { formatSeconds } from "../../lib/runFormatters";
 import type {
   EditorMode,
   SeedMode,
@@ -47,11 +48,6 @@ export interface StepTestRunner {
   runStep: (params: RunStepParams) => Promise<void>;
   stopStep: (stepName: string) => void;
   abortAll: () => void;
-}
-
-function formatSeconds(ms: number | undefined): string {
-  if (ms == null || Number.isNaN(ms)) return "0.00s";
-  return `${(ms / 1000).toFixed(2)}s`;
 }
 
 export function useStepTestRunner({
