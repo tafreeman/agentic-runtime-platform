@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 import pytest
@@ -97,6 +98,8 @@ async def test_probe_models_simulated_10_probe_waterfall_runs_under_200ms(
     matching the parallel benchmark instead of ~1,500ms sequential."""
     monkeypatch.delenv("AGENTIC_NO_LLM", raising=False)
     monkeypatch.delenv("LMSTUDIO_HOST", raising=False)
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    monkeypatch.delenv("OPENAI_API_BASE", raising=False)
     monkeypatch.setenv("OLLAMA_API_KEY", "test-ollama-key")
     monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
     # Clear other cloud keys so exactly 1 cloud + 3 Ollama + 6 LM Studio = 10 HTTP probes.
@@ -139,13 +142,14 @@ async def test_probe_models_simulated_10_probe_waterfall_runs_under_200ms(
         with count_lock:
             probe_count += 1
         time.sleep(rtt_seconds)
-        if "openai.com" in url:
+        parsed = urlparse(url)
+        if parsed.hostname == "api.openai.com":
             return _FakeResp({"data": [{"id": "gpt-4o"}]})
-        if url.endswith("/api/ps"):
+        if parsed.path.endswith("/api/ps"):
             return _FakeResp({"models": [{"name": "llama3:8b"}]})
-        if url.endswith("/api/tags"):
+        if parsed.path.endswith("/api/tags"):
             return _FakeResp({"models": [{"name": "llama3:8b"}]})
-        if url.endswith("/api/v1/models") and ":1234/" in url:
+        if parsed.path.endswith("/api/v1/models") and parsed.port == 1234:
             return _FakeResp({"models": [{"key": "qwen3-8b", "type": "llm"}]})
         raise httpx.ConnectError("unreachable")
 
