@@ -379,3 +379,35 @@ def test_load_registry_raises_valueerror_on_invalid_schema(tmp_path, monkeypatch
     mr.clear_cache()
     with pytest.raises(ValueError, match="invalid model registry schema"):
         mr.load_registry()
+
+
+# ---------------------------------------------------------------------------
+# Canonical helper reuse and shallow-path guard
+# ---------------------------------------------------------------------------
+
+
+def test_resolve_project_root_guards_shallow_paths():
+    """Shallow anchor paths with fewer than 3 parents must not raise IndexError."""
+    from pathlib import Path
+
+    shallow = Path("/shallow.py").resolve()
+    assert mr._resolve_project_root(anchor=shallow) == shallow.parent
+
+    two_levels = Path("/a/shallow.py").resolve()
+    assert mr._resolve_project_root(anchor=two_levels) == two_levels.parent
+
+
+def test_canonical_helpers_are_reused_without_duplication():
+    """All four utility groups point to their single canonical definitions."""
+    from agentic_v2.scoring import dataset_matching, eval_config
+    from agentic_v2.server import auth, auth_oidc, datasets, result_normalization
+    from agentic_v2.server.routes import evaluation_routes
+
+    assert eval_config._resolve_project_root is mr._resolve_project_root
+    assert datasets._resolve_project_root is mr._resolve_project_root
+    assert result_normalization.is_effectively_empty is dataset_matching._is_empty_value
+    assert (
+        evaluation_routes._call_with_supported_kwargs
+        is result_normalization._call_with_supported_kwargs
+    )
+    assert auth_oidc._build_throttle_response is auth._build_throttle_response

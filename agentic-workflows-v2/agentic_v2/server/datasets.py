@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.tenant import DEFAULT_TENANT_ID, sanitize_tenant_id, tenant_dataset_dir
+from ..models.model_registry import _resolve_project_root
 
 # Re-export matching/adaptation functions for backward compatibility. These now
 # live in the ``scoring`` domain package; ``server`` depends on ``scoring`` (not
@@ -109,24 +110,6 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Project root helpers
 # ---------------------------------------------------------------------------
-
-
-def _resolve_project_root() -> Path:
-    """Locate the project root by searching parent directories for ``pyproject.toml``.
-
-    Returns:
-        Path to the project root directory.
-    """
-    this_file = Path(__file__).resolve()
-    candidates = [this_file.parents[2], this_file.parents[3]]
-    for root in candidates:
-        if (root / "agentic_v2").exists() and (root / "pyproject.toml").exists():
-            return root
-        if (root / "src" / "agentic_v2").exists() and (
-            root / "pyproject.toml"
-        ).exists():
-            return root
-    return this_file.parents[2]
 
 
 _PROJECT_ROOT = _resolve_project_root()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import builtins
+import inspect
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -480,9 +481,9 @@ async def test_workflow_editor_and_evaluation_helper_error_paths(monkeypatch):
         == "tenant-a"
     )
 
-    original_signature = evaluation_routes.inspect.signature
+    original_signature = inspect.signature
     monkeypatch.setattr(
-        evaluation_routes.inspect,
+        inspect,
         "signature",
         lambda _func: (_ for _ in ()).throw(ValueError("no signature")),
     )
@@ -494,7 +495,7 @@ async def test_workflow_editor_and_evaluation_helper_error_paths(monkeypatch):
         )
         == "tenant-b"
     )
-    monkeypatch.setattr(evaluation_routes.inspect, "signature", original_signature)
+    monkeypatch.setattr(inspect, "signature", original_signature)
 
     # 'body' now feeds the title-preview chain (sample rows must be
     # recognizable in the browser), so the generic fallback needs a sample

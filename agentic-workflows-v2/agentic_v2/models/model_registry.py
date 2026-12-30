@@ -115,13 +115,14 @@ class Registry(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _resolve_project_root() -> Path:
+def _resolve_project_root(anchor: Path | None = None) -> Path:
     """Locate the project root by searching parents for ``pyproject.toml``.
 
-    Mirrors :func:`agentic_v2.scoring.eval_config._resolve_project_root` so the
-    registry resolves identically under both the flat and ``src/`` layouts.
+    Resolves identically under both the flat (``parents[2]``) and ``src/``
+    (``parents[3]``) layouts while guarding parent indexing against shallow
+    install paths.
     """
-    this_file = Path(__file__).resolve()
+    this_file = (anchor if anchor is not None else Path(__file__)).resolve()
     parents = this_file.parents
     candidates = [parents[index] for index in (2, 3) if len(parents) > index]
     for root in candidates:

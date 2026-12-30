@@ -23,6 +23,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from ..settings import Settings, get_settings
 from .audit_log import audit_auth_request_event
 from .auth import (
+    _build_throttle_response,
     _get_api_key,
     _get_auth_throttle_singleton,
     extract_http_token,
@@ -247,7 +248,7 @@ class OIDCAuthMiddleware(BaseHTTPMiddleware):
                 client_host,
                 retry_after,
             )
-            return _throttle_response(retry_after)
+            return _build_throttle_response(retry_after)
 
         if token is None:
             logger.warning(
@@ -338,20 +339,8 @@ def _record_failure_and_respond(
     throttle.record_failure(client_host)
     is_locked, retry_after = throttle.is_locked(client_host)
     if is_locked:
-        return _throttle_response(retry_after)
+        return _build_throttle_response(retry_after)
     return _auth_error_response()
-
-
-def _throttle_response(retry_after_seconds: float) -> JSONResponse:
-    retry_int = max(1, int(retry_after_seconds))
-    return JSONResponse(
-        status_code=429,
-        content={
-            "detail": "Too many failed authentication attempts. Please retry later.",
-            "retry_after": retry_int,
-        },
-        headers={"Retry-After": str(retry_int)},
-    )
 
 
 def _resolve_throttle(request: Request) -> AuthThrottle:
