@@ -1,27 +1,14 @@
 import { useMemo, useState } from "react";
 import type { RunSummary } from "../../api/types";
 import { gradeColorClass, gradeLetter } from "../../lib/grades";
+import { formatRelativeWhen } from "../../lib/runFormatters";
+
+export { formatRelativeWhen as relativeWhen };
 
 /** Short human-readable run identifier (6-char prefix, never raw filename as primary). */
 export function shortRunId(run: Pick<RunSummary, "run_id" | "filename">): string {
   const raw = run.run_id?.trim() || run.filename.replace(/\.json$/i, "");
   return raw.slice(0, 6);
-}
-
-/** Relative "12m ago" label for the human-readable run picker. */
-export function relativeWhen(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const time = new Date(iso).getTime();
-  if (Number.isNaN(time)) return "—";
-  // Clamp server clock skew: a slightly-future start reads "now", not "-12s ago".
-  const s = Math.max(0, Math.floor((Date.now() - time) / 1000));
-  if (s < 5) return "now";
-  if (s < 60) return `${s}s ago`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
 }
 
 /**
@@ -149,7 +136,7 @@ export default function SearchableRunPicker({
                   </span>
                 </span>
                 <span className="block text-micro tabular-nums text-el-muted">
-                  {relativeWhen(r.start_time)}
+                  {formatRelativeWhen(r.start_time)}
                 </span>
               </span>
               {grade ? (

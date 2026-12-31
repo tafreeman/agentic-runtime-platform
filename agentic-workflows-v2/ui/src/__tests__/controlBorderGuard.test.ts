@@ -4,10 +4,15 @@ import { describe, expect, it } from "vitest";
  * Interactive control border guard (WCAG 2.2 SC 1.4.11 Non-text Contrast).
  *
  * Scans non-test TSX files under src/ and fails if native interactive controls
- * (<button>, <select>, <textarea>) or shared action class constants apply:
+ * (<button>, <select>, <textarea>), the shared <Button>, or shared action class
+ * constants apply:
  *   - `border-el-divider` (decorative hairline, 1.25:1–1.50:1)
  *   - opacity-modified status borders (`border-el-danger/40`, `border-el-warning/50`,
  *     `border-el-success/...`, `border-el-info/...`)
+ *
+ * A constant or function from the same file that a control's opening tag names
+ * (`className={ROW_ACTION}`, `className={chipClass(active)}`) counts as part of
+ * that tag.
  *
  * Use `border-el-control-border` on neutral surfaces, or
  * `border-el-danger-control-border` / `border-el-warning-control-border` on
@@ -29,7 +34,7 @@ const EXEMPT = [/\/__tests__\//, /\.test\.tsx?$/, /\/test\//];
 const BANNED_CONTROL_BORDER =
   /(?<![\w-])border-el-(?:divider(?:\/\d+)?|(?:danger|warning|success|info)\/\d+)(?![\w-])/g;
 
-const INTERACTIVE_TAG_START = /<(button|select|textarea)(?=[\s>])/g;
+const INTERACTIVE_TAG_START = /<(button|select|textarea|Button)(?=[\s>])/g;
 const ACTION_CLASS_CONST =
   /\bconst\s+([A-Z0-9_]*(?:ACTION|GHOST|RETRY|BUTTON|CONTROL)[A-Z0-9_]*_CLASS)\s*=[^;]+;/gs;
 
@@ -73,6 +78,28 @@ function extractOpeningTag(code: string, startIndex: number): string {
   return code.slice(startIndex);
 }
 
+/**
+ * Return the source of a top-level string constant or function called `name`,
+ * or "" when this file does not define one.
+ */
+function definitionOf(code: string, name: string): string {
+  const pattern = new RegExp(
+    `^(?:export )?(?:const ${name}\\b[^=]*=[^;]*;|function ${name}\\([\\s\\S]*?^\\})`,
+    "m",
+  );
+  return pattern.exec(code)?.[0] ?? "";
+}
+
+/** The opening tag plus the same-file definitions its `className` names. */
+function withClassDefinitions(code: string, openingTag: string): string {
+  const start = openingTag.indexOf("className={");
+  if (start === -1) return openingTag;
+  const names = new Set(
+    openingTag.slice(start).match(/\b(?:[A-Z][A-Z0-9_]+|[a-z]\w*Class)\b/g),
+  );
+  return [openingTag, ...[...names].map((n) => definitionOf(code, n))].join("\n");
+}
+
 function findViolationsInFile(path: string, raw: string): string[] {
   const code = stripComments(raw);
   const found: string[] = [];
@@ -81,7 +108,8 @@ function findViolationsInFile(path: string, raw: string): string[] {
     const tagName = match[1] ?? "control";
     const startIndex = match.index ?? 0;
     const openingTag = extractOpeningTag(code, startIndex);
-    const hits = [...openingTag.matchAll(BANNED_CONTROL_BORDER)].map((m) => m[0]);
+    const source = withClassDefinitions(code, openingTag);
+    const hits = [...source.matchAll(BANNED_CONTROL_BORDER)].map((m) => m[0]);
     for (const hit of hits) {
       found.push(`${path}: <${tagName}> uses ${hit}`);
     }
@@ -151,6 +179,21 @@ describe("interactive control border guard", () => {
       "shared action tab class constant with border-el-divider",
       'const ACTION_TAB_CLASS = "data-[state=active]:border-el-divider";',
       'const ACTION_TAB_CLASS = "data-[state=active]:border-el-control-border";',
+    ],
+    [
+      "shared Button with an alpha-faded status border",
+      '<Button variant="outline" className="border-el-success/40">on</Button>',
+      '<Button variant="outline" className="border-el-success">on</Button>',
+    ],
+    [
+      "button whose class constant uses border-el-divider",
+      'const ROW = "border border-el-divider";\nconst a = <button className={ROW}>load</button>;',
+      'const ROW = "border border-el-control-border";\nconst a = <button className={ROW}>load</button>;',
+    ],
+    [
+      "button whose class function uses border-el-divider",
+      'function chipClass(on: boolean) {\n  return on ? "border-el-ink" : "border-el-divider";\n}\nconst a = <button className={chipClass(on)}>grep</button>;',
+      'function chipClass(on: boolean) {\n  return on ? "border-el-ink" : "border-el-control-border";\n}\nconst a = <button className={chipClass(on)}>grep</button>;',
     ],
   ])("catches %s and allows compliant replacement", (_label, bad, good) => {
     expect(violations({ "../components/Sample.tsx": bad })).toHaveLength(1);

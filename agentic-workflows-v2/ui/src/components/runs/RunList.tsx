@@ -4,30 +4,13 @@ import type { RunSummary } from "../../api/types";
 import DurationDisplay from "../common/DurationDisplay";
 import StatusBadge from "../common/StatusBadge";
 import { gradeColorClass, gradeLetter } from "../../lib/grades";
+import { formatRelativeWhen, shortId } from "../../lib/runFormatters";
 
 type StatusFilter = "all" | "success" | "failed" | "running";
 
 interface RunListProps {
   runs: RunSummary[] | undefined;
   isLoading: boolean;
-}
-
-function shortId(run: RunSummary): string {
-  const id = run.run_id ?? run.filename;
-  const parts = id.split(/[-_/]/);
-  return (parts[parts.length - 1] ?? id).slice(0, 10);
-}
-
-function formatWhen(iso: string | null | undefined): string {
-  if (!iso) return "--";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "--";
-  return date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 /**
@@ -171,7 +154,7 @@ export default function RunList({ runs, isLoading }: RunListProps) {
                       <span className="sr-only">, run {shortId(run)}</span>
                     </Link>
                     <span className="block truncate tabular-nums text-el-muted">
-                      {formatWhen(run.start_time)}
+                      {formatRelativeWhen(run.start_time)}
                     </span>
                   </div>
                   <div role="cell" className="text-right tabular-nums text-el-secondary">

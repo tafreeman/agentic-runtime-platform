@@ -11,7 +11,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -19,7 +18,12 @@ from pathlib import Path
 from typing import Any
 from collections.abc import Callable
 
-from tools.core import ErrorCode, classify_error
+from tools.core import (
+    ErrorCode,
+    classify_error,
+    find_nearest_dotenv,
+    load_dotenv_file,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -32,59 +36,18 @@ logger = logging.getLogger(__name__)
 
 def _load_dotenv() -> None:
     """Load the nearest .env file into os.environ (idempotent)."""
+    candidate = find_nearest_dotenv(Path(__file__).resolve().parent)
+    if candidate is None:
+        return
+
     try:
         from dotenv import load_dotenv  # type: ignore[import-untyped]
     except ImportError:
         # python-dotenv not installed — fall back to manual parse
-        _load_dotenv_manual()
+        load_dotenv_file(candidate, allow_export=False, encoding_errors="replace")
         return
 
-    # Walk up from this file's directory to find .env
-    search = Path(__file__).resolve().parent
-    for _ in range(10):
-        candidate = search / ".env"
-        if candidate.is_file():
-            load_dotenv(candidate, override=False)
-            return
-        if search.parent == search:
-            break
-        search = search.parent
-
-
-def _apply_dotenv_manual_line(line: str) -> None:
-    """Parse one .env line and set the env var if not already present."""
-    line = line.strip()
-    if not line or line.startswith("#"):
-        return
-    if "=" not in line:
-        return
-    key, _, value = line.partition("=")
-    key = key.strip()
-    value = value.strip()
-    if not key or key.startswith(" "):
-        return
-    # Only set if not already present (don't override real env)
-    if key not in os.environ:
-        # Strip surrounding quotes (python-dotenv does this automatically)
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
-            value = value[1:-1]
-        os.environ[key] = value
-
-
-def _load_dotenv_manual() -> None:
-    """Minimal .env loader when python-dotenv is not installed."""
-    search = Path(__file__).resolve().parent
-    for _ in range(10):
-        candidate = search / ".env"
-        if candidate.is_file():
-            for line in candidate.read_text(
-                encoding="utf-8", errors="replace"
-            ).splitlines():
-                _apply_dotenv_manual_line(line)
-            return
-        if search.parent == search:
-            break
-        search = search.parent
+    load_dotenv(candidate, override=False)
 
 
 _load_dotenv()

@@ -159,22 +159,6 @@ export function parseTraceparentId(
 }
 
 /**
- * Update the cached traceparent from a `Response` object.
- *
- * Call this inside `fetchJSON` or similar wrappers when you want to capture
- * the traceparent from non-instrumented fetch calls (e.g. during tests or
- * when the FetchInstrumentation is not active).
- *
- * @param response - A browser `Response` object.
- */
-export function captureTraceparentFromResponse(response: Response): void {
-  const tp = response.headers.get("traceparent");
-  if (tp) {
-    _lastTraceparent = tp;
-  }
-}
-
-/**
  * Reset tracing state — exported for test isolation only.
  * @internal
  */

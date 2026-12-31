@@ -3,6 +3,7 @@ import {
   addDependency,
   addStep,
   cloneDocument,
+  computeStepDeletionImpact,
   deriveGraph,
   documentsEqual,
   edgeInfo,
@@ -86,6 +87,58 @@ describe("documentModel", () => {
     const document = patchStepInput(doc(), "review", "note", "static text");
     const review = getStep(removeStep(document, "analyze"), "review");
     expect(review?.inputs).toEqual({ note: "static text" });
+  });
+
+  it("computeStepDeletionImpact lists downstream dependencies and scrubbed input mappings", () => {
+    const document: Record<string, unknown> = {
+      name: "wf",
+      steps: [
+        { name: "fetch_diff", depends_on: [], inputs: {}, outputs: { patch: "p" } },
+        {
+          name: "analyze_code",
+          depends_on: ["fetch_diff"],
+          inputs: { diff: "${steps.fetch_diff.outputs.patch}" },
+          outputs: { summary: "s", score: "sc" },
+        },
+        {
+          name: "summarize_review",
+          depends_on: ["analyze_code"],
+          inputs: {
+            summary: "${steps.analyze_code.outputs.summary}",
+            score: "${steps.analyze_code.outputs.score}",
+            note: "static",
+          },
+        },
+        {
+          name: "notify",
+          depends_on: ["analyze_code"],
+          inputs: {},
+        },
+      ],
+    };
+
+    const impact = computeStepDeletionImpact(document, "analyze_code");
+    expect(impact.stepName).toBe("analyze_code");
+    expect(impact.totalScrubbedInputs).toBe(2);
+    expect(impact.affectedSteps).toEqual([
+      {
+        stepName: "summarize_review",
+        removesDependency: true,
+        scrubbedInputs: [
+          { key: "summary", expression: "${steps.analyze_code.outputs.summary}" },
+          { key: "score", expression: "${steps.analyze_code.outputs.score}" },
+        ],
+      },
+      {
+        stepName: "notify",
+        removesDependency: true,
+        scrubbedInputs: [],
+      },
+    ]);
+
+    const leafImpact = computeStepDeletionImpact(document, "notify");
+    expect(leafImpact.affectedSteps).toEqual([]);
+    expect(leafImpact.totalScrubbedInputs).toBe(0);
   });
 
   it("addDependency ignores self-references and duplicates", () => {

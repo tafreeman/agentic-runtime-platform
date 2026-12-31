@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import type { EvalComparisonResponse, RunSummary } from "../api/types";
 
 const clientMocks = vi.hoisted(() => ({
@@ -23,15 +24,21 @@ import RunComparePanel from "../components/evaluations/RunComparePanel";
 function renderPanel(
   runs: RunSummary[],
   query = "",
+  isOpen = true,
 ): ReturnType<typeof render> {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <RunComparePanel runs={runs} query={query} />
-    </QueryClientProvider>
+  const wrap = (ui: ReactNode) => (
+    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
   );
+  const view = render(
+    wrap(<RunComparePanel runs={runs} query={query} isOpen={isOpen} />),
+  );
+  return {
+    ...view,
+    rerender: (ui: ReactNode) => view.rerender(wrap(ui)),
+  };
 }
 
 /** Helper to build a minimal run summary. */
@@ -384,5 +391,83 @@ describe("RunComparePanel", () => {
     expect(screen.queryByTestId("pinned-candidate-a")).not.toBeInTheDocument();
     expect(screen.getByTestId("pinned-candidate-b")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Compare runs" })).toBeDisabled();
+  });
+
+  it("clears prior comparison results immediately when Candidate A, Candidate B, rubric, or custom rubric changes", async () => {
+    const runC = makeRun({ filename: "run-3.json" });
+    clientMocks.compareRuns.mockResolvedValue(COMPARISON);
+    renderPanel([RUN_A, RUN_B, runC]);
+
+    // 1. Run comparison then change Candidate B -> clears result & shows hint.
+    pickAndCompare();
+    await screen.findByTestId("compare-result");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /review_flow.*run-3.*for candidate B/i }),
+    );
+    expect(screen.queryByTestId("compare-result")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Selection changed — click Compare runs to score this pair.",
+      ),
+    ).toBeInTheDocument();
+
+    // 2. Re-compare then change Candidate A -> clears result.
+    fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    await screen.findByTestId("compare-result");
+    fireEvent.click(
+      screen.getByRole("button", { name: /review_flow.*run-2.*for candidate A/i }),
+    );
+    expect(screen.queryByTestId("compare-result")).not.toBeInTheDocument();
+
+    // 3. Re-compare then change rubric selector -> clears result.
+    fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    await screen.findByTestId("compare-result");
+    fireEvent.change(screen.getByLabelText("Rubric"), {
+      target: { value: "__custom__" },
+    });
+    expect(screen.queryByTestId("compare-result")).not.toBeInTheDocument();
+
+    // 4. Re-compare with custom rubric then edit custom rubric input -> clears result.
+    fireEvent.change(screen.getByLabelText("Custom rubric ID"), {
+      target: { value: "strict_v1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    await screen.findByTestId("compare-result");
+    fireEvent.change(screen.getByLabelText("Custom rubric ID"), {
+      target: { value: "strict_v2" },
+    });
+    expect(screen.queryByTestId("compare-result")).not.toBeInTheDocument();
+  });
+
+  it("clears prior comparison error alerts on input changes and on drawer close", async () => {
+    const runC = makeRun({ filename: "run-3.json" });
+    clientMocks.compareRuns.mockRejectedValue(
+      new Error('API 422: {"detail": "rubric mismatch"}'),
+    );
+    const { rerender } = renderPanel([RUN_A, RUN_B, runC], "", true);
+
+    pickAndCompare();
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(/rubric mismatch/i),
+    );
+
+    // Changing Candidate B clears the error alert immediately.
+    fireEvent.click(
+      screen.getByRole("button", { name: /review_flow.*run-3.*for candidate B/i }),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // Trigger error again, then close and reopen drawer via isOpen prop -> error cleared, selections preserved.
+    fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(/rubric mismatch/i),
+    );
+
+    rerender(<RunComparePanel runs={[RUN_A, RUN_B, runC]} isOpen={false} />);
+    rerender(<RunComparePanel runs={[RUN_A, RUN_B, runC]} isOpen={true} />);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByTestId("pinned-candidate-a")).toBeInTheDocument();
+    expect(screen.getByTestId("pinned-candidate-b")).toBeInTheDocument();
   });
 });

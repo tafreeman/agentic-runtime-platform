@@ -5,6 +5,7 @@ import StatusBadge from "../../components/common/StatusBadge";
 import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import { gradeColorClass, gradeLetter } from "../../lib/grades";
+import { formatRelativeWhen, shortId } from "../../lib/runFormatters";
 import type { RunSummary } from "../../api/types";
 
 /** Dense in-row link: visually small, ::after widens the hit area to ≥36px. */
@@ -14,30 +15,8 @@ const ROW_ID_HIT = "relative after:absolute after:inset-x-0 after:-inset-y-3";
 
 const SKELETON_KEYS = ["sk-0", "sk-1", "sk-2", "sk-3", "sk-4"] as const;
 
-function formatWhen(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const t = new Date(iso).getTime();
-  if (Number.isNaN(t)) return "—";
-  // Clamp: a start time slightly ahead of this machine's clock (server skew)
-  // reads "just now", never a negative "-12s ago".
-  const s = Math.max(0, Math.floor((Date.now() - t) / 1000));
-  if (s < 5) return "just now";
-  if (s < 60) return `${s}s ago`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
-}
-
 function runId(run: RunSummary): string {
   return run.run_id ?? run.filename;
-}
-
-function shortId(run: RunSummary): string {
-  const id = runId(run);
-  const parts = id.split(/[-_/]/);
-  return (parts.at(-1) ?? id).slice(0, 10);
 }
 
 function rowRailClass(
@@ -198,7 +177,7 @@ function RunsTableRow({
             {grade ?? "—"}
           </div>
           <div role="cell" className="text-right text-micro tabular-nums text-el-muted">
-            {formatWhen(run.start_time)}
+            {formatRelativeWhen(run.start_time)}
           </div>
         </>
       )}

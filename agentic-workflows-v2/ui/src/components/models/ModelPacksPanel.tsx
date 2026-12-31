@@ -105,6 +105,7 @@ export default function ModelPacksPanel({
     (pack: ModelPack) => {
       setSelectedKey(refKey(pack));
       loadPack(pack);
+      setValidation(null);
     },
     [loadPack],
   );
@@ -150,6 +151,12 @@ export default function ModelPacksPanel({
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (dirty) {
+      setValidation(null);
+    }
+  }, [dirty]);
 
   useEffect(() => {
     return () => {

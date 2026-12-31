@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import RunsPage from "../pages/RunsPage";
@@ -96,11 +96,26 @@ function makeRun(overrides: Partial<RunSummary> = {}): RunSummary {
   } as RunSummary;
 }
 
-function renderPage() {
+function renderPage(initialEntries: string[] = ["/runs"]) {
   return render(
-    <MemoryRouter>
-      <RunsPage />
+    <MemoryRouter initialEntries={initialEntries}>
+      <Routes>
+        <Route path="/runs" element={<RunsPage />} />
+        <Route path="/runs/:filename" element={<MockRunDetailRoute />} />
+      </Routes>
     </MemoryRouter>,
+  );
+}
+
+function MockRunDetailRoute() {
+  const navigate = useNavigate();
+  return (
+    <div>
+      <span>Run Detail Route</span>
+      <button type="button" onClick={() => navigate(-1)}>
+        Back to runs
+      </button>
+    </div>
   );
 }
 
@@ -942,7 +957,7 @@ describe("RunsPage", () => {
       );
     });
 
-    it("renders pagination footer with matching total and Load more button", () => {
+    it("renders pagination footer with Load more button only when hasNextPage is true and without repeating matching count", () => {
       const fetchNextPage = vi.fn();
       mockUseRuns.mockReturnValue({
         data: [makeRun({ filename: "a.json", run_id: "a1" })],
@@ -954,10 +969,22 @@ describe("RunsPage", () => {
       });
       renderPage();
 
-      expect(screen.getByText(/matching runs/)).toHaveTextContent("Showing 1 of 184 matching runs");
+      expect(screen.queryByText(/matching runs/)).not.toBeInTheDocument();
       const loadMore = screen.getByRole("button", { name: "Load more" });
       fireEvent.click(loadMore);
       expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("omits the table footer when hasNextPage is false", () => {
+      mockUseRuns.mockReturnValue({
+        data: [makeRun({ filename: "a.json", run_id: "a1" })],
+        totalMatched: 1,
+        hasNextPage: false,
+        isLoading: false,
+      });
+      renderPage();
+
+      expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
     });
 
     it("renders Export dropdown button in filter bar", () => {
@@ -1030,19 +1057,23 @@ describe("RunsPage", () => {
       expect(within(statusSelect).getByRole("option", { name: "Running · 6" })).toBeInTheDocument();
       expect(within(statusSelect).getByRole("option", { name: "Cancelled · 4" })).toBeInTheDocument();
 
-      // Header, search match badge, and footer all agree on totalMatched (142).
+      // Header renders the matching runs count once (no duplicate footer count),
+      // and agrees with the search match badge on totalMatched (142).
       const matchingCounters = screen.getAllByText(/matching runs/);
-      expect(matchingCounters).toHaveLength(2);
-      for (const counter of matchingCounters) {
-        expect(counter).toHaveTextContent(/Showing 50 of 142 matching runs/);
-      }
+      expect(matchingCounters).toHaveLength(1);
+      expect(matchingCounters[0]).toHaveTextContent(/Showing 50 of 142 matching runs/);
       expect(screen.getByRole("status")).toHaveTextContent("142 matches");
 
-      // Scoreline KPIs remain backed by the global unfiltered summary.
+      // Scoreline KPIs bind to the active scoped summary and show the scope qualifier.
+      expect(screen.getByTestId("runs-scoreline-scope")).toHaveTextContent(
+        "Filtered scope · workflow · table narrowed to failed",
+      );
       const strip = screen.getByRole("region", { name: "run statistics" });
-      expect(strip).toHaveTextContent("428");
-      expect(strip).toHaveTextContent("361");
-      expect(strip).toHaveTextContent("52");
+      expect(strip).toHaveTextContent("142");
+      expect(strip).toHaveTextContent("94");
+      expect(strip).toHaveTextContent("38");
+      expect(strip).toHaveTextContent("4.2s");
+      expect(strip).not.toHaveTextContent("428");
     });
 
     it("lists all active filters in the zero-match empty state and recovers via Clear filters", () => {
@@ -1172,6 +1203,226 @@ describe("RunsPage", () => {
 
       successSpy.mockRestore();
       warningSpy.mockRestore();
+    });
+  });
+
+  describe("URL filter persistence, scoped scoreline, and inline search clear", () => {
+    it("initializes controls, chips, table query, and scoped Scoreline from a bookmarked URL", () => {
+      mockUseRuns.mockReturnValue({
+        data: [
+          makeRun({
+            filename: "rel-1.json",
+            run_id: "timeout-1",
+            workflow_name: "release-deploy",
+            status: "failed",
+          }),
+        ],
+        totalMatched: 12,
+        isLoading: false,
+      });
+      mockUseRunsSummary.mockImplementation(
+        (opts?: { workflow?: string; q?: string; since?: string }) => {
+          if (opts?.workflow === "release-deploy" && opts?.q === "timeout" && opts?.since) {
+            return {
+              data: {
+                total_runs: 34,
+                success: 22,
+                failed: 12,
+                running: 0,
+                cancelled: 0,
+                avg_duration_ms: 6400,
+                workflows: ["release-deploy"],
+              },
+            };
+          }
+          return {
+            data: {
+              total_runs: 500,
+              success: 450,
+              failed: 50,
+              running: 0,
+              cancelled: 0,
+              avg_duration_ms: 2100,
+              workflows: ["release-deploy", "other_flow"],
+            },
+          };
+        },
+      );
+
+      renderPage(["/runs?status=failed&workflow=release-deploy&range=7d&q=timeout"]);
+
+      expect(screen.getByLabelText("Filter by status")).toHaveValue("failed");
+      expect(screen.getByLabelText("Filter by workflow")).toHaveValue("release-deploy");
+      expect(screen.getByLabelText("Filter by date range")).toHaveValue("7d");
+      expect(
+        screen.getByLabelText("Search runs by workflow name or run ID"),
+      ).toHaveValue("timeout");
+
+      const activeBar = screen.getByLabelText("Active filters");
+      expect(activeBar).toHaveTextContent("Status: Failed");
+      expect(activeBar).toHaveTextContent("Workflow: release-deploy");
+      expect(activeBar).toHaveTextContent("Date: Last 7d");
+      expect(activeBar).toHaveTextContent('Search: "timeout"');
+
+      expect(mockUseRuns).toHaveBeenLastCalledWith(
+        "release-deploy",
+        expect.objectContaining({
+          status: "failed",
+          q: "timeout",
+          since: expect.any(String),
+        }),
+      );
+
+      expect(screen.getByTestId("runs-scoreline-scope")).toHaveTextContent(
+        "Filtered scope · workflow, date, and search · table narrowed to failed",
+      );
+      const strip = screen.getByRole("region", { name: "run statistics" });
+      expect(strip).toHaveTextContent("34");
+      expect(strip).toHaveTextContent("22");
+      expect(strip).toHaveTextContent("12");
+      expect(strip).toHaveTextContent("6.4s");
+      expect(strip).not.toHaveTextContent("500");
+    });
+
+    it("restores all four filters after navigating to a run detail page and back", async () => {
+      mockUseRuns.mockReturnValue({
+        data: [
+          makeRun({
+            filename: "fail-1.json",
+            run_id: "timeout1",
+            workflow_name: "release-deploy",
+            status: "failed",
+          }),
+        ],
+        totalMatched: 1,
+        isLoading: false,
+      });
+      mockUseRunsSummary.mockReturnValue({
+        data: {
+          total_runs: 10,
+          success: 6,
+          failed: 4,
+          running: 0,
+          cancelled: 0,
+          avg_duration_ms: 1500,
+          workflows: ["release-deploy"],
+        },
+      });
+
+      renderPage(["/runs"]);
+
+      fireEvent.change(screen.getByLabelText("Filter by status"), {
+        target: { value: "failed" },
+      });
+      fireEvent.change(screen.getByLabelText("Filter by workflow"), {
+        target: { value: "release-deploy" },
+      });
+      fireEvent.change(screen.getByLabelText("Filter by date range"), {
+        target: { value: "7d" },
+      });
+      fireEvent.change(
+        screen.getByLabelText("Search runs by workflow name or run ID"),
+        { target: { value: "timeout" } },
+      );
+
+      // Wait for debounced query to sync to URL before navigating away.
+      await waitFor(() =>
+        expect(mockUseRuns).toHaveBeenLastCalledWith(
+          "release-deploy",
+          expect.objectContaining({ status: "failed", q: "timeout", since: expect.any(String) }),
+        ),
+      );
+
+      // Navigate to the run detail route, then go back.
+      fireEvent.click(screen.getByRole("link", { name: "Open run timeout1" }));
+      expect(screen.getByText("Run Detail Route")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Back to runs" }));
+
+      expect(screen.getByLabelText("Filter by status")).toHaveValue("failed");
+      expect(screen.getByLabelText("Filter by workflow")).toHaveValue("release-deploy");
+      expect(screen.getByLabelText("Filter by date range")).toHaveValue("7d");
+      expect(
+        screen.getByLabelText("Search runs by workflow name or run ID"),
+      ).toHaveValue("timeout");
+    });
+
+    it("keeps NoData placeholders in Scoreline while scopedSummary is loading", () => {
+      mockUseRuns.mockReturnValue({
+        data: [],
+        totalMatched: 0,
+        isLoading: false,
+      });
+      mockUseRunsSummary.mockImplementation((opts?: { workflow?: string }) => {
+        if (opts?.workflow === "release-deploy") {
+          return { data: undefined };
+        }
+        return {
+          data: {
+            total_runs: 250,
+            success: 200,
+            failed: 50,
+            running: 0,
+            cancelled: 0,
+            avg_duration_ms: 3000,
+            workflows: ["release-deploy"],
+          },
+        };
+      });
+
+      renderPage(["/runs?workflow=release-deploy"]);
+
+      expect(screen.getByTestId("runs-scoreline-scope")).toHaveTextContent(
+        "Filtered scope · workflow",
+      );
+      const strip = screen.getByRole("region", { name: "run statistics" });
+      expect(within(strip).getAllByText("no data")).toHaveLength(4);
+      expect(strip).not.toHaveTextContent("250");
+      expect(strip).not.toHaveTextContent(/\b0\b/);
+    });
+
+    it("clears only the search query via the inline Clear search button and returns focus to input", () => {
+      mockUseRuns.mockReturnValue({
+        data: [
+          makeRun({
+            filename: "a.json",
+            run_id: "timeout-1",
+            workflow_name: "release-deploy",
+            status: "failed",
+          }),
+        ],
+        totalMatched: 1,
+        isLoading: false,
+      });
+
+      renderPage(["/runs?status=failed&workflow=release-deploy&q=timeout"]);
+
+      const searchInput = screen.getByLabelText(
+        "Search runs by workflow name or run ID",
+      );
+      const clearBtn = screen.getByRole("button", { name: "Clear search" });
+      fireEvent.click(clearBtn);
+
+      expect(searchInput).toHaveValue("");
+      expect(searchInput).toHaveFocus();
+      expect(screen.queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
+      // Other active facets remain intact.
+      expect(screen.getByLabelText("Filter by status")).toHaveValue("failed");
+      expect(screen.getByLabelText("Filter by workflow")).toHaveValue("release-deploy");
+    });
+
+    it("shows All runs scope qualifier when unfiltered and notes status narrowing when only status is active", () => {
+      mockUseRuns.mockReturnValue({ data: [makeRun()], isLoading: false });
+      renderPage(["/runs"]);
+
+      expect(screen.getByTestId("runs-scoreline-scope")).toHaveTextContent("All runs");
+
+      fireEvent.change(screen.getByLabelText("Filter by status"), {
+        target: { value: "failed" },
+      });
+      expect(screen.getByTestId("runs-scoreline-scope")).toHaveTextContent(
+        "All runs · table narrowed to failed",
+      );
     });
   });
 });

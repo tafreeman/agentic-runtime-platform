@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 import { Trash2 } from "lucide-react";
 import type {
   ObserverInfo,
@@ -24,7 +31,7 @@ function chipClass(active: boolean): string {
   return `inline-flex min-h-9 items-center rounded-md border px-2 font-mono text-micro transition-colors focus-ring ${
     active
       ? "border-el-ink bg-el-subtle text-el-ink"
-      : "border-el-divider bg-el-canvas text-el-muted hover:bg-el-hover hover:text-el-ink"
+      : "border-el-control-border bg-el-canvas text-el-muted hover:bg-el-hover hover:text-el-ink"
   }`;
 }
 
@@ -82,8 +89,14 @@ interface KeyValueRow {
   error: string | null;
 }
 
+interface InPlaceRename {
+  from: string;
+  to: string;
+}
+
 interface KeyValueSectionProps {
   stepName: string;
+  inPlaceRenameRef: RefObject<InPlaceRename | null>;
   title: string;
   singularLabel: string;
   addLabel: string;
@@ -99,6 +112,7 @@ interface KeyValueSectionProps {
 
 function KeyValueSection({
   stepName,
+  inPlaceRenameRef,
   title,
   singularLabel,
   addLabel,
@@ -129,9 +143,15 @@ function KeyValueSection({
 
   useEffect(() => {
     if (prevStepRef.current !== stepName) {
+      const prevStepName = prevStepRef.current;
       prevStepRef.current = stepName;
-      setRows(buildRowsFromEntries(entries));
-      return;
+      const isRename =
+        inPlaceRenameRef.current?.from === prevStepName &&
+        inPlaceRenameRef.current?.to === stepName;
+      if (!isRename) {
+        setRows(buildRowsFromEntries(entries));
+        return;
+      }
     }
 
     setRows((current) => {
@@ -164,7 +184,7 @@ function KeyValueSection({
       const drafts = current.filter((row) => row.committedKey === null);
       return [...rebuilt, ...drafts];
     });
-  }, [stepName, entries]);
+  }, [stepName, entries, inPlaceRenameRef]);
 
   const handleAddRow = () => {
     if (readOnly) return;
@@ -182,52 +202,72 @@ function KeyValueSection({
 
   const handleKeyChange = (rowId: number, nextKey: string) => {
     if (readOnly) return;
-    setRows((current) =>
-      current.map((row) => {
-        if (row.id !== rowId) return row;
-        const trimmed = nextKey.trim();
-        if (!trimmed) {
-          return { ...row, key: nextKey, error: `${singularLabel} key cannot be blank.` };
-        }
-        const duplicate = current.some(
-          (other) =>
-            other.id !== rowId &&
-            (other.committedKey === trimmed || other.key.trim() === trimmed)
-        );
-        if (duplicate) {
-          return {
-            ...row,
-            key: nextKey,
-            error: `Duplicate ${singularLabel.toLowerCase()} key "${trimmed}".`,
-          };
-        }
+    const target = rows.find((row) => row.id === rowId);
+    if (!target) return;
 
-        if (row.committedKey === null) {
-          onSetEntry(trimmed, row.value);
-        } else if (row.committedKey !== trimmed) {
-          onRenameKey(row.committedKey, trimmed, row.value);
-        }
-        return {
-          ...row,
-          key: nextKey,
-          committedKey: trimmed,
-          error: null,
-        };
-      })
+    const trimmed = nextKey.trim();
+    if (!trimmed) {
+      setRows((current) =>
+        current.map((row) =>
+          row.id === rowId
+            ? { ...row, key: nextKey, error: `${singularLabel} key cannot be blank.` }
+            : row
+        )
+      );
+      return;
+    }
+
+    const duplicate = rows.some(
+      (other) =>
+        other.id !== rowId &&
+        (other.committedKey === trimmed || other.key.trim() === trimmed)
     );
+    if (duplicate) {
+      setRows((current) =>
+        current.map((row) =>
+          row.id === rowId
+            ? {
+                ...row,
+                key: nextKey,
+                error: `Duplicate ${singularLabel.toLowerCase()} key "${trimmed}".`,
+              }
+            : row
+        )
+      );
+      return;
+    }
+
+    const previousCommittedKey = target.committedKey;
+    const currentValue = target.value;
+    setRows((current) =>
+      current.map((row) =>
+        row.id === rowId
+          ? { ...row, key: nextKey, committedKey: trimmed, error: null }
+          : row
+      )
+    );
+
+    if (previousCommittedKey === null) {
+      onSetEntry(trimmed, currentValue);
+    } else if (previousCommittedKey !== trimmed) {
+      onRenameKey(previousCommittedKey, trimmed, currentValue);
+    }
   };
 
   const handleValueChange = (rowId: number, nextValue: string) => {
     if (readOnly) return;
+    const target = rows.find((row) => row.id === rowId);
+    if (!target) return;
+
     setRows((current) =>
-      current.map((row) => {
-        if (row.id !== rowId) return row;
-        if (row.committedKey !== null) {
-          onSetEntry(row.committedKey, nextValue);
-        }
-        return { ...row, value: nextValue };
-      })
+      current.map((row) =>
+        row.id === rowId ? { ...row, value: nextValue } : row
+      )
     );
+
+    if (target.committedKey !== null) {
+      onSetEntry(target.committedKey, nextValue);
+    }
   };
 
   const handleRemoveRow = (row: KeyValueRow) => {
@@ -337,6 +377,7 @@ export default function NodeInspector({
   const [nameDraft, setNameDraft] = useState(name);
   const [nameError, setNameError] = useState<string | null>(null);
   const lastCommittedNameRef = useRef(name);
+  const inPlaceRenameRef = useRef<InPlaceRename | null>(null);
 
   useEffect(() => {
     if (name !== lastCommittedNameRef.current) {
@@ -344,6 +385,7 @@ export default function NodeInspector({
       setNameDraft(name);
       setNameError(null);
     }
+    inPlaceRenameRef.current = null;
   }, [name]);
 
   const dependsOn = useMemo(() => asStringArray(step.depends_on) ?? [], [step]);
@@ -359,27 +401,50 @@ export default function NodeInspector({
     (candidate) => candidate !== name && !dependsOn.includes(candidate)
   );
 
+  const validateProposedName = (rawValue: string): string | null => {
+    const trimmed = rawValue.trim();
+    if (!trimmed) return "Step name cannot be blank.";
+    if (trimmed !== name && stepNames.includes(trimmed)) {
+      return `A step named "${trimmed}" already exists.`;
+    }
+    return null;
+  };
+
   const handleNameChange = (nextValue: string) => {
     setNameDraft(nextValue);
-    const trimmed = nextValue.trim();
-    if (!trimmed) {
-      setNameError("Step name cannot be blank.");
+    setNameError(validateProposedName(nextValue));
+  };
+
+  const commitNameDraft = () => {
+    if (readOnly) return;
+    const error = validateProposedName(nameDraft);
+    if (error) {
+      setNameError(error);
       return;
     }
-    if (trimmed !== name && stepNames.includes(trimmed)) {
-      setNameError(`A step named "${trimmed}" already exists.`);
-      return;
-    }
+    const trimmed = nameDraft.trim();
     setNameError(null);
     if (trimmed !== name) {
       lastCommittedNameRef.current = trimmed;
+      inPlaceRenameRef.current = { from: name, to: trimmed };
+      setNameDraft(trimmed);
       onRenameStep(trimmed);
+    } else if (nameDraft !== name) {
+      setNameDraft(name);
     }
   };
 
   const handleNameBlur = () => {
-    if (!nameError && nameDraft !== name) {
+    commitNameDraft();
+  };
+
+  const handleNameKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitNameDraft();
+    } else if (event.key === "Escape") {
       setNameDraft(name);
+      setNameError(null);
     }
   };
 
@@ -421,6 +486,7 @@ export default function NodeInspector({
               value={nameDraft}
               onChange={(event) => handleNameChange(event.target.value)}
               onBlur={handleNameBlur}
+              onKeyDown={handleNameKeyDown}
               disabled={readOnly}
               aria-invalid={nameError !== null}
               aria-describedby={nameError ? "step-name-error" : undefined}
@@ -724,6 +790,7 @@ export default function NodeInspector({
         {/* inputs & outputs */}
         <KeyValueSection
           stepName={name}
+          inPlaceRenameRef={inPlaceRenameRef}
           title="Inputs"
           singularLabel="Input"
           addLabel="+ add input"
@@ -738,6 +805,7 @@ export default function NodeInspector({
         />
         <KeyValueSection
           stepName={name}
+          inPlaceRenameRef={inPlaceRenameRef}
           title="Outputs"
           singularLabel="Output"
           addLabel="+ add output"

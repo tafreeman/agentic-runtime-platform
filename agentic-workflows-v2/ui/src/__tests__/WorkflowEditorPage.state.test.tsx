@@ -258,9 +258,14 @@ describe("WorkflowEditorPage state characterization", () => {
     expect(screen.getByText("ingest->step_3")).toBeInTheDocument();
   });
 
-  it("clears the selection after deleting the selected step", () => {
+  it("clears the selection after deleting the selected step", async () => {
     renderPage();
     fireEvent.click(screen.getByLabelText("Delete step ingest"));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^delete step$/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
     expect(
       screen.getByText("Select a step or edge in the graph to configure it.")
     ).toBeInTheDocument();

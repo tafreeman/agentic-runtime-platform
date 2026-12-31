@@ -49,9 +49,6 @@ _JSON_PARSE_ERRORS = (json.JSONDecodeError, RecursionError)
 _FENCE = "```"
 _JSON_FENCE_TAG = "json"
 
-# Backward-compatibility alias
-_FILE_BLOCK_RE = FILE_BLOCK_RE
-
 
 # ---------------------------------------------------------------------------
 # JSON candidate generation
@@ -151,10 +148,6 @@ def extract_json_candidates(text: str) -> list[str]:
             seen.add(candidate)
             ordered.append(candidate)
     return ordered
-
-
-# Backward-compatibility alias
-_extract_json_candidates = extract_json_candidates
 
 
 # ---------------------------------------------------------------------------
@@ -710,10 +703,6 @@ def normalize_expected_structure(
     return parsed
 
 
-# Backward-compatibility alias
-_normalize_expected_structure = normalize_expected_structure
-
-
 def _salvage_expected_keys_from_jsonish(
     response: str,
     expected_output_keys: list[str] | None,
@@ -970,10 +959,6 @@ def extract_files_from_artifact(content: str) -> dict[str, str]:
         match.group(1).strip(): match.group(2)
         for match in FILE_BLOCK_RE.finditer(content)
     }
-
-
-# Backward-compatibility alias
-_extract_files_from_artifact = extract_files_from_artifact
 
 
 def parse_sentinel_output(

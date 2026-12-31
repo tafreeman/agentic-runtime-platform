@@ -164,4 +164,52 @@ test.describe('settings', () => {
       ).toBeVisible();
     }
   });
+
+  test('guards unsaved Hardware override edits when switching tabs', async ({ page }) => {
+    await page.goto('/settings?tab=hardware');
+
+    const form = page.getByTestId('hardware-override-form');
+    await expect(form).toBeVisible({ timeout: 15_000 });
+
+    const saveBtn = page.getByTestId('save-specs');
+    const cancelBtn = page.getByRole('button', { name: 'Cancel editing hardware specs' });
+    await expect(saveBtn).toBeDisabled();
+    await expect(cancelBtn).toBeDisabled();
+    await expect(form.getByText('Unsaved changes')).toHaveCount(0);
+
+    // Editing RAM marks the form dirty without mutating server state.
+    const ramInput = page.getByTestId('spec-ram-gb');
+    const originalRam = await ramInput.inputValue();
+    const editedRam = originalRam === '128' ? '96' : '128';
+    await ramInput.fill(editedRam);
+
+    await expect(saveBtn).toBeEnabled();
+    await expect(cancelBtn).toBeEnabled();
+    await expect(form.getByText('Unsaved changes')).toBeVisible();
+
+    // Attempting to switch to Providers opens the confirmation modal.
+    await page.getByRole('tab', { name: 'Providers' }).click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(/Hardware override/i);
+
+    // Keep editing preserves the draft and stays on Hardware.
+    await dialog.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(ramInput).toHaveValue(editedRam);
+    await expect(page.getByRole('tab', { name: 'Hardware' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    // Discard and leave switches cleanly to Providers.
+    await page.getByRole('tab', { name: 'Providers' }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Discard and leave' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Providers' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
 });

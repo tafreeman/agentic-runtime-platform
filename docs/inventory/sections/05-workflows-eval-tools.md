@@ -261,7 +261,7 @@ Version 0.3.0 (`agentic-v2-eval/pyproject.toml`), depends on `pyyaml` and worksp
 
 | Part | Files | Notes |
 |---|---|---|
-| Harness | `run_ab.py` (727 ln), `bridge.py`, `container_harness.py`, `graders.py`, `swebench_graders.py`, `rubric.py`, `judge_free.py`, `analyze.py`, `diff_verdicts.py`, `migrate_reports.py` (1044 ln), `Dockerfile.swebench-runner`, `models.candidate.yaml` | Deterministic grading first (sanity gate, then SWE-bench oracle; unrunnable oracle = UNAVAILABLE, never PASS); judge last |
+| Harness | `run_ab.py` (727 ln), `bridge.py`, `container_harness.py`, `graders.py`, `swebench_graders.py`, `rubric.py`, `analyze.py`, `diff_verdicts.py`, `migrate_reports.py` (1044 ln), `Dockerfile.swebench-runner`, `models.candidate.yaml` | Deterministic grading first (sanity gate, then SWE-bench oracle; unrunnable oracle = UNAVAILABLE, never PASS); judge last |
 | Case building | `tools/{mine_cases,build_swebench_cases,drawn_instances,verify_cases,rebuild_index,run_wave}.py`, `dataset/` (22 `cases.*.jsonl` + `CASES.md`) | Waves 1-11, hard slice, NIM/OpenRouter backfills |
 | Results | `reports/*.json` (43 files, arm-a / arm-b per wave), `docs/results/` (3 dated writeups) | 28 MB total directory |
 | Ledger | `ledger/` (SQLite store, schema, queries, `tests/` with 8 test files, `export/` 23 files) | Replaces per-file reports; row-level arm identity and cost columns |

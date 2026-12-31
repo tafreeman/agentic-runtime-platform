@@ -48,6 +48,7 @@ export interface WorkflowEditorHeaderProps {
   onModeSwitch: (next: EditorMode) => void;
   onValidate: () => void;
   onSave: () => void;
+  onJumpToValidation?: () => void;
   onRequestLeave?: (to: string) => void;
 }
 
@@ -71,6 +72,7 @@ export default function WorkflowEditorHeader({
   onModeSwitch,
   onValidate,
   onSave,
+  onJumpToValidation,
   onRequestLeave,
 }: Readonly<WorkflowEditorHeaderProps>) {
   const apiActionProps = apiDown
@@ -136,15 +138,39 @@ export default function WorkflowEditorHeader({
           <span className="text-xs text-el-muted">
             {stepCount} steps · {edgeCount} edges
           </span>
-          <span
-            className={`flex items-center gap-1.5 font-mono text-micro ${badge.textClass}`}
-          >
-            <span
-              aria-hidden="true"
-              className={`inline-block h-1.5 w-1.5 rounded-full ${badge.dotClass}`}
-            />
-            {badge.text}
-          </span>
+          {badge.text === "not validated" ? (
+            <a
+              href="#workflow-editor-validation"
+              onClick={(event) => {
+                if (!onJumpToValidation) return;
+                event.preventDefault();
+                onJumpToValidation();
+              }}
+              title="Jump to validation panel"
+              className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-micro transition-colors focus-ring hover:bg-el-hover ${badge.textClass}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block h-1.5 w-1.5 rounded-full ${badge.dotClass}`}
+              />
+              {badge.text}
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={onJumpToValidation}
+              title="Jump to validation panel"
+              className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-micro transition-colors focus-ring hover:bg-el-hover ${
+                badge.dotClass === "bg-el-danger" ? "bg-el-danger-soft" : ""
+              } ${badge.textClass}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block h-1.5 w-1.5 rounded-full ${badge.dotClass}`}
+              />
+              {badge.text}
+            </button>
+          )}
           {lastSavedAt && (
             <span className="text-xs text-el-muted">
               Last saved {new Date(lastSavedAt).toLocaleString()}

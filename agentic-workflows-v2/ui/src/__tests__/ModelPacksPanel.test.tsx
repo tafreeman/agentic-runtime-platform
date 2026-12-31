@@ -323,6 +323,9 @@ describe("ModelPacksPanel", () => {
     renderPanel();
     await screen.findByText("Review stable");
 
+    fireEvent.change(screen.getByLabelText("Pack description"), {
+      target: { value: "Edited before failing save" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Save as version 3" }));
 
     expect(
@@ -342,7 +345,7 @@ describe("ModelPacksPanel", () => {
     for (const name of [
       "Import",
       "Validate",
-      "Activate",
+      "Active",
       "Deactivate",
       "Duplicate",
       "Export",
@@ -891,5 +894,62 @@ describe("ModelPacksPanel", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Workflow name" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("disables Save on an unmodified pack and guards Validate with a save-first note while clearing stale validation on edit", async () => {
+    renderPanel();
+    await screen.findByText("Review stable");
+
+    // Unmodified pack: Save is disabled with "No unsaved changes" helper text.
+    const saveButton = screen.getByRole("button", { name: "Save as version 3" });
+    expect(saveButton).toBeDisabled();
+    const saveHintId = saveButton.getAttribute("aria-describedby");
+    expect(saveHintId).toBeTruthy();
+    expect(document.getElementById(saveHintId ?? "")).toHaveTextContent(
+      /No unsaved changes/,
+    );
+
+    // Validate runs while clean and displays the validation banner.
+    const validateButton = screen.getByTestId("validate-pack");
+    expect(validateButton).toBeEnabled();
+    fireEvent.click(validateButton);
+    expect(await screen.findByText("Validation passed")).toBeInTheDocument();
+
+    // Editing the pack enables Save, disables Validate with an accessible hint, and clears validation.
+    fireEvent.change(screen.getByLabelText("Pack description"), {
+      target: { value: "Edited description" },
+    });
+
+    expect(saveButton).toBeEnabled();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(screen.queryByText(/No unsaved changes/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Validation passed")).not.toBeInTheDocument();
+
+    expect(validateButton).toBeDisabled();
+    const validateHintId = validateButton.getAttribute("aria-describedby");
+    expect(validateHintId).toBeTruthy();
+    expect(document.getElementById(validateHintId ?? "")).toHaveTextContent(
+      "Save as version 3 to validate unsaved edits.",
+    );
+  });
+
+  it("disables Activate and displays Active for an already-active pack while keeping Deactivate enabled", async () => {
+    api.listModelPacks.mockResolvedValue({
+      ...RESPONSE,
+      packs: [PACK, OTHER_PACK],
+    });
+    renderPanel();
+    await screen.findByText("Review stable");
+
+    const activeButton = screen.getByRole("button", { name: "Active" });
+    expect(activeButton).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Activate" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Deactivate" })).toBeEnabled();
+
+    // Switching to an inactive pack re-enables Activate and disables Deactivate.
+    fireEvent.click(screen.getByRole("button", { name: /Fast local/ }));
+    const activateButton = await screen.findByRole("button", { name: "Activate" });
+    expect(activateButton).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Deactivate" })).toBeDisabled();
   });
 });
