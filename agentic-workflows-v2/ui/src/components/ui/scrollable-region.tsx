@@ -2,7 +2,7 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
-type ScrollableRegionElement = "div" | "dd" | "pre" | "section"
+type ScrollableRegionElement = "div" | "pre" | "section"
 
 type AccessibleNameProps =
   | { "aria-label": string; "aria-labelledby"?: string }

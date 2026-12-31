@@ -1,4 +1,12 @@
-import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AlertCircle, ArrowRight, Loader2, X } from "lucide-react";
 import {
@@ -150,12 +158,16 @@ export interface CreateWorkflowDialogProps {
   open: boolean;
   onClose: (reason?: CreateWorkflowDialogCloseReason) => void;
   existingNames?: readonly string[];
+  returnFocusRef?: RefObject<HTMLElement | null>;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export default function CreateWorkflowDialog({
   open,
   onClose,
   existingNames = EMPTY_EXISTING_NAMES,
+  returnFocusRef,
+  fallbackFocusRef,
 }: Readonly<CreateWorkflowDialogProps>) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -179,16 +191,21 @@ export default function CreateWorkflowDialog({
   const [hasEditedName, setHasEditedName] = useState(false);
   const [description, setDescription] = useState("");
   const [submitError, setSubmitError] = useState<unknown>(null);
+  const closeReasonRef = useRef<CreateWorkflowDialogCloseReason | null>(null);
   const submitErrorMessage =
     submitError != null ? formatApiError(submitError) : null;
 
   useEffect(() => {
     if (!open) {
+      setActiveCategory("All");
+      setSelectedId(null);
       setHasEditedName(false);
+      setWorkflowName(suggestedName);
       setDescription("");
       setSubmitError(null);
       return;
     }
+    closeReasonRef.current = null;
     if (!hasEditedName) {
       setWorkflowName(suggestedName);
     }
@@ -253,6 +270,7 @@ export default function CreateWorkflowDialog({
       const destination = isWorkflowBuilderEnabled()
         ? `/workflows/${encodedName}/edit`
         : `/workflows/${encodedName}`;
+      closeReasonRef.current = "created";
       onClose("created");
       navigate(destination, { replace: location.pathname === "/workflows/new" });
     } catch (err) {
@@ -273,6 +291,21 @@ export default function CreateWorkflowDialog({
         showCloseButton={false}
         aria-label="Create a workflow"
         data-testid="create-workflow-dialog"
+        onCloseAutoFocus={(event) => {
+          if (closeReasonRef.current === "created") {
+            event.preventDefault();
+            return;
+          }
+          const target = returnFocusRef?.current?.isConnected
+            ? returnFocusRef.current
+            : fallbackFocusRef?.current?.isConnected
+              ? fallbackFocusRef.current
+              : null;
+          if (target) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
         className="flex max-h-[90vh] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[880px]"
       >
         {/* Modal Header */}
