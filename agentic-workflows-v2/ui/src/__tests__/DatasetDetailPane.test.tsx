@@ -248,7 +248,7 @@ describe("DatasetDetailPane", () => {
       ).toHaveAttribute("aria-expanded", "false");
     });
 
-    it("copies the full untruncated string while collapsed and shows 1200ms Copied confirmation", () => {
+    it("copies the full untruncated string while collapsed and shows 1200ms Copied confirmation", async () => {
       vi.useFakeTimers();
       const writeText = vi.fn().mockResolvedValue(undefined);
       Object.defineProperty(navigator, "clipboard", {
@@ -279,7 +279,9 @@ describe("DatasetDetailPane", () => {
       const copyBtn = screen.getByRole("button", { name: "Copy patch" });
       expectLabelInName(container);
 
-      fireEvent.click(copyBtn);
+      await act(async () => {
+        fireEvent.click(copyBtn);
+      });
 
       expect(writeText).toHaveBeenCalledTimes(1);
       expect(writeText).toHaveBeenCalledWith(longPatch);
@@ -295,17 +297,24 @@ describe("DatasetDetailPane", () => {
       expect(screen.getByRole("status")).toHaveTextContent("");
     });
 
-    it("does not throw when navigator.clipboard is unavailable", () => {
+    it.each([
+      ["is unavailable", undefined],
+      ["refuses the write", { writeText: vi.fn().mockRejectedValue(new Error("denied")) }],
+    ])("keeps the Copy label when the clipboard %s", async (_case, clipboard) => {
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
-        value: undefined,
+        value: clipboard,
       });
 
       renderPane();
 
-      const copyBtn = screen.getByRole("button", { name: "Copy prompt" });
-      expect(() => fireEvent.click(copyBtn)).not.toThrow();
-      expect(screen.getByRole("button", { name: "Copied prompt" })).toBeInTheDocument();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
+      });
+
+      expect(screen.getByRole("button", { name: "Copy prompt" })).toHaveTextContent("Copy");
+      expect(screen.queryByRole("button", { name: "Copied prompt" })).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("");
     });
 
     it("resets expanded string fields back to collapsed when switching samples", () => {

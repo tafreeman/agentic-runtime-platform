@@ -87,20 +87,27 @@ function CopyFieldButton({
 }: Readonly<{ fieldKey: string; value: string }>) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current);
       }
     };
   }, []);
 
-  const handleCopy = () => {
-    const writeResult = navigator.clipboard?.writeText?.(value);
-    if (writeResult && typeof writeResult.catch === "function") {
-      writeResult.catch(() => {});
+  const handleCopy = async () => {
+    try {
+      // Undefined on plain http, and the write itself can be refused. Either
+      // way nothing was copied, so the button must not say that it was.
+      await navigator.clipboard.writeText(value);
+    } catch {
+      return;
     }
+    if (!mountedRef.current) return;
     setCopied(true);
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
@@ -115,7 +122,7 @@ function CopyFieldButton({
     <>
       <button
         type="button"
-        onClick={handleCopy}
+        onClick={() => void handleCopy()}
         aria-label={copied ? `Copied ${fieldKey}` : `Copy ${fieldKey}`}
         className="focus-ring inline-flex min-h-6 flex-none items-center gap-1 rounded-sm px-1 text-xs font-normal text-el-muted transition-colors hover:text-el-ink"
       >
