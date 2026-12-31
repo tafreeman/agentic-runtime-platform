@@ -78,9 +78,11 @@ _COMMAND_SPECS: dict[str, _CommandSpec] = {
                 "--histogram",
                 "-R",
                 "--compact-summary",
+                "-M",
+                "--no-renames",
             }
         ),
-        value_flags=frozenset({"-U", "--unified", "--diff-filter"}),
+        value_flags=frozenset({"-U", "--unified", "--diff-filter", "-S", "-G"}),
         optional_value_flags=frozenset(
             {"--stat", "--abbrev", "--color", "--word-diff"}
         ),
@@ -111,6 +113,8 @@ _COMMAND_SPECS: dict[str, _CommandSpec] = {
                 "--no-patch",
                 "-s",
                 "--follow",
+                "-M",
+                "--no-renames",
             }
         ),
         value_flags=frozenset(
@@ -125,6 +129,8 @@ _COMMAND_SPECS: dict[str, _CommandSpec] = {
                 "--author",
                 "--committer",
                 "--grep",
+                "-S",
+                "-G",
                 "--format",
                 "--pretty",
                 "--date",
@@ -251,6 +257,7 @@ _COMMAND_SPECS: dict[str, _CommandSpec] = {
 _INTEGER_VALUE_FLAGS: frozenset[str] = frozenset(
     {"-n", "--max-count", "--skip", "-U", "--unified"}
 )
+_STATUS_UNTRACKED_MODES: frozenset[str] = frozenset({"-uno", "-unormal", "-uall"})
 _GIT_REF_PART_RE = re.compile(r"^[A-Za-z0-9_@][A-Za-z0-9._/@~^{}-]*$")
 _NUMERIC_SHORT_FLAG_RE = re.compile(r"^-\d+$")
 
@@ -427,6 +434,12 @@ def _validate_git_args(
 
         if arg.startswith("-"):
             if spec.allow_numeric_short_flag and _NUMERIC_SHORT_FLAG_RE.fullmatch(arg):
+                validated.append(arg)
+                idx += 1
+                continue
+
+            # -uno, -unormal and -uall are one option with a mode, not a cluster.
+            if command == "status" and arg in _STATUS_UNTRACKED_MODES:
                 validated.append(arg)
                 idx += 1
                 continue

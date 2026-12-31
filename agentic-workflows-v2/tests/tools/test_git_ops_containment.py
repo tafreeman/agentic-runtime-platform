@@ -461,3 +461,32 @@ async def test_git_tools_normal_workflows_still_pass(tmp_path: Path) -> None:
         )
         assert rev_res.success is True
         assert rev_res.data["output"].strip()
+
+
+@pytest.mark.parametrize(
+    ("command", "args", "expected"),
+    [
+        ("log", ["-S", "hello", "--oneline"], "initial commit"),
+        ("log", ["-Ghel+o", "--oneline"], "initial commit"),
+        ("show", ["--stat", "HEAD"], "file.txt"),
+        ("status", ["--short", "-uall"], "?? notes/todo.txt"),
+        ("status", ["--short", "-uno"], ""),
+    ],
+)
+async def test_git_tool_accepts_read_only_search_and_status_options(
+    tmp_path: Path, command: str, args: list[str], expected: str
+) -> None:
+    """Options that only change what git prints keep working."""
+    _init_repo_with_commit(tmp_path)
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes" / "todo.txt").write_text("todo\n", encoding="utf-8")
+
+    with patch.dict(os.environ, {"AGENTIC_FILE_BASE_DIR": str(tmp_path)}):
+        get_settings.cache_clear()
+        result = await GitTool().execute(command=command, args=args, cwd=str(tmp_path))
+
+    assert result.success is True, result.error
+    if expected:
+        assert expected in result.data["output"]
+    else:
+        assert "notes" not in result.data["output"]
