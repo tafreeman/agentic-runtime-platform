@@ -234,7 +234,14 @@ export function editorReducer(
 ): EditorState {
   switch (action.type) {
     case "loaded": {
-      if (isEditorDirty(state)) {
+      const currentName =
+        typeof state.savedDocument?.name === "string"
+          ? state.savedDocument.name
+          : null;
+      const isDifferentWorkflow =
+        currentName !== null && action.data.name !== currentName;
+
+      if (!isDifferentWorkflow && isEditorDirty(state)) {
         const nextSavedDocument = action.data.document
           ? cloneDocument(action.data.document)
           : null;
@@ -250,8 +257,9 @@ export function editorReducer(
           hasRemoteUpdate: state.hasRemoteUpdate || remoteChanged,
         };
       }
+      const baseState = isDifferentWorkflow ? initialEditorState : state;
       const next = adoptWorkflow(
-        state,
+        baseState,
         action.data,
         action.data.updated_at ?? null
       );
