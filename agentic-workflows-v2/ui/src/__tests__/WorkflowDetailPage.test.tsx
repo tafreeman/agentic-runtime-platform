@@ -786,6 +786,7 @@ describe("WorkflowDetailPage", () => {
       expect(banner).toHaveTextContent(/2 of 4 evaluation runs started/i);
       expect(banner).toHaveTextContent(/sample 1 \(run 1\)/i);
       expect(banner).toHaveTextContent(/The API failed \(HTTP 503\): Upstream queue saturated/);
+      expect(banner).toHaveTextContent(/Check the API server log, then retry\./);
 
       const link1 = screen.getByRole("link", { name: /code_review-a1b2c3d4/i });
       const link2 = screen.getByRole("link", { name: /code_review-e5f6a7b8/i });

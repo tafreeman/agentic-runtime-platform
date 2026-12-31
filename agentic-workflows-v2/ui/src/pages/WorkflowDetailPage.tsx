@@ -920,6 +920,9 @@ export default function WorkflowDetailPage() {
                 {activePartialFailure.failedJob.repeatIndex}):{" "}
                 {activePartialFailure.error.summary}
               </p>
+              <p className="m-0 text-el-ink">
+                {activePartialFailure.error.remedy}
+              </p>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-medium text-el-danger">
                   Started runs:
