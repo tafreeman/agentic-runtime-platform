@@ -455,18 +455,31 @@ describe("WorkflowEditorPage", () => {
     expect(stepNameInput).toHaveValue("ingest");
 
     // Blank name shows inline validation error and keeps existing step name.
+    expect(stepNameInput).not.toHaveAttribute("aria-invalid");
     fireEvent.change(stepNameInput, { target: { value: "" } });
-    expect(screen.getByText(/Step name cannot be blank/i)).toBeInTheDocument();
+    expect(stepNameInput).toHaveAttribute("aria-invalid", "true");
+    const blankNameErrorId = stepNameInput.getAttribute("aria-describedby");
+    expect(blankNameErrorId).toBeTruthy();
+    const blankNameAlert = document.getElementById(blankNameErrorId!);
+    expect(blankNameAlert).toHaveAttribute("role", "alert");
+    expect(blankNameAlert).toHaveTextContent(/Step name cannot be blank/i);
     expect(screen.getByRole("button", { name: "ingest" })).toBeInTheDocument();
 
     // Duplicate name shows inline validation error.
     fireEvent.change(stepNameInput, { target: { value: "review" } });
-    expect(
-      screen.getByText(/A step named "review" already exists/i)
-    ).toBeInTheDocument();
+    expect(stepNameInput).toHaveAttribute("aria-invalid", "true");
+    const dupNameErrorId = stepNameInput.getAttribute("aria-describedby");
+    expect(dupNameErrorId).toBeTruthy();
+    const dupNameAlert = document.getElementById(dupNameErrorId!);
+    expect(dupNameAlert).toHaveAttribute("role", "alert");
+    expect(dupNameAlert).toHaveTextContent(
+      /A step named "review" already exists/i
+    );
 
     // Valid rename commits on blur, updates canvas node, stays selected, and cascades edge/input references.
     fireEvent.change(stepNameInput, { target: { value: "parse_diff" } });
+    expect(stepNameInput).not.toHaveAttribute("aria-invalid");
+    expect(stepNameInput).not.toHaveAttribute("aria-describedby");
     expect(
       screen.queryByText(/Step name cannot be blank|already exists/i)
     ).not.toBeInTheDocument();
@@ -515,6 +528,46 @@ describe("WorkflowEditorPage", () => {
     expect(yamlText).toContain("diff_text: ${inputs.raw_diff}");
     expect(yamlText).toContain("findings: string");
     expect(yamlText).not.toContain("report_ctx");
+  });
+
+  it("links NodeInspector KeyValueSection key inputs to row FieldError alerts on blank and duplicate keys", () => {
+    renderPage();
+
+    // Add two input rows on "ingest"
+    fireEvent.click(screen.getByRole("button", { name: "+ add input" }));
+    const keyInput1 = screen.getByLabelText("Input key 1");
+    expect(keyInput1).not.toHaveAttribute("aria-invalid");
+    expect(keyInput1).not.toHaveAttribute("aria-describedby");
+
+    // Enter a valid key then clear it -> blank key error linked via aria-describedby
+    fireEvent.change(keyInput1, { target: { value: "diff_text" } });
+    fireEvent.change(keyInput1, { target: { value: "   " } });
+
+    expect(keyInput1).toHaveAttribute("aria-invalid", "true");
+    const blankKeyErrorId = keyInput1.getAttribute("aria-describedby");
+    expect(blankKeyErrorId).toBeTruthy();
+    const blankKeyAlert = document.getElementById(blankKeyErrorId!);
+    expect(blankKeyAlert).toHaveAttribute("role", "alert");
+    expect(blankKeyAlert).toHaveTextContent(/Input key cannot be blank/i);
+
+    // Fix row 1 key -> clears aria-invalid and removes alert
+    fireEvent.change(keyInput1, { target: { value: "diff_text" } });
+    expect(keyInput1).not.toHaveAttribute("aria-invalid");
+    expect(keyInput1).not.toHaveAttribute("aria-describedby");
+    expect(document.getElementById(blankKeyErrorId!)).toBeNull();
+
+    // Add second row and duplicate "diff_text" -> duplicate key error linked to row 2's own FieldError
+    fireEvent.click(screen.getByRole("button", { name: "+ add input" }));
+    const keyInput2 = screen.getByLabelText("Input key 2");
+    fireEvent.change(keyInput2, { target: { value: "diff_text" } });
+
+    expect(keyInput2).toHaveAttribute("aria-invalid", "true");
+    const dupKeyErrorId = keyInput2.getAttribute("aria-describedby");
+    expect(dupKeyErrorId).toBeTruthy();
+    expect(dupKeyErrorId).not.toBe(blankKeyErrorId);
+    const dupKeyAlert = document.getElementById(dupKeyErrorId!);
+    expect(dupKeyAlert).toHaveAttribute("role", "alert");
+    expect(dupKeyAlert).toHaveTextContent(/Duplicate input key "diff_text"/i);
   });
 
   it("adds and removes data mappings on an ordering-only edge in EdgeInspector", () => {

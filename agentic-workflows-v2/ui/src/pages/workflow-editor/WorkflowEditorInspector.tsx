@@ -7,6 +7,7 @@ import type {
 import EdgeInspector from "../../components/editor/EdgeInspector";
 import NodeInspector from "../../components/editor/NodeInspector";
 import type { EdgeInfo, RawStep } from "../../components/editor/documentModel";
+import { FieldError, useFieldError } from "../../components/el/FieldError";
 import type { EditorMode, Selection } from "../workflowEditor/editorState";
 
 export interface EditorCatalogs {
@@ -79,6 +80,8 @@ export default function WorkflowEditorInspector({
   onAddDependency,
   onRemoveDependency,
 }: Readonly<WorkflowEditorInspectorProps>) {
+  const sourceFieldError = useFieldError(modeSwitchError);
+
   return (
     <div className="relative flex min-w-0 flex-col gap-4 overflow-y-auto rounded-lg border border-el-divider bg-el-surface p-[18px] xl:max-h-[680px]">
       <span
@@ -106,14 +109,12 @@ export default function WorkflowEditorInspector({
               <span className="text-el-faint">{draftSource.length} chars</span>
             </span>
           </div>
-          {modeSwitchError && (
-            <div
-              role="alert"
-              className="border-b border-el-danger/30 bg-el-danger-soft px-3 py-2 text-xs text-el-danger"
-            >
-              {modeSwitchError}
-            </div>
-          )}
+          <FieldError
+            id={sourceFieldError.errorId}
+            as="div"
+            message={modeSwitchError}
+            className="border-b border-el-danger/30 bg-el-danger-soft px-3 py-2 text-xs text-el-danger"
+          />
           <div className="p-3">
             {/* Dense technical editor: 14px minimum (design system
                 §10.2); focus-ring replaces the 50%-tint ring. */}
@@ -122,7 +123,7 @@ export default function WorkflowEditorInspector({
               onChange={(event) => onEditSource(event.target.value)}
               spellCheck={false}
               readOnly={isReadOnly}
-              aria-invalid={modeSwitchError !== null}
+              {...sourceFieldError.controlProps}
               className="h-[430px] w-full resize-none rounded-md border border-el-control-border bg-el-raised p-3 font-mono text-sm leading-[1.55] text-el-ink focus-ring"
               aria-label="Workflow source"
             />
