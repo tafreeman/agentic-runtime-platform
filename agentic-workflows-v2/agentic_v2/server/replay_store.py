@@ -690,6 +690,12 @@ class SqliteReplayStore:
                             fut.set_result(None)
 
                 if unexpected_exc is not None:
+                    # A flush() that arrived during the failed commit would
+                    # otherwise wait on a writer that is about to stop.
+                    for fut in self._flush_waiters:
+                        if not fut.done():
+                            fut.set_exception(unexpected_exc)
+                    self._flush_waiters.clear()
                     # Exit cleanly so tests that inject a non-SQLite error do
                     # not leave a dangling pending task; subsequent appends
                     # will restart the writer if the store is still open.
@@ -708,86 +714,106 @@ class SqliteReplayStore:
             self._writer_task = None
 
     async def _commit_batch(self, batch: list[tuple[str, str, float]]) -> None:
-        """Assign sequences and commit *batch* in a single SQLite transaction."""
+        """Assign sequences and commit *batch* in a single SQLite transaction.
+
+        Another worker process can write events for the same run, which leaves
+        the cached sequence behind the table. The first ``IntegrityError``
+        therefore reloads the sequences and tries the batch once more instead of
+        dropping it.
+        """
         if self._db is None or not batch:
             return
 
         async with self._db_lock:
-            if self._db is None:
-                return
-            rows_to_insert: list[tuple[str, int, str, float]] = []
-            runs_exceeding_cap: set[str] = set()
-            affected_runs: set[str] = set()
-            latest_now = max(item[2] for item in batch)
-
             try:
-                for run_id, serialized, created_at in batch:
-                    affected_runs.add(run_id)
-                    if run_id not in self._seq_cache:
-                        async with self._db.execute(
-                            "SELECT COALESCE(MAX(seq), -1) FROM replay_events WHERE run_id = ?",
-                            (run_id,),
-                        ) as cursor:
-                            row = await cursor.fetchone()
-                            self._seq_cache[run_id] = int(row[0]) if row else -1
-                    next_seq = self._seq_cache[run_id] + 1
-                    self._seq_cache[run_id] = next_seq
-                    rows_to_insert.append((run_id, next_seq, serialized, created_at))
-                    if next_seq >= self.max_events:
-                        runs_exceeding_cap.add(run_id)
-
-                await self._db.executemany(
-                    "INSERT INTO replay_events (run_id, seq, event, created_at) VALUES (?, ?, ?, ?)",
-                    rows_to_insert,
-                )
-
-                for run_id in runs_exceeding_cap:
-                    await self._db.execute(
-                        """
-                        DELETE FROM replay_events
-                        WHERE run_id = ?
-                          AND seq < (
-                              SELECT seq FROM replay_events
-                              WHERE run_id = ?
-                              ORDER BY seq DESC
-                              LIMIT 1 OFFSET ?
-                          )
-                        """,
-                        (run_id, run_id, self.max_events - 1),
-                    )
-
-                next_writes = self._writes_since_purge + len(rows_to_insert)
-                should_purge = self._should_purge(
-                    latest_now, pending_writes=next_writes
-                )
-                if should_purge:
-                    await self._db.execute(
-                        "DELETE FROM replay_events WHERE created_at < ?",
-                        (latest_now - self.retention_seconds,),
-                    )
-
-                await self._db.commit()
-                if should_purge:
-                    self._last_purge_at = latest_now
-                    self._writes_since_purge = 0
-                else:
-                    self._writes_since_purge = next_writes
-            except (sqlite3.Error, ValueError, OSError) as exc:
-                for run_id in affected_runs:
-                    self._seq_cache.pop(run_id, None)
+                await self._write_batch(batch)
+            except sqlite3.IntegrityError:
                 try:
-                    await self._db.rollback()
-                except (sqlite3.Error, ValueError, OSError) as rb_exc:
-                    logger.debug("SqliteReplayStore rollback failed: %s", rb_exc)
-                logger.warning(
-                    "SqliteReplayStore._commit_batch failed (%d events): %s",
-                    len(batch),
-                    exc,
+                    await self._write_batch(batch)
+                except sqlite3.IntegrityError as exc:
+                    logger.warning(
+                        "SqliteReplayStore._commit_batch failed (%d events): %s",
+                        len(batch),
+                        exc,
+                    )
+
+    async def _write_batch(self, batch: list[tuple[str, str, float]]) -> None:
+        """Write *batch* in one transaction; the caller holds ``_db_lock``."""
+        if self._db is None:
+            return
+        rows_to_insert: list[tuple[str, int, str, float]] = []
+        runs_exceeding_cap: set[str] = set()
+        affected_runs: set[str] = set()
+        latest_now = max(item[2] for item in batch)
+
+        try:
+            for run_id, serialized, created_at in batch:
+                affected_runs.add(run_id)
+                if run_id not in self._seq_cache:
+                    async with self._db.execute(
+                        "SELECT COALESCE(MAX(seq), -1) FROM replay_events WHERE run_id = ?",
+                        (run_id,),
+                    ) as cursor:
+                        row = await cursor.fetchone()
+                        self._seq_cache[run_id] = int(row[0]) if row else -1
+                next_seq = self._seq_cache[run_id] + 1
+                self._seq_cache[run_id] = next_seq
+                rows_to_insert.append((run_id, next_seq, serialized, created_at))
+                if next_seq >= self.max_events:
+                    runs_exceeding_cap.add(run_id)
+
+            await self._db.executemany(
+                "INSERT INTO replay_events (run_id, seq, event, created_at) VALUES (?, ?, ?, ?)",
+                rows_to_insert,
+            )
+
+            for run_id in runs_exceeding_cap:
+                await self._db.execute(
+                    """
+                    DELETE FROM replay_events
+                    WHERE run_id = ?
+                      AND seq < (
+                          SELECT seq FROM replay_events
+                          WHERE run_id = ?
+                          ORDER BY seq DESC
+                          LIMIT 1 OFFSET ?
+                      )
+                    """,
+                    (run_id, run_id, self.max_events - 1),
                 )
-            except Exception:
-                for run_id in affected_runs:
-                    self._seq_cache.pop(run_id, None)
+
+            next_writes = self._writes_since_purge + len(rows_to_insert)
+            should_purge = self._should_purge(latest_now, pending_writes=next_writes)
+            if should_purge:
+                await self._db.execute(
+                    "DELETE FROM replay_events WHERE created_at < ?",
+                    (latest_now - self.retention_seconds,),
+                )
+
+            await self._db.commit()
+            if should_purge:
+                self._last_purge_at = latest_now
+                self._writes_since_purge = 0
+            else:
+                self._writes_since_purge = next_writes
+        except (sqlite3.Error, ValueError, OSError) as exc:
+            for run_id in affected_runs:
+                self._seq_cache.pop(run_id, None)
+            try:
+                await self._db.rollback()
+            except (sqlite3.Error, ValueError, OSError) as rb_exc:
+                logger.debug("SqliteReplayStore rollback failed: %s", rb_exc)
+            if isinstance(exc, sqlite3.IntegrityError):
                 raise
+            logger.warning(
+                "SqliteReplayStore._commit_batch failed (%d events): %s",
+                len(batch),
+                exc,
+            )
+        except Exception:
+            for run_id in affected_runs:
+                self._seq_cache.pop(run_id, None)
+            raise
 
     async def flush(self) -> None:
         """Flush all currently queued replay events to SQLite."""

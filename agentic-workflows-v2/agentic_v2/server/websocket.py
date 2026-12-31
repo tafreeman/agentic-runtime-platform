@@ -465,6 +465,20 @@ class ConnectionManager:
             self.event_buffers[run_id] = deque(maxlen=self._max_buffer_size)
         self.event_buffers[run_id].append(message)
 
+        # Persist to durable store (fire-and-forget — never fail the broadcast).
+        # This stays ahead of the live push: a client that connects while an
+        # event is being pushed gets it from replay() or not at all. The SQLite
+        # append only queues the event, so it adds no disk wait here.
+        try:
+            await self._replay_store.append(run_id, message)
+        except Exception as exc:
+            logger.warning(
+                "ConnectionManager.broadcast: replay store persist failed for run %s: %s",
+                run_id,
+                exc,
+                exc_info=True,
+            )
+
         # Push to SSE listeners first so WebSocket backpressure never delays SSE.
         for sse_queue in self._sse_listeners.get(run_id, []):
             try:
@@ -497,18 +511,6 @@ class ConnectionManager:
             # Yield once so fast per-connection writer tasks flush immediately
             # without blocking on slow sockets.
             await asyncio.sleep(0)
-
-        # Persist to durable store after live fanout (fire-and-forget — never
-        # fail or stall live delivery).
-        try:
-            await self._replay_store.append(run_id, message)
-        except Exception as exc:
-            logger.warning(
-                "ConnectionManager.broadcast: replay store persist failed for run %s: %s",
-                run_id,
-                exc,
-                exc_info=True,
-            )
 
         # Retention: a terminal event means no more events are coming for
         # this run, so schedule (not immediate — grace period for late

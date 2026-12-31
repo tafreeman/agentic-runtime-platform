@@ -1096,7 +1096,7 @@ class TestSqliteReplayStorePerformanceAndIndexing:
         finally:
             await baseline_store.close()
 
-        # --- Optimized: WAL mode + batched background writer + fanout before persistence ---
+        # --- Optimized: WAL mode + batched background writer ---
         wal_db_path = str(tmp_path / "optimized_wal.db")
         wal_store = await SqliteReplayStore.connect(
             db_path=wal_db_path, max_events=events_per_run * 2
@@ -1307,6 +1307,58 @@ class TestSqliteInitFailureFallback:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.skipif(not _SQLITE_AVAILABLE, reason="aiosqlite not installed")
+class TestSqliteBatchFailures:
+    """A failed batch neither loses events it can still write nor hangs a flush."""
+
+    @pytest.mark.asyncio
+    async def test_batch_survives_another_process_writing_the_same_run(
+        self, tmp_path: Any
+    ) -> None:
+        db_path = tmp_path / "shared.db"
+        first = await SqliteReplayStore.connect(db_path=db_path)
+        second = await SqliteReplayStore.connect(db_path=db_path)
+        try:
+            await first.append("run-1", {"from": "first", "n": 0})
+            await first.flush()
+            await second.append("run-1", {"from": "second", "n": 1})
+            await second.flush()
+            await first.append("run-1", {"from": "first", "n": 2})
+
+            assert [e["n"] for e in await first.get_events("run-1")] == [0, 1, 2]
+        finally:
+            await first.close()
+            await second.close()
+
+    @pytest.mark.asyncio
+    async def test_flush_requested_during_a_failing_commit_does_not_hang(
+        self, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        store = await SqliteReplayStore.connect(
+            db_path=tmp_path / "failing.db", flush_interval_seconds=0
+        )
+        commit_started = asyncio.Event()
+        fail_commit = asyncio.Event()
+
+        async def _failing_commit(_batch: list[tuple[str, str, float]]) -> None:
+            commit_started.set()
+            await fail_commit.wait()
+            raise RuntimeError("commit failed")
+
+        monkeypatch.setattr(store, "_commit_batch", _failing_commit)
+        try:
+            await store.append("run-1", {"n": 0})
+            await asyncio.wait_for(commit_started.wait(), timeout=2.0)
+            flush_task = asyncio.create_task(store.flush())
+            await asyncio.sleep(0)
+            fail_commit.set()
+
+            with pytest.raises(RuntimeError, match="commit failed"):
+                await asyncio.wait_for(flush_task, timeout=2.0)
+        finally:
+            await store.close()
+
+
 class TestConnectionManagerWithReplayStore:
     """Integration tests: ConnectionManager + replay store backend."""
 
@@ -1432,47 +1484,38 @@ class TestConnectionManagerWithReplayStore:
         assert len(stored) == 5
 
     @pytest.mark.asyncio
-    async def test_broadcast_delivers_to_sse_and_websocket_before_slow_replay_store(
+    async def test_client_connecting_during_a_broadcast_still_gets_the_event(
         self,
     ) -> None:
-        """SSE and WebSocket queues receive events before a slow replay store completes."""
+        """An event reaches a client that joins while the event is being stored."""
         append_started = asyncio.Event()
         release_append = asyncio.Event()
 
-        class _SlowReplayStore:
+        class _PausingReplayStore(InMemoryReplayStore):
             async def append(self, run_id: str, event: dict[str, Any]) -> None:
                 append_started.set()
                 await release_append.wait()
+                await super().append(run_id, event)
 
-            async def get_events(self, run_id: str) -> list[dict[str, Any]]:
-                return []
-
-            async def clear(self, run_id: str) -> None:
-                return None
-
-            async def close(self) -> None:
-                return None
-
-        mgr = ConnectionManager(replay_store=_SlowReplayStore())
-        sse_queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=10)
-        mgr.register_sse_listener("run-slow", sse_queue)
+        store = _PausingReplayStore()
+        await InMemoryReplayStore.append(store, "run-join", self._valid_event(0))
+        mgr = ConnectionManager(replay_store=store)
+        event = self._valid_event(1)
+        broadcast_task = asyncio.create_task(mgr.broadcast("run-join", event))
         ws = _mock_ws()
-        await mgr.connect(ws, "run-slow")
-
-        event = self._valid_event(42)
-        broadcast_task = asyncio.create_task(mgr.broadcast("run-slow", event))
-
         try:
             await asyncio.wait_for(append_started.wait(), timeout=2.0)
+            await mgr.connect(ws, "run-join")
+            await mgr.replay(ws, "run-join")
+            release_append.set()
+            await broadcast_task
 
-            # While replay_store.append is still blocked, live listeners already have the event
-            assert not broadcast_task.done()
-            assert sse_queue.get_nowait() == event
-            ws.send_json.assert_awaited_once_with(event)
+            sent = [call.args[0] for call in ws.send_json.await_args_list]
+            assert sent == [self._valid_event(0), event]
         finally:
             release_append.set()
             await broadcast_task
-            mgr.disconnect(ws, "run-slow")
+            mgr.disconnect(ws, "run-join")
 
     @pytest.mark.asyncio
     async def test_lifespan_shutdown_closes_websocket_replay_store(
