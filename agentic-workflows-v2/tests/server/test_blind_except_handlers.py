@@ -92,8 +92,13 @@ async def test_stored_evaluation_parse_surfaces_unexpected_error(monkeypatch) ->
 async def test_sqlite_store_surfaces_unexpected_error(tmp_path, operation) -> None:
     store = replay_store.SqliteReplayStore(db_path=str(tmp_path / "replay.db"))
     store._db = MagicMock(execute=_raiser)
+
+    async def _append_and_flush() -> None:
+        await store.append("run", {"type": "x"})
+        await store.flush()
+
     calls: dict[str, Callable[[], Any]] = {
-        "append": lambda: store.append("run", {"type": "x"}),
+        "append": _append_and_flush,
         "get_events": lambda: store.get_events("run"),
         "clear": lambda: store.clear("run"),
         "purge": store._purge_expired,

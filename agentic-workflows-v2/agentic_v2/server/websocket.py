@@ -372,6 +372,19 @@ class ConnectionManager:
             )
             self._replay_store = InMemoryReplayStore(max_events=self._max_buffer_size)
 
+    async def close_store(self) -> None:
+        """Flush and close the active durable replay store.
+
+        Safe to call multiple times; errors are logged rather than raised so
+        server shutdown can finish releasing remaining resources.
+        """
+        try:
+            await self._replay_store.close()
+        except Exception as exc:
+            logger.warning(
+                "ConnectionManager.close_store failed: %s", exc, exc_info=True
+            )
+
     async def replay(self, websocket: WebSocket, run_id: str) -> None:
         """Send all buffered events to a newly connected client.
 
@@ -453,6 +466,9 @@ class ConnectionManager:
         self.event_buffers[run_id].append(message)
 
         # Persist to durable store (fire-and-forget — never fail the broadcast).
+        # This stays ahead of the live push: a client that connects while an
+        # event is being pushed gets it from replay() or not at all. The SQLite
+        # append only queues the event, so it adds no disk wait here.
         try:
             await self._replay_store.append(run_id, message)
         except Exception as exc:
