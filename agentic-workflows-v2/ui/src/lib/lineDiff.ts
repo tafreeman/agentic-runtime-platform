@@ -8,12 +8,101 @@ export interface DiffLine {
   text: string;
 }
 
+export interface NumberedDiffLine extends DiffLine {
+  /** 1-based line number in baseline (Run A), or null for added lines. */
+  readonly lineA: number | null;
+  /** 1-based line number in candidate (Run B), or null for removed lines. */
+  readonly lineB: number | null;
+}
+
+export type DiffSegment =
+  | {
+      readonly kind: "lines";
+      readonly lines: readonly NumberedDiffLine[];
+    }
+  | {
+      readonly kind: "fold";
+      readonly id: string;
+      readonly lines: readonly NumberedDiffLine[];
+    };
+
+/** Number of unchanged context lines kept above and below each changed line. */
+export const DEFAULT_CONTEXT_LINES = 3;
+
 /**
  * Maximum cell budget (`baselineLines * candidateLines`) for the exact LCS
  * matrix. Payloads above this threshold fall back to a simple remove-then-add
  * diff so large step outputs never freeze the browser tab.
  */
 export const MAX_LCS_CELLS = 250_000;
+
+/** Attach 1-based baseline (lineA) and candidate (lineB) line numbers to diff lines. */
+export function annotateLineNumbers(lines: readonly DiffLine[]): NumberedDiffLine[] {
+  let lineA = 0;
+  let lineB = 0;
+  return lines.map((line) => {
+    if (line.kind === "same") {
+      lineA += 1;
+      lineB += 1;
+      return { ...line, lineA, lineB };
+    }
+    if (line.kind === "removed") {
+      lineA += 1;
+      return { ...line, lineA, lineB: null };
+    }
+    lineB += 1;
+    return { ...line, lineA: null, lineB };
+  });
+}
+
+/**
+ * Collapse unchanged regions outside a `contextLines`-line window around every
+ * added/removed line into expandable `"fold"` segments.
+ */
+export function foldUnchangedLines(
+  lines: readonly NumberedDiffLine[],
+  contextLines: number = DEFAULT_CONTEXT_LINES,
+): DiffSegment[] {
+  if (lines.length === 0) return [];
+
+  const hasChanges = lines.some((l) => l.kind !== "same");
+  if (!hasChanges) {
+    return [{ kind: "lines", lines }];
+  }
+
+  const radius = Math.max(0, contextLines);
+  const visible = new Array<boolean>(lines.length).fill(false);
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i]!.kind !== "same") {
+      const start = Math.max(0, i - radius);
+      const end = Math.min(lines.length - 1, i + radius);
+      for (let k = start; k <= end; k += 1) {
+        visible[k] = true;
+      }
+    }
+  }
+
+  const segments: DiffSegment[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const isVis = visible[i]!;
+    const start = i;
+    while (i < lines.length && visible[i] === isVis) {
+      i += 1;
+    }
+    const slice = lines.slice(start, i);
+    if (isVis) {
+      segments.push({ kind: "lines", lines: slice });
+    } else {
+      segments.push({
+        kind: "fold",
+        id: `fold-${start}-${i - 1}`,
+        lines: slice,
+      });
+    }
+  }
+  return segments;
+}
 
 /** Format a JSON value stably with 2-space indentation for diffing. */
 export function formatJsonForDiff(value: unknown): string {
