@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockUseDatasetSampleDetail = vi.fn();
 const mockUseWorkflows = vi.fn();
@@ -147,5 +147,219 @@ describe("DatasetDetailPane", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  describe("string field expand and copy controls", () => {
+    const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard",
+    );
+
+    afterEach(() => {
+      vi.useRealTimers();
+      if (originalClipboardDescriptor) {
+        Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor);
+      } else {
+        delete (navigator as { clipboard?: unknown }).clipboard;
+      }
+    });
+
+    it("renders short strings (<= 200 chars) in full without an expand toggle", () => {
+      const exact200 = "a".repeat(200);
+      mockUseDatasetSampleDetail.mockReturnValue({
+        data: {
+          dataset_source: "repository",
+          dataset_id: "swe/bench",
+          sample_index: 2,
+          sample_id: "s-2",
+          task_id: "swe-002",
+          field_names: ["prompt", "count", "meta"],
+          summary: null,
+          sample: { prompt: exact200, count: 42, meta: { nested: "value" } },
+          dataset_meta: { source: "repo" },
+          workflow_preview: null,
+        },
+        isLoading: false,
+        error: null,
+      });
+
+      const { container } = renderPane();
+
+      expect(screen.getByText(exact200)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /show more/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /show less/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Copy prompt" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Copy count" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Copy meta" })).not.toBeInTheDocument();
+      expectLabelInName(container);
+    });
+
+    it("expands and collapses long string fields (> 200 chars) in a scrollable region", () => {
+      const prefix = "P".repeat(200);
+      const suffix = "TAIL_SENTINEL_12345" + "x".repeat(31);
+      const longPrompt = prefix + suffix;
+      mockUseDatasetSampleDetail.mockReturnValue({
+        data: {
+          dataset_source: "repository",
+          dataset_id: "swe/bench",
+          sample_index: 2,
+          sample_id: "s-2",
+          task_id: "swe-002",
+          field_names: ["prompt"],
+          summary: null,
+          sample: { prompt: longPrompt },
+          dataset_meta: { source: "repo" },
+          workflow_preview: null,
+        },
+        isLoading: false,
+        error: null,
+      });
+
+      const { container } = renderPane();
+
+      expect(screen.getByText(`${prefix}…`)).toBeInTheDocument();
+      expect(screen.queryByText(longPrompt)).not.toBeInTheDocument();
+
+      const expandBtn = screen.getByRole("button", {
+        name: `Show more (${suffix.length} more chars)`,
+      });
+      expect(expandBtn).toHaveAttribute("aria-expanded", "false");
+      expectLabelInName(container);
+
+      fireEvent.click(expandBtn);
+
+      const region = screen.getByRole("region", { name: "prompt value" });
+      expect(region).toHaveTextContent(longPrompt);
+      expect(region).toHaveAttribute("tabindex", "0");
+      expect(region).toHaveClass("max-h-96", "overflow-y-auto", "whitespace-pre-wrap", "break-words");
+
+      const collapseBtn = screen.getByRole("button", { name: "Show less" });
+      expect(collapseBtn).toHaveAttribute("aria-expanded", "true");
+      expectLabelInName(container);
+
+      fireEvent.click(collapseBtn);
+
+      expect(screen.getByText(`${prefix}…`)).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "prompt value" })).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", {
+          name: `Show more (${suffix.length} more chars)`,
+        }),
+      ).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("copies the full untruncated string while collapsed and shows 1200ms Copied confirmation", () => {
+      vi.useFakeTimers();
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText },
+      });
+
+      const longPatch = "--- a/query.py\n" + "z".repeat(250);
+      mockUseDatasetSampleDetail.mockReturnValue({
+        data: {
+          dataset_source: "repository",
+          dataset_id: "swe/bench",
+          sample_index: 2,
+          sample_id: "s-2",
+          task_id: "swe-002",
+          field_names: ["patch"],
+          summary: null,
+          sample: { patch: longPatch },
+          dataset_meta: { source: "repo" },
+          workflow_preview: null,
+        },
+        isLoading: false,
+        error: null,
+      });
+
+      const { container } = renderPane();
+
+      const copyBtn = screen.getByRole("button", { name: "Copy patch" });
+      expectLabelInName(container);
+
+      fireEvent.click(copyBtn);
+
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(writeText).toHaveBeenCalledWith(longPatch);
+      expect(screen.getByRole("button", { name: "Copied patch" })).toHaveTextContent("Copied");
+      expect(screen.getByRole("status")).toHaveTextContent("Copied patch");
+      expectLabelInName(container);
+
+      act(() => {
+        vi.advanceTimersByTime(1200);
+      });
+
+      expect(screen.getByRole("button", { name: "Copy patch" })).toHaveTextContent("Copy");
+      expect(screen.getByRole("status")).toHaveTextContent("");
+    });
+
+    it("does not throw when navigator.clipboard is unavailable", () => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: undefined,
+      });
+
+      renderPane();
+
+      const copyBtn = screen.getByRole("button", { name: "Copy prompt" });
+      expect(() => fireEvent.click(copyBtn)).not.toThrow();
+      expect(screen.getByRole("button", { name: "Copied prompt" })).toBeInTheDocument();
+    });
+
+    it("resets expanded string fields back to collapsed when switching samples", () => {
+      const sampleTwoPrompt = "A".repeat(240);
+      const sampleThreePrompt = "B".repeat(260);
+      mockUseDatasetSampleDetail.mockImplementation(
+        (_source: string, _id: string, index: number) => ({
+          data: {
+            dataset_source: "repository",
+            dataset_id: "swe/bench",
+            sample_index: index,
+            sample_id: `s-${index}`,
+            task_id: `swe-00${index}`,
+            field_names: ["prompt"],
+            summary: null,
+            sample: { prompt: index === 2 ? sampleTwoPrompt : sampleThreePrompt },
+            dataset_meta: { source: "repo" },
+            workflow_preview: null,
+          },
+          isLoading: false,
+          error: null,
+        }),
+      );
+
+      const { rerender } = render(
+        <MemoryRouter>
+          <DatasetDetailPane
+            datasetSource="repository"
+            datasetId="swe/bench"
+            sampleIndex={2}
+          />
+        </MemoryRouter>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Show more (40 more chars)" }));
+      expect(screen.getByRole("button", { name: "Show less" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+
+      rerender(
+        <MemoryRouter>
+          <DatasetDetailPane
+            datasetSource="repository"
+            datasetId="swe/bench"
+            sampleIndex={3}
+          />
+        </MemoryRouter>,
+      );
+
+      expect(screen.queryByRole("button", { name: "Show less" })).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Show more (60 more chars)" }),
+      ).toHaveAttribute("aria-expanded", "false");
+    });
   });
 });

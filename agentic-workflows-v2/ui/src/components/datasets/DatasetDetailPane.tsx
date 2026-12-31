@@ -1,15 +1,21 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { Check, Copy } from "lucide-react";
 import { useDatasetSampleDetail } from "../../hooks/useDatasets";
 import { useWorkflows } from "../../hooks/useWorkflows";
 import StatusBadge from "../common/StatusBadge";
 import JsonViewer from "../common/JsonViewer";
+import { LiveStatus } from "../el/LiveStatus";
 import InlineError from "../states/InlineError";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "../ui/collapsible";
+import { ScrollableRegion } from "../ui/scrollable-region";
+
+const STRING_PREVIEW_LIMIT = 200;
+const COPY_FEEDBACK_MS = 1200;
 
 interface DatasetDetailPaneProps {
   datasetSource: string;
@@ -75,15 +81,108 @@ function RunWithSample({
   );
 }
 
-function FieldValue({ value }: Readonly<{ value: unknown }>) {
-  if (typeof value === "string") {
+function CopyFieldButton({
+  fieldKey,
+  value,
+}: Readonly<{ fieldKey: string; value: string }>) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopy = () => {
+    const writeResult = navigator.clipboard?.writeText?.(value);
+    if (writeResult && typeof writeResult.catch === "function") {
+      writeResult.catch(() => {});
+    }
+    setCopied(true);
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+    }
+    timerRef.current = setTimeout(() => {
+      setCopied(false);
+      timerRef.current = null;
+    }, COPY_FEEDBACK_MS);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={handleCopy}
+        aria-label={copied ? `Copied ${fieldKey}` : `Copy ${fieldKey}`}
+        className="focus-ring inline-flex min-h-6 flex-none items-center gap-1 rounded-sm px-1 text-xs font-normal text-el-muted transition-colors hover:text-el-ink"
+      >
+        {copied ? (
+          <Check size={12} aria-hidden="true" className="flex-none text-el-success" />
+        ) : (
+          <Copy size={12} aria-hidden="true" className="flex-none text-el-muted" />
+        )}
+        <span>{copied ? "Copied" : "Copy"}</span>
+      </button>
+      <LiveStatus as="span" tone="status" srOnly>
+        {copied ? `Copied ${fieldKey}` : ""}
+      </LiveStatus>
+    </>
+  );
+}
+
+function StringFieldValue({
+  fieldKey,
+  value,
+}: Readonly<{ fieldKey: string; value: string }>) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (value.length <= STRING_PREVIEW_LIMIT) {
     return (
       // pre-wrap + break-words: diffs and multi-line prompts keep their line
       // breaks and long tokens wrap instead of widening the pane.
-      <span className="whitespace-pre-wrap break-words">
-        {value.length > 200 ? `${value.slice(0, 200)}…` : value}
-      </span>
+      <span className="whitespace-pre-wrap break-words">{value}</span>
     );
+  }
+
+  const remainingChars = value.length - STRING_PREVIEW_LIMIT;
+
+  return (
+    <div>
+      {expanded ? (
+        <ScrollableRegion
+          aria-label={`${fieldKey} value`}
+          className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-el-divider-soft bg-el-subtle p-2.5"
+        >
+          {value}
+        </ScrollableRegion>
+      ) : (
+        <div className="whitespace-pre-wrap break-words rounded-md border border-el-divider-soft bg-el-subtle p-2.5">
+          {`${value.slice(0, STRING_PREVIEW_LIMIT)}…`}
+        </div>
+      )}
+      <div className="mt-1.5">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((prev) => !prev)}
+          className="focus-ring inline-flex min-h-6 items-center rounded-sm text-xs text-el-muted underline underline-offset-4 transition-colors hover:text-el-ink"
+        >
+          {expanded ? "Show less" : `Show more (${remainingChars} more chars)`}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function FieldValue({
+  fieldKey,
+  value,
+}: Readonly<{ fieldKey: string; value: unknown }>) {
+  if (typeof value === "string") {
+    return <StringFieldValue fieldKey={fieldKey} value={value} />;
   }
   if (typeof value === "object" && value !== null) {
     return <JsonViewer data={value} />;
@@ -169,14 +268,17 @@ export default function DatasetDetailPane({
       )}
 
       {/* Fields */}
-      <div className="space-y-2.5">
+      <div className="space-y-4">
         {Object.entries(data.sample).map(([key, value]) => (
-          <div key={key}>
-            <div className="mb-1 text-xs font-medium text-el-muted">
-              {key}
+          <div key={`${datasetSource}:${datasetId}:${sampleIndex}:${key}`}>
+            <div className="mb-1 flex items-center justify-between gap-2 text-xs font-medium text-el-muted">
+              <span className="min-w-0 truncate">{key}</span>
+              {typeof value === "string" && (
+                <CopyFieldButton fieldKey={key} value={value} />
+              )}
             </div>
             <div className="font-mono text-xs leading-relaxed text-el-ink">
-              <FieldValue value={value} />
+              <FieldValue fieldKey={key} value={value} />
             </div>
           </div>
         ))}
