@@ -223,4 +223,20 @@ describe("ReRunSheet field error association", () => {
       /Invalid JSON in input overrides: Expected property name/i,
     );
   });
+
+  it("disables confirmation when downstream dispatches are missing (null)", () => {
+    render(
+      <ReRunSheet
+        open
+        mode="fork"
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+        fromStep="security_scan"
+        reuses={null}
+        dispatches={null}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Fork & run" })).toBeDisabled();
+  });
 });
