@@ -943,6 +943,10 @@ describe("StepTestDrawer", () => {
       await screen.findByTestId("step-test-run-detail-loading")
     ).toBeInTheDocument();
 
+    await waitFor(() => {
+      expect(resolveDetail).not.toBeNull();
+    });
+
     await act(async () => {
       resolveDetail!(SAMPLE_RUN_DETAIL);
     });
