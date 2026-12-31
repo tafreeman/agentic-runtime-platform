@@ -34,10 +34,3 @@ export function isApplePlatform(
   const platform = nav.userAgentData?.platform || nav.platform || "";
   return APPLE_PLATFORM.test(platform);
 }
-
-/** The keys of the command-palette shortcut, e.g. `["⌘", "K"]` or `["Ctrl", "K"]`. */
-export function paletteShortcutKeys(
-  nav: PlatformNavigator | undefined = currentNavigator(),
-): readonly [string, string] {
-  return isApplePlatform(nav) ? ["⌘", "K"] : ["Ctrl", "K"];
-}
