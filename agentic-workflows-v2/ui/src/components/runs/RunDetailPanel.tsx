@@ -133,7 +133,6 @@ export default function RunDetailPanel({
   const [selectedStep, setSelectedStep] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"spans" | "yaml">("spans");
   const [resumeSheetOpen, setResumeSheetOpen] = useState(false);
-  const [resumeTargetStep, setResumeTargetStep] = useState<string | null>(null);
   const [applyFix, setApplyFix] = useState(true);
   const [forkSheetOpen, setForkSheetOpen] = useState(false);
   const [forkFromStep, setForkFromStep] = useState<string>("");
@@ -315,25 +314,15 @@ export default function RunDetailPanel({
   }, [forkSheetOpen, forkFromStep, inputOverridesDirty, forkDetailsQuery.data]);
 
   // "Re-run from <step>" — resumes from the active checkpoint for the primary
-  // failed step, or forks from the clicked step when targeting another failed step.
+  // failed step.
   const resume = useMutation({
-    mutationFn: async (): Promise<{ run_id: string }> => {
-      const target = resumeTargetStep ?? resumePlan?.failed_step ?? failedStepName;
-      const isPrimary =
-        !target || !resumePlan?.failed_step || target === resumePlan.failed_step;
-      if (isPrimary) {
-        return resumeRun(run?.run_id ?? filename, {
-          model_override:
-            applyFix && resumePlan?.suggested_model_override
-              ? resumePlan.suggested_model_override
-              : undefined,
-        });
-      }
-      return forkRun(run?.run_id ?? filename, {
-        from_step: target,
-        use_live_checkpoint: true,
-      });
-    },
+    mutationFn: async (): Promise<{ run_id: string }> =>
+      resumeRun(run?.run_id ?? filename, {
+        model_override:
+          applyFix && resumePlan?.suggested_model_override
+            ? resumePlan.suggested_model_override
+            : undefined,
+      }),
     onSuccess: (resp) => {
       setResumeSheetOpen(false);
       navigate(`/live/${encodeURIComponent(resp.run_id)}`);
@@ -453,9 +442,8 @@ export default function RunDetailPanel({
       </>
     ) : undefined;
 
-  const openResumeSheet = (stepName?: string) => {
+  const openResumeSheet = () => {
     resume.reset();
-    setResumeTargetStep(stepName ?? resumeStepLabel ?? null);
     setResumeSheetOpen(true);
   };
 
@@ -502,33 +490,26 @@ export default function RunDetailPanel({
   const activeForkStepInfo =
     resolvedForkCheckpoints?.steps.find((s) => s.step_name === forkFromStep) ??
     null;
-
-  const activeResumeStep = resumeTargetStep ?? resumeStepLabel;
-  const isPrimaryResumeStep =
-    !activeResumeStep ||
-    !resumePlan?.failed_step ||
-    activeResumeStep === resumePlan.failed_step;
-  const targetResumeCheckpoint =
-    !isPrimaryResumeStep && activeResumeStep
-      ? (checkpoints?.steps.find((s) => s.step_name === activeResumeStep) ?? null)
-      : null;
-  const targetResumeRecord =
-    !isPrimaryResumeStep && activeResumeStep
-      ? (runSteps.find((s) => s.step_name === activeResumeStep) ?? null)
-      : null;
-  const nonPrimaryResumeReason =
-    !isPrimaryResumeStep &&
-    (targetResumeRecord?.error || targetResumeRecord?.model_used) ? (
+  const activeForkStepRecord = forkFromStep
+    ? (runSteps.find((s) => s.step_name === forkFromStep) ?? null)
+    : null;
+  const forkSheetReason =
+    activeForkStepRecord?.status === "failed" &&
+    (activeForkStepRecord.error || activeForkStepRecord.model_used) ? (
       <>
-        {targetResumeRecord.model_used ? (
+        {activeForkStepRecord.model_used ? (
           <>
-            Step failed on <code>{targetResumeRecord.model_used}</code>
-            {targetResumeRecord.error ? `: ${targetResumeRecord.error}` : ""}.{" "}
+            Step failed on <code>{activeForkStepRecord.model_used}</code>
+            {activeForkStepRecord.error
+              ? `: ${activeForkStepRecord.error}`
+              : ""}
+            .{" "}
           </>
         ) : (
-          <>Step failed: {targetResumeRecord.error}. </>
+          <>Step failed: {activeForkStepRecord.error}. </>
         )}
-        Review what this re-run reuses and dispatches. Nothing runs until you confirm.
+        Create a new forked run from this step without mutating the parent run.
+        Nothing runs until you confirm.
       </>
     ) : undefined;
 
@@ -646,7 +627,7 @@ export default function RunDetailPanel({
               size="sm"
               disabled={resume.isPending}
               title={`Resume from ${resumeStepLabel} reusing upstream checkpoints`}
-              onClick={() => openResumeSheet(resumeStepLabel)}
+              onClick={() => openResumeSheet()}
               className="h-9"
             >
               <RotateCcw aria-hidden="true" />
@@ -921,9 +902,16 @@ export default function RunDetailPanel({
               onSelectStep={setSelectedStep}
               onResumeFromStep={
                 isFailedRun && resumeStepLabel
-                  ? (stepName) => openResumeSheet(stepName)
+                  ? (stepName) => {
+                      if (stepName === resumeStepLabel) {
+                        openResumeSheet();
+                      } else {
+                        openForkSheet(stepName);
+                      }
+                    }
                   : undefined
               }
+              primaryResumeStep={apiDown ? undefined : resumeStepLabel}
               resumeAvailable={resumeAvailable}
               resumeDisabledReason={resumeDisabledReason}
               onForkFromStep={!apiDown ? openForkSheet : undefined}
@@ -935,7 +923,7 @@ export default function RunDetailPanel({
       </TabsContent>
       </Tabs>
 
-      {isFailedRun && activeResumeStep ? (
+      {isFailedRun && resumeStepLabel ? (
         <ReRunSheet
           open={resumeSheetOpen}
           onOpenChange={(open) => {
@@ -943,10 +931,10 @@ export default function RunDetailPanel({
             if (!open) resume.reset();
           }}
           onConfirm={() => resume.mutate()}
-          fromStep={activeResumeStep}
-          reason={isPrimaryResumeStep ? resumeSheetReason : nonPrimaryResumeReason}
+          fromStep={resumeStepLabel}
+          reason={resumeSheetReason}
           fix={
-            isPrimaryResumeStep && suggestedModel
+            suggestedModel
               ? {
                   label: (
                     <>
@@ -959,49 +947,20 @@ export default function RunDetailPanel({
                 }
               : undefined
           }
-          reuses={
-            isPrimaryResumeStep
-              ? resumePlan
-                ? resumePlan.reused_artifacts
-                : null
-              : targetResumeCheckpoint
-                ? targetResumeCheckpoint.reused_artifacts
-                : null
-          }
+          reuses={resumePlan ? resumePlan.reused_artifacts : null}
           dispatches={
-            isPrimaryResumeStep
-              ? resumePlan
-                ? resumePlan.downstream_steps.map((step) => ({
-                    stepName: step.step_name,
-                    tier: step.tier ?? null,
-                  }))
-                : null
-              : targetResumeCheckpoint
-                ? targetResumeCheckpoint.downstream_steps.map((step) => ({
-                    stepName: step.step_name,
-                    tier: step.tier ?? null,
-                  }))
-                : [
-                    {
-                      stepName: activeResumeStep,
-                      tier: targetResumeRecord?.tier ?? null,
-                    },
-                  ]
-          }
-          routes={
-            isPrimaryResumeStep
-              ? resumePlan?.tier_routes.map((route) => ({
-                  tier: route.tier,
-                  model:
-                    applyFix && suggestedModel ? suggestedModel : route.model,
-                  note: route.note ?? null,
+            resumePlan
+              ? resumePlan.downstream_steps.map((step) => ({
+                  stepName: step.step_name,
+                  tier: step.tier ?? null,
                 }))
-              : checkpoints?.tier_routes.map((route) => ({
-                  tier: route.tier,
-                  model: route.model,
-                  note: route.note ?? null,
-                }))
+              : null
           }
+          routes={resumePlan?.tier_routes.map((route) => ({
+            tier: route.tier,
+            model: applyFix && suggestedModel ? suggestedModel : route.model,
+            note: route.note ?? null,
+          }))}
           submitting={resume.isPending}
           error={
             resume.isError
@@ -1023,6 +982,7 @@ export default function RunDetailPanel({
           }}
           onConfirm={() => fork.mutate()}
           fromStep={forkFromStep}
+          reason={forkSheetReason}
           loadingCheckpoints={forkCheckpointsLoading}
           checkpointsError={forkCheckpointsError}
           onRetryCheckpoints={retryForkCheckpoints}

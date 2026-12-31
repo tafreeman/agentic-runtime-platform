@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
 
 interface EmptyStateProps {
   entity: string;
@@ -16,22 +15,5 @@ export default function EmptyState({ entity, action }: Readonly<EmptyStateProps>
       </p>
       {action && <div className="mt-2">{action}</div>}
     </div>
-  );
-}
-
-/** Convenience wrapper that renders a "go to dashboard" link as the action. */
-export function EmptyStateWithHome({ entity }: Readonly<{ entity: string }>) {
-  return (
-    <EmptyState
-      entity={entity}
-      action={
-        <Link
-          to="/"
-          className="focus-ring inline-flex min-h-9 items-center rounded-md px-2 text-sm text-el-secondary underline underline-offset-2 transition-colors hover:text-el-ink"
-        >
-          Return to dashboard
-        </Link>
-      }
-    />
   );
 }

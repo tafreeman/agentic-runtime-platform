@@ -1,5 +1,5 @@
-import { Fragment, type ReactNode, useId, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, ChevronDown, ChevronRight, Search, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { evaluateRun } from "../api/client";
@@ -17,6 +17,7 @@ import EvaluationRubricAccordion from "../components/evaluations/EvaluationRubri
 import RunComparePanel from "../components/evaluations/RunComparePanel";
 import SearchableRunPicker, {
   filterRunsByQuery,
+  shortRunId,
 } from "../components/evaluations/SearchableRunPicker";
 import {
   gradeColorClass,
@@ -67,11 +68,19 @@ const HEADER_BTN_BASE =
   "focus-ring inline-flex min-h-9 items-center justify-center rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors";
 const HEADER_BTN_PRIMARY =
   `${HEADER_BTN_BASE} bg-el-action text-el-action-ink hover:bg-el-action/90`;
+const HEADER_BTN_PRIMARY_ACTIVE =
+  `${HEADER_BTN_PRIMARY} ring-2 ring-el-accent ring-offset-1 ring-offset-el-canvas`;
+const HEADER_BTN_SECONDARY_BASE =
+  `${HEADER_BTN_BASE} border bg-el-surface text-el-ink`;
 const HEADER_BTN_SECONDARY =
-  `${HEADER_BTN_BASE} border border-el-control-border bg-el-surface text-el-ink hover:bg-el-subtle`;
+  `${HEADER_BTN_SECONDARY_BASE} border-el-control-border hover:bg-el-subtle`;
+const HEADER_BTN_SECONDARY_ACTIVE =
+  `${HEADER_BTN_SECONDARY_BASE} border-el-accent-strong hover:bg-el-accent-soft`;
 
 export default function EvaluationsPage() {
   const { data: runs, isLoading, isError, error, refetch } = useRuns();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const runParam = searchParams.get("run");
   const [expandedFilename, setExpandedFilename] = useState<string | null>(null);
   const [selectedRunFilename, setSelectedRunFilename] = useState<string | null>(
     null,
@@ -80,6 +89,7 @@ export default function EvaluationsPage() {
   const [evaluateQuery, setEvaluateQuery] = useState("");
   const [historyQuery, setHistoryQuery] = useState("");
   const [historyPage, setHistoryPage] = useState(1);
+  const lastSyncedRunRef = useRef<string | null>(null);
   const queryClient = useQueryClient();
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const apiDownReasonId = useId();
@@ -91,6 +101,43 @@ export default function EvaluationsPage() {
     () => (runs ?? []).filter((r) => r.evaluation_score != null),
     [runs],
   );
+
+  useEffect(() => {
+    if (!runParam) {
+      if (lastSyncedRunRef.current !== null) {
+        lastSyncedRunRef.current = null;
+        setExpandedFilename(null);
+      }
+      return;
+    }
+    if (lastSyncedRunRef.current === runParam) return;
+    const matchIndex = evaluatedRuns.findIndex(
+      (r) => r.filename === runParam || r.run_id === runParam,
+    );
+    if (matchIndex === -1) return;
+    const matchedRun = evaluatedRuns[matchIndex]!;
+    lastSyncedRunRef.current = runParam;
+    setExpandedFilename(matchedRun.filename);
+    setHistoryPage(Math.floor(matchIndex / HISTORY_PAGE_SIZE) + 1);
+  }, [runParam, evaluatedRuns]);
+
+  const toggleExpandedRun = (filename: string) => {
+    const next = expandedFilename === filename ? null : filename;
+    lastSyncedRunRef.current = next;
+    setExpandedFilename(next);
+    setSearchParams(
+      (prev) => {
+        const updated = new URLSearchParams(prev);
+        if (next) {
+          updated.set("run", next);
+        } else {
+          updated.delete("run");
+        }
+        return updated;
+      },
+      { replace: true },
+    );
+  };
 
   const filteredEvaluatedRuns = useMemo(
     () => filterRunsByQuery(evaluatedRuns, historyQuery),
@@ -112,10 +159,6 @@ export default function EvaluationsPage() {
     [filteredEvaluatedRuns, historyStartIndex],
   );
 
-  const toggleDrawer = (drawer: ActionDrawer) => {
-    setActiveDrawer((prev) => (prev === drawer ? null : drawer));
-  };
-
   const evalMutation = useMutation({
     mutationFn: (filename: string) => evaluateRun(filename),
     onSuccess: () => {
@@ -123,6 +166,24 @@ export default function EvaluationsPage() {
       queryClient.invalidateQueries({ queryKey: ["run-evaluation"] });
     },
   });
+
+  const closeDrawer = () => {
+    setActiveDrawer(null);
+    evalMutation.reset();
+  };
+
+  const toggleDrawer = (drawer: ActionDrawer) => {
+    const next = activeDrawer === drawer ? null : drawer;
+    if (next !== "evaluate") {
+      evalMutation.reset();
+    }
+    setActiveDrawer(next);
+  };
+
+  const handleSelectRun = (filename: string | null) => {
+    setSelectedRunFilename(filename);
+    evalMutation.reset();
+  };
 
   // Score histogram — 20 buckets 0..100
   const histogram = useMemo(() => {
@@ -452,11 +513,7 @@ export default function EvaluationsPage() {
                       <Fragment key={run.filename}>
                         <tr
                           className="cursor-pointer border-b border-el-divider-soft transition-colors hover:bg-el-subtle"
-                          onClick={() =>
-                            setExpandedFilename(
-                              isExpanded ? null : run.filename,
-                            )
-                          }
+                          onClick={() => toggleExpandedRun(run.filename)}
                         >
                           <td className="truncate px-3 py-2 font-mono text-el-ink">
                             {run.workflow_name}
@@ -511,9 +568,7 @@ export default function EvaluationsPage() {
                               aria-expanded={isExpanded}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setExpandedFilename(
-                                  isExpanded ? null : run.filename,
-                                );
+                                toggleExpandedRun(run.filename);
                               }}
                             >
                               {isExpanded ? (
@@ -578,11 +633,35 @@ export default function EvaluationsPage() {
     );
   }
 
-  const evalSuccessMessage = evalMutation.isSuccess
-    ? evalMutation.data?.evaluation
-      ? `Scored ${evalMutation.data.evaluation.weighted_score.toFixed(1)} · ${evalMutation.data.evaluation.grade}`
-      : "Scored — refresh to see details"
-    : null;
+  const evalMatchesSelection =
+    selectedRunFilename != null &&
+    evalMutation.variables === selectedRunFilename;
+
+  const scoredRun =
+    evalMatchesSelection && evalMutation.isSuccess
+      ? (runs?.find((r) => r.filename === evalMutation.variables) ?? null)
+      : null;
+  const scoredRunWorkflow =
+    evalMutation.data?.workflow_name ?? scoredRun?.workflow_name ?? null;
+  const scoredRunShortId =
+    evalMatchesSelection && evalMutation.variables
+      ? shortRunId({
+          run_id: evalMutation.data?.run_id ?? scoredRun?.run_id ?? null,
+          filename: evalMutation.data?.filename ?? evalMutation.variables,
+        })
+      : null;
+  const scoredRunLabel = scoredRunWorkflow
+    ? `${scoredRunWorkflow} · ${scoredRunShortId}`
+    : scoredRunShortId;
+
+  const evalSuccessMessage =
+    evalMatchesSelection && evalMutation.isSuccess
+      ? evalMutation.data?.evaluation
+        ? `Scored ${evalMutation.data.evaluation.weighted_score.toFixed(1)} · ${evalMutation.data.evaluation.grade}${scoredRunLabel ? ` (${scoredRunLabel})` : ""}`
+        : `Scored — refresh to see details${scoredRunLabel ? ` (${scoredRunLabel})` : ""}`
+      : null;
+
+  const showEvalError = evalMatchesSelection && evalMutation.isError;
 
   return (
     <div className="flex h-full flex-col">
@@ -609,8 +688,8 @@ export default function EvaluationsPage() {
                 onClick={() => toggleDrawer("evaluate")}
                 className={
                   activeDrawer === "evaluate"
-                    ? HEADER_BTN_PRIMARY
-                    : HEADER_BTN_SECONDARY
+                    ? HEADER_BTN_PRIMARY_ACTIVE
+                    : HEADER_BTN_PRIMARY
                 }
               >
                 Evaluate run
@@ -620,8 +699,8 @@ export default function EvaluationsPage() {
                 aria-expanded={activeDrawer === "compare"}
                 onClick={() => toggleDrawer("compare")}
                 className={
-                  activeDrawer === "compare" || activeDrawer === null
-                    ? HEADER_BTN_PRIMARY
+                  activeDrawer === "compare"
+                    ? HEADER_BTN_SECONDARY_ACTIVE
                     : HEADER_BTN_SECONDARY
                 }
               >
@@ -651,7 +730,7 @@ export default function EvaluationsPage() {
               </h2>
               <button
                 type="button"
-                onClick={() => setActiveDrawer(null)}
+                onClick={closeDrawer}
                 aria-label={
                   activeDrawer === "compare"
                     ? "Close compare runs panel"
@@ -685,7 +764,7 @@ export default function EvaluationsPage() {
                   query={evaluateQuery}
                   selectedFilename={selectedRunFilename}
                   emptyText={pickerEmptyText}
-                  onSelect={setSelectedRunFilename}
+                  onSelect={handleSelectRun}
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-el-divider-soft bg-el-subtle/30 px-5 py-3">
@@ -714,7 +793,7 @@ export default function EvaluationsPage() {
                       {evalSuccessMessage}
                     </div>
                   )}
-                  {evalMutation.isError && (
+                  {showEvalError && (
                     <div
                       role="alert"
                       className="mt-1 text-micro text-el-danger"
@@ -748,7 +827,10 @@ export default function EvaluationsPage() {
 
             {/* Stays mounted so Candidate A/B selections survive switching drawers. */}
             <div hidden={activeDrawer !== "compare"}>
-              <RunComparePanel runs={runs ?? []} />
+              <RunComparePanel
+                runs={runs ?? []}
+                isOpen={activeDrawer === "compare"}
+              />
             </div>
           </section>
 

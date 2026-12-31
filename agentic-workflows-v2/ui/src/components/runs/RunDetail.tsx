@@ -23,6 +23,8 @@ interface RunDetailStepsProps {
   onSelectStep: (stepName: string) => void;
   /** Opens the checkpoint-backed ReRunSheet for a failed step. */
   onResumeFromStep?: (stepName: string) => void;
+  /** The primary failed step handled by checkpoint resume (`resumeRun`). */
+  primaryResumeStep?: string | null;
   /** True when an active checkpoint exists for failed-step resume. */
   resumeAvailable?: boolean;
   /** Plain-text explanation when failed-step resume is unavailable. */
@@ -38,6 +40,7 @@ export default function RunDetailSteps({
   selectedStep,
   onSelectStep,
   onResumeFromStep,
+  primaryResumeStep,
   resumeAvailable = false,
   resumeDisabledReason,
   onForkFromStep,
@@ -65,6 +68,20 @@ export default function RunDetailSteps({
   const selectedForkTitle = selectedForkable
     ? `Fork a new run starting from ${selected.step_name}`
     : (selectedForkInfo?.reason ?? `Step ${selected.step_name} is not forkable`);
+
+  const isPrimaryResumeTarget =
+    !primaryResumeStep || selected.step_name === primaryResumeStep;
+  const selectedStepResumeAvailable = isPrimaryResumeTarget
+    ? resumeAvailable
+    : selectedForkable;
+  const selectedStepResumeTitle = isPrimaryResumeTarget
+    ? resumeAvailable
+      ? `Re-run from ${selected.step_name} using saved checkpoint`
+      : (resumeDisabledReason ?? "Checkpoint unavailable")
+    : selectedForkable
+      ? `Re-run from ${selected.step_name} in a new forked run`
+      : (selectedForkInfo?.reason ??
+          `Step ${selected.step_name} is not forkable`);
 
   return (
     <div className="space-y-3">
@@ -139,13 +156,9 @@ export default function RunDetailSteps({
                 <Button
                   type="button"
                   size="sm"
-                  variant={resumeAvailable ? "default" : "outline"}
-                  disabled={!resumeAvailable}
-                  title={
-                    resumeAvailable
-                      ? `Re-run from ${selected.step_name} using saved checkpoint`
-                      : (resumeDisabledReason ?? "Checkpoint unavailable")
-                  }
+                  variant={selectedStepResumeAvailable ? "default" : "outline"}
+                  disabled={!selectedStepResumeAvailable}
+                  title={selectedStepResumeTitle}
                   onClick={() => onResumeFromStep(selected.step_name)}
                   className="h-8 gap-1.5 text-xs"
                 >

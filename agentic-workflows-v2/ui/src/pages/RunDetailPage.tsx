@@ -1,8 +1,9 @@
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import RunDetailPanel from "../components/runs/RunDetailPanel";
 import BTopBar from "../components/layout/BTopBar";
 import { Button } from "../components/ui/button";
+import { useSafeBack } from "../hooks/useSafeBack";
 
 /**
  * Deep-link route (`/runs/:filename`) — thin wrapper that supplies the page
@@ -12,7 +13,7 @@ import { Button } from "../components/ui/button";
  */
 export default function RunDetailPage() {
   const { filename } = useParams<{ filename: string }>();
-  const navigate = useNavigate();
+  const goBack = useSafeBack("/runs");
 
   if (!filename) {
     return (
@@ -29,7 +30,7 @@ export default function RunDetailPage() {
           type="button"
           variant="ghost"
           size="sm"
-          onClick={() => navigate(-1)}
+          onClick={goBack}
           className="h-9"
           aria-label="Go back"
         >

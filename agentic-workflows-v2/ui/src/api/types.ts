@@ -1060,9 +1060,6 @@ export type ChatStreamEvent =
   | ChatDoneEvent
   | ChatErrorEvent;
 
-/** The discriminator values carried by `ChatStreamEvent`. */
-export type ChatStreamEventType = ChatStreamEvent["type"];
-
 // ---------------------------------------------------------------------------
 // Single-step replay — POST /api/workflows/{name}/steps/{step_name}/replay
 // ---------------------------------------------------------------------------

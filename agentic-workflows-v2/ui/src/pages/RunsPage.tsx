@@ -20,7 +20,11 @@ import RunDetailPanel from "../components/runs/RunDetailPanel";
 import RunTraceDiffDrawer from "../components/runs/RunTraceDiffDrawer";
 import { Button } from "../components/ui/button";
 import type { RunSummary } from "../api/types";
-import { useRunsFilters } from "./runs/useRunsFilters";
+import {
+  STATUS_FILTER_LABEL,
+  useRunsFilters,
+  type StatusFilter,
+} from "./runs/useRunsFilters";
 import RunsFilterBar from "./runs/RunsFilterBar";
 import RunsTableSection from "./runs/RunsTableSection";
 
@@ -41,6 +45,35 @@ function isInteractiveFocus(el: Element | null): boolean {
 function formatAvgDuration(avgMs: number | null | undefined): ReactNode {
   if (avgMs == null || !Number.isFinite(avgMs)) return <NoData />;
   return avgMs >= 1000 ? `${(avgMs / 1000).toFixed(1)}s` : `${Math.round(avgMs)}ms`;
+}
+
+function formatScopeFacetList(facets: readonly string[]): string {
+  if (facets.length === 0) return "";
+  if (facets.length === 1) return facets[0]!;
+  if (facets.length === 2) return `${facets[0]} and ${facets[1]}`;
+  return `${facets.slice(0, -1).join(", ")}, and ${facets[facets.length - 1]}`;
+}
+
+function buildScorelineScopeLabel(
+  serverWorkflow: string | undefined,
+  since: string | undefined,
+  debouncedQuery: string,
+  statusFilter: StatusFilter,
+): string {
+  const facets: string[] = [];
+  if (serverWorkflow) facets.push("workflow");
+  if (since) facets.push("date");
+  if (debouncedQuery) facets.push("search");
+
+  const base =
+    facets.length > 0
+      ? `Filtered scope · ${formatScopeFacetList(facets)}`
+      : "All runs";
+
+  if (statusFilter !== "all") {
+    return `${base} · table narrowed to ${STATUS_FILTER_LABEL[statusFilter].toLowerCase()}`;
+  }
+  return base;
 }
 
 export default function RunsPage() {
@@ -72,6 +105,7 @@ export default function RunsPage() {
     since,
     query,
     setQuery,
+    clearQuery,
     debouncedQuery,
     workflowNames,
     filtered,
@@ -184,7 +218,19 @@ export default function RunsPage() {
   }
 
   function swapCompareSelection(): void {
-    setCompareSelection((prev) => (prev.length === 2 ? [prev[1]!, prev[0]!] : prev));
+    if (compareSelection.length !== 2) return;
+    const [first, second] = compareSelection;
+    setCompareSelection([second!, first!]);
+    setComparePair((pair) =>
+      pair &&
+      ((pair.runA === first!.filename && pair.runB === second!.filename) ||
+        (pair.runA === second!.filename && pair.runB === first!.filename))
+        ? { runA: pair.runB, runB: pair.runA }
+        : pair,
+    );
+  }
+
+  function swapComparePair(): void {
     setComparePair((prev) => (prev ? { runA: prev.runB, runB: prev.runA } : prev));
   }
 
@@ -284,13 +330,26 @@ export default function RunsPage() {
     return () => globalThis.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // KPI values: the summary when it loaded, else the fetched window, else
-  // "—" — never a fabricated 0 while the data is loading or failed.
-  const totalRuns = summary?.total_runs ?? runs?.length;
-  const passing = summary?.success ?? (runs ? counts.success : undefined);
-  const failing = summary?.failed ?? (runs ? counts.failed : undefined);
+  // KPI values: bind to scopedSummary (or global summary when unfiltered).
+  // While a scoped summary is still loading, keep <NoData /> placeholders
+  // rather than showing stale global totals or fabricated zeros.
+  const totalRuns = hasScopedSummaryFilters
+    ? scopedSummary?.total_runs
+    : (scopedSummary?.total_runs ?? runs?.length);
+  const passing = hasScopedSummaryFilters
+    ? scopedSummary?.success
+    : (scopedSummary?.success ?? (runs ? counts.success : undefined));
+  const failing = hasScopedSummaryFilters
+    ? scopedSummary?.failed
+    : (scopedSummary?.failed ?? (runs ? counts.failed : undefined));
   const avgDuration = formatAvgDuration(
-    totalRuns === 0 ? null : summary?.avg_duration_ms,
+    totalRuns === 0 ? null : scopedSummary?.avg_duration_ms,
+  );
+  const scorelineScopeLabel = buildScorelineScopeLabel(
+    serverWorkflow,
+    since,
+    debouncedQuery,
+    filter,
   );
 
   const sidePanelOpen = Boolean(selected || comparePair);
@@ -357,15 +416,23 @@ export default function RunsPage() {
               </div>
 
               {/* Evidence scoreline (§11.1) — ruled columns, no KPI cards. */}
-              <Scoreline
-                label="run statistics"
-                items={[
-                  { label: "Total runs", value: totalRuns ?? <NoData /> },
-                  { label: "Passing", value: passing ?? <NoData /> },
-                  { label: "Failed", value: failing ?? <NoData /> },
-                  { label: "Avg duration", value: avgDuration },
-                ]}
-              />
+              <div className="space-y-1.5">
+                <p
+                  data-testid="runs-scoreline-scope"
+                  className="text-xs text-el-muted"
+                >
+                  {scorelineScopeLabel}
+                </p>
+                <Scoreline
+                  label="run statistics"
+                  items={[
+                    { label: "Total runs", value: totalRuns ?? <NoData /> },
+                    { label: "Passing", value: passing ?? <NoData /> },
+                    { label: "Failed", value: failing ?? <NoData /> },
+                    { label: "Avg duration", value: avgDuration },
+                  ]}
+                />
+              </div>
 
               <RunsFilterBar
                 runs={runs}
@@ -387,6 +454,7 @@ export default function RunsPage() {
                 onExport={(fmt) => void handleExport(fmt)}
                 query={query}
                 onQueryChange={setQuery}
+                onClearQuery={clearQuery}
                 filteredCount={filtered.length}
                 inputRef={inputRef}
                 activeFilters={activeFilters}
@@ -420,27 +488,17 @@ export default function RunsPage() {
                 onClearFilters={clearFilters}
               />
 
-              {!isLoading && runs !== undefined && (
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-xs text-el-muted">
-                    Showing{" "}
-                    <span className="tabular-nums">{filtered.length}</span> of{" "}
-                    <span className="tabular-nums">
-                      {totalMatched ?? filtered.length}
-                    </span>{" "}
-                    matching runs
-                  </span>
-                  {hasNextPage ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={isFetchingNextPage}
-                      onClick={() => void fetchNextPage()}
-                    >
-                      {isFetchingNextPage ? "Loading…" : "Load more"}
-                    </Button>
-                  ) : null}
+              {!isLoading && runs !== undefined && hasNextPage && (
+                <div className="flex items-center justify-end pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isFetchingNextPage}
+                    onClick={() => void fetchNextPage()}
+                  >
+                    {isFetchingNextPage ? "Loading…" : "Load more"}
+                  </Button>
                 </div>
               )}
             </div>
@@ -515,7 +573,7 @@ export default function RunsPage() {
             <RunTraceDiffDrawer
               runA={comparePair.runA}
               runB={comparePair.runB}
-              onSwap={swapCompareSelection}
+              onSwap={swapComparePair}
               onClose={closeCompareDrawer}
             />
           </aside>

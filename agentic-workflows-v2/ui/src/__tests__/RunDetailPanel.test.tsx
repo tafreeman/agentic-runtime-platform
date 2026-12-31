@@ -50,14 +50,18 @@ vi.mock("../components/runs/RunDetail", () => ({
     selectedStep,
     onForkFromStep,
     onResumeFromStep,
+    primaryResumeStep,
     resumeAvailable,
+    resumeDisabledReason,
     stepForkability,
   }: {
     steps?: Array<{ step_name: string; status?: string }>;
     selectedStep: string | null;
     onForkFromStep?: (stepName: string) => void;
     onResumeFromStep?: (stepName: string) => void;
+    primaryResumeStep?: string | null;
     resumeAvailable?: boolean;
+    resumeDisabledReason?: string | null;
     stepForkability?: ReadonlyMap<
       string,
       { forkable: boolean; reason?: string | null; source?: string }
@@ -89,17 +93,35 @@ vi.mock("../components/runs/RunDetail", () => ({
       {onResumeFromStep &&
         (steps ?? [])
           .filter((step) => step.status === "failed")
-          .map((step) => (
-            <button
-              key={`resume-${step.step_name}`}
-              type="button"
-              disabled={!resumeAvailable}
-              aria-label={`Step re-run from ${step.step_name}`}
-              onClick={() => onResumeFromStep(step.step_name)}
-            >
-              Re-run from {step.step_name}
-            </button>
-          ))}
+          .map((step) => {
+            const isPrimary =
+              !primaryResumeStep || step.step_name === primaryResumeStep;
+            const info = stepForkability?.get(step.step_name);
+            const canResume = isPrimary
+              ? Boolean(resumeAvailable)
+              : info
+                ? info.forkable
+                : true;
+            const title = isPrimary
+              ? canResume
+                ? `Re-run from ${step.step_name}`
+                : (resumeDisabledReason ?? "Checkpoint unavailable")
+              : canResume
+                ? `Re-run from ${step.step_name}`
+                : (info?.reason ?? `Step ${step.step_name} is not forkable`);
+            return (
+              <button
+                key={`resume-${step.step_name}`}
+                type="button"
+                disabled={!canResume}
+                aria-label={`Step re-run from ${step.step_name}`}
+                title={title}
+                onClick={() => onResumeFromStep(step.step_name)}
+              >
+                Re-run from {step.step_name}
+              </button>
+            );
+          })}
     </div>
   ),
 }));
@@ -580,14 +602,19 @@ describe("RunDetailPanel characterization", () => {
     ).toHaveTextContent(/original captured inputs/i);
   });
 
-  it("routes per-step Re-run on a second failed step to that exact stepName via forkRun", async () => {
+  it("routes per-step Re-run on a non-primary failed step into the guarded fork sheet with failure reason and model override", async () => {
     const multiFailRun = makeRun({
       status: "failed",
       failed_step_count: 2,
       steps: [
         step("write", "success"),
         step("review_code", "failed"),
-        step("deploy", "failed", { error: "Deploy timed out", model_used: "m2", tier: 3 }),
+        step("deploy", "failed", {
+          error: "Deploy timed out",
+          model_used: "openai:gpt-5",
+          tier: 3,
+        }),
+        step("notify", "pending", { tier: 2 }),
       ],
     });
     mockGetRunResumePlan.mockResolvedValueOnce({
@@ -607,13 +634,13 @@ describe("RunDetailPanel characterization", () => {
       ],
       tier_routes: [],
     });
-    mockGetRunCheckpoints.mockResolvedValueOnce({
+    mockGetRunCheckpoints.mockResolvedValue({
       run_id: "run-1",
       workflow_name: "review_flow",
       status: "failed",
       has_live_checkpoint: true,
       default_source: "live_checkpoint",
-      changed_files: [],
+      changed_files: ["src/auth/token_validator.py"],
       changed_files_notice: null,
       steps: [
         {
@@ -644,6 +671,7 @@ describe("RunDetailPanel characterization", () => {
           downstream_steps: [
             { step_name: "review_code", tier: 2 },
             { step_name: "deploy", tier: 3 },
+            { step_name: "notify", tier: 2 },
           ],
           inputs_snapshot: {},
         },
@@ -652,17 +680,33 @@ describe("RunDetailPanel characterization", () => {
           status: "failed",
           tier: 3,
           duration_ms: 300,
-          model_used: "m2",
+          model_used: "openai:gpt-5",
           forkable: true,
           non_forkable_reason: null,
           source: "live_checkpoint",
           checkpoint_id: "cp-3",
           reused_artifacts: ["write.draft", "review_code.notes"],
-          downstream_steps: [{ step_name: "deploy", tier: 3 }],
+          downstream_steps: [
+            { step_name: "deploy", tier: 3 },
+            { step_name: "notify", tier: 2 },
+          ],
           inputs_snapshot: {},
         },
       ],
-      tier_routes: [],
+      tier_routes: [
+        {
+          tier: 2,
+          model: "openai:gpt-5",
+          fallback_models: ["anthropic:claude-sonnet-4-5"],
+          note: null,
+        },
+        {
+          tier: 3,
+          model: "openai:gpt-5",
+          fallback_models: ["anthropic:claude-sonnet-4-5"],
+          note: null,
+        },
+      ],
     });
     mockForkRun.mockResolvedValueOnce({
       run_id: "review_flow-deploy-retry",
@@ -684,20 +728,231 @@ describe("RunDetailPanel characterization", () => {
     fireEvent.click(deployResumeBtn);
 
     expect(
-      await screen.findByRole("heading", { name: /Re-run from deploy/i })
+      await screen.findByRole("heading", { name: /Fork from deploy/i })
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Step failed on/i)
+    ).toHaveTextContent("Step failed on openai:gpt-5: Deploy timed out.");
+    expect(screen.getByTestId("fork-source-badge")).toHaveTextContent(
+      "Live checkpoint"
+    );
+    expect(screen.getByTestId("changed-files-banner")).toHaveTextContent(
+      "src/auth/token_validator.py"
+    );
     expect(screen.getByText("review_code.notes")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Re-run 1 step" }));
+    // Selecting a model override updates tier routes and is sent in forkRun payload.
+    fireEvent.change(screen.getByLabelText("Model override"), {
+      target: { value: "anthropic:claude-sonnet-4-5" },
+    });
+    expect(
+      screen.getAllByText("anthropic:claude-sonnet-4-5").length
+    ).toBeGreaterThanOrEqual(2);
+
+    const confirmBtn = screen.getByRole("button", {
+      name: "Fork & run 2 steps",
+    });
+    expect(confirmBtn).toBeEnabled();
+    fireEvent.click(confirmBtn);
 
     await waitFor(() =>
       expect(mockForkRun).toHaveBeenCalledWith("run-1", {
         from_step: "deploy",
+        input_overrides: undefined,
+        model_override: "anthropic:claude-sonnet-4-5",
         use_live_checkpoint: true,
       })
     );
     expect(mockResumeRun).not.toHaveBeenCalled();
     expect(await screen.findByText("Live resumed route")).toBeInTheDocument();
+  });
+
+  it("guards non-primary failed-step recovery while checkpoints are loading and after error retry", async () => {
+    const multiFailRun = makeRun({
+      status: "failed",
+      failed_step_count: 2,
+      steps: [
+        step("write", "success"),
+        step("review_code", "failed"),
+        step("deploy", "failed", {
+          error: "Rate limit exceeded",
+          model_used: "openai:gpt-5",
+          tier: 3,
+        }),
+        step("notify", "pending", { tier: 2 }),
+      ],
+    });
+    mockGetRunResumePlan.mockResolvedValue({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      available: true,
+      reason: null,
+      adapter: "langchain",
+      failed_step: "review_code",
+      failure_reason: "Review error",
+      failed_model: "m1",
+      suggested_model_override: null,
+      reused_artifacts: ["write.draft"],
+      downstream_steps: [{ step_name: "review_code", tier: 2 }],
+      tier_routes: [],
+    });
+
+    let rejectCheckpoints!: (err: Error) => void;
+    const pendingCheckpoints = new Promise((_, reject) => {
+      rejectCheckpoints = reject;
+    });
+    mockGetRunCheckpoints.mockImplementation(() => pendingCheckpoints);
+
+    setup(multiFailRun);
+
+    const deployResumeBtn = await screen.findByRole("button", {
+      name: "Step re-run from deploy",
+    });
+    fireEvent.click(deployResumeBtn);
+
+    // While loading: shows loading indicator, disables confirm, no 1-step fallback.
+    expect(
+      await screen.findByRole("heading", { name: /Fork from deploy/i })
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("checkpoints-loading")).toHaveTextContent(
+      /Loading checkpoint details/i
+    );
+    const loadingConfirmBtn = screen.getByRole("button", {
+      name: /^Fork & run$/i,
+    });
+    expect(loadingConfirmBtn).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /1 step/i })).toBeNull();
+
+    // When checkpoints fail: shows retryable InlineError and keeps confirm disabled.
+    await act(async () => {
+      rejectCheckpoints(new Error("API 503: checkpoint store unreachable"));
+      await pendingCheckpoints.catch(() => undefined);
+    });
+
+    const errBanner = await screen.findByTestId("checkpoints-error");
+    expect(errBanner).toHaveTextContent(/Couldn't load checkpoint details/i);
+    expect(screen.getByRole("button", { name: /^Fork & run$/i })).toBeDisabled();
+
+    // Retrying recovers the true 2-step downstream dispatch list.
+    mockGetRunCheckpoints.mockResolvedValue({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      status: "failed",
+      has_live_checkpoint: true,
+      default_source: "live_checkpoint",
+      changed_files: [],
+      changed_files_notice: null,
+      steps: [
+        {
+          step_name: "deploy",
+          status: "failed",
+          tier: 3,
+          duration_ms: 300,
+          model_used: "openai:gpt-5",
+          forkable: true,
+          non_forkable_reason: null,
+          source: "live_checkpoint",
+          checkpoint_id: "cp-3",
+          reused_artifacts: ["write.draft"],
+          downstream_steps: [
+            { step_name: "deploy", tier: 3 },
+            { step_name: "notify", tier: 2 },
+          ],
+          inputs_snapshot: {},
+        },
+      ],
+      tier_routes: [],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("checkpoints-error")).toBeNull()
+    );
+    expect(
+      screen.getByRole("button", { name: "Fork & run 2 steps" })
+    ).toBeEnabled();
+  });
+
+  it("disables per-step Re-run on a non-primary failed step when its checkpoint marks forkable false", async () => {
+    const multiFailRun = makeRun({
+      status: "failed",
+      failed_step_count: 2,
+      steps: [
+        step("write", "success"),
+        step("review_code", "failed"),
+        step("deploy", "failed", { error: "Deploy failed", tier: 3 }),
+      ],
+    });
+    mockGetRunResumePlan.mockResolvedValueOnce({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      available: true,
+      reason: null,
+      adapter: "langchain",
+      failed_step: "review_code",
+      failure_reason: "Review error",
+      failed_model: "m1",
+      suggested_model_override: null,
+      reused_artifacts: ["write.draft"],
+      downstream_steps: [{ step_name: "review_code", tier: 2 }],
+      tier_routes: [],
+    });
+    mockGetRunCheckpoints.mockResolvedValueOnce({
+      run_id: "run-1",
+      workflow_name: "review_flow",
+      status: "failed",
+      has_live_checkpoint: true,
+      default_source: "live_checkpoint",
+      changed_files: [],
+      changed_files_notice: null,
+      steps: [
+        {
+          step_name: "review_code",
+          status: "failed",
+          tier: 2,
+          duration_ms: 200,
+          model_used: "m1",
+          forkable: true,
+          non_forkable_reason: null,
+          source: "live_checkpoint",
+          checkpoint_id: "cp-2",
+          reused_artifacts: ["write.draft"],
+          downstream_steps: [{ step_name: "review_code", tier: 2 }],
+          inputs_snapshot: {},
+        },
+        {
+          step_name: "deploy",
+          status: "failed",
+          tier: 3,
+          duration_ms: 300,
+          model_used: "m2",
+          forkable: false,
+          non_forkable_reason: "Upstream step 'review_code' did not complete.",
+          source: "run_log",
+          checkpoint_id: null,
+          reused_artifacts: [],
+          downstream_steps: [{ step_name: "deploy", tier: 3 }],
+          inputs_snapshot: {},
+        },
+      ],
+      tier_routes: [],
+    });
+
+    setup(multiFailRun);
+
+    const primaryResumeBtn = await screen.findByRole("button", {
+      name: "Step re-run from review_code",
+    });
+    const deployResumeBtn = screen.getByRole("button", {
+      name: "Step re-run from deploy",
+    });
+    await waitFor(() => expect(primaryResumeBtn).toBeEnabled());
+    await waitFor(() => expect(deployResumeBtn).toBeDisabled());
+    expect(deployResumeBtn).toHaveAttribute(
+      "title",
+      "Upstream step 'review_code' did not complete."
+    );
   });
 
   it("shows loading state and disables fork submit while checkpoints are pending, then backfills inputs_snapshot", async () => {

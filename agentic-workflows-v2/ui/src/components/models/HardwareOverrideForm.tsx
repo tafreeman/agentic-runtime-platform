@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -14,6 +14,7 @@ import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { invalidateModelContext } from "../../hooks/useModelProbeQuery";
 import { formatApiError } from "../../lib/apiErrors";
 import { Button } from "../ui/button";
+import { RouteLeaveGuard } from "../common/RouteLeaveGuard";
 import { toastFailure } from "../common/toastError";
 import InlineError from "../states/InlineError";
 
@@ -66,12 +67,16 @@ interface HardwareOverrideFieldsProps {
   readonly initial: HardwareOverride | null;
   readonly onClose?: () => void;
   readonly onViewTiers?: () => void;
+  readonly onDirtyChange?: (dirty: boolean) => void;
+  readonly allowNextNavigationRef?: RefObject<boolean>;
 }
 
 function HardwareOverrideFields({
   initial,
   onClose,
   onViewTiers,
+  onDirtyChange,
+  allowNextNavigationRef,
 }: HardwareOverrideFieldsProps) {
   const queryClient = useQueryClient();
   const initialAccelerator = initial?.accelerators?.[0] ?? null;
@@ -90,6 +95,29 @@ function HardwareOverrideFields({
     numToField(initialAccelerator?.memory_gb),
   );
   const [accelTops, setAccelTops] = useState(numToField(initialAccelerator?.tops));
+  const [pendingClear, setPendingClear] = useState(false);
+
+  const isDirty =
+    ramGb !== numToField(initial?.ram_gb) ||
+    cpuCores !== numToField(initial?.cpu_cores_logical) ||
+    cpuName !== (initial?.cpu_name ?? "") ||
+    systemTops !== numToField(initial?.system_tops) ||
+    accelKind !== (initialAccelerator?.kind ?? "gpu") ||
+    accelName !== (initialAccelerator?.name ?? "") ||
+    accelMemory !== numToField(initialAccelerator?.memory_gb) ||
+    accelTops !== numToField(initialAccelerator?.tops);
+
+  const hasActiveOverride = hasActiveHardwareOverride(initial);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   const applyOverride = (override: HardwareOverride | null) => {
     const accelerator = override?.accelerators?.[0] ?? null;
@@ -127,6 +155,7 @@ function HardwareOverrideFields({
     onSuccess: (response) => {
       const nextOverride = response?.override ?? null;
       applyOverride(nextOverride);
+      setPendingClear(false);
       queryClient.setQueryData(["hardware-override"], { override: nextOverride });
       invalidateDerived();
       emitSuccessToast("Hardware override saved.");
@@ -141,6 +170,7 @@ function HardwareOverrideFields({
     mutationFn: () => deleteHardwareOverride(),
     onSuccess: () => {
       applyOverride(null);
+      setPendingClear(false);
       queryClient.setQueryData(["hardware-override"], { override: null });
       invalidateDerived();
       emitSuccessToast("Hardware override cleared.");
@@ -153,6 +183,7 @@ function HardwareOverrideFields({
 
   const handleCancel = () => {
     applyOverride(initial);
+    setPendingClear(false);
     saveMutation.reset();
     clearMutation.reset();
     onClose?.();
@@ -308,7 +339,7 @@ function HardwareOverrideFields({
           aria-busy={saveMutation.isPending || undefined}
           aria-describedby={apiDown ? apiDownHintId : undefined}
           onClick={handleSave}
-          disabled={mutationsDisabled}
+          disabled={mutationsDisabled || !isDirty}
         >
           {saveMutation.isPending ? "Saving..." : "Save"}
         </Button>
@@ -320,8 +351,8 @@ function HardwareOverrideFields({
           aria-label="Clear hardware override"
           aria-busy={clearMutation.isPending || undefined}
           aria-describedby={apiDown ? apiDownHintId : undefined}
-          onClick={() => clearMutation.mutate()}
-          disabled={mutationsDisabled}
+          onClick={() => setPendingClear(true)}
+          disabled={mutationsDisabled || !hasActiveOverride}
         >
           {clearMutation.isPending ? "Clearing..." : "Clear"}
         </Button>
@@ -331,15 +362,61 @@ function HardwareOverrideFields({
           variant="ghost"
           aria-label="Cancel editing hardware specs"
           onClick={handleCancel}
-          disabled={busy}
+          disabled={busy || !isDirty}
         >
           Cancel
         </Button>
+        {isDirty && (
+          <span className="ml-1 text-xs font-semibold text-el-warning">
+            Unsaved changes
+          </span>
+        )}
       </div>
+      {pendingClear && (
+        <div
+          role="alert"
+          data-testid="clear-specs-confirm"
+          className="mt-3 flex flex-wrap items-center gap-2 border-l-2 border-el-danger bg-el-danger-soft px-3 py-2 text-xs text-el-ink"
+        >
+          <span className="mr-auto">
+            Clear active hardware override and return to detected specs?
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            aria-label="Cancel clearing hardware override"
+            disabled={busy}
+            onClick={() => setPendingClear(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            size="xs"
+            data-testid="confirm-clear-specs"
+            aria-busy={clearMutation.isPending || undefined}
+            aria-describedby={apiDown ? apiDownHintId : undefined}
+            disabled={mutationsDisabled}
+            onClick={() => clearMutation.mutate()}
+          >
+            {clearMutation.isPending ? "Clearing..." : "Confirm clear"}
+          </Button>
+        </div>
+      )}
       {apiDown && (
         <p id={apiDownHintId} className="mt-2 text-micro text-el-muted">
           Saving is unavailable: {apiDownReason}
         </p>
+      )}
+      {!onDirtyChange && (
+        <RouteLeaveGuard
+          isDirty={isDirty}
+          description="You have unsaved changes in Hardware override. Leaving this page will discard them."
+          confirmLabel="Discard and leave"
+          shouldBlock={() => !allowNextNavigationRef?.current}
+        />
       )}
     </div>
   );
@@ -348,6 +425,8 @@ function HardwareOverrideFields({
 interface HardwareOverrideFormProps {
   readonly onClose?: () => void;
   readonly onViewTiers?: () => void;
+  readonly onDirtyChange?: (dirty: boolean) => void;
+  readonly allowNextNavigationRef?: RefObject<boolean>;
 }
 
 /**
@@ -358,6 +437,8 @@ interface HardwareOverrideFormProps {
 export default function HardwareOverrideForm({
   onClose,
   onViewTiers,
+  onDirtyChange,
+  allowNextNavigationRef,
 }: Readonly<HardwareOverrideFormProps> = {}) {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["hardware-override"],
@@ -385,6 +466,8 @@ export default function HardwareOverrideForm({
       initial={data?.override ?? null}
       onClose={onClose}
       onViewTiers={onViewTiers}
+      onDirtyChange={onDirtyChange}
+      allowNextNavigationRef={allowNextNavigationRef}
     />
   );
 }

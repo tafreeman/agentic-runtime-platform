@@ -1,4 +1,4 @@
-import type { Dispatch } from "react";
+import { useId, type Dispatch } from "react";
 import {
   Archive,
   CheckCircle2,
@@ -82,6 +82,12 @@ export function PackEditor({
   onDuplicate,
   onSaveNewVersion,
 }: PackEditorProps) {
+  const validateHintId = useId();
+  const validateDescribedBy =
+    [describedBy, dirty ? validateHintId : undefined]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-el-divider pb-5">
@@ -93,68 +99,79 @@ export function PackEditor({
             {selected.name}
           </h2>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            data-testid="validate-pack"
-            variant="outline"
-            size="sm"
-            onClick={() => onAction("validate")}
-            disabled={apiDown}
-            aria-describedby={describedBy}
-          >
-            <ShieldCheck aria-hidden="true" /> Validate
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onAction("activate")}
-            disabled={selected.archived || apiDown}
-            aria-describedby={describedBy}
-          >
-            <CheckCircle2 aria-hidden="true" /> Activate
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onAction("deactivate")}
-            disabled={!selectedIsActive || apiDown}
-            aria-describedby={describedBy}
-          >
-            <CircleOff aria-hidden="true" /> Deactivate
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onDuplicate}
-            disabled={apiDown}
-            aria-describedby={describedBy}
-          >
-            <Copy aria-hidden="true" /> Duplicate
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onAction("export")}
-            disabled={apiDown}
-            aria-describedby={describedBy}
-          >
-            <Download aria-hidden="true" /> Export
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => onArchiveConfirmChange(true)}
-            disabled={selected.archived || apiDown}
-            aria-describedby={describedBy}
-          >
-            <Archive aria-hidden="true" /> Archive
-          </Button>
+        <div className="flex flex-col items-end gap-1.5">
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              data-testid="validate-pack"
+              variant="outline"
+              size="sm"
+              onClick={() => onAction("validate")}
+              disabled={apiDown || dirty}
+              aria-describedby={validateDescribedBy}
+            >
+              <ShieldCheck aria-hidden="true" /> Validate
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onAction("activate")}
+              disabled={selected.archived || selectedIsActive || apiDown}
+              aria-describedby={describedBy}
+            >
+              <CheckCircle2 aria-hidden="true" />{" "}
+              {selectedIsActive ? "Active" : "Activate"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onAction("deactivate")}
+              disabled={!selectedIsActive || apiDown}
+              aria-describedby={describedBy}
+            >
+              <CircleOff aria-hidden="true" /> Deactivate
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onDuplicate}
+              disabled={apiDown}
+              aria-describedby={describedBy}
+            >
+              <Copy aria-hidden="true" /> Duplicate
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onAction("export")}
+              disabled={apiDown}
+              aria-describedby={describedBy}
+            >
+              <Download aria-hidden="true" /> Export
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onArchiveConfirmChange(true)}
+              disabled={selected.archived || apiDown}
+              aria-describedby={describedBy}
+            >
+              <Archive aria-hidden="true" /> Archive
+            </Button>
+          </div>
+          {dirty && (
+            <p
+              id={validateHintId}
+              className="text-xs text-el-muted"
+            >
+              Save as version {selected.version + 1} to validate unsaved edits.
+            </p>
+          )}
         </div>
       </div>
 
@@ -272,8 +289,8 @@ export function PackEditor({
       <div className="flex flex-wrap items-center gap-3 border-y border-el-divider py-4">
         <Button
           onClick={onSaveNewVersion}
-          disabled={versionPending || selected.archived || apiDown}
-          aria-describedby={apiDown ? saveHintId : undefined}
+          disabled={versionPending || selected.archived || apiDown || !dirty}
+          aria-describedby={apiDown || !dirty ? saveHintId : undefined}
         >
           Save as version {selected.version + 1}
         </Button>
@@ -285,7 +302,9 @@ export function PackEditor({
         <span id={saveHintId} className="text-xs text-el-muted">
           {apiDown
             ? `Saving is unavailable: ${apiDownReason ?? "the API server is unreachable."}`
-            : "Existing versions remain immutable."}
+            : !dirty
+              ? "No unsaved changes. Existing versions remain immutable."
+              : "Existing versions remain immutable."}
         </span>
       </div>
     </>

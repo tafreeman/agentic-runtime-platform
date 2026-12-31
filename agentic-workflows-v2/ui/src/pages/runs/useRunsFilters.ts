@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { RunSummary } from "../../api/types";
 
 export type StatusFilter = "all" | "success" | "failed" | "running" | "cancelled";
@@ -83,11 +84,40 @@ function matchesQuery(run: RunSummary, q: string): boolean {
   return wf.includes(q) || id.includes(q);
 }
 
+function parseStatusParam(raw: string | null): StatusFilter {
+  if (raw && (STATUS_FILTERS as readonly string[]).includes(raw)) {
+    return raw as StatusFilter;
+  }
+  return "all";
+}
+
+function parseDateRangeParam(raw: string | null): DateRangeFilter {
+  if (raw && (DATE_RANGE_FILTERS as readonly string[]).includes(raw)) {
+    return raw as DateRangeFilter;
+  }
+  return "all";
+}
+
+function parseWorkflowParam(raw: string | null): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed || trimmed === "all") return "all";
+  return trimmed;
+}
+
+function parseQueryParam(raw: string | null): string {
+  const trimmed = raw?.trim() ?? "";
+  return trimmed;
+}
+
 function computeWorkflowNames(
   runs: RunSummary[] | undefined,
   summaryWorkflows?: string[],
+  activeWorkflow?: string,
 ): string[] {
   const names = new Set<string>(summaryWorkflows ?? []);
+  if (activeWorkflow && activeWorkflow !== "all") {
+    names.add(activeWorkflow);
+  }
   for (const r of runs ?? []) {
     if (r.workflow_name) names.add(r.workflow_name);
   }
@@ -145,21 +175,133 @@ export function useRunsFilters(
   runs: RunSummary[] | undefined,
   summaryWorkflows?: string[],
 ) {
-  const [filter, setFilter] = useState<StatusFilter>("all");
-  const [workflowFilter, setWorkflowFilter] = useState("all");
-  const [dateRange, setDateRange] = useState<DateRangeFilter>("all");
-  const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filter = parseStatusParam(searchParams.get("status"));
+  const workflowFilter = parseWorkflowParam(searchParams.get("workflow"));
+  const dateRange = parseDateRangeParam(searchParams.get("range"));
+  const urlQuery = parseQueryParam(searchParams.get("q"));
+
+  const [query, setQuery] = useState(urlQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(urlQuery);
+  const lastSyncedUrlQueryRef = useRef(urlQuery);
+
+  // Sync external URL changes (e.g., browser Back/Forward navigation) back into
+  // local search input state without clobbering in-progress typing.
+  useEffect(() => {
+    if (urlQuery !== lastSyncedUrlQueryRef.current) {
+      lastSyncedUrlQueryRef.current = urlQuery;
+      setQuery(urlQuery);
+      setDebouncedQuery(urlQuery);
+    }
+  }, [urlQuery]);
+
+  const syncQueryParam = useCallback(
+    (trimmed: string) => {
+      lastSyncedUrlQueryRef.current = trimmed;
+      const current = parseQueryParam(searchParams.get("q"));
+      if (current === trimmed && (trimmed !== "" || !searchParams.has("q"))) {
+        return;
+      }
+      setSearchParams(
+        (previous) => {
+          const next = new URLSearchParams(previous);
+          if (trimmed) {
+            next.set("q", trimmed);
+          } else {
+            next.delete("q");
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [searchParams, setSearchParams],
+  );
 
   useEffect(() => {
     const trimmed = query.trim();
     if (!trimmed) {
       setDebouncedQuery("");
+      if (lastSyncedUrlQueryRef.current !== "") {
+        syncQueryParam("");
+      }
       return;
     }
-    const timer = globalThis.setTimeout(() => setDebouncedQuery(trimmed), 200);
+    if (trimmed === debouncedQuery && trimmed === lastSyncedUrlQueryRef.current) {
+      return;
+    }
+    const timer = globalThis.setTimeout(() => {
+      setDebouncedQuery(trimmed);
+      syncQueryParam(trimmed);
+    }, 200);
     return () => globalThis.clearTimeout(timer);
-  }, [query]);
+  }, [query, debouncedQuery, syncQueryParam]);
+
+  const setFilter = useCallback(
+    (nextStatus: StatusFilter) => {
+      const sanitized = parseStatusParam(nextStatus);
+      const current = parseStatusParam(searchParams.get("status"));
+      if (current === sanitized && (sanitized !== "all" || !searchParams.has("status"))) {
+        return;
+      }
+      setSearchParams((previous) => {
+        const next = new URLSearchParams(previous);
+        if (sanitized === "all") {
+          next.delete("status");
+        } else {
+          next.set("status", sanitized);
+        }
+        return next;
+      });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const setWorkflowFilter = useCallback(
+    (nextWorkflow: string) => {
+      const sanitized = parseWorkflowParam(nextWorkflow);
+      const current = parseWorkflowParam(searchParams.get("workflow"));
+      if (current === sanitized && (sanitized !== "all" || !searchParams.has("workflow"))) {
+        return;
+      }
+      setSearchParams((previous) => {
+        const next = new URLSearchParams(previous);
+        if (sanitized === "all") {
+          next.delete("workflow");
+        } else {
+          next.set("workflow", sanitized);
+        }
+        return next;
+      });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const setDateRange = useCallback(
+    (nextRange: DateRangeFilter) => {
+      const sanitized = parseDateRangeParam(nextRange);
+      const current = parseDateRangeParam(searchParams.get("range"));
+      if (current === sanitized && (sanitized !== "all" || !searchParams.has("range"))) {
+        return;
+      }
+      setSearchParams((previous) => {
+        const next = new URLSearchParams(previous);
+        if (sanitized === "all") {
+          next.delete("range");
+        } else {
+          next.set("range", sanitized);
+        }
+        return next;
+      });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const clearQuery = useCallback(() => {
+    setQuery("");
+    setDebouncedQuery("");
+    syncQueryParam("");
+  }, [syncQueryParam]);
 
   const since = useMemo<string | undefined>(() => {
     if (dateRange === "all") return undefined;
@@ -167,8 +309,8 @@ export function useRunsFilters(
   }, [dateRange]);
 
   const workflowNames = useMemo(
-    () => computeWorkflowNames(runs, summaryWorkflows),
-    [runs, summaryWorkflows],
+    () => computeWorkflowNames(runs, summaryWorkflows, workflowFilter),
+    [runs, summaryWorkflows, workflowFilter],
   );
 
   const filtered = useMemo(() => {
@@ -219,24 +361,44 @@ export function useRunsFilters(
       items.push({
         key: "query",
         label: `Search: "${trimmedQuery}"`,
-        onRemove: () => {
-          setQuery("");
-          setDebouncedQuery("");
-        },
+        onRemove: clearQuery,
       });
     }
     return items;
-  }, [filter, workflowFilter, dateRange, trimmedQuery]);
+  }, [
+    filter,
+    workflowFilter,
+    dateRange,
+    trimmedQuery,
+    setFilter,
+    setWorkflowFilter,
+    setDateRange,
+    clearQuery,
+  ]);
 
   const hasActiveFilters = activeFilters.length > 0;
 
-  function clearFilters(): void {
-    setFilter("all");
-    setWorkflowFilter("all");
-    setDateRange("all");
+  const clearFilters = useCallback(() => {
     setQuery("");
     setDebouncedQuery("");
-  }
+    lastSyncedUrlQueryRef.current = "";
+    if (
+      !searchParams.has("status") &&
+      !searchParams.has("workflow") &&
+      !searchParams.has("range") &&
+      !searchParams.has("q")
+    ) {
+      return;
+    }
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.delete("status");
+      next.delete("workflow");
+      next.delete("range");
+      next.delete("q");
+      return next;
+    });
+  }, [searchParams, setSearchParams]);
 
   return {
     filter,
@@ -248,6 +410,7 @@ export function useRunsFilters(
     since,
     query,
     setQuery,
+    clearQuery,
     debouncedQuery,
     workflowNames,
     filtered,

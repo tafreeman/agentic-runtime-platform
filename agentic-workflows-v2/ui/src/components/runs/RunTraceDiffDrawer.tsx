@@ -1,12 +1,22 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import {
+  ArrowDown,
   ArrowLeftRight,
+  ArrowUp,
   ChevronDown,
   ChevronRight,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { useRunDetail } from "../../hooks/useRuns";
-import { computeLineDiff, formatJsonForDiff, type DiffLine } from "../../lib/lineDiff";
+import {
+  annotateLineNumbers,
+  computeLineDiff,
+  foldUnchangedLines,
+  formatJsonForDiff,
+  type NumberedDiffLine,
+} from "../../lib/lineDiff";
 import StatusBadge, { statusMeta, STATUS_TONE_TEXT } from "../common/StatusBadge";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
@@ -35,6 +45,23 @@ export interface RunTraceDiffDrawerProps {
 
 type StepPayloadTab = "output" | "input" | "error";
 type DiffLayout = "unified" | "split";
+
+function RunLink({ to, children }: { readonly to: string; readonly children: ReactNode }) {
+  const inRouter = useInRouterContext();
+  const className = "focus-ring rounded-xs text-el-select hover:underline";
+  if (inRouter) {
+    return (
+      <Link to={to} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  );
+}
 
 function deltaToneClass(delta: number | null): string {
   if (delta == null || delta === 0) return "text-el-muted";
@@ -76,12 +103,12 @@ function presenceBadge(step: AlignedStepDiff): { label: string; className: strin
 }
 
 interface SplitRow {
-  left: DiffLine | null;
-  right: DiffLine | null;
+  left: NumberedDiffLine | null;
+  right: NumberedDiffLine | null;
 }
 
 /** Pair consecutive removed/added lines side-by-side for Split view. */
-function buildSplitRows(diffLines: readonly DiffLine[]): SplitRow[] {
+function buildSplitRows(diffLines: readonly NumberedDiffLine[]): SplitRow[] {
   const rows: SplitRow[] = [];
   let i = 0;
   while (i < diffLines.length) {
@@ -91,8 +118,8 @@ function buildSplitRows(diffLines: readonly DiffLine[]): SplitRow[] {
       i += 1;
       continue;
     }
-    const removed: DiffLine[] = [];
-    const added: DiffLine[] = [];
+    const removed: NumberedDiffLine[] = [];
+    const added: NumberedDiffLine[] = [];
     while (i < diffLines.length && diffLines[i]!.kind !== "same") {
       const cur = diffLines[i]!;
       if (cur.kind === "removed") removed.push(cur);
@@ -124,6 +151,22 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
         : "output";
   const [activeTab, setActiveTab] = useState<StepPayloadTab>(defaultTab);
   const [diffLayout, setDiffLayout] = useState<DiffLayout>("unified");
+  const [showFullPayload, setShowFullPayload] = useState(false);
+  const [expandedFolds, setExpandedFolds] = useState<ReadonlySet<string>>(new Set());
+
+  const handleTabChange = (tab: StepPayloadTab) => {
+    setActiveTab(tab);
+    setShowFullPayload(false);
+    setExpandedFolds(new Set());
+  };
+
+  const expandFold = (foldId: string) => {
+    setExpandedFolds((prev) => {
+      const next = new Set(prev);
+      next.add(foldId);
+      return next;
+    });
+  };
 
   const statusMetaA = step.stepA ? statusMeta(step.stepA.status) : null;
   const statusMetaB = step.stepB ? statusMeta(step.stepB.status) : null;
@@ -139,26 +182,29 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
   const modelA = formatModelAndTier(step.stepA?.model_used, step.stepA?.tier);
   const modelB = formatModelAndTier(step.stepB?.model_used, step.stepB?.tier);
 
-  const diffLines = useMemo(() => {
+  const numberedDiffLines = useMemo(() => {
     if (activeTab === "error") {
       const errA = step.stepA?.error ?? "";
       const errB = step.stepB?.error ?? "";
       if (!errA && !errB) return [];
-      return computeLineDiff(errA, errB);
+      return annotateLineNumbers(computeLineDiff(errA, errB));
     }
     if (activeTab === "input") {
       const aText = step.stepA ? formatJsonForDiff(step.stepA.input) : "";
       const bText = step.stepB ? formatJsonForDiff(step.stepB.input) : "";
-      return computeLineDiff(aText, bText);
+      return annotateLineNumbers(computeLineDiff(aText, bText));
     }
     const aText = step.stepA ? formatJsonForDiff(step.stepA.output) : "";
     const bText = step.stepB ? formatJsonForDiff(step.stepB.output) : "";
-    return computeLineDiff(aText, bText);
+    return annotateLineNumbers(computeLineDiff(aText, bText));
   }, [activeTab, step]);
 
-  const splitRows = useMemo(
-    () => (diffLayout === "split" ? buildSplitRows(diffLines) : []),
-    [diffLayout, diffLines]
+  const isIdenticalPayload =
+    numberedDiffLines.length > 0 && numberedDiffLines.every((l) => l.kind === "same");
+
+  const diffSegments = useMemo(
+    () => foldUnchangedLines(numberedDiffLines),
+    [numberedDiffLines]
   );
 
   const tabs: Array<{ id: StepPayloadTab; label: string; changed: boolean }> = [
@@ -166,6 +212,8 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
     { id: "input", label: "Input", changed: step.inputChanged },
     { id: "error", label: "Error", changed: step.errorChanged },
   ];
+
+  const activeTabLabel = tabs.find((t) => t.id === activeTab)?.label ?? "Payload";
 
   return (
     <div
@@ -233,7 +281,7 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleTabChange(tab.id)}
                 className={`focus-ring border-b-2 py-2 text-xs transition-colors ${
                   isActive
                     ? "border-el-accent-strong font-semibold text-el-accent-strong"
@@ -277,9 +325,28 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
 
       {/* Diff content */}
       <div className="bg-el-surface p-3">
-        {activeTab === "error" && diffLines.length === 0 ? (
+        {activeTab === "error" && numberedDiffLines.length === 0 ? (
           <div className="rounded-md border border-el-divider bg-el-sunken px-3 py-2.5 font-mono text-xs text-el-muted">
             No errors recorded for this step in either run.
+          </div>
+        ) : isIdenticalPayload && !showFullPayload ? (
+          <div
+            data-testid={`step-diff-identical-${step.key}`}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-el-divider bg-el-sunken px-3 py-2"
+          >
+            <span className="font-mono text-xs text-el-muted">
+              {activeTabLabel} is identical in both runs ({numberedDiffLines.length}{" "}
+              {numberedDiffLines.length === 1 ? "line" : "lines"})
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowFullPayload(true)}
+              className="h-7 shrink-0 text-xs"
+            >
+              Show full payload
+            </Button>
           </div>
         ) : diffLayout === "unified" ? (
           <ScrollableRegion
@@ -287,24 +354,58 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
             data-testid={`step-diff-lines-${step.key}`}
             className="max-h-80 overflow-auto rounded-md border border-el-divider bg-el-sunken py-1 font-mono text-xs leading-5"
           >
-            {diffLines.map((line, idx) => (
-              <div
-                key={`${idx}-${line.kind}`}
-                className={`whitespace-pre px-2.5 py-0.5 ${
-                  line.kind === "removed"
-                    ? "bg-el-danger-soft text-el-danger"
-                    : line.kind === "added"
-                      ? "bg-el-success-soft text-el-success"
-                      : "text-el-muted"
-                }`}
-              >
-                {line.kind === "removed"
-                  ? `- ${line.text}`
-                  : line.kind === "added"
-                    ? `+ ${line.text}`
-                    : `  ${line.text}`}
-              </div>
-            ))}
+            {diffSegments.map((segment, segIdx) => {
+              if (segment.kind === "fold" && !expandedFolds.has(segment.id)) {
+                return (
+                  <button
+                    key={segment.id}
+                    type="button"
+                    data-testid={`diff-fold-${segment.id}`}
+                    onClick={() => expandFold(segment.id)}
+                    className="focus-ring grid w-full grid-cols-[44px_1fr] border-y border-el-divider-soft bg-el-subtle/70 text-left font-mono text-xs leading-5 transition-colors hover:bg-el-hover"
+                  >
+                    <span className="select-none border-r border-el-divider-soft px-2 py-0.5 text-right text-el-faint">
+                      …
+                    </span>
+                    <span className="px-2.5 py-0.5 font-medium text-el-select">
+                      … Show {segment.lines.length} unchanged{" "}
+                      {segment.lines.length === 1 ? "line" : "lines"} …
+                    </span>
+                  </button>
+                );
+              }
+              return segment.lines.map((line, idx) => {
+                const lineNo = line.kind === "removed" ? line.lineA : line.lineB;
+                return (
+                  <div
+                    key={`${segIdx}-${idx}-${line.kind}`}
+                    className={`grid grid-cols-[44px_1fr] ${
+                      line.kind === "removed"
+                        ? "bg-el-danger-soft text-el-danger"
+                        : line.kind === "added"
+                          ? "bg-el-success-soft text-el-success"
+                          : "text-el-muted"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`select-none border-r border-el-divider-soft px-2 py-0.5 text-right tabular-nums ${
+                        line.kind === "same" ? "text-el-faint" : ""
+                      }`}
+                    >
+                      {lineNo ?? ""}
+                    </span>
+                    <span className="whitespace-pre px-2.5 py-0.5">
+                      {line.kind === "removed"
+                        ? `- ${line.text}`
+                        : line.kind === "added"
+                          ? `+ ${line.text}`
+                          : `  ${line.text}`}
+                    </span>
+                  </div>
+                );
+              });
+            })}
           </ScrollableRegion>
         ) : (
           <ScrollableRegion
@@ -316,35 +417,72 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
               <span>Run A (baseline)</span>
               <span className="border-l border-el-divider pl-2">Run B (candidate)</span>
             </div>
-            {splitRows.map((row, idx) => (
-              <div
-                key={idx}
-                className="grid grid-cols-2 border-b border-el-divider-soft/50 last:border-b-0"
-              >
+            {diffSegments.map((segment, segIdx) => {
+              if (segment.kind === "fold" && !expandedFolds.has(segment.id)) {
+                return (
+                  <button
+                    key={segment.id}
+                    type="button"
+                    data-testid={`diff-fold-${segment.id}`}
+                    onClick={() => expandFold(segment.id)}
+                    className="focus-ring flex w-full items-center justify-center border-y border-el-divider-soft bg-el-subtle/70 px-3 py-1 text-center font-mono text-xs font-medium text-el-select transition-colors hover:bg-el-hover"
+                  >
+                    … Show {segment.lines.length} unchanged{" "}
+                    {segment.lines.length === 1 ? "line" : "lines"} …
+                  </button>
+                );
+              }
+              const rows = buildSplitRows(segment.lines);
+              return rows.map((row, idx) => (
                 <div
-                  className={`whitespace-pre-wrap break-all px-2 py-0.5 ${
-                    row.left?.kind === "removed"
-                      ? "bg-el-danger-soft text-el-danger"
-                      : "text-el-muted"
-                  }`}
+                  key={`${segIdx}-${idx}`}
+                  className="grid grid-cols-2 border-b border-el-divider-soft/50 last:border-b-0"
                 >
-                  {row.left
-                    ? `${row.left.kind === "removed" ? "- " : "  "}${row.left.text}`
-                    : ""}
+                  <div
+                    className={`grid grid-cols-[36px_1fr] ${
+                      row.left?.kind === "removed"
+                        ? "bg-el-danger-soft text-el-danger"
+                        : "text-el-muted"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`select-none border-r border-el-divider-soft px-1.5 py-0.5 text-right tabular-nums ${
+                        row.left?.kind === "removed" ? "" : "text-el-faint"
+                      }`}
+                    >
+                      {row.left?.lineA ?? ""}
+                    </span>
+                    <span className="whitespace-pre-wrap break-all px-2 py-0.5">
+                      {row.left
+                        ? `${row.left.kind === "removed" ? "- " : "  "}${row.left.text}`
+                        : ""}
+                    </span>
+                  </div>
+                  <div
+                    className={`grid grid-cols-[36px_1fr] border-l border-el-divider ${
+                      row.right?.kind === "added"
+                        ? "bg-el-success-soft text-el-success"
+                        : "text-el-muted"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`select-none border-r border-el-divider-soft px-1.5 py-0.5 text-right tabular-nums ${
+                        row.right?.kind === "added" ? "" : "text-el-faint"
+                      }`}
+                    >
+                      {row.right?.lineB ?? ""}
+                    </span>
+                    <span className="whitespace-pre-wrap break-all px-2 py-0.5">
+                      {row.right
+                        ? `${row.right.kind === "added" ? "+ " : "  "}${row.right.text}`
+                        : ""}
+                    </span>
+                  </div>
                 </div>
-                <div
-                  className={`whitespace-pre-wrap break-all border-l border-el-divider px-2 py-0.5 ${
-                    row.right?.kind === "added"
-                      ? "bg-el-success-soft text-el-success"
-                      : "text-el-muted"
-                  }`}
-                >
-                  {row.right
-                    ? `${row.right.kind === "added" ? "+ " : "  "}${row.right.text}`
-                    : ""}
-                </div>
-              </div>
-            ))}
+              ));
+            })}
           </ScrollableRegion>
         )}
       </div>
@@ -362,22 +500,31 @@ export default function RunTraceDiffDrawer({
   const queryB = useRunDetail(runB);
   const [changedOnly, setChangedOnly] = useState(false);
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set());
+  const [activeChangedIdx, setActiveChangedIdx] = useState(0);
   const changedOnlyId = useId();
+  const initializedPairRef = useRef<string | null>(null);
+  const stepRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  // Canonical unordered pair key: identical across A/B swaps, distinct for new run pairs.
+  const pairKey = useMemo(() => [runA, runB].sort().join("\0"), [runA, runB]);
 
   const traceDiff = useMemo(() => {
     if (!queryA.data || !queryB.data) return null;
     return computeRunTraceDiff(queryA.data, queryB.data);
   }, [queryA.data, queryB.data]);
 
-  // Auto-expand the fork point step (or first changed step) when a new pair loads.
+  // Auto-expand the fork point step (or first changed step) only when a different run pair loads.
   useEffect(() => {
     if (!traceDiff) return;
+    if (initializedPairRef.current === pairKey) return;
+    initializedPairRef.current = pairKey;
     const defaultStep =
       traceDiff.steps.find((s) => s.isForkPoint) ??
       traceDiff.steps.find((s) => s.hasChanges) ??
       traceDiff.steps[0];
     setExpandedKeys(defaultStep ? new Set([defaultStep.key]) : new Set());
-  }, [runA, runB, Boolean(traceDiff)]);
+    setActiveChangedIdx(0);
+  }, [pairKey, traceDiff]);
 
   const toggleExpanded = (key: string) => {
     setExpandedKeys((prev) => {
@@ -392,7 +539,13 @@ export default function RunTraceDiffDrawer({
   const labelB = queryB.data?.run_id ?? runB;
   const roleA = traceDiff?.forkRelation.roleA;
   const roleB = traceDiff?.forkRelation.roleB;
-  const subtitle = `A: ${labelA}${roleA ? ` (${roleA})` : ""} vs B: ${labelB}${roleB ? ` (${roleB})` : ""}`;
+  const subtitleA = `A: ${labelA}${roleA ? ` (${roleA})` : ""}`;
+  const subtitleB = `B: ${labelB}${roleB ? ` (${roleB})` : ""}`;
+  const subtitle = `${subtitleA} vs ${subtitleB}`;
+
+  const workflowA = queryA.data?.workflow_name?.trim() || null;
+  const workflowB = queryB.data?.workflow_name?.trim() || null;
+  const hasWorkflowMismatch = Boolean(workflowA && workflowB && workflowA !== workflowB);
 
   const isLoading = queryA.isLoading || queryB.isLoading;
   const hasError = queryA.isError || queryB.isError;
@@ -403,6 +556,40 @@ export default function RunTraceDiffDrawer({
       ? traceDiff.steps.filter((s) => s.hasChanges)
       : traceDiff.steps;
   }, [traceDiff, changedOnly]);
+
+  const changedSteps = useMemo(
+    () => visibleSteps.filter((s) => s.hasChanges),
+    [visibleSteps]
+  );
+
+  const clampedChangedIdx =
+    changedSteps.length > 0 ? Math.min(activeChangedIdx, changedSteps.length - 1) : 0;
+
+  const expandAll = () => {
+    setExpandedKeys(new Set(visibleSteps.map((s) => s.key)));
+  };
+
+  const collapseAll = () => {
+    setExpandedKeys(new Set());
+  };
+
+  const jumpToChangedStep = (delta: -1 | 1) => {
+    if (changedSteps.length === 0) return;
+    const nextIdx =
+      (clampedChangedIdx + delta + changedSteps.length) % changedSteps.length;
+    setActiveChangedIdx(nextIdx);
+    const target = changedSteps[nextIdx]!;
+    setExpandedKeys((prev) => {
+      if (prev.has(target.key)) return prev;
+      const next = new Set(prev);
+      next.add(target.key);
+      return next;
+    });
+    stepRefs.current.get(target.key)?.scrollIntoView?.({
+      block: "nearest",
+      behavior: "smooth",
+    });
+  };
 
   const summary = traceDiff?.summary;
   const summaryDurDelta = formatDurationDelta(summary?.durationDeltaMs);
@@ -429,7 +616,9 @@ export default function RunTraceDiffDrawer({
             title={subtitle}
             className="mt-0.5 truncate font-mono text-xs tabular-nums text-el-muted"
           >
-            {subtitle}
+            <RunLink to={`/runs/${encodeURIComponent(runA)}`}>{subtitleA}</RunLink>{" "}
+            <span className="text-el-muted">vs</span>{" "}
+            <RunLink to={`/runs/${encodeURIComponent(runB)}`}>{subtitleB}</RunLink>
           </p>
         </div>
 
@@ -473,6 +662,22 @@ export default function RunTraceDiffDrawer({
           </Button>
         </div>
       </header>
+
+      {/* Workflow mismatch warning */}
+      {hasWorkflowMismatch ? (
+        <div
+          role="status"
+          data-testid="workflow-mismatch-warning"
+          className="flex items-center gap-2 border-b border-el-divider bg-el-warning-soft px-4 py-1.5 font-mono text-xs text-el-warning"
+        >
+          <TriangleAlert aria-hidden="true" className="size-3.5 flex-none" />
+          <span className="truncate">
+            Workflows differ:{" "}
+            <strong className="font-semibold text-el-ink">{workflowA}</strong> vs{" "}
+            <strong className="font-semibold text-el-ink">{workflowB}</strong>
+          </span>
+        </div>
+      ) : null}
 
       {/* Body */}
       {isLoading ? (
@@ -565,6 +770,70 @@ export default function RunTraceDiffDrawer({
             </div>
           </div>
 
+          {/* Step-Navigation Toolbar */}
+          {visibleSteps.length > 0 ? (
+            <div
+              data-testid="trace-diff-toolbar"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-el-divider bg-el-canvas px-4 py-2"
+            >
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={expandAll}
+                  className="h-7 px-2 font-mono text-micro text-el-secondary hover:text-el-ink"
+                >
+                  Expand all
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={collapseAll}
+                  className="h-7 px-2 font-mono text-micro text-el-secondary hover:text-el-ink"
+                >
+                  Collapse all
+                </Button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span
+                  data-testid="trace-diff-changed-counter"
+                  className="font-mono text-micro tabular-nums text-el-muted"
+                >
+                  {changedSteps.length > 0
+                    ? `${clampedChangedIdx + 1} of ${changedSteps.length} changed`
+                    : "0 changed"}
+                </span>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={changedSteps.length === 0}
+                    onClick={() => jumpToChangedStep(-1)}
+                    className="h-7 px-2 font-mono text-micro"
+                  >
+                    <ArrowUp aria-hidden="true" className="size-3" />
+                    <span>Prev diff</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={changedSteps.length === 0}
+                    onClick={() => jumpToChangedStep(1)}
+                    className="h-7 px-2 font-mono text-micro"
+                  >
+                    <span>Next diff</span>
+                    <ArrowDown aria-hidden="true" className="size-3" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {/* Aligned Steps List */}
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-4">
             {visibleSteps.length === 0 ? (
@@ -593,10 +862,16 @@ export default function RunTraceDiffDrawer({
                 const durB = formatDurationMs(step.stepB?.duration_ms);
                 const durDelta = formatDurationDelta(step.durationDeltaMs);
                 const tokDelta = formatTokensDelta(step.tokensDelta);
+                const rowStatusA = step.stepA ? statusMeta(step.stepA.status) : null;
+                const rowStatusB = step.stepB ? statusMeta(step.stepB.status) : null;
 
                 return (
                   <div
                     key={step.key}
+                    ref={(el) => {
+                      if (el) stepRefs.current.set(step.key, el);
+                      else stepRefs.current.delete(step.key);
+                    }}
                     data-testid={`trace-diff-step-${step.key}`}
                     className="overflow-hidden rounded-lg border border-el-divider bg-el-surface"
                   >
@@ -628,8 +903,26 @@ export default function RunTraceDiffDrawer({
                           </span>
                         ) : null}
                         {step.statusChanged ? (
-                          <span className="font-mono text-micro text-el-muted">
-                            {step.stepA?.status ?? "—"} → {step.stepB?.status ?? "—"}
+                          <span className="font-mono text-micro font-medium">
+                            <span
+                              className={
+                                rowStatusA
+                                  ? STATUS_TONE_TEXT[rowStatusA.tone]
+                                  : "text-el-muted"
+                              }
+                            >
+                              {rowStatusA?.label ?? "—"}
+                            </span>
+                            <span className="mx-1 text-el-muted">→</span>
+                            <span
+                              className={
+                                rowStatusB
+                                  ? STATUS_TONE_TEXT[rowStatusB.tone]
+                                  : "text-el-muted"
+                              }
+                            >
+                              {rowStatusB?.label ?? "—"}
+                            </span>
                           </span>
                         ) : null}
                       </div>
@@ -644,14 +937,16 @@ export default function RunTraceDiffDrawer({
                           </span>
                         ) : null}
                         {tokDelta && step.tokensDelta !== 0 ? (
-                          <span className="hidden text-el-muted sm:inline">
+                          <span
+                            className={`hidden sm:inline ${deltaToneClass(step.tokensDelta)}`}
+                          >
                             ({tokDelta} tok)
                           </span>
                         ) : null}
                       </div>
                     </button>
 
-                    {isExpanded ? <StepDiffBody step={step} /> : null}
+                    {isExpanded ? <StepDiffBody key={pairKey} step={step} /> : null}
                   </div>
                 );
               })

@@ -367,4 +367,64 @@ describe("TierBoard", () => {
     );
     expectLabelInName(container);
   });
+
+  it("shows Unsaved changes when capability tags are edited and guards switching or closing dirty rows", async () => {
+    const onDirtyChange = vi.fn();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TierBoard onDirtyChange={onDirtyChange} />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("T1");
+
+    const haikuBtn = screen.getByRole("button", {
+      name: "anthropic:haiku Routes here tools, tier 1, edit capabilities",
+    });
+    const qwenBtn = screen.getByRole("button", {
+      name: "ollama:qwen tools thinking overridden, tier 1, edit capabilities",
+    });
+
+    // Opening without edits is clean; switching to another row does not prompt.
+    fireEvent.click(haikuBtn);
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    fireEvent.click(qwenBtn);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByText(/CAPABILITIES · ollama:qwen/)).toBeInTheDocument();
+
+    // Toggling a tag marks the editor dirty and shows Unsaved changes.
+    fireEvent.click(screen.getByRole("button", { name: "vision" }));
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+
+    // Switching to another row opens UnsavedChangesDialog; Keep editing preserves edits.
+    fireEvent.click(haikuBtn);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(/ollama:qwen/);
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "vision" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // Closing the same dirty row also prompts; confirming discards and closes.
+    fireEvent.click(qwenBtn);
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.queryByText(/CAPABILITIES · ollama:qwen/)).not.toBeInTheDocument();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+
+    // Toggling a tag on and back off returns to clean state (no prompt on close).
+    fireEvent.click(haikuBtn);
+    fireEvent.click(screen.getByRole("button", { name: "thinking" }));
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "thinking" }));
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    fireEvent.click(haikuBtn);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
 });

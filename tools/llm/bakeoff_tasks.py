@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from tools.core import load_dotenv_file
 
 logger = logging.getLogger(__name__)
 
@@ -107,24 +108,7 @@ def _repo_root() -> Path:
 
 
 def _load_dotenv(path: Path) -> None:
-    if not path.exists():
-        return
-    for raw in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("export "):
-            line = line[7:].strip()
-        if "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        key = key.strip()
-        value = value.strip()
-        if not key:
-            continue
-        if value and value[0] == value[-1] and value[0] in ("'", '"'):
-            value = value[1:-1]
-        os.environ.setdefault(key, value)
+    load_dotenv_file(path, allow_export=True)
 
 
 def _ensure_import_path() -> None:

@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { cancelRun } from "../api/client";
 import { useWorkflowStream } from "../hooks/useWorkflowStream";
 import { useRuns } from "../hooks/useRuns";
+import { useSafeBack } from "../hooks/useSafeBack";
 import { useWorkflowDAG } from "../hooks/useWorkflows";
 import type { StepState } from "../hooks/useWorkflowStream";
 import WorkflowDAG from "../components/dag/WorkflowDAG";
@@ -160,6 +161,7 @@ function LatestRunGate() {
 
 function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
   const navigate = useNavigate();
+  const goBack = useSafeBack("/runs");
   const {
     stepStates: streamStepStates,
     events,
@@ -328,7 +330,7 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
         <button
           type="button"
           aria-label="Go back"
-          onClick={() => navigate(-1)}
+          onClick={goBack}
           className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-xs text-el-secondary transition-colors hover:bg-el-hover hover:text-el-ink"
         >
           <ArrowLeft aria-hidden="true" className="h-3 w-3" />
@@ -559,7 +561,14 @@ function LiveRunView({ runId }: Readonly<{ runId: string | undefined }>) {
             {evaluation && (
               <EvaluationCard
                 evaluation={evaluation}
-                onOpenScorecard={() => navigate("/evaluations")}
+                onOpenScorecard={() => {
+                  const target = permanentRun?.filename || runId;
+                  navigate(
+                    target
+                      ? `/evaluations?run=${encodeURIComponent(target)}`
+                      : "/evaluations"
+                  );
+                }}
               />
             )}
 
@@ -801,7 +810,7 @@ function EvaluationCard({
         <button
           type="button"
           onClick={onOpenScorecard}
-          className={`focus-ring ml-auto inline-flex min-h-9 flex-none items-center self-center bg-transparent px-3 text-xs text-el-ink transition-colors hover:bg-el-hover ${CHIP_CLASS}`}
+          className="focus-ring ml-auto inline-flex min-h-9 flex-none items-center self-center rounded-md border border-el-control-border bg-transparent px-3 text-xs text-el-ink transition-colors hover:bg-el-hover"
         >
           Open scorecard →
         </button>
