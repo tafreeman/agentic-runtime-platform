@@ -356,9 +356,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if get_approval_provider() is active_approval_queue:
             set_approval_provider(None)
         app.state.approval_queue = None
-    # Cancel and drain active workflow runs before tearing down audit logging,
-    # smart router, MCP servers, and telemetry.
+    # Cancel and drain active workflow runs before tearing down the replay
+    # store, audit logging, smart router, MCP servers, and telemetry.
     await run_registry.cancel_all()
+    await websocket.manager.close_store()
     shutdown_io_executor(wait=True)
     audit_logger = getattr(app.state, "audit_logger", None)
     if isinstance(audit_logger, AuditLogger):

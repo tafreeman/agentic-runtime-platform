@@ -93,6 +93,9 @@ _DEFAULT_TTL_SECONDS: int = 14400  # 4 hours — RedisReplayStore native EXPIRE
 _DEFAULT_RETENTION_SECONDS: int = 3600  # 1 hour — grace period post-completion
 _DEFAULT_PURGE_INTERVAL_SECONDS: float = 60.0
 _DEFAULT_PURGE_WRITE_THRESHOLD: int = 250
+_DEFAULT_BATCH_SIZE: int = 64
+_DEFAULT_FLUSH_INTERVAL_SECONDS: float = 0.01
+_DEFAULT_MAX_QUEUE_SIZE: int = 4096
 
 
 def _resolve_absolute_sqlite_path(db_path: str | Path) -> Path:
@@ -479,6 +482,10 @@ class SqliteReplayStore:
         db_path: str | Path = REPLAY_DB_FILENAME,
         max_events: int = _DEFAULT_MAX_EVENTS,
         retention_seconds: float = _DEFAULT_RETENTION_SECONDS,
+        *,
+        batch_size: int = _DEFAULT_BATCH_SIZE,
+        flush_interval_seconds: float = _DEFAULT_FLUSH_INTERVAL_SECONDS,
+        max_queue_size: int = _DEFAULT_MAX_QUEUE_SIZE,
     ) -> None:
         """Initialise the store.  Call :meth:`connect` before use.
 
@@ -491,15 +498,33 @@ class SqliteReplayStore:
             retention_seconds: Age beyond which rows are purged lazily.
                 ``float`` (not just whole seconds) so tests can inject a
                 sub-second retention instead of sleeping for real minutes.
+            batch_size: Maximum number of queued events committed per
+                background transaction.
+            flush_interval_seconds: Maximum delay before the background
+                writer commits a partial batch.
+            max_queue_size: Upper bound on pending queued events; when full,
+                the oldest pending event is dropped with a warning log.
         """
         self.db_path = _resolve_absolute_sqlite_path(db_path)
         self.max_events = max_events
         self.retention_seconds = retention_seconds
+        self._batch_size = max(1, batch_size)
+        self._flush_interval_seconds = max(0.0, flush_interval_seconds)
+        self._max_queue_size = max(1, max_queue_size)
         self._db: Any = None
-        # Serialises the read-MAX(seq) / INSERT / trim sequence in append():
-        # concurrent appends (parallel DAG steps) would otherwise read the
-        # same MAX, collide on PRIMARY KEY (run_id, seq) and drop the event.
-        self._append_lock = asyncio.Lock()
+        # Serialises SQLite write transactions between the background writer
+        # and explicit clear() operations.
+        self._db_lock = asyncio.Lock()
+        # In-memory per-run sequence cache: run_id -> last assigned seq.
+        # Loaded once from SQLite per unseen run and incremented in memory.
+        self._seq_cache: dict[str, int] = {}
+        # Bounded FIFO queue of (run_id, serialized_json, created_at).
+        self._write_queue: deque[tuple[str, str, float]] = deque()
+        self._wake_event: asyncio.Event | None = None
+        self._writer_task: asyncio.Task[None] | None = None
+        self._flush_waiters: list[asyncio.Future[None]] = []
+        self._writing: bool = False
+        self._closing: bool = False
         self._last_purge_at: float = 0.0
         self._writes_since_purge: int = 0
 
@@ -509,6 +534,10 @@ class SqliteReplayStore:
         db_path: str | Path = REPLAY_DB_FILENAME,
         max_events: int = _DEFAULT_MAX_EVENTS,
         retention_seconds: float = _DEFAULT_RETENTION_SECONDS,
+        *,
+        batch_size: int = _DEFAULT_BATCH_SIZE,
+        flush_interval_seconds: float = _DEFAULT_FLUSH_INTERVAL_SECONDS,
+        max_queue_size: int = _DEFAULT_MAX_QUEUE_SIZE,
     ) -> SqliteReplayStore:
         """Create and initialise the SQLite store.
 
@@ -516,6 +545,9 @@ class SqliteReplayStore:
             db_path: Path to the SQLite database file (see :meth:`__init__`).
             max_events: Per-run event cap.
             retention_seconds: Age beyond which rows are purged lazily.
+            batch_size: Maximum queued events per background transaction.
+            flush_interval_seconds: Maximum delay before flushing a partial batch.
+            max_queue_size: Maximum pending queued events before dropping oldest.
 
         Returns:
             Ready-to-use store instance.
@@ -529,13 +561,18 @@ class SqliteReplayStore:
                 "or choose a different replay_store_backend"
             )
         store = cls(
-            db_path=db_path, max_events=max_events, retention_seconds=retention_seconds
+            db_path=db_path,
+            max_events=max_events,
+            retention_seconds=retention_seconds,
+            batch_size=batch_size,
+            flush_interval_seconds=flush_interval_seconds,
+            max_queue_size=max_queue_size,
         )
         await store._initialize()
         return store
 
     async def _initialize(self) -> None:
-        """Open the database and create the schema if needed.
+        """Open the database, configure WAL mode, and create the schema if needed.
 
         Creates the parent directory first so an absolute path under a
         not-yet-existing directory (e.g. a fresh repo root) does not fail
@@ -544,16 +581,236 @@ class SqliteReplayStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._db = await aiosqlite.connect(str(self.db_path))
         self._db.row_factory = aiosqlite.Row
+        await self._db.execute("PRAGMA journal_mode=WAL")
+        await self._db.execute("PRAGMA synchronous=NORMAL")
+        await self._db.execute("PRAGMA busy_timeout=5000")
         await self._db.executescript(_SQLITE_DDL)
         await self._db.commit()
         await self._purge_expired()
+        self._closing = False
+        self._ensure_writer_started()
         logger.info(
-            "SqliteReplayStore initialized: path=%s max_events=%d "
-            "retention_seconds=%s",
+            "SqliteReplayStore initialized: path=%s max_events=%d retention_seconds=%s",
             self.db_path,
             self.max_events,
             self.retention_seconds,
         )
+
+    def _ensure_writer_started(self) -> None:
+        """Start the single background writer task if not already running."""
+        if self._closing or self._db is None:
+            return
+        if self._writer_task is not None and not self._writer_task.done():
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        self._wake_event = asyncio.Event()
+        self._writer_task = loop.create_task(self._writer_loop())
+
+    async def _writer_loop(self) -> None:
+        """Drain queued events in batches and commit each batch in one transaction."""
+        loop = asyncio.get_running_loop()
+        try:
+            while True:
+                if (
+                    not self._write_queue
+                    and not self._flush_waiters
+                    and not self._closing
+                ):
+                    if self._wake_event is None:
+                        return
+                    await self._wake_event.wait()
+                    self._wake_event.clear()
+
+                # Coalesce events up to batch_size or flush_interval_seconds
+                # unless an explicit flush or shutdown was requested.
+                if (
+                    self._write_queue
+                    and len(self._write_queue) < self._batch_size
+                    and not self._flush_waiters
+                    and not self._closing
+                    and self._flush_interval_seconds > 0
+                ):
+                    deadline = loop.time() + self._flush_interval_seconds
+                    while (
+                        len(self._write_queue) < self._batch_size
+                        and not self._flush_waiters
+                        and not self._closing
+                    ):
+                        remaining = deadline - loop.time()
+                        if remaining <= 0:
+                            break
+                        if self._wake_event is None:
+                            break
+                        self._wake_event.clear()
+                        try:
+                            await asyncio.wait_for(
+                                self._wake_event.wait(), timeout=remaining
+                            )
+                        except TimeoutError:
+                            break
+
+                waiters: list[asyncio.Future[None]] = []
+                batch: list[tuple[str, str, float]] = []
+
+                if self._flush_waiters or self._closing:
+                    if self._flush_waiters:
+                        waiters = list(self._flush_waiters)
+                        self._flush_waiters.clear()
+                    if self._write_queue:
+                        batch = list(self._write_queue)
+                        self._write_queue.clear()
+                elif self._write_queue:
+                    while self._write_queue and len(batch) < self._batch_size:
+                        batch.append(self._write_queue.popleft())
+
+                unexpected_exc: BaseException | None = None
+                if batch:
+                    self._writing = True
+                    try:
+                        await self._commit_batch(batch)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        unexpected_exc = exc
+                        if not waiters:
+                            logger.exception(
+                                "Unexpected error in SqliteReplayStore writer loop"
+                            )
+                    finally:
+                        self._writing = False
+
+                for fut in waiters:
+                    if not fut.done():
+                        if unexpected_exc is not None:
+                            fut.set_exception(unexpected_exc)
+                        else:
+                            fut.set_result(None)
+
+                if unexpected_exc is not None:
+                    # Exit cleanly so tests that inject a non-SQLite error do
+                    # not leave a dangling pending task; subsequent appends
+                    # will restart the writer if the store is still open.
+                    return
+
+                if self._closing and not self._write_queue and not self._flush_waiters:
+                    return
+        except asyncio.CancelledError:
+            for fut in self._flush_waiters:
+                if not fut.done():
+                    fut.set_result(None)
+            self._flush_waiters.clear()
+            raise
+        finally:
+            self._writing = False
+            self._writer_task = None
+
+    async def _commit_batch(self, batch: list[tuple[str, str, float]]) -> None:
+        """Assign sequences and commit *batch* in a single SQLite transaction."""
+        if self._db is None or not batch:
+            return
+
+        async with self._db_lock:
+            if self._db is None:
+                return
+            rows_to_insert: list[tuple[str, int, str, float]] = []
+            runs_exceeding_cap: set[str] = set()
+            affected_runs: set[str] = set()
+            latest_now = max(item[2] for item in batch)
+
+            try:
+                for run_id, serialized, created_at in batch:
+                    affected_runs.add(run_id)
+                    if run_id not in self._seq_cache:
+                        async with self._db.execute(
+                            "SELECT COALESCE(MAX(seq), -1) FROM replay_events WHERE run_id = ?",
+                            (run_id,),
+                        ) as cursor:
+                            row = await cursor.fetchone()
+                            self._seq_cache[run_id] = int(row[0]) if row else -1
+                    next_seq = self._seq_cache[run_id] + 1
+                    self._seq_cache[run_id] = next_seq
+                    rows_to_insert.append((run_id, next_seq, serialized, created_at))
+                    if next_seq >= self.max_events:
+                        runs_exceeding_cap.add(run_id)
+
+                await self._db.executemany(
+                    "INSERT INTO replay_events (run_id, seq, event, created_at) VALUES (?, ?, ?, ?)",
+                    rows_to_insert,
+                )
+
+                for run_id in runs_exceeding_cap:
+                    await self._db.execute(
+                        """
+                        DELETE FROM replay_events
+                        WHERE run_id = ?
+                          AND seq < (
+                              SELECT seq FROM replay_events
+                              WHERE run_id = ?
+                              ORDER BY seq DESC
+                              LIMIT 1 OFFSET ?
+                          )
+                        """,
+                        (run_id, run_id, self.max_events - 1),
+                    )
+
+                next_writes = self._writes_since_purge + len(rows_to_insert)
+                should_purge = self._should_purge(
+                    latest_now, pending_writes=next_writes
+                )
+                if should_purge:
+                    await self._db.execute(
+                        "DELETE FROM replay_events WHERE created_at < ?",
+                        (latest_now - self.retention_seconds,),
+                    )
+
+                await self._db.commit()
+                if should_purge:
+                    self._last_purge_at = latest_now
+                    self._writes_since_purge = 0
+                else:
+                    self._writes_since_purge = next_writes
+            except (sqlite3.Error, ValueError, OSError) as exc:
+                for run_id in affected_runs:
+                    self._seq_cache.pop(run_id, None)
+                try:
+                    await self._db.rollback()
+                except (sqlite3.Error, ValueError, OSError) as rb_exc:
+                    logger.debug("SqliteReplayStore rollback failed: %s", rb_exc)
+                logger.warning(
+                    "SqliteReplayStore._commit_batch failed (%d events): %s",
+                    len(batch),
+                    exc,
+                )
+            except Exception:
+                for run_id in affected_runs:
+                    self._seq_cache.pop(run_id, None)
+                raise
+
+    async def flush(self) -> None:
+        """Flush all currently queued replay events to SQLite."""
+        if self._db is None:
+            return
+        if not self._write_queue and not self._writing:
+            return
+
+        self._ensure_writer_started()
+        if self._writer_task is None or self._writer_task.done():
+            # Fallback if no background writer task could be started
+            if self._write_queue:
+                batch = list(self._write_queue)
+                self._write_queue.clear()
+                await self._commit_batch(batch)
+            return
+
+        loop = asyncio.get_running_loop()
+        fut: asyncio.Future[None] = loop.create_future()
+        self._flush_waiters.append(fut)
+        if self._wake_event is not None:
+            self._wake_event.set()
+        await fut
 
     def _should_purge(self, now: float, *, pending_writes: int) -> bool:
         """Return whether an append at *now* should also run a TTL purge."""
@@ -590,73 +847,45 @@ class SqliteReplayStore:
             )
 
     async def append(self, run_id: str, event: dict[str, Any]) -> None:
-        """Append *event*, enforce the per-run event cap, and throttle TTL purges.
+        """Enqueue *event* for batched background persistence in SQLite.
+
+        Never blocks on disk I/O; when the bounded write queue is full, the
+        oldest pending event is dropped with a warning log to bound memory.
 
         Args:
             run_id: Workflow run identifier.
             event: JSON-serializable event dict.
         """
-        if self._db is None:
+        if self._db is None or self._closing:
             return
 
-        async with self._append_lock:
-            try:
-                serialized = json.dumps(event)
-                now = time.time()
-                # Determine next seq
-                async with self._db.execute(
-                    "SELECT COALESCE(MAX(seq), -1) + 1 FROM replay_events WHERE run_id = ?",
-                    (run_id,),
-                ) as cursor:
-                    row = await cursor.fetchone()
-                    next_seq: int = row[0] if row else 0
-
-                await self._db.execute(
-                    "INSERT INTO replay_events (run_id, seq, event, created_at) VALUES (?, ?, ?, ?)",
-                    (run_id, next_seq, serialized, now),
-                )
-
-                # Enforce cap only once the sequence reaches max_events
-                if next_seq >= self.max_events:
-                    await self._db.execute(
-                        """
-                        DELETE FROM replay_events
-                        WHERE run_id = ?
-                          AND seq < (
-                              SELECT seq FROM replay_events
-                              WHERE run_id = ?
-                              ORDER BY seq DESC
-                              LIMIT 1 OFFSET ?
-                          )
-                        """,
-                        (run_id, run_id, self.max_events - 1),
-                    )
-
-                next_writes = self._writes_since_purge + 1
-                should_purge = self._should_purge(now, pending_writes=next_writes)
-                if should_purge:
-                    await self._db.execute(
-                        "DELETE FROM replay_events WHERE created_at < ?",
-                        (now - self.retention_seconds,),
-                    )
-
-                await self._db.commit()
-                if should_purge:
-                    self._last_purge_at = now
-                    self._writes_since_purge = 0
-                else:
-                    self._writes_since_purge = next_writes
-            except (sqlite3.Error, TypeError, ValueError) as exc:
+        try:
+            serialized = json.dumps(event)
+            now = time.time()
+            self._ensure_writer_started()
+            if len(self._write_queue) >= self._max_queue_size:
+                dropped_run_id, _, _ = self._write_queue.popleft()
                 logger.warning(
-                    "SqliteReplayStore.append failed for run %s: %s", run_id, exc
+                    "SqliteReplayStore write queue full (maxsize=%d); "
+                    "dropping oldest pending event for run %s",
+                    self._max_queue_size,
+                    dropped_run_id,
                 )
+            self._write_queue.append((run_id, serialized, now))
+            if self._wake_event is not None:
+                self._wake_event.set()
+        except (sqlite3.Error, TypeError, ValueError) as exc:
+            logger.warning(
+                "SqliteReplayStore.append failed for run %s: %s", run_id, exc
+            )
 
     async def get_events(self, run_id: str) -> list[dict[str, Any]]:
         """Return all unexpired events for *run_id* ordered by insertion sequence.
 
-        Reads are strictly read-only (no write statements or commits); rows
-        older than ``retention_seconds`` are filtered in SQL when retention
-        is enabled.
+        Flushes any pending queued writes first so callers observe
+        read-your-writes consistency.  After flushing, the query itself is
+        strictly read-only (no write statements or commits); rows older than
+        ``retention_seconds`` are filtered in SQL when retention is enabled.
 
         Args:
             run_id: Workflow run identifier.
@@ -666,6 +895,8 @@ class SqliteReplayStore:
         """
         if self._db is None:
             return []
+
+        await self.flush()
 
         try:
             if self.retention_seconds > 0:
@@ -699,7 +930,7 @@ class SqliteReplayStore:
             return []
 
     async def clear(self, run_id: str) -> None:
-        """Delete all events for *run_id*.
+        """Delete all events for *run_id* after flushing pending writes.
 
         Args:
             run_id: Workflow run identifier.
@@ -707,16 +938,47 @@ class SqliteReplayStore:
         if self._db is None:
             return
 
-        try:
-            await self._db.execute(
-                "DELETE FROM replay_events WHERE run_id = ?", (run_id,)
-            )
-            await self._db.commit()
-        except (sqlite3.Error, ValueError) as exc:
-            logger.warning("SqliteReplayStore.clear failed for run %s: %s", run_id, exc)
+        await self.flush()
+
+        async with self._db_lock:
+            if self._db is None:
+                return
+            try:
+                await self._db.execute(
+                    "DELETE FROM replay_events WHERE run_id = ?", (run_id,)
+                )
+                await self._db.commit()
+                self._seq_cache.pop(run_id, None)
+            except (sqlite3.Error, ValueError) as exc:
+                logger.warning(
+                    "SqliteReplayStore.clear failed for run %s: %s", run_id, exc
+                )
 
     async def close(self) -> None:
-        """Close the SQLite connection."""
+        """Flush queued batches, stop the background writer, and close SQLite."""
+        self._closing = True
+        writer_task = self._writer_task
+        if writer_task is not None and not writer_task.done():
+            if self._wake_event is not None:
+                self._wake_event.set()
+            try:
+                await writer_task
+            except asyncio.CancelledError:
+                pass
+            except Exception:
+                logger.exception("Error draining SqliteReplayStore writer on close")
+        self._writer_task = None
+        self._wake_event = None
+
+        if self._write_queue and self._db is not None:
+            remaining = list(self._write_queue)
+            self._write_queue.clear()
+            try:
+                await self._commit_batch(remaining)
+            except Exception:
+                logger.exception("Error committing remaining replay events on close")
+
+        self._seq_cache.clear()
         if self._db is not None:
             try:
                 await self._db.close()

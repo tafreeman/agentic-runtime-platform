@@ -372,6 +372,19 @@ class ConnectionManager:
             )
             self._replay_store = InMemoryReplayStore(max_events=self._max_buffer_size)
 
+    async def close_store(self) -> None:
+        """Flush and close the active durable replay store.
+
+        Safe to call multiple times; errors are logged rather than raised so
+        server shutdown can finish releasing remaining resources.
+        """
+        try:
+            await self._replay_store.close()
+        except Exception as exc:
+            logger.warning(
+                "ConnectionManager.close_store failed: %s", exc, exc_info=True
+            )
+
     async def replay(self, websocket: WebSocket, run_id: str) -> None:
         """Send all buffered events to a newly connected client.
 
@@ -452,17 +465,6 @@ class ConnectionManager:
             self.event_buffers[run_id] = deque(maxlen=self._max_buffer_size)
         self.event_buffers[run_id].append(message)
 
-        # Persist to durable store (fire-and-forget — never fail the broadcast).
-        try:
-            await self._replay_store.append(run_id, message)
-        except Exception as exc:
-            logger.warning(
-                "ConnectionManager.broadcast: replay store persist failed for run %s: %s",
-                run_id,
-                exc,
-                exc_info=True,
-            )
-
         # Push to SSE listeners first so WebSocket backpressure never delays SSE.
         for sse_queue in self._sse_listeners.get(run_id, []):
             try:
@@ -495,6 +497,18 @@ class ConnectionManager:
             # Yield once so fast per-connection writer tasks flush immediately
             # without blocking on slow sockets.
             await asyncio.sleep(0)
+
+        # Persist to durable store after live fanout (fire-and-forget — never
+        # fail or stall live delivery).
+        try:
+            await self._replay_store.append(run_id, message)
+        except Exception as exc:
+            logger.warning(
+                "ConnectionManager.broadcast: replay store persist failed for run %s: %s",
+                run_id,
+                exc,
+                exc_info=True,
+            )
 
         # Retention: a terminal event means no more events are coming for
         # this run, so schedule (not immediate — grace period for late

@@ -627,18 +627,20 @@ class TestSqliteReplayStorePerformanceAndIndexing:
             monkeypatch.setattr(store._db, "execute", spy_execute)
             monkeypatch.setattr(store._db, "commit", spy_commit)
 
-            # Events 0..2 (< max_events=3) within throttle window: no DELETEs, 1 commit each
+            # Events 0..2 (< max_events=3) within throttle window: batched into 1 commit, no DELETEs
+            executed_sql.clear()
+            commit_count = 0
             for i in range(3):
-                executed_sql.clear()
-                commit_count = 0
                 await store.append("run-1", _event(i))
-                assert commit_count == 1
-                assert not any("DELETE" in s.upper() for s in executed_sql)
+            await store.flush()
+            assert commit_count == 1
+            assert not any("DELETE" in s.upper() for s in executed_sql)
 
             # Event 3 (next_seq == max_events == 3): cap DELETE runs, still 1 commit, no TTL DELETE
             executed_sql.clear()
             commit_count = 0
             await store.append("run-1", _event(3))
+            await store.flush()
             assert commit_count == 1
             delete_stmts = [s for s in executed_sql if "DELETE" in s.upper()]
             assert len(delete_stmts) == 1
@@ -649,6 +651,7 @@ class TestSqliteReplayStorePerformanceAndIndexing:
             executed_sql.clear()
             commit_count = 0
             await store.append("run-2", _event(10))
+            await store.flush()
             assert commit_count == 1
             delete_stmts = [s for s in executed_sql if "DELETE" in s.upper()]
             assert len(delete_stmts) == 1
@@ -685,17 +688,20 @@ class TestSqliteReplayStorePerformanceAndIndexing:
             for i in range(3):
                 executed_sql.clear()
                 await store.append("run-w", _event(i))
+                await store.flush()
                 assert not any("created_at < ?" in s for s in executed_sql)
 
             # 4th write hits write threshold -> triggers TTL purge
             executed_sql.clear()
             await store.append("run-w", _event(3))
+            await store.flush()
             assert any("created_at < ?" in s for s in executed_sql)
 
             # Advance past short retention (0.5s < default 60s interval) -> triggers TTL purge
             clock.advance(0.6)
             executed_sql.clear()
             await store.append("run-fresh", _event(4))
+            await store.flush()
             assert any("created_at < ?" in s for s in executed_sql)
             assert await store.get_events("run-w") == []
             assert await store.get_events("run-fresh") == [_event(4)]
@@ -714,6 +720,7 @@ class TestSqliteReplayStorePerformanceAndIndexing:
         store = await SqliteReplayStore.connect(db_path=db_path, retention_seconds=60.0)
         try:
             await store.append("run-1", _event(0))
+            await store.flush()
             clock.advance(61.0)
 
             executed_sql: list[str] = []
@@ -852,6 +859,7 @@ class TestSqliteReplayStorePerformanceAndIndexing:
                 run_id = f"run-{r}"
                 for _ in range(events_per_run):
                     await store.append(run_id, payload)
+            await store.flush()
             opt_append_s = real_time.perf_counter() - t2
 
             t3 = real_time.perf_counter()
@@ -865,6 +873,260 @@ class TestSqliteReplayStorePerformanceAndIndexing:
 
         assert opt_append_s < legacy_append_s
         assert opt_read_s < legacy_read_s
+
+    @pytest.mark.asyncio
+    async def test_initialize_configures_wal_normal_and_busy_timeout(
+        self, tmp_path
+    ) -> None:
+        """_initialize() sets PRAGMA journal_mode=WAL, synchronous=NORMAL, busy_timeout=5000."""
+        db_path = str(tmp_path / "wal_pragmas.db")
+        store = await SqliteReplayStore.connect(db_path=db_path)
+        try:
+            async with store._db.execute("PRAGMA journal_mode") as cur:
+                journal_row = await cur.fetchone()
+            async with store._db.execute("PRAGMA synchronous") as cur:
+                sync_row = await cur.fetchone()
+            async with store._db.execute("PRAGMA busy_timeout") as cur:
+                timeout_row = await cur.fetchone()
+
+            assert journal_row is not None and str(journal_row[0]).lower() == "wal"
+            # SQLite synchronous=NORMAL is 1
+            assert sync_row is not None and int(sync_row[0]) == 1
+            assert timeout_row is not None and int(timeout_row[0]) == 5000
+        finally:
+            await store.close()
+
+    @pytest.mark.asyncio
+    async def test_sequence_cache_queries_max_seq_once_per_unseen_run(
+        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Sequence cache loads MAX(seq) from SQLite only once per unseen run."""
+        db_path = str(tmp_path / "seq_cache.db")
+        store = await SqliteReplayStore.connect(db_path=db_path, max_events=100)
+        try:
+            max_seq_queries: list[str] = []
+            orig_execute = store._db.execute
+
+            def spy_execute(sql: str, *args: Any, **kwargs: Any) -> Any:
+                if "MAX(seq)" in sql:
+                    max_seq_queries.append(sql)
+                return orig_execute(sql, *args, **kwargs)
+
+            monkeypatch.setattr(store._db, "execute", spy_execute)
+
+            for i in range(10):
+                await store.append("run-a", {"type": "step", "n": i})
+                await store.append("run-b", {"type": "step", "n": i})
+            await store.flush()
+
+            for i in range(10, 20):
+                await store.append("run-a", {"type": "step", "n": i})
+                await store.append("run-b", {"type": "step", "n": i})
+            await store.flush()
+
+            assert len(max_seq_queries) == 2
+            assert [e["n"] for e in await store.get_events("run-a")] == list(range(20))
+            assert [e["n"] for e in await store.get_events("run-b")] == list(range(20))
+        finally:
+            await store.close()
+
+    @pytest.mark.asyncio
+    async def test_bounded_write_queue_drops_oldest_with_warning(
+        self, tmp_path, caplog
+    ) -> None:
+        """When the write queue is full, oldest pending events are dropped with a warning."""
+        db_path = str(tmp_path / "bounded_queue.db")
+        store = await SqliteReplayStore.connect(
+            db_path=db_path,
+            max_events=50,
+            max_queue_size=3,
+            batch_size=10,
+            flush_interval_seconds=10.0,
+        )
+        try:
+            with caplog.at_level("WARNING"):
+                # Enqueue 5 events without yielding so the queue hits max_queue_size=3
+                for i in range(5):
+                    await store.append("run-q", {"type": "step", "n": i})
+
+            events = await store.get_events("run-q")
+            assert [e["n"] for e in events] == [2, 3, 4]
+            warning_text = " ".join(
+                r.message for r in caplog.records if r.levelname == "WARNING"
+            )
+            assert "write queue full" in warning_text.lower()
+        finally:
+            await store.close()
+
+    @pytest.mark.asyncio
+    async def test_concurrent_multi_run_appends_contiguous_seqs_and_immediate_reads(
+        self, tmp_path
+    ) -> None:
+        """Concurrent appends across multiple runs have contiguous seqs and read-your-writes."""
+        num_runs = 5
+        events_per_run = 30
+        db_path = str(tmp_path / "multi_run_concurrent.db")
+        store = await SqliteReplayStore.connect(
+            db_path=db_path, max_events=events_per_run * 2
+        )
+        try:
+            coros = [
+                store.append(f"run-{r}", {"type": "step", "run": r, "n": n})
+                for n in range(events_per_run)
+                for r in range(num_runs)
+            ]
+            await asyncio.gather(*coros)
+
+            for r in range(num_runs):
+                run_id = f"run-{r}"
+                events = await store.get_events(run_id)
+                assert len(events) == events_per_run
+                assert sorted(e["n"] for e in events) == list(range(events_per_run))
+                async with store._db.execute(
+                    "SELECT seq FROM replay_events WHERE run_id = ? ORDER BY seq",
+                    (run_id,),
+                ) as cur:
+                    seqs = [row[0] for row in await cur.fetchall()]
+                assert seqs == list(range(events_per_run))
+        finally:
+            await store.close()
+
+    @pytest.mark.asyncio
+    async def test_close_drains_queued_batches_before_closing_sqlite(
+        self, tmp_path
+    ) -> None:
+        """close() flushes queued batches to disk before closing the SQLite connection."""
+        db_path = str(tmp_path / "drain_on_close.db")
+        store = await SqliteReplayStore.connect(
+            db_path=db_path,
+            max_events=100,
+            batch_size=1000,
+            flush_interval_seconds=60.0,
+        )
+        for i in range(12):
+            await store.append("run-drain", {"type": "step", "n": i})
+        await store.close()
+
+        reopened = await SqliteReplayStore.connect(db_path=db_path, max_events=100)
+        try:
+            events = await reopened.get_events("run-drain")
+            assert [e["n"] for e in events] == list(range(12))
+        finally:
+            await reopened.close()
+
+    @pytest.mark.asyncio
+    async def test_batched_wal_multi_run_broadcast_benchmark(self, tmp_path) -> None:
+        """Batched WAL SqliteReplayStore beats rollback-journal per-event commit on p95 & total time."""
+        import time as real_time
+
+        import aiosqlite
+
+        num_runs = 4
+        events_per_run = 60
+
+        def _make_valid_event(run_id: str, idx: int) -> dict[str, Any]:
+            return {
+                "type": "step_complete",
+                "run_id": run_id,
+                "step": f"step-{idx}",
+                "status": "success",
+                "duration_ms": 12.5,
+                "timestamp": "2026-05-01T00:00:00Z",
+            }
+
+        def _p95(samples: list[float]) -> float:
+            ordered = sorted(samples)
+            index = min(len(ordered) - 1, int(len(ordered) * 0.95))
+            return ordered[index]
+
+        # --- Baseline: rollback-journal DELETE + synchronous=FULL + per-event lock/commit ---
+        baseline_db_path = str(tmp_path / "baseline_rollback.db")
+        baseline_db = await aiosqlite.connect(baseline_db_path)
+        baseline_db.row_factory = aiosqlite.Row
+        await baseline_db.execute("PRAGMA journal_mode=DELETE")
+        await baseline_db.execute("PRAGMA synchronous=FULL")
+        await baseline_db.executescript(replay_store_module._SQLITE_DDL)
+        await baseline_db.commit()
+        baseline_lock = asyncio.Lock()
+
+        class _RollbackBaselineStore:
+            async def append(self, run_id: str, event: dict[str, Any]) -> None:
+                async with baseline_lock:
+                    serialized = json.dumps(event)
+                    now = real_time.time()
+                    async with baseline_db.execute(
+                        "SELECT COALESCE(MAX(seq), -1) + 1 FROM replay_events WHERE run_id = ?",
+                        (run_id,),
+                    ) as cur:
+                        row = await cur.fetchone()
+                        next_seq = row[0] if row else 0
+                    await baseline_db.execute(
+                        "INSERT INTO replay_events (run_id, seq, event, created_at) "
+                        "VALUES (?, ?, ?, ?)",
+                        (run_id, next_seq, serialized, now),
+                    )
+                    await baseline_db.commit()
+
+            async def get_events(self, run_id: str) -> list[dict[str, Any]]:
+                return []
+
+            async def clear(self, run_id: str) -> None:
+                return None
+
+            async def close(self) -> None:
+                await baseline_db.close()
+
+        baseline_store = _RollbackBaselineStore()
+        baseline_mgr = ConnectionManager(replay_store=baseline_store)
+        baseline_latencies: list[float] = []
+        for r in range(num_runs):
+            baseline_mgr.register_sse_listener(f"run-{r}", asyncio.Queue(maxsize=200))
+
+        async def _run_baseline(run_idx: int) -> None:
+            run_id = f"run-{run_idx}"
+            for i in range(events_per_run):
+                t_start = real_time.perf_counter()
+                await baseline_mgr.broadcast(run_id, _make_valid_event(run_id, i))
+                baseline_latencies.append(real_time.perf_counter() - t_start)
+
+        try:
+            t0 = real_time.perf_counter()
+            await asyncio.gather(*(_run_baseline(r) for r in range(num_runs)))
+            baseline_wall_s = real_time.perf_counter() - t0
+        finally:
+            await baseline_store.close()
+
+        # --- Optimized: WAL mode + batched background writer + fanout before persistence ---
+        wal_db_path = str(tmp_path / "optimized_wal.db")
+        wal_store = await SqliteReplayStore.connect(
+            db_path=wal_db_path, max_events=events_per_run * 2
+        )
+        wal_mgr = ConnectionManager(replay_store=wal_store)
+        wal_latencies: list[float] = []
+        for r in range(num_runs):
+            wal_mgr.register_sse_listener(f"run-{r}", asyncio.Queue(maxsize=200))
+
+        async def _run_wal(run_idx: int) -> None:
+            run_id = f"run-{run_idx}"
+            for i in range(events_per_run):
+                t_start = real_time.perf_counter()
+                await wal_mgr.broadcast(run_id, _make_valid_event(run_id, i))
+                wal_latencies.append(real_time.perf_counter() - t_start)
+
+        try:
+            t1 = real_time.perf_counter()
+            await asyncio.gather(*(_run_wal(r) for r in range(num_runs)))
+            await wal_store.flush()
+            wal_wall_s = real_time.perf_counter() - t1
+
+            for r in range(num_runs):
+                stored = await wal_store.get_events(f"run-{r}")
+                assert len(stored) == events_per_run
+        finally:
+            await wal_store.close()
+
+        assert _p95(wal_latencies) < _p95(baseline_latencies)
+        assert wal_wall_s < baseline_wall_s
 
 
 # ---------------------------------------------------------------------------
@@ -1168,6 +1430,88 @@ class TestConnectionManagerWithReplayStore:
 
         stored = await store.get_events("run-1")
         assert len(stored) == 5
+
+    @pytest.mark.asyncio
+    async def test_broadcast_delivers_to_sse_and_websocket_before_slow_replay_store(
+        self,
+    ) -> None:
+        """SSE and WebSocket queues receive events before a slow replay store completes."""
+        append_started = asyncio.Event()
+        release_append = asyncio.Event()
+
+        class _SlowReplayStore:
+            async def append(self, run_id: str, event: dict[str, Any]) -> None:
+                append_started.set()
+                await release_append.wait()
+
+            async def get_events(self, run_id: str) -> list[dict[str, Any]]:
+                return []
+
+            async def clear(self, run_id: str) -> None:
+                return None
+
+            async def close(self) -> None:
+                return None
+
+        mgr = ConnectionManager(replay_store=_SlowReplayStore())
+        sse_queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=10)
+        mgr.register_sse_listener("run-slow", sse_queue)
+        ws = _mock_ws()
+        await mgr.connect(ws, "run-slow")
+
+        event = self._valid_event(42)
+        broadcast_task = asyncio.create_task(mgr.broadcast("run-slow", event))
+
+        try:
+            await asyncio.wait_for(append_started.wait(), timeout=2.0)
+
+            # While replay_store.append is still blocked, live listeners already have the event
+            assert not broadcast_task.done()
+            assert sse_queue.get_nowait() == event
+            ws.send_json.assert_awaited_once_with(event)
+        finally:
+            release_append.set()
+            await broadcast_task
+            mgr.disconnect(ws, "run-slow")
+
+    @pytest.mark.asyncio
+    async def test_lifespan_shutdown_closes_websocket_replay_store(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Server lifespan shutdown closes websocket.manager's replay store after cancel_all."""
+        from fastapi import FastAPI
+
+        from agentic_v2.server import lifespan as lifespan_mod
+
+        call_order: list[str] = []
+
+        async def _fake_init_store() -> None:
+            call_order.append("init_store")
+
+        async def _fake_close_store() -> None:
+            call_order.append("close_store")
+
+        async def _fake_cancel_all() -> None:
+            call_order.append("cancel_all")
+
+        monkeypatch.setattr(
+            lifespan_mod.websocket.manager, "initialize_store", _fake_init_store
+        )
+        monkeypatch.setattr(
+            lifespan_mod.websocket.manager, "close_store", _fake_close_store
+        )
+        monkeypatch.setattr(lifespan_mod.run_registry, "cancel_all", _fake_cancel_all)
+        monkeypatch.setattr(lifespan_mod, "_validate_selected_adapter", lambda: None)
+        monkeypatch.setattr(lifespan_mod, "_probe_llm_providers", lambda: None)
+
+        app = FastAPI()
+        async with lifespan_mod.lifespan(app):
+            assert "init_store" in call_order
+            assert "close_store" not in call_order
+
+        assert "cancel_all" in call_order
+        assert "close_store" in call_order
+        assert call_order.index("cancel_all") < call_order.index("close_store")
 
 
 # ---------------------------------------------------------------------------
