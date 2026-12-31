@@ -4,13 +4,38 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
-from typing import Any
+from typing import Any, NoReturn
 
 import jmespath
 import yaml
-from jinja2 import Template
+from jinja2.exceptions import SecurityError
+from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 from ..base import BaseTool, ToolResult
+
+_STRIPPED_TEMPLATE_GLOBALS = ("cycler", "joiner", "namespace", "lipsum")
+
+
+class _HardenedSandboxedEnvironment(ImmutableSandboxedEnvironment):
+    """Immutable Jinja2 sandbox that fails closed on unsafe attribute lookups."""
+
+    def unsafe_undefined(self, obj: Any, attribute: str) -> NoReturn:
+        """Raise SecurityError immediately rather than returning an Undefined."""
+        raise SecurityError(
+            f"access to attribute {attribute!r} of"
+            f" {type(obj).__name__!r} object is unsafe."
+        )
+
+
+def _build_template_env() -> _HardenedSandboxedEnvironment:
+    """Create the hardened Jinja2 environment for TemplateRenderTool."""
+    env = _HardenedSandboxedEnvironment(autoescape=False)
+    for global_name in _STRIPPED_TEMPLATE_GLOBALS:
+        env.globals.pop(global_name, None)
+    return env
+
+
+_TEMPLATE_ENV = _build_template_env()
 
 
 class JsonTransformTool(BaseTool):
@@ -107,7 +132,7 @@ class TemplateRenderTool(BaseTool):
             ToolResult containing the rendered string on success or an error message.
         """
         try:
-            tmpl = Template(template)
+            tmpl = _TEMPLATE_ENV.from_string(template)
             rendered = tmpl.render(**variables)
             return ToolResult(
                 success=True,
@@ -116,6 +141,11 @@ class TemplateRenderTool(BaseTool):
                     "template_length": len(template),
                     "output_length": len(rendered),
                 },
+            )
+        except SecurityError as e:
+            return ToolResult(
+                success=False,
+                error=f"Template rendering blocked by sandbox: {e!s}",
             )
         except Exception as e:
             return ToolResult(success=False, error=f"Template rendering failed: {e!s}")

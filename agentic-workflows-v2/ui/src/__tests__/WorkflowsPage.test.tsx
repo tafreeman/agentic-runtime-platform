@@ -12,7 +12,7 @@ const mockBuilderFlag = vi.fn();
 
 vi.mock("../hooks/useWorkflows", () => ({
   useWorkflows: () => mockUseWorkflows(),
-  useWorkflowTemplates: () => mockUseWorkflowTemplates(),
+  useWorkflowTemplates: (enabled?: boolean) => mockUseWorkflowTemplates(enabled),
   useCreateWorkflow: () => mockUseCreateWorkflow(),
 }));
 
@@ -245,6 +245,9 @@ describe("WorkflowsPage", () => {
       expect(
         screen.queryByTestId("create-workflow-dialog"),
       ).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByTestId("new-workflow-button")).toHaveFocus();
+      });
       unmount();
     }
   });
@@ -264,6 +267,170 @@ describe("WorkflowsPage", () => {
     fireEvent.click(screen.getByTestId("new-workflow-button"));
     expect(screen.getByTestId("create-workflow-dialog")).toBeInTheDocument();
     expect(screen.getByText("Create a workflow")).toBeInTheDocument();
+  });
+
+  it("restores focus to the triggering New workflow button when CreateWorkflowDialog is dismissed", async () => {
+    mockUseWorkflows.mockReturnValue({
+      data: ["code_review"],
+      isLoading: false,
+    });
+
+    render(
+      <MemoryRouter>
+        <WorkflowsPage />
+      </MemoryRouter>,
+    );
+
+    const newWorkflowButton = screen.getByTestId("new-workflow-button");
+
+    for (const dismissAction of [
+      () => fireEvent.keyDown(document, { key: "Escape" }),
+      () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })),
+      () => fireEvent.click(screen.getByRole("button", { name: "Close modal" })),
+    ]) {
+      newWorkflowButton.focus();
+      fireEvent.click(newWorkflowButton);
+      expect(screen.getByTestId("create-workflow-dialog")).toBeInTheDocument();
+
+      dismissAction();
+
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("create-workflow-dialog"),
+        ).not.toBeInTheDocument();
+        expect(newWorkflowButton).toHaveFocus();
+      });
+    }
+  });
+
+  it("restores focus to the empty-state Create workflow button when CreateWorkflowDialog is dismissed", async () => {
+    mockUseWorkflows.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+    });
+
+    render(
+      <MemoryRouter>
+        <WorkflowsPage />
+      </MemoryRouter>,
+    );
+
+    const emptyCreateButton = screen.getByTestId("empty-create-workflow-button");
+
+    for (const dismissAction of [
+      () => fireEvent.keyDown(document, { key: "Escape" }),
+      () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })),
+      () => fireEvent.click(screen.getByRole("button", { name: "Close modal" })),
+    ]) {
+      emptyCreateButton.focus();
+      fireEvent.click(emptyCreateButton);
+      expect(screen.getByTestId("create-workflow-dialog")).toBeInTheDocument();
+
+      dismissAction();
+
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("create-workflow-dialog"),
+        ).not.toBeInTheDocument();
+        expect(emptyCreateButton).toHaveFocus();
+      });
+    }
+  });
+
+  it("resets transient CreateWorkflowDialog state on reopen and gates template fetching while closed", async () => {
+    mockUseWorkflows.mockReturnValue({
+      data: ["code_review"],
+      isLoading: false,
+    });
+    mockUseWorkflowTemplates.mockReturnValue({
+      data: [
+        {
+          id: "deterministic-starter",
+          name: "Deterministic Starter",
+          category: "No-LLM",
+          description: "Process text and count characters with zero LLM calls.",
+          step_count: 2,
+          requires_llm: false,
+          document: {
+            name: "deterministic_starter",
+            steps: [{ name: "step1", agent: "tier0_process" }],
+          },
+          yaml_text: "name: deterministic_starter\nsteps:\n  - name: step1\n",
+        },
+        {
+          id: "tiered-code-review",
+          name: "Tiered Code Review",
+          category: "Review",
+          description: "Parse code, review findings, and score against a rubric.",
+          step_count: 4,
+          requires_llm: true,
+          document: {
+            name: "tiered_code_review",
+            steps: [{ name: "parse_code", agent: "tier0_parser" }],
+          },
+          yaml_text: "name: tiered_code_review\nsteps:\n  - name: parse_code\n",
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    });
+
+    render(
+      <MemoryRouter>
+        <WorkflowsPage />
+      </MemoryRouter>,
+    );
+
+    // Templates query stays gated off while the dialog is closed.
+    expect(mockUseWorkflowTemplates).toHaveBeenCalledWith(false);
+    expect(mockUseWorkflowTemplates).not.toHaveBeenCalledWith(true);
+
+    const newWorkflowButton = screen.getByTestId("new-workflow-button");
+    fireEvent.click(newWorkflowButton);
+    expect(mockUseWorkflowTemplates).toHaveBeenLastCalledWith(true);
+
+    // Mutate category filter, selected template, workflow name, and description.
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.getByRole("button", { name: "Review" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByTestId("template-card-tiered-code-review")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.change(screen.getByLabelText("Workflow name"), {
+      target: { value: "edited_workflow_name" },
+    });
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "Temporary description" },
+    });
+
+    // Dismiss and verify template query returns to disabled.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("create-workflow-dialog"),
+      ).not.toBeInTheDocument();
+    });
+    expect(mockUseWorkflowTemplates).toHaveBeenLastCalledWith(false);
+
+    // Reopen and verify all transient state reset to fresh defaults.
+    fireEvent.click(newWorkflowButton);
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Review" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(
+      screen.getByTestId("template-card-deterministic-starter"),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Workflow name")).toHaveValue("my_first_workflow");
+    expect(screen.getByLabelText("Description")).toHaveValue("");
   });
 
   it("filters workflows by search query", () => {

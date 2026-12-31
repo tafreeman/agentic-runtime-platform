@@ -108,4 +108,44 @@ test.describe('modal accessibility', () => {
     await expect(page).toHaveURL(/\/workflows$/);
     await expect(page.locator('#main-content')).toBeFocused();
   });
+
+  test('CreateWorkflowDialog restores focus on Escape, Cancel, Close, and /workflows/new dismissal', async ({
+    page,
+  }) => {
+    await page.goto('/workflows');
+
+    const newWorkflowButton = page.getByTestId('new-workflow-button');
+    await expect(newWorkflowButton).toBeVisible();
+
+    const dialog = page.getByTestId('create-workflow-dialog');
+
+    // Escape returns focus to the triggering New workflow button.
+    await newWorkflowButton.click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(newWorkflowButton).toBeFocused();
+
+    // Cancel returns focus to the triggering New workflow button.
+    await newWorkflowButton.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(newWorkflowButton).toBeFocused();
+
+    // Close modal (X) button returns focus to the triggering New workflow button.
+    await newWorkflowButton.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close modal' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(newWorkflowButton).toBeFocused();
+
+    // Direct navigation to /workflows/new + Escape navigates to /workflows and focuses New workflow.
+    await page.goto('/workflows/new');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/workflows$/);
+    await expect(page.getByTestId('new-workflow-button')).toBeFocused();
+  });
 });

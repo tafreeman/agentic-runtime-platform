@@ -798,6 +798,77 @@ describe("SettingsPage", () => {
     expect(screen.getByRole("button", { name: "save changes" })).toBeInTheDocument();
   });
 
+  it("restores focus to the matching Edit provider button when cancelling or saving an inline edit", async () => {
+    const ollamaProvider = makeProvider({
+      id: "ollama-local",
+      type: "ollama",
+      label: "Ollama Local",
+      base_url: "http://localhost:11434",
+      api_key_env: null,
+      default_model: "qwen3:8b",
+    });
+    const updatedAnthropic = makeProvider({ label: "Anthropic Primary" });
+    mockGetProviderSettings.mockResolvedValue(
+      makeProviderResponse({
+        providers: [makeProvider(), ollamaProvider],
+      }),
+    );
+    mockPutProviderSettings.mockResolvedValue(
+      makeProviderResponse({
+        providers: [updatedAnthropic, ollamaProvider],
+      }),
+    );
+
+    renderPage();
+
+    // Cancel returns focus to the matching provider's Edit button.
+    const ollamaEditButton = await screen.findByRole("button", {
+      name: "Edit provider ollama-local",
+    });
+    fireEvent.click(ollamaEditButton);
+    expect(screen.getByLabelText(/^label$/i)).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "cancel" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Edit provider ollama-local" }),
+      ).toHaveFocus();
+    });
+
+    // Save returns focus to the edited provider's Edit button.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit provider anthropic-main" }),
+    );
+    const labelInput = screen.getByLabelText(/^label$/i);
+    expect(labelInput).toHaveFocus();
+    fireEvent.change(labelInput, { target: { value: "Anthropic Primary" } });
+    fireEvent.click(screen.getByRole("button", { name: "save changes" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Edit provider anthropic-main" }),
+      ).toHaveFocus();
+    });
+  });
+
+  it("does not steal focus back to Edit provider when switching directly to the add-provider form", async () => {
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit provider anthropic-main" }),
+    );
+    expect(screen.getByLabelText(/^label$/i)).toHaveFocus();
+
+    const ollamaPreset = screen.getByRole("button", { name: "Add Ollama provider" });
+    ollamaPreset.focus();
+    fireEvent.click(ollamaPreset);
+
+    expect(screen.getByRole("button", { name: "save provider" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Edit provider anthropic-main" }),
+    ).not.toHaveFocus();
+  });
+
   it("emits success toasts on toggle and delete", async () => {
     mockPutProviderSettings
       .mockResolvedValueOnce(
