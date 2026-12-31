@@ -398,6 +398,28 @@ class TestSqliteReplayStore:
         store = SqliteReplayStore()
         assert isinstance(store, ReplayStore)
 
+    @pytest.mark.asyncio
+    async def test_corrupt_event_skipped(self, sqlite_store: SqliteReplayStore) -> None:
+        """A corrupt JSON row in SQLite is skipped while valid rows are returned."""
+        import time
+
+        await sqlite_store.append("run-corrupt", {"type": "step_start", "seq": 0})
+        await sqlite_store.flush()
+        assert sqlite_store._db is not None
+        await sqlite_store._db.execute(
+            "INSERT INTO replay_events (run_id, seq, event, created_at) VALUES (?, ?, ?, ?)",
+            ("run-corrupt", 1, "{not-valid-json", time.time()),
+        )
+        await sqlite_store._db.commit()
+        sqlite_store._seq_cache.pop("run-corrupt", None)
+        await sqlite_store.append("run-corrupt", {"type": "step_end", "seq": 2})
+
+        events = await sqlite_store.get_events("run-corrupt")
+        assert events == [
+            {"type": "step_start", "seq": 0},
+            {"type": "step_end", "seq": 2},
+        ]
+
 
 # ---------------------------------------------------------------------------
 # SqliteReplayStore retention (lazy expiry sweep)

@@ -922,7 +922,8 @@ class SqliteReplayStore:
         if self._db is None:
             return []
 
-        await self.flush()
+        if self._write_queue or self._writing:
+            await self.flush()
 
         try:
             if self.retention_seconds > 0:
@@ -940,15 +941,19 @@ class SqliteReplayStore:
                 )
             async with cursor_ctx as cursor:
                 rows = await cursor.fetchall()
-            result: list[dict[str, Any]] = []
-            for row in rows:
-                try:
-                    result.append(json.loads(row[0]))
-                except json.JSONDecodeError:
-                    logger.warning(
-                        "SqliteReplayStore: corrupt event for run=%s, skipping", run_id
-                    )
-            return result
+            try:
+                return [json.loads(row[0]) for row in rows]
+            except json.JSONDecodeError:
+                result: list[dict[str, Any]] = []
+                for row in rows:
+                    try:
+                        result.append(json.loads(row[0]))
+                    except json.JSONDecodeError:
+                        logger.warning(
+                            "SqliteReplayStore: corrupt event for run=%s, skipping",
+                            run_id,
+                        )
+                return result
         except (sqlite3.Error, ValueError) as exc:
             logger.warning(
                 "SqliteReplayStore.get_events failed for run %s: %s", run_id, exc
