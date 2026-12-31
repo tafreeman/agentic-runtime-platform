@@ -225,7 +225,9 @@ describe("EvaluationsPage", () => {
     fireEvent.click(evaluateButton);
 
     await waitFor(() =>
-      expect(within(drawer).getByText("Scored 84.5 · B")).toBeInTheDocument()
+      expect(
+        within(drawer).getByText("Scored 84.5 · B (draft_flow · run-2)")
+      ).toBeInTheDocument()
     );
     expect(mockEvaluateRun).toHaveBeenCalledWith("run-2.json");
   });
@@ -528,5 +530,206 @@ describe("EvaluationsPage", () => {
       "60–65: 1 run (review)",
       "90–95: 1 run (passing)",
     ]);
+  });
+
+  it("clears prior score banners and error alerts when picking another run in the evaluate drawer", async () => {
+    mockUseRuns.mockReturnValue({
+      isLoading: false,
+      data: [SCORED_RUN, UNSCORED_RUN],
+    });
+    mockEvaluateRun
+      .mockResolvedValueOnce({
+        filename: "run-1.json",
+        run_id: "run-1",
+        workflow_name: "review_flow",
+        status: "success",
+        evaluation_requested: true,
+        evaluation: { weighted_score: 91.4, grade: "A" },
+      })
+      .mockRejectedValueOnce(new Error("judge timeout"));
+
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    const drawer = screen.getByRole("region", { name: "evaluation actions" });
+
+    // Score Run A and verify attributed score banner.
+    fireEvent.click(within(drawer).getByRole("button", { name: /review_flow/i }));
+    fireEvent.click(within(drawer).getByRole("button", { name: "Evaluate run" }));
+    await waitFor(() =>
+      expect(
+        within(drawer).getByText("Scored 91.4 · A (review_flow · run-1)")
+      ).toBeInTheDocument()
+    );
+
+    // Switching to Run B immediately clears Run A's score banner.
+    fireEvent.click(within(drawer).getByRole("button", { name: /draft_flow/i }));
+    expect(
+      within(drawer).queryByText(/Scored 91\.4/i)
+    ).not.toBeInTheDocument();
+
+    // Failing Run B shows an error alert; switching back to Run A clears it immediately.
+    fireEvent.click(within(drawer).getByRole("button", { name: "Evaluate run" }));
+    await waitFor(() =>
+      expect(within(drawer).getByRole("alert")).toHaveTextContent(
+        /evaluation failed: judge timeout/i
+      )
+    );
+
+    fireEvent.click(within(drawer).getByRole("button", { name: /review_flow/i }));
+    expect(within(drawer).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("clears evaluate score banners and error alerts when closing or switching drawers", async () => {
+    mockUseRuns.mockReturnValue({
+      isLoading: false,
+      data: [SCORED_RUN, UNSCORED_RUN],
+    });
+    mockEvaluateRun
+      .mockResolvedValueOnce({
+        filename: "run-2.json",
+        run_id: "run-2",
+        workflow_name: "draft_flow",
+        status: "success",
+        evaluation_requested: true,
+        evaluation: { weighted_score: 84.5, grade: "B" },
+      })
+      .mockRejectedValueOnce(new Error("judge offline"));
+
+    renderPage();
+
+    // Score a run, close via the X button, then reopen — prior banner must be gone.
+    fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    const drawer = screen.getByRole("region", { name: "evaluation actions" });
+    fireEvent.click(within(drawer).getByRole("button", { name: /draft_flow/i }));
+    fireEvent.click(within(drawer).getByRole("button", { name: "Evaluate run" }));
+    await waitFor(() =>
+      expect(
+        within(drawer).getByText("Scored 84.5 · B (draft_flow · run-2)")
+      ).toBeInTheDocument()
+    );
+
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: "Close evaluate run panel" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    expect(
+      within(drawer).queryByText(/Scored 84\.5/i)
+    ).not.toBeInTheDocument();
+
+    // Trigger an error, switch to Compare runs, then return to Evaluate run — error must be gone.
+    fireEvent.click(within(drawer).getByRole("button", { name: "Evaluate run" }));
+    await waitFor(() =>
+      expect(within(drawer).getByRole("alert")).toHaveTextContent(
+        /evaluation failed: judge offline/i
+      )
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    expect(within(drawer).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("clears stale comparison results and errors when closing the compare drawer while keeping selections", async () => {
+    mockUseRuns.mockReturnValue({
+      isLoading: false,
+      data: [SCORED_RUN, UNSCORED_RUN],
+    });
+    mockCompareRuns.mockResolvedValue({
+      candidate_a: {
+        filename: "run-1.json",
+        run_id: "run-1",
+        workflow_name: "review_flow",
+        weighted_score: 91.4,
+        overall_score: 90.0,
+        grade: "A",
+        passed: true,
+        criteria: [],
+      },
+      candidate_b: {
+        filename: "run-2.json",
+        run_id: "run-2",
+        workflow_name: "draft_flow",
+        weighted_score: 62.0,
+        overall_score: 60.0,
+        grade: "D",
+        passed: false,
+        criteria: [],
+      },
+      criteria_deltas: [],
+      weighted_score_delta: 29.4,
+      winner: "a",
+      rubric_id: "default",
+    });
+
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    const drawer = screen.getByRole("region", { name: "evaluation actions" });
+    fireEvent.click(
+      within(drawer).getByRole("button", {
+        name: /review_flow.*run-1.*for candidate A/i,
+      })
+    );
+    fireEvent.click(
+      within(drawer).getByRole("button", {
+        name: /draft_flow.*run-2.*for candidate B/i,
+      })
+    );
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: "Compare runs" })
+    );
+    expect(await within(drawer).findByTestId("compare-result")).toBeInTheDocument();
+
+    // Close and reopen Compare runs — stale result is cleared, pinned candidates remain.
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: "Close compare runs panel" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    expect(within(drawer).queryByTestId("compare-result")).not.toBeInTheDocument();
+    expect(within(drawer).getByTestId("pinned-candidate-a")).toBeInTheDocument();
+    expect(within(drawer).getByTestId("pinned-candidate-b")).toBeInTheDocument();
+  });
+
+  it("keeps Evaluate run primary and Compare runs secondary across idle and open drawer states", () => {
+    // Zero scored runs (empty evaluations state).
+    mockUseRuns.mockReturnValue({ isLoading: false, data: [] });
+
+    renderPage();
+
+    const evaluateHeaderBtn = screen.getByRole("button", {
+      name: "Evaluate run",
+    });
+    const compareHeaderBtn = screen.getByRole("button", {
+      name: "Compare runs",
+    });
+
+    // Idle (no drawer open): Evaluate run is primary, Compare runs is secondary.
+    expect(evaluateHeaderBtn).toHaveAttribute("aria-expanded", "false");
+    expect(compareHeaderBtn).toHaveAttribute("aria-expanded", "false");
+    expect(evaluateHeaderBtn.className).toContain("bg-el-action");
+    expect(evaluateHeaderBtn.className).not.toContain("ring-2");
+    expect(compareHeaderBtn.className).toContain("bg-el-surface");
+    expect(compareHeaderBtn.className).toContain("border-el-control-border");
+    expect(compareHeaderBtn.className).not.toContain("bg-el-action");
+
+    // Open Compare runs: Evaluate run stays primary; Compare runs stays secondary with active accent border.
+    fireEvent.click(compareHeaderBtn);
+    expect(evaluateHeaderBtn).toHaveAttribute("aria-expanded", "false");
+    expect(compareHeaderBtn).toHaveAttribute("aria-expanded", "true");
+    expect(evaluateHeaderBtn.className).toContain("bg-el-action");
+    expect(compareHeaderBtn.className).toContain("bg-el-surface");
+    expect(compareHeaderBtn.className).toContain("border-el-accent-strong");
+    expect(compareHeaderBtn.className).not.toContain("bg-el-action");
+
+    // Open Evaluate run: Evaluate run keeps primary + active ring; Compare runs returns to idle secondary.
+    fireEvent.click(evaluateHeaderBtn);
+    expect(evaluateHeaderBtn).toHaveAttribute("aria-expanded", "true");
+    expect(compareHeaderBtn).toHaveAttribute("aria-expanded", "false");
+    expect(evaluateHeaderBtn.className).toContain("bg-el-action");
+    expect(evaluateHeaderBtn.className).toContain("ring-2");
+    expect(compareHeaderBtn.className).toContain("bg-el-surface");
+    expect(compareHeaderBtn.className).toContain("border-el-control-border");
+    expect(compareHeaderBtn.className).not.toContain("bg-el-action");
   });
 });

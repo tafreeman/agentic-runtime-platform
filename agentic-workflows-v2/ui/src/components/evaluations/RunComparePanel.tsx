@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { compareRuns, listEvaluationRubrics } from "../../api/client";
@@ -267,10 +267,13 @@ function ComparisonResult({
 export default function RunComparePanel({
   runs,
   query = "",
+  isOpen = true,
 }: Readonly<{
   runs: RunSummary[];
   /** Optional initial query seed for standalone callers/tests. */
   query?: string;
+  /** Whether the compare drawer is currently visible; closing resets stale results. */
+  isOpen?: boolean;
 }>) {
   const [runA, setRunA] = useState<string | null>(null);
   const [runB, setRunB] = useState<string | null>(null);
@@ -278,6 +281,7 @@ export default function RunComparePanel({
   const [queryB, setQueryB] = useState(query);
   const [rubricSelection, setRubricSelection] = useState("");
   const [customRubricId, setCustomRubricId] = useState("");
+  const [selectionChanged, setSelectionChanged] = useState(false);
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const apiDownReasonId = useId();
   const rubricSelectId = useId();
@@ -294,6 +298,49 @@ export default function RunComparePanel({
   const registeredRubrics = rubricsQuery.data?.rubrics ?? [];
 
   const compareMutation = useMutation({ mutationFn: compareRuns });
+  const { reset: resetCompareMutation } = compareMutation;
+
+  useEffect(() => {
+    if (!isOpen) {
+      resetCompareMutation();
+      setSelectionChanged(false);
+    }
+  }, [isOpen, resetCompareMutation]);
+
+  const resetForInputChange = () => {
+    if (compareMutation.data || compareMutation.isError) {
+      setSelectionChanged(true);
+    }
+    resetCompareMutation();
+  };
+
+  const handleSelectRunA = (filename: string | null) => {
+    if (filename !== runA) {
+      resetForInputChange();
+    }
+    setRunA(filename);
+  };
+
+  const handleSelectRunB = (filename: string | null) => {
+    if (filename !== runB) {
+      resetForInputChange();
+    }
+    setRunB(filename);
+  };
+
+  const handleRubricSelectionChange = (value: string) => {
+    if (value !== rubricSelection) {
+      resetForInputChange();
+    }
+    setRubricSelection(value);
+  };
+
+  const handleCustomRubricIdChange = (value: string) => {
+    if (value !== customRubricId) {
+      resetForInputChange();
+    }
+    setCustomRubricId(value);
+  };
 
   // All loaded runs, grouped by workflow so same-workflow candidates sit
   // together (stable sort preserves API recency within each workflow group).
@@ -307,17 +354,28 @@ export default function RunComparePanel({
 
   const canCompare =
     runA != null && runB != null && !compareMutation.isPending && !apiDown;
-  const compareFailure = compareMutation.isError
-    ? describeApiError(compareMutation.error)
-    : null;
 
   const resolvedRubricId =
     rubricSelection === CUSTOM_RUBRIC_VALUE
       ? customRubricId.trim() || null
       : rubricSelection.trim() || null;
 
+  const compareMatchesSelection =
+    compareMutation.variables != null &&
+    compareMutation.variables.run_a === runA &&
+    compareMutation.variables.run_b === runB &&
+    (compareMutation.variables.rubric_id ?? null) === resolvedRubricId;
+
+  const compareFailure =
+    compareMatchesSelection && compareMutation.isError
+      ? describeApiError(compareMutation.error)
+      : null;
+
+  const compareResult = compareMatchesSelection ? compareMutation.data : null;
+
   const handleCompare = () => {
     if (!runA || !runB) return;
+    setSelectionChanged(false);
     compareMutation.mutate({
       run_a: runA,
       run_b: runB,
@@ -335,7 +393,7 @@ export default function RunComparePanel({
           onQueryChange={setQueryA}
           selected={runA}
           blockedFilename={runB}
-          onSelect={setRunA}
+          onSelect={handleSelectRunA}
         />
         <RunPickerColumn
           slot="B"
@@ -344,7 +402,7 @@ export default function RunComparePanel({
           onQueryChange={setQueryB}
           selected={runB}
           blockedFilename={runA}
-          onSelect={setRunB}
+          onSelect={handleSelectRunB}
         />
 
         <div className="flex flex-col justify-between gap-4 lg:border-l lg:border-el-divider-soft lg:pl-5">
@@ -359,7 +417,9 @@ export default function RunComparePanel({
               <select
                 id={rubricSelectId}
                 value={rubricSelection}
-                onChange={(event) => setRubricSelection(event.target.value)}
+                onChange={(event) =>
+                  handleRubricSelectionChange(event.target.value)
+                }
                 className="focus-ring w-full appearance-none rounded-md border border-el-control-border bg-el-surface py-2 pr-8 pl-3 text-xs text-el-ink focus:border-el-focus"
               >
                 <option value="">Default rubric</option>
@@ -380,7 +440,9 @@ export default function RunComparePanel({
               <input
                 type="text"
                 value={customRubricId}
-                onChange={(event) => setCustomRubricId(event.target.value)}
+                onChange={(event) =>
+                  handleCustomRubricIdChange(event.target.value)
+                }
                 placeholder="Enter custom rubric ID"
                 aria-label="Custom rubric ID"
                 className="focus-ring w-full rounded-md border border-el-control-border bg-el-surface px-2.5 py-1.5 font-mono text-micro text-el-ink placeholder:text-el-muted focus:border-el-focus"
@@ -403,6 +465,17 @@ export default function RunComparePanel({
                 {apiDownReason}
               </p>
             )}
+            {selectionChanged &&
+              !apiDown &&
+              runA != null &&
+              runB != null &&
+              !compareMutation.isPending &&
+              !compareResult &&
+              !compareFailure && (
+                <p className="mt-2 text-micro text-el-muted">
+                  Selection changed — click Compare runs to score this pair.
+                </p>
+              )}
             <LiveStatus tone="status">
               {compareMutation.isPending && (
                 <div className="mt-2 text-micro text-el-muted">
@@ -424,7 +497,7 @@ export default function RunComparePanel({
         </div>
       </div>
 
-      {compareMutation.data && <ComparisonResult result={compareMutation.data} />}
+      {compareResult && <ComparisonResult result={compareResult} />}
     </div>
   );
 }
