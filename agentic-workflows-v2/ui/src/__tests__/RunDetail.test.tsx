@@ -203,4 +203,96 @@ describe("RunDetailSteps", () => {
       "Upstream step 'ingest' returned non-serializable data."
     );
   });
+
+  it("gates non-primary failed-step Re-run on stepForkability while keeping primary step gated on resumeAvailable", () => {
+    const multiFailSteps: StepResult[] = [
+      ...steps,
+      {
+        step_name: "deploy",
+        status: "failed",
+        duration_ms: 900,
+        model_used: "gpt-4o",
+        tokens_used: 110,
+        tier: 3,
+        input: {},
+        output: {},
+        error: "Deploy timed out",
+        metadata: null,
+      },
+    ];
+    const forkability = new Map([
+      ["ingest", { forkable: true, reason: null, source: "live_checkpoint" }],
+      ["review", { forkable: true, reason: null, source: "live_checkpoint" }],
+      [
+        "deploy",
+        {
+          forkable: false,
+          reason: "Upstream step 'review' did not complete successfully.",
+          source: "run_log",
+        },
+      ],
+    ]);
+    const onResumeFromStep = vi.fn();
+
+    const { rerender } = render(
+      <RunDetailSteps
+        steps={multiFailSteps}
+        selectedStep="deploy"
+        onSelectStep={() => undefined}
+        onResumeFromStep={onResumeFromStep}
+        primaryResumeStep="review"
+        resumeAvailable={true}
+        stepForkability={forkability}
+      />
+    );
+
+    // Non-primary failed step is disabled with non_forkable_reason even though resumeAvailable is true.
+    const deployBtn = screen.getByRole("button", { name: /Re-run from deploy/i });
+    expect(deployBtn).toBeDisabled();
+    expect(deployBtn).toHaveAttribute(
+      "title",
+      "Upstream step 'review' did not complete successfully."
+    );
+
+    // Primary failed step still uses resumeAvailable.
+    rerender(
+      <RunDetailSteps
+        steps={multiFailSteps}
+        selectedStep="review"
+        onSelectStep={() => undefined}
+        onResumeFromStep={onResumeFromStep}
+        primaryResumeStep="review"
+        resumeAvailable={true}
+        stepForkability={forkability}
+      />
+    );
+    const reviewBtn = screen.getByRole("button", { name: /Re-run from review/i });
+    expect(reviewBtn).toBeEnabled();
+    fireEvent.click(reviewBtn);
+    expect(onResumeFromStep).toHaveBeenCalledWith("review");
+
+    // Non-primary failed step with forkable: true is enabled even when primary resumeAvailable is false.
+    const forkableDeploy = new Map([
+      ...forkability.entries(),
+      ["deploy", { forkable: true, reason: null, source: "live_checkpoint" }],
+    ]);
+    rerender(
+      <RunDetailSteps
+        steps={multiFailSteps}
+        selectedStep="deploy"
+        onSelectStep={() => undefined}
+        onResumeFromStep={onResumeFromStep}
+        primaryResumeStep="review"
+        resumeAvailable={false}
+        resumeDisabledReason="No active checkpoint"
+        stepForkability={forkableDeploy}
+      />
+    );
+    const enabledDeployBtn = screen.getByRole("button", {
+      name: /Re-run from deploy/i,
+    });
+    expect(enabledDeployBtn).toBeEnabled();
+    fireEvent.click(enabledDeployBtn);
+    expect(onResumeFromStep).toHaveBeenCalledWith("deploy");
+  });
 });

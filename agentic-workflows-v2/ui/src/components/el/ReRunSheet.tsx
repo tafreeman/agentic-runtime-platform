@@ -203,11 +203,12 @@ export function ReRunSheet({
     formatInputOverridesError(inputOverridesError);
   const stepFieldError = useFieldError(stepErrorMessage);
   const overridesFieldError = useFieldError(formattedInputOverridesError);
-  const nothingToDispatch = dispatches !== null && dispatches.length === 0;
+  const missingOrEmptyDispatches =
+    dispatches === null || dispatches.length === 0;
   const confirmDisabled =
     loadingCheckpoints ||
     hasCheckpointsError ||
-    nothingToDispatch ||
+    missingOrEmptyDispatches ||
     selectedNotForkable ||
     Boolean(inputOverridesError);
 
@@ -264,7 +265,7 @@ export function ReRunSheet({
             </span>
           ) : null}
         </div>
-        <DialogDescription className="text-sm leading-[22px] text-el-secondary">
+        <DialogDescription className="text-sm leading-[22px] text-el-secondary [&_code]:font-mono [&_code]:text-[0.9em] [&_code]:text-el-ink">
           {reason ?? (isFork ? DEFAULT_FORK_LEDE : DEFAULT_LEDE)}
         </DialogDescription>
 
