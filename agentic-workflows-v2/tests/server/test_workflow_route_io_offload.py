@@ -27,6 +27,7 @@ from typing import Any
 import httpx
 import pytest
 
+from agentic_v2.langchain import config as workflow_config
 from agentic_v2.langchain.config import (
     WorkflowConfig,
     load_workflow_config,
@@ -780,3 +781,126 @@ class TestWorkflowRoutesAdr067DefaultPoolSaturation:
             websocket.manager._run_tenants.pop(run_id, None)
             small_default_pool.shutdown(wait=True)
             loop._default_executor = prev_default_executor  # type: ignore[attr-defined]
+
+
+class TestConcurrentDefinitionRequests:
+    """Overlapping requests stay correct once their file I/O runs on pool threads."""
+
+    @pytest.fixture(autouse=True)
+    def _temporary_definitions_dir(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.setattr(workflow_config, "_DEFAULT_DEFINITIONS_DIR", tmp_path)
+
+    async def test_concurrent_creates_for_one_name_write_only_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        real_save = workflows_route.save_workflow_document
+
+        def _slow_save(name: str, document: dict[str, Any]) -> Any:
+            time.sleep(0.1)
+            return real_save(name, document)
+
+        monkeypatch.setattr(workflows_route, "save_workflow_document", _slow_save)
+
+        transport = httpx.ASGITransport(app=make_configured_app())
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as client:
+            responses = await asyncio.gather(
+                *(
+                    client.post(
+                        "/api/workflows",
+                        json={
+                            "name": "twice",
+                            "description": f"attempt {attempt}",
+                            "document": _sample_workflow_doc("twice"),
+                        },
+                    )
+                    for attempt in range(2)
+                )
+            )
+            stored = await client.get("/api/workflows/twice/editor")
+
+        assert sorted(r.status_code for r in responses) == [201, 409]
+        winner = next(r for r in responses if r.status_code == 201)
+        assert stored.json()["document"] == winner.json()["document"]
+
+    async def test_read_that_overlaps_a_save_does_not_leave_a_stale_config(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        document = _sample_workflow_doc("edited")
+        workflow_config.save_workflow_document("edited", document)
+        parsed_old_file = threading.Event()
+        real_parse = workflow_config._parse_file
+
+        def _slow_parse(path: Path) -> WorkflowConfig:
+            config = real_parse(path)
+            if not parsed_old_file.is_set():
+                parsed_old_file.set()
+                time.sleep(0.2)
+            return config
+
+        monkeypatch.setattr(workflow_config, "_parse_file", _slow_parse)
+        edited = {**document, "description": "edited while being read"}
+
+        transport = httpx.ASGITransport(app=make_configured_app())
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as client:
+            read = asyncio.create_task(client.get("/api/workflows/edited/dag"))
+            while not parsed_old_file.is_set():
+                await asyncio.sleep(0.005)
+            saved = await client.put("/api/workflows/edited", json={"document": edited})
+            assert (await read).status_code == 200
+            assert saved.status_code == 200
+            after = await client.get("/api/workflows/edited/dag")
+
+        assert after.json()["description"] == "edited while being read"
+
+    async def test_concurrent_replays_with_one_run_id_start_only_one_run(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        submitted = _patch_run_submission_stubs(monkeypatch)
+        monkeypatch.setattr(
+            workflows_route.run_registry,
+            "get",
+            lambda run_id: object() if run_id in submitted else None,
+        )
+        monkeypatch.setattr(
+            workflows_route,
+            "_load_run_workflow",
+            lambda _name: _sample_workflow_config("replayed"),
+        )
+        monkeypatch.setattr(
+            workflows_route,
+            "_hydrate_step_replay_seed",
+            lambda *_args, **_kwargs: ({"prompt": "hi"}, {}),
+        )
+
+        def _slow_pack(*_args: Any, **_kwargs: Any) -> tuple[Any, str]:
+            time.sleep(0.1)
+            return None, "default"
+
+        monkeypatch.setattr(workflows_route, "_resolve_run_model_pack", _slow_pack)
+
+        run_id = "replay-same-id"
+        transport = httpx.ASGITransport(app=make_configured_app())
+        try:
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as client:
+                responses = await asyncio.gather(
+                    *(
+                        client.post(
+                            "/api/workflows/replayed/steps/step_one/replay",
+                            json={"run_id": run_id},
+                        )
+                        for _ in range(2)
+                    )
+                )
+        finally:
+            websocket.manager._run_tenants.pop(run_id, None)
+
+        assert sorted(r.status_code for r in responses) == [200, 409]
+        assert submitted == [run_id]
