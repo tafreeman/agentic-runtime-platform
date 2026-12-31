@@ -25,8 +25,9 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import uuid
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 
@@ -59,6 +60,7 @@ from ..execution import (
     invalidate_compiled_workflow,
 )
 from ..file_validation import reject_files_outside_base
+from ..io_pool import run_blocking_io
 from ..models import (
     ListWorkflowsResponse,
     ListWorkflowTemplatesResponse,
@@ -76,6 +78,9 @@ from ..result_normalization import _resolve_evaluation_inputs
 from ..run_registry import run_registry
 from ..workflow_templates import list_workflow_templates
 from .runs import _resolve_run_or_404
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["workflows"])
@@ -194,7 +199,7 @@ def _workflow_editor_response(
 @router.get("/workflows", response_model=ListWorkflowsResponse)
 async def list_workflows() -> ListWorkflowsResponse:
     """List available workflows."""
-    workflows = lc_list_workflows()
+    workflows = await run_blocking_io(lc_list_workflows)
     return ListWorkflowsResponse(workflows=workflows)
 
 
@@ -203,6 +208,46 @@ async def get_workflow_templates() -> ListWorkflowTemplatesResponse:
     """Return curated starter workflow templates for guided creation."""
     templates = [WorkflowTemplateModel(**item) for item in list_workflow_templates()]
     return ListWorkflowTemplatesResponse(templates=templates)
+
+
+# Routes read and write definition files on pool threads, so a read can overlap a
+# save. Without this lock a reader could see a half-written file, or put the old
+# config back in the cache after the save cleared it.
+_definitions_lock = threading.Lock()
+
+
+def _read_workflow_config(name: str) -> WorkflowConfig:
+    with _definitions_lock:
+        return load_workflow_config(name)
+
+
+def _read_workflow_document(name: str) -> tuple[Path, dict[str, Any], str]:
+    with _definitions_lock:
+        return load_workflow_document(name)
+
+
+def _write_workflow_document(
+    name: str, document: dict[str, Any]
+) -> tuple[Path, dict[str, Any], WorkflowConfig, str]:
+    with _definitions_lock:
+        return save_workflow_document(name, document)
+
+
+def _write_new_workflow_document(
+    name: str, document: dict[str, Any]
+) -> tuple[Path, dict[str, Any], WorkflowConfig, str]:
+    """Persist a workflow under an unused name (either .yaml or .yml).
+
+    The duplicate check and the write share the lock, so when two creates for
+    one name overlap only the first one writes. Raises ``FileExistsError`` when
+    the name is already taken.
+    """
+    with _definitions_lock:
+        try:
+            get_workflow_path(name, must_exist=True)
+        except FileNotFoundError:
+            return save_workflow_document(name, document)
+    raise FileExistsError(name)
 
 
 @router.post(
@@ -236,26 +281,13 @@ async def create_workflow(request: WorkflowCreateRequest) -> WorkflowEditorRespo
 
     try:
         # Validate path-safety and identifier rules first.
-        get_workflow_path(name, must_exist=False)
+        await run_blocking_io(get_workflow_path, name, must_exist=False)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    # Reject duplicate workflow names (either .yaml or .yml).
     try:
-        get_workflow_path(name, must_exist=True)
-    except FileNotFoundError:
-        pass
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    else:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Workflow {name!r} already exists.",
-        )
-
-    try:
-        path, persisted_document, _config, yaml_text = save_workflow_document(
-            name, document
+        path, persisted_document, _config, yaml_text = await run_blocking_io(
+            _write_new_workflow_document, name, document
         )
         load_workflow_config.cache_clear()
         invalidate_compiled_workflow(name)
@@ -267,6 +299,11 @@ async def create_workflow(request: WorkflowCreateRequest) -> WorkflowEditorRespo
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except FileExistsError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Workflow {name!r} already exists.",
+        ) from exc
     except OSError as exc:
         raise HTTPException(
             status_code=503,
@@ -326,7 +363,7 @@ def _dag_edge(dep: str, step: Any) -> dict[str, Any]:
 async def get_workflow_dag(name: str) -> dict[str, Any]:
     """Return the DAG structure for visualization."""
     try:
-        wf = load_workflow_config(name)
+        wf = await run_blocking_io(_read_workflow_config, name)
     except Exception as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
@@ -380,7 +417,7 @@ async def get_workflow_dag(name: str) -> dict[str, Any]:
 async def get_workflow_capabilities(name: str) -> dict[str, Any]:
     """Return workflow capability declarations (inputs/outputs)."""
     try:
-        wf = load_workflow_config(name)
+        wf = await run_blocking_io(_read_workflow_config, name)
     except Exception as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
@@ -401,7 +438,7 @@ async def get_workflow_capabilities(name: str) -> dict[str, Any]:
 async def get_workflow_editor(name: str) -> WorkflowEditorResponse:
     """Return the raw YAML workflow document for editor clients."""
     try:
-        path, document, yaml_text = load_workflow_document(name)
+        path, document, yaml_text = await run_blocking_io(_read_workflow_document, name)
         return _workflow_editor_response(name, str(path), document, yaml_text)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -430,8 +467,8 @@ async def save_workflow_editor(
     try:
         if request.document is None:
             raise ValueError("Workflow document must be a mapping.")
-        path, persisted_document, _config, yaml_text = save_workflow_document(
-            name, request.document
+        path, persisted_document, _config, yaml_text = await run_blocking_io(
+            _write_workflow_document, name, request.document
         )
         load_workflow_config.cache_clear()
         invalidate_compiled_workflow(name)
@@ -518,7 +555,7 @@ def _load_run_workflow(name: str) -> WorkflowConfig:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
-        return load_workflow_config(name)
+        return _read_workflow_config(name)
     except FileNotFoundError as exc:
         # The loader's message names the server's definitions directory;
         # keep that path out of the response.
@@ -704,14 +741,18 @@ async def run_workflow(
     tenant_ctx = _resolved_tenant_context(tenant, http_request)
     adapter_name = _check_run_adapter(request)
     try:
-        workflow_def = _load_run_workflow(request.workflow)
+        workflow_def = await run_blocking_io(_load_run_workflow, request.workflow)
         run_id = request.run_id or f"{workflow_def.name}-{uuid.uuid4().hex[:8]}"
-        model_pack, model_pack_source = _resolve_run_model_pack(
-            request, workflow_def.name, adapter_name, run_id
+        model_pack, model_pack_source = await run_blocking_io(
+            _resolve_run_model_pack,
+            request,
+            workflow_def.name,
+            adapter_name,
+            run_id,
         )
         evaluation = request.evaluation
-        workflow_inputs, dataset_sample, dataset_meta = _prepare_run_inputs(
-            request, workflow_def, run_id, tenant_ctx
+        workflow_inputs, dataset_sample, dataset_meta = await run_blocking_io(
+            _prepare_run_inputs, request, workflow_def, run_id, tenant_ctx
         )
 
         # Bind before the task starts so a stream opened right after submit
@@ -891,7 +932,7 @@ async def replay_workflow_step(
                 request.document, expected_name=name
             )
         else:
-            workflow_def = _load_run_workflow(name)
+            workflow_def = await run_blocking_io(_load_run_workflow, name)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -902,8 +943,8 @@ async def replay_workflow_step(
             detail=f"Step not found in workflow {workflow_def.name!r}: {step_name!r}",
         )
 
-    hydrated_inputs, seeded_steps = _hydrate_step_replay_seed(
-        workflow_def, request, tenant_ctx
+    hydrated_inputs, seeded_steps = await run_blocking_io(
+        _hydrate_step_replay_seed, workflow_def, request, tenant_ctx
     )
 
     # Sanitize all hydrated, pinned, and overridden inputs before launching task.
@@ -918,20 +959,18 @@ async def replay_workflow_step(
 
     # Enforce file-base path safety on hydrated workflow inputs, workflow
     # defaults, literal step inputs, and seeded step outputs / overrides.
-    _reject_files_outside_base(
+    await run_blocking_io(
+        _reject_files_outside_base,
         workflow_def,
         hydrated_inputs,
         seeded_steps=seeded_steps,
     )
 
     run_id = request.run_id or _safe_replay_run_id(workflow_def.name, step_name)
-    if not websocket.manager.bind_run_tenant(run_id, tenant_ctx.tenant_id):
-        raise HTTPException(status_code=409, detail=f"Run id already in use: {run_id}")
-    if run_registry.get(run_id) is not None:
-        raise HTTPException(status_code=409, detail=f"Run id already active: {run_id}")
 
     # Resolve ambient model pack if configured (drop invalid ambient packs gracefully).
-    model_pack, _ = _resolve_run_model_pack(
+    model_pack, _ = await run_blocking_io(
+        _resolve_run_model_pack,
         WorkflowRunRequest(
             workflow=workflow_def.name,
             model_override=request.model_override,
@@ -940,6 +979,13 @@ async def replay_workflow_step(
         "langchain",
         run_id,
     )
+
+    # Nothing may be awaited between this check and submit(), or two requests with
+    # the same run id could both pass it.
+    if not websocket.manager.bind_run_tenant(run_id, tenant_ctx.tenant_id):
+        raise HTTPException(status_code=409, detail=f"Run id already in use: {run_id}")
+    if run_registry.get(run_id) is not None:
+        raise HTTPException(status_code=409, detail=f"Run id already active: {run_id}")
 
     run_registry.submit(
         run_id,
