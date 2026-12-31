@@ -200,8 +200,10 @@ describe("RunTraceDiffDrawer", () => {
       "+ Rate limit exceeded"
     );
 
-    // Switch to Split view.
-    fireEvent.click(within(stepBody).getByRole("button", { name: "Split" }));
+    // Switch to Split view via the single drawer-level toolbar control (no duplicate per-step toggle).
+    expect(within(stepBody).queryByRole("button", { name: "Split" })).not.toBeInTheDocument();
+    const toolbar = screen.getByTestId("trace-diff-toolbar");
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Split" }));
     expect(screen.getByTestId("step-diff-split-analyze_diff")).toHaveTextContent(
       "Run A (baseline)"
     );
@@ -692,8 +694,8 @@ describe("RunTraceDiffDrawer", () => {
     expect(unified.className).not.toContain("bg-el-sunken");
 
     // Split diff region uses bg-el-surface-sunken.
-    const analyzeBody = screen.getByTestId("step-diff-body-analyze_diff");
-    fireEvent.click(within(analyzeBody).getByRole("button", { name: "Split" }));
+    const toolbar = screen.getByTestId("trace-diff-toolbar");
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Split" }));
     const split = screen.getByTestId("step-diff-split-analyze_diff");
     expect(split.className).toContain("bg-el-surface-sunken");
     expect(split.className).not.toContain("bg-el-sunken");
@@ -713,5 +715,135 @@ describe("RunTraceDiffDrawer", () => {
     );
     expect(emptyError.className).toContain("bg-el-surface-sunken");
     expect(emptyError.className).not.toContain("bg-el-sunken");
+  });
+
+  it("aligns initial changed counter and active card highlight to a non-first fork point and moves highlight on navigation and header clicks", () => {
+    const forkedRunB: RunDetail = {
+      ...RUN_B,
+      steps: [
+        {
+          ...RUN_B.steps[0]!,
+          // Make fetch_context also changed so analyze_diff (fork point) is 2nd of 4 changed steps.
+          output: { files: 5 },
+        },
+        ...RUN_B.steps.slice(1),
+      ],
+    };
+
+    mockUseRunDetail.mockImplementation((filename: string) => ({
+      data: filename === "run_a.json" ? RUN_A : forkedRunB,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    }));
+
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    render(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_b.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const toolbar = screen.getByTestId("trace-diff-toolbar");
+    expect(within(toolbar).getByTestId("trace-diff-changed-counter")).toHaveTextContent(
+      "2 of 4 changed"
+    );
+
+    const fetchCard = screen.getByTestId("trace-diff-step-fetch_context");
+    const forkCard = screen.getByTestId("trace-diff-step-analyze_diff");
+    const legacyCard = screen.getByTestId("trace-diff-step-legacy_cleanup");
+
+    // Fork point card is highlighted with semantic selection border and left accent bar.
+    expect(forkCard).toHaveAttribute("data-active-diff", "true");
+    expect(forkCard.className).toContain("border-el-select");
+    expect(forkCard.className).toContain("border-l-4");
+    expect(fetchCard).not.toHaveAttribute("data-active-diff");
+    expect(legacyCard).not.toHaveAttribute("data-active-diff");
+
+    // Clicking Next diff advances to 3 of 4, moves active highlight, and scrolls into view.
+    fireEvent.click(within(toolbar).getByRole("button", { name: /Next diff/i }));
+    expect(within(toolbar).getByTestId("trace-diff-changed-counter")).toHaveTextContent(
+      "3 of 4 changed"
+    );
+    expect(legacyCard).toHaveAttribute("data-active-diff", "true");
+    expect(forkCard).not.toHaveAttribute("data-active-diff");
+    expect(scrollSpy).toHaveBeenCalled();
+
+    // Clicking Prev diff moves back to 2 of 4 (fork point).
+    fireEvent.click(within(toolbar).getByRole("button", { name: /Prev diff/i }));
+    expect(within(toolbar).getByTestId("trace-diff-changed-counter")).toHaveTextContent(
+      "2 of 4 changed"
+    );
+    expect(forkCard).toHaveAttribute("data-active-diff", "true");
+
+    // Clicking a changed step card header updates activeChangedIdx and highlight to that card.
+    fireEvent.click(within(fetchCard).getByRole("button", { name: /fetch_context/i }));
+    expect(within(toolbar).getByTestId("trace-diff-changed-counter")).toHaveTextContent(
+      "1 of 4 changed"
+    );
+    expect(fetchCard).toHaveAttribute("data-active-diff", "true");
+    expect(forkCard).not.toHaveAttribute("data-active-diff");
+
+    // Toggling Changed steps only preserves the valid index and highlight.
+    fireEvent.click(screen.getByLabelText("Changed steps only"));
+    expect(within(toolbar).getByTestId("trace-diff-changed-counter")).toHaveTextContent(
+      "1 of 4 changed"
+    );
+    expect(screen.getByTestId("trace-diff-step-fetch_context")).toHaveAttribute(
+      "data-active-diff",
+      "true"
+    );
+  });
+
+  it("persists Split layout across all expanded steps and survives step collapse and re-expand", () => {
+    mockLoadedPair();
+    render(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_b.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const toolbar = screen.getByTestId("trace-diff-toolbar");
+    const layoutGroup = within(toolbar).getByTestId("trace-diff-layout-toggle");
+    const splitBtn = within(layoutGroup).getByRole("button", { name: "Split" });
+    const unifiedBtn = within(layoutGroup).getByRole("button", { name: "Unified" });
+
+    expect(unifiedBtn).toHaveAttribute("aria-pressed", "true");
+    expect(splitBtn).toHaveAttribute("aria-pressed", "false");
+
+    // Select Split in the drawer toolbar.
+    fireEvent.click(splitBtn);
+    expect(splitBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("step-diff-split-analyze_diff")).toBeInTheDocument();
+
+    // Expand another changed step (legacy_cleanup) — it opens directly in Split view with no per-step toggle.
+    fireEvent.click(
+      within(screen.getByTestId("trace-diff-step-legacy_cleanup")).getByRole("button", {
+        name: /legacy_cleanup/i,
+      })
+    );
+    expect(screen.getByTestId("step-diff-split-legacy_cleanup")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Split" })).toHaveLength(1);
+
+    // Collapse and re-expand analyze_diff — Split layout persists.
+    const analyzeHeader = within(screen.getByTestId("trace-diff-step-analyze_diff")).getByRole(
+      "button",
+      { name: /analyze_diff/i }
+    );
+    fireEvent.click(analyzeHeader);
+    expect(screen.queryByTestId("step-diff-body-analyze_diff")).not.toBeInTheDocument();
+
+    fireEvent.click(analyzeHeader);
+    expect(screen.getByTestId("step-diff-split-analyze_diff")).toBeInTheDocument();
+    expect(splitBtn).toHaveAttribute("aria-pressed", "true");
   });
 });

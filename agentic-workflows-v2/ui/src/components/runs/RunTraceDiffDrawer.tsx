@@ -140,9 +140,10 @@ function buildSplitRows(diffLines: readonly NumberedDiffLine[]): SplitRow[] {
 
 interface StepDiffBodyProps {
   readonly step: AlignedStepDiff;
+  readonly diffLayout: DiffLayout;
 }
 
-function StepDiffBody({ step }: StepDiffBodyProps) {
+function StepDiffBody({ step, diffLayout }: StepDiffBodyProps) {
   const defaultTab: StepPayloadTab = step.outputChanged
     ? "output"
     : step.errorChanged
@@ -151,7 +152,6 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
         ? "input"
         : "output";
   const [activeTab, setActiveTab] = useState<StepPayloadTab>(defaultTab);
-  const [diffLayout, setDiffLayout] = useState<DiffLayout>("unified");
   const [showFullPayload, setShowFullPayload] = useState(false);
   const [expandedFolds, setExpandedFolds] = useState<ReadonlySet<string>>(new Set());
 
@@ -271,7 +271,7 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
         </div>
       </div>
 
-      {/* Payload tabs + Unified/Split view switch */}
+      {/* Payload tabs */}
       <Tabs
         value={activeTab}
         onValueChange={(value) => handleTabChange(value as StepPayloadTab)}
@@ -293,33 +293,6 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
               </TabsTrigger>
             ))}
           </TabsList>
-
-          <div className="flex items-center rounded-md border border-el-divider bg-el-subtle p-0.5 text-micro">
-            <button
-              type="button"
-              aria-pressed={diffLayout === "unified"}
-              onClick={() => setDiffLayout("unified")}
-              className={`focus-ring rounded px-2 py-0.5 font-medium transition-colors ${
-                diffLayout === "unified"
-                  ? "bg-el-surface text-el-ink shadow-xs"
-                  : "text-el-muted hover:text-el-ink"
-              }`}
-            >
-              Unified
-            </button>
-            <button
-              type="button"
-              aria-pressed={diffLayout === "split"}
-              onClick={() => setDiffLayout("split")}
-              className={`focus-ring rounded px-2 py-0.5 font-medium transition-colors ${
-                diffLayout === "split"
-                  ? "bg-el-surface text-el-ink shadow-xs"
-                  : "text-el-muted hover:text-el-ink"
-              }`}
-            >
-              Split
-            </button>
-          </div>
         </div>
 
         {/* Diff content */}
@@ -505,6 +478,7 @@ export default function RunTraceDiffDrawer({
   const queryA = useRunDetail(runA);
   const queryB = useRunDetail(runB);
   const [changedOnly, setChangedOnly] = useState(false);
+  const [diffLayout, setDiffLayout] = useState<DiffLayout>("unified");
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set());
   const [activeChangedIdx, setActiveChangedIdx] = useState(0);
   const changedOnlyId = useId();
@@ -528,18 +502,14 @@ export default function RunTraceDiffDrawer({
       traceDiff.steps.find((s) => s.isForkPoint) ??
       traceDiff.steps.find((s) => s.hasChanges) ??
       traceDiff.steps[0];
+    const initialChangedIdx = defaultStep
+      ? traceDiff.steps
+          .filter((s) => s.hasChanges)
+          .findIndex((s) => s.key === defaultStep.key)
+      : -1;
     setExpandedKeys(defaultStep ? new Set([defaultStep.key]) : new Set());
-    setActiveChangedIdx(0);
+    setActiveChangedIdx(initialChangedIdx >= 0 ? initialChangedIdx : 0);
   }, [pairKey, traceDiff]);
-
-  const toggleExpanded = (key: string) => {
-    setExpandedKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
 
   const labelA = queryA.data?.run_id ?? runA;
   const labelB = queryB.data?.run_id ?? runB;
@@ -569,7 +539,24 @@ export default function RunTraceDiffDrawer({
   );
 
   const clampedChangedIdx =
-    changedSteps.length > 0 ? Math.min(activeChangedIdx, changedSteps.length - 1) : 0;
+    changedSteps.length > 0
+      ? Math.min(Math.max(activeChangedIdx, 0), changedSteps.length - 1)
+      : 0;
+  const activeChangedStepKey =
+    changedSteps.length > 0 ? (changedSteps[clampedChangedIdx]?.key ?? null) : null;
+
+  const toggleExpanded = (key: string) => {
+    setExpandedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+    const changedIdx = changedSteps.findIndex((s) => s.key === key);
+    if (changedIdx >= 0) {
+      setActiveChangedIdx(changedIdx);
+    }
+  };
 
   const expandAll = () => {
     setExpandedKeys(new Set(visibleSteps.map((s) => s.key)));
@@ -803,38 +790,72 @@ export default function RunTraceDiffDrawer({
                 </Button>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span
-                  data-testid="trace-diff-changed-counter"
-                  className="font-mono text-micro tabular-nums text-el-muted"
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div
+                  role="group"
+                  aria-label="Diff layout"
+                  data-testid="trace-diff-layout-toggle"
+                  className="inline-flex items-center rounded-md border border-el-control-border bg-el-subtle p-0.5 text-micro"
                 >
-                  {changedSteps.length > 0
-                    ? `${clampedChangedIdx + 1} of ${changedSteps.length} changed`
-                    : "0 changed"}
-                </span>
-                <div className="flex items-center gap-1">
-                  <Button
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={changedSteps.length === 0}
-                    onClick={() => jumpToChangedStep(-1)}
-                    className="h-7 px-2 font-mono text-micro"
+                    aria-pressed={diffLayout === "unified"}
+                    onClick={() => setDiffLayout("unified")}
+                    className={`focus-ring rounded px-2 py-0.5 font-medium transition-colors ${
+                      diffLayout === "unified"
+                        ? "bg-el-surface text-el-ink shadow-xs"
+                        : "text-el-muted hover:text-el-ink"
+                    }`}
                   >
-                    <ArrowUp aria-hidden="true" className="size-3" />
-                    <span>Prev diff</span>
-                  </Button>
-                  <Button
+                    Unified
+                  </button>
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={changedSteps.length === 0}
-                    onClick={() => jumpToChangedStep(1)}
-                    className="h-7 px-2 font-mono text-micro"
+                    aria-pressed={diffLayout === "split"}
+                    onClick={() => setDiffLayout("split")}
+                    className={`focus-ring rounded px-2 py-0.5 font-medium transition-colors ${
+                      diffLayout === "split"
+                        ? "bg-el-surface text-el-ink shadow-xs"
+                        : "text-el-muted hover:text-el-ink"
+                    }`}
                   >
-                    <span>Next diff</span>
-                    <ArrowDown aria-hidden="true" className="size-3" />
-                  </Button>
+                    Split
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span
+                    data-testid="trace-diff-changed-counter"
+                    className="font-mono text-micro tabular-nums text-el-muted"
+                  >
+                    {changedSteps.length > 0
+                      ? `${clampedChangedIdx + 1} of ${changedSteps.length} changed`
+                      : "0 changed"}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={changedSteps.length === 0}
+                      onClick={() => jumpToChangedStep(-1)}
+                      className="h-7 px-2 font-mono text-micro"
+                    >
+                      <ArrowUp aria-hidden="true" className="size-3" />
+                      <span>Prev diff</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={changedSteps.length === 0}
+                      onClick={() => jumpToChangedStep(1)}
+                      className="h-7 px-2 font-mono text-micro"
+                    >
+                      <span>Next diff</span>
+                      <ArrowDown aria-hidden="true" className="size-3" />
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -863,6 +884,7 @@ export default function RunTraceDiffDrawer({
             ) : (
               visibleSteps.map((step) => {
                 const isExpanded = expandedKeys.has(step.key);
+                const isActiveChangedStep = activeChangedStepKey === step.key;
                 const badge = presenceBadge(step);
                 const durA = formatDurationMs(step.stepA?.duration_ms);
                 const durB = formatDurationMs(step.stepB?.duration_ms);
@@ -879,7 +901,12 @@ export default function RunTraceDiffDrawer({
                       else stepRefs.current.delete(step.key);
                     }}
                     data-testid={`trace-diff-step-${step.key}`}
-                    className="overflow-hidden rounded-lg border border-el-divider bg-el-surface"
+                    data-active-diff={isActiveChangedStep ? "true" : undefined}
+                    className={`overflow-hidden rounded-lg border bg-el-surface transition-colors ${
+                      isActiveChangedStep
+                        ? "border-el-select border-l-4 border-l-el-select"
+                        : "border-el-divider"
+                    }`}
                   >
                     <button
                       type="button"
@@ -891,9 +918,19 @@ export default function RunTraceDiffDrawer({
                     >
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
                         {isExpanded ? (
-                          <ChevronDown aria-hidden="true" className="size-4 flex-none text-el-ink" />
+                          <ChevronDown
+                            aria-hidden="true"
+                            className={`size-4 flex-none ${
+                              isActiveChangedStep ? "text-el-select" : "text-el-ink"
+                            }`}
+                          />
                         ) : (
-                          <ChevronRight aria-hidden="true" className="size-4 flex-none text-el-muted" />
+                          <ChevronRight
+                            aria-hidden="true"
+                            className={`size-4 flex-none ${
+                              isActiveChangedStep ? "text-el-select" : "text-el-muted"
+                            }`}
+                          />
                         )}
                         <span className="truncate font-mono text-xs font-medium text-el-ink">
                           {step.stepName}
@@ -952,7 +989,9 @@ export default function RunTraceDiffDrawer({
                       </div>
                     </button>
 
-                    {isExpanded ? <StepDiffBody key={pairKey} step={step} /> : null}
+                    {isExpanded ? (
+                      <StepDiffBody key={pairKey} step={step} diffLayout={diffLayout} />
+                    ) : null}
                   </div>
                 );
               })
