@@ -1021,4 +1021,102 @@ describe("SettingsPage", () => {
       "models:/models",
     );
   });
+
+  it("links #add-provider-id to FieldError via aria-invalid and aria-describedby on invalid and duplicate slugs", async () => {
+    renderPage();
+    await screen.findByRole("switch", {
+      name: "Toggle provider anthropic-main",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Add OpenAI provider" }));
+
+    const idInput = screen.getByLabelText(/id \(slug\)/i);
+    expect(idInput).not.toHaveAttribute("aria-invalid");
+    expect(idInput).not.toHaveAttribute("aria-describedby");
+
+    // Invalid slug (uppercase / spaces)
+    fireEvent.change(idInput, { target: { value: "Bad Slug!" } });
+    fireEvent.click(screen.getByRole("button", { name: "save provider" }));
+
+    expect(idInput).toHaveAttribute("aria-invalid", "true");
+    const invalidErrorId = idInput.getAttribute("aria-describedby");
+    expect(invalidErrorId).toBeTruthy();
+    const invalidAlert = document.getElementById(invalidErrorId!);
+    expect(invalidAlert).toHaveAttribute("role", "alert");
+    expect(invalidAlert).toHaveTextContent(/lowercase slug/i);
+
+    // Duplicate slug matching existing "anthropic-main"
+    fireEvent.change(idInput, { target: { value: "anthropic-main" } });
+    fireEvent.click(screen.getByRole("button", { name: "save provider" }));
+
+    expect(idInput).toHaveAttribute("aria-invalid", "true");
+    const dupErrorId = idInput.getAttribute("aria-describedby");
+    expect(dupErrorId).toBeTruthy();
+    const dupAlert = document.getElementById(dupErrorId!);
+    expect(dupAlert).toHaveAttribute("role", "alert");
+    expect(dupAlert).toHaveTextContent(/already exists/i);
+  });
+
+  it("links API key env var input to both helper text and raw-key warning in Add and Edit modes", async () => {
+    renderPage();
+    await screen.findByRole("button", {
+      name: "Edit provider anthropic-main",
+    });
+
+    // Add mode
+    fireEvent.click(screen.getByRole("button", { name: "Add OpenAI provider" }));
+    const addKeyInput = screen.getByLabelText(/api key env var/i);
+    expect(addKeyInput).not.toHaveAttribute("aria-invalid");
+    const addHintId = addKeyInput.getAttribute("aria-describedby");
+    expect(addHintId).toBeTruthy();
+    expect(document.getElementById(addHintId!)).toHaveTextContent(
+      /name of the environment variable/i,
+    );
+
+    fireEvent.change(addKeyInput, {
+      target: { value: "sk-live-raw-secret-token" }, // pragma: allowlist secret
+    });
+    expect(addKeyInput).toHaveAttribute("aria-invalid", "true");
+    const addTokens = (addKeyInput.getAttribute("aria-describedby") ?? "")
+      .trim()
+      .split(/\s+/);
+    expect(addTokens).toHaveLength(2);
+    expect(addTokens[0]).toBe(addHintId);
+    const addWarningAlert = document.getElementById(addTokens[1]!);
+    expect(addWarningAlert).toHaveAttribute("role", "alert");
+    expect(addWarningAlert).toHaveTextContent(/looks like a raw key/i);
+
+    // Reverting to a valid env var name clears aria-invalid and preserves the helper token
+    fireEvent.change(addKeyInput, { target: { value: "OPENAI_API_KEY" } });
+    expect(addKeyInput).not.toHaveAttribute("aria-invalid");
+    expect(addKeyInput).toHaveAttribute("aria-describedby", addHintId!);
+    expect(document.getElementById(addTokens[1]!)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+
+    // Edit mode
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit provider anthropic-main" }),
+    );
+    const editKeyInput = screen.getByLabelText(/api key env var/i);
+    expect(editKeyInput).not.toHaveAttribute("aria-invalid");
+    const editHintId = editKeyInput.getAttribute("aria-describedby");
+    expect(editHintId).toBeTruthy();
+    expect(document.getElementById(editHintId!)).toHaveTextContent(
+      /name of the environment variable/i,
+    );
+
+    fireEvent.change(editKeyInput, {
+      target: { value: "sk-ant-raw-secret-token" }, // pragma: allowlist secret
+    });
+    expect(editKeyInput).toHaveAttribute("aria-invalid", "true");
+    const editTokens = (editKeyInput.getAttribute("aria-describedby") ?? "")
+      .trim()
+      .split(/\s+/);
+    expect(editTokens).toHaveLength(2);
+    expect(editTokens[0]).toBe(editHintId);
+    const editWarningAlert = document.getElementById(editTokens[1]!);
+    expect(editWarningAlert).toHaveAttribute("role", "alert");
+    expect(editWarningAlert).toHaveTextContent(/looks like a raw key/i);
+  });
 });
