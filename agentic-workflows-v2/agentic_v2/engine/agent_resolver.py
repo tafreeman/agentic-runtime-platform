@@ -23,8 +23,8 @@ Implementation is split across focused sub-modules:
 
 Key constants:
 - ``_TIER_MAX_TOKENS``: Conservative per-tier output token limits.
-- ``_MAX_TOOL_ROUNDS`` / ``_MAX_TOOL_CALLS_PER_ROUND``: Tool loop bounds.
-- ``_MAX_TOOL_RESULT_CHARS``: Truncation limit for tool results.
+- ``_MAX_TOOL_ROUNDS`` / ``MAX_TOOL_CALLS_PER_ROUND``: Tool loop bounds.
+- ``MAX_TOOL_RESULT_CHARS``: Truncation limit for tool results.
 """
 
 from __future__ import annotations
@@ -38,9 +38,6 @@ from ..artifact_overlay import overlay_code_artifacts
 from ..integrations.otel import agent_span
 from ..integrations.otel import get_tracer as _get_tracer
 from ..llm_output_parsing import (
-    extract_files_from_artifact,
-    extract_json_candidates,
-    normalize_expected_structure,
     parse_llm_json_output,
     parse_sentinel_output,
 )
@@ -57,7 +54,6 @@ from .prompt_assembly import (
 )
 from .step import REJECTED_ANSWER_KEY, StepDefinition, StepFunction
 from .tool_execution import (
-    MAX_TOOL_CALLS_PER_ROUND,
     MAX_TOOL_RESULT_CHARS,
     MAX_TOOL_ROUNDS,
     _executionkit_available,
@@ -74,23 +70,14 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 # llm_output_parsing.py re-exports
-_extract_json_candidates = extract_json_candidates
-_normalize_expected_structure = normalize_expected_structure
 _parse_llm_json_output = parse_llm_json_output
-_extract_files_from_artifact = extract_files_from_artifact
 _parse_sentinel_output = parse_sentinel_output
 
 # prompt_assembly.py re-exports
-_load_agent_system_prompt = load_agent_system_prompt
 _SENTINEL_OUTPUT_INSTRUCTIONS = SENTINEL_OUTPUT_INSTRUCTIONS
 
 # tool_execution.py re-exports
 _MAX_TOOL_ROUNDS = MAX_TOOL_ROUNDS
-_MAX_TOOL_CALLS_PER_ROUND = MAX_TOOL_CALLS_PER_ROUND
-_MAX_TOOL_RESULT_CHARS = MAX_TOOL_RESULT_CHARS
-_build_tool_contracts = build_tool_contracts
-_complete_chat_with_fallback = complete_chat_with_fallback
-_run_tool_calls = run_tool_calls
 
 # Maximum output tokens per model tier.  These are conservative values that
 # work across all providers at each tier.  Tier 2+ use capable models that

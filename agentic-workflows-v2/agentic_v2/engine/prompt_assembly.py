@@ -153,10 +153,6 @@ def load_agent_system_prompt(
     return None
 
 
-# Backward-compatibility alias
-_load_agent_system_prompt = load_agent_system_prompt
-
-
 # ---------------------------------------------------------------------------
 # Tool contract resolution (parameter spec conversion)
 # ---------------------------------------------------------------------------
