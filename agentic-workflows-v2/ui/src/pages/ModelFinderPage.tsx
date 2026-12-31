@@ -5,11 +5,12 @@ import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
 import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import InlineError from "../components/states/InlineError";
+import { hasActiveHardwareOverride } from "../components/models/HardwareOverrideForm";
 import ModelPacksPanel from "../components/models/ModelPacksPanel";
 import TierBoard from "../components/settings/TierBoard";
 import { Button } from "../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { getModelRecommendations } from "../api/client";
+import { getHardwareOverride, getModelRecommendations } from "../api/client";
 import {
   invalidateModelContext,
   useIsModelContextFetching,
@@ -185,6 +186,14 @@ function ModelFinderContent() {
     queryFn: () => getModelRecommendations(category, sortBy),
   });
 
+  const { data: hardwareOverrideResponse } = useQuery({
+    queryKey: ["hardware-override"],
+    queryFn: getHardwareOverride,
+  });
+  const overrideActive = hasActiveHardwareOverride(
+    hardwareOverrideResponse?.override,
+  );
+
   // No profile (still loading, or the API is down) renders "—", never a
   // fabricated "0 GB" / "0 threads" / "CPU only" reading.
   const profile = data?.profile;
@@ -343,17 +352,33 @@ function ModelFinderContent() {
               />
             )}
 
-            {/* Single-line detected hardware summary linking directly to Settings → Hardware */}
+            {/* Single-line hardware summary linking directly to Settings → Hardware */}
             <div
               data-testid="hardware-summary-strip"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-el-divider bg-el-surface px-4 py-2.5"
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2.5 ${
+                overrideActive
+                  ? "border-el-info/40 bg-el-info-soft"
+                  : "border-el-divider bg-el-surface"
+              }`}
             >
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-el-ink">
                 <Cpu
                   aria-hidden="true"
-                  className="size-4 flex-none text-el-muted"
+                  className={`size-4 flex-none ${
+                    overrideActive ? "text-el-info" : "text-el-muted"
+                  }`}
                 />
-                <span>Detected hardware</span>
+                {overrideActive ? (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-el-info">
+                    <span
+                      aria-hidden="true"
+                      className="inline-block size-2 flex-none rounded-full bg-el-info"
+                    />
+                    Custom hardware override
+                  </span>
+                ) : (
+                  <span>Detected hardware</span>
+                )}
                 <span aria-hidden="true" className="text-el-muted">
                   ·
                 </span>
@@ -377,9 +402,13 @@ function ModelFinderContent() {
               </div>
               <Link
                 to="/settings?tab=hardware"
-                className={`${HIT_AREA} rounded-sm text-xs font-medium text-el-secondary underline underline-offset-4 transition-colors hover:text-el-ink focus-ring`}
+                className={`${HIT_AREA} rounded-sm text-xs font-medium underline underline-offset-4 transition-colors hover:text-el-ink focus-ring ${
+                  overrideActive ? "text-el-info" : "text-el-secondary"
+                }`}
               >
-                Edit hardware in Settings
+                {overrideActive
+                  ? "Manage override in Settings"
+                  : "Edit hardware in Settings"}
               </Link>
             </div>
 
