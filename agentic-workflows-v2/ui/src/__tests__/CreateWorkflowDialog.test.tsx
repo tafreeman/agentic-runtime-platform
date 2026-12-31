@@ -513,6 +513,7 @@ describe("CreateWorkflowDialog", () => {
     expect(screen.getByTestId("import-yaml-parse-error")).toHaveTextContent(
       /invalid yaml syntax/i,
     );
+    expect(yamlInput).toHaveAccessibleDescription(/invalid yaml syntax/i);
     expect(screen.getByRole("button", { name: /import workflow/i })).toBeDisabled();
 
     // Now provide valid YAML and trigger a server-side 409 conflict.
