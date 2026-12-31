@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApprovalGate } from "../components/el/ApprovalGate";
 
 describe("ApprovalGate ArgumentsList accessibility", () => {
-  it("renders each argument value as a focusable labelled <dd> region inside <dl>", () => {
+  it("renders each argument value as a focusable labelled region nested inside a native <dd>", () => {
     render(
       <ApprovalGate
         toolName="file_write"
@@ -21,23 +21,26 @@ describe("ApprovalGate ArgumentsList accessibility", () => {
     const list = screen.getByTestId("approval-arguments");
     expect(list.tagName).toBe("DL");
 
-    const pathRegion = within(list).getByRole("region", {
-      name: "path argument value",
-    });
-    const contentRegion = within(list).getByRole("region", {
-      name: "content argument value",
-    });
+    // Preserves native <dt> and <dd> semantics without overriding <dd> role.
+    const terms = list.querySelectorAll("dt");
+    expect(Array.from(terms).map((el) => el.textContent)).toEqual(["path", "content"]);
 
-    for (const region of [pathRegion, contentRegion]) {
-      expect(region.tagName).toBe("DD");
+    const definitions = Array.from(list.querySelectorAll("dd"));
+    expect(definitions).toHaveLength(2);
+    for (const dd of definitions) {
+      expect(dd).not.toHaveAttribute("role");
+    }
+
+    const expectedNames = ["path argument value", "content argument value"];
+    definitions.forEach((dd, index) => {
+      const region = within(dd).getByRole("region", {
+        name: expectedNames[index],
+      });
+      expect(region.tagName).toBe("DIV");
       expect(region).toHaveAttribute("tabindex", "0");
       expect(region.className).toContain("focus-ring-inset");
       expect(region.className).toContain("overflow-auto");
-    }
-
-    // Preserves <dt> pairing alongside each <dd>.
-    const terms = list.querySelectorAll("dt");
-    expect(Array.from(terms).map((el) => el.textContent)).toEqual(["path", "content"]);
+    });
   });
 });
 
