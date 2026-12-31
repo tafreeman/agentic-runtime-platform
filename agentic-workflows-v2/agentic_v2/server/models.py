@@ -764,6 +764,8 @@ class EvaluationDatasetOption(BaseModel):
         source: Origin of the dataset (``"repository"`` or ``"local"``).
         description: Brief description of the dataset contents.
         sample_count: Number of samples, or None if unknown.
+        writable: True when the dataset resides in the tenant's writable local
+            dataset directory and accepts sample appends.
     """
 
     id: str
@@ -771,6 +773,37 @@ class EvaluationDatasetOption(BaseModel):
     source: Literal["repository", "local"]
     description: str = ""
     sample_count: int | None = None
+    writable: bool = False
+
+
+class LocalDatasetSampleInput(BaseModel):
+    """Curated sample payload extracted from a run or authored by an operator."""
+
+    inputs: dict[str, Any]
+    expected_output: Any = None
+    source_run_id: str | None = None
+    workflow_name: str | None = None
+    metadata: dict[str, Any] | None = None
+
+
+class CreateLocalDatasetRequest(BaseModel):
+    """Request body for ``POST /api/eval/datasets/local``."""
+
+    name: str = Field(..., min_length=1, max_length=120)
+    description: str = Field(default="", max_length=500)
+    sample: LocalDatasetSampleInput | None = None
+
+
+class AppendLocalDatasetSampleRequest(LocalDatasetSampleInput):
+    """Request body for ``POST /api/eval/datasets/local/{dataset_id}/samples``."""
+
+
+class LocalDatasetMutationResponse(BaseModel):
+    """Response for local dataset creation and sample append endpoints."""
+
+    dataset: EvaluationDatasetOption
+    sample_index: int | None = None
+    sample: dict[str, Any] | None = None
 
 
 class EvaluationSetOption(BaseModel):

@@ -29,11 +29,15 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import os
+import re
+import tempfile
 import threading
 from collections import OrderedDict
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from ..core.tenant import DEFAULT_TENANT_ID, sanitize_tenant_id, tenant_dataset_dir
 from ..models.model_registry import _resolve_project_root
@@ -79,12 +83,30 @@ class _LocalDatasetCacheEntry:
     first_sample: dict[str, Any] | None
     first_task_id: str | None
     first_sample_error: str | None = None
+    name: str | None = None
+    description: str | None = None
 
 
 _LOCAL_METADATA_CACHE: OrderedDict[tuple[str, int, int], _LocalDatasetCacheEntry] = (
     OrderedDict()
 )
 _LOCAL_METADATA_CACHE_LOCK = threading.Lock()
+_DATASET_FILE_LOCKS: dict[str, threading.Lock] = {}
+_DATASET_FILE_LOCKS_GUARD = threading.Lock()
+_SLUG_NON_ALNUM_RE = re.compile(r"[^a-z0-9_-]+")
+_MAX_DATASET_SLUG_LEN = 80
+
+
+class DatasetWriteForbiddenError(PermissionError):
+    """Raised when a dataset write targets a read-only or out-of-scope path."""
+
+
+class DatasetNotFoundError(FileNotFoundError):
+    """Raised when a tenant-scoped local dataset file does not exist."""
+
+
+class DatasetAlreadyExistsError(FileExistsError):
+    """Raised when creating a local dataset whose target file already exists."""
 
 
 def _clear_local_dataset_cache() -> None:
@@ -94,13 +116,19 @@ def _clear_local_dataset_cache() -> None:
 
 
 __all__ = [
+    "DatasetAlreadyExistsError",
+    "DatasetNotFoundError",
+    "DatasetWriteForbiddenError",
     "_dataset_value_for_input",
     "_extract_message_text",
     "_is_empty_value",
     "_materialize_file_input",
     "_pick_first",
     "adapt_sample_to_workflow_inputs",
+    "append_local_dataset_sample",
+    "create_local_dataset",
     "match_workflow_dataset",
+    "sanitize_dataset_slug",
     "validate_required_inputs_present",
 ]
 
@@ -223,6 +251,15 @@ def _sample_count_from_payload(data: Any) -> int | None:
 def _build_local_metadata_entry(payload: Any) -> _LocalDatasetCacheEntry:
     """Build a cache entry (sample count + first sample) from a parsed payload."""
     sample_count = _sample_count_from_payload(payload)
+    dataset_name: str | None = None
+    dataset_description: str | None = None
+    if isinstance(payload, dict):
+        raw_name = payload.get("name")
+        if isinstance(raw_name, str) and raw_name.strip():
+            dataset_name = raw_name.strip()
+        raw_desc = payload.get("description")
+        if isinstance(raw_desc, str) and raw_desc.strip():
+            dataset_description = raw_desc.strip()
     try:
         first_sample, first_task_id = _extract_sample(payload, 0)
     except ValueError as exc:
@@ -231,12 +268,16 @@ def _build_local_metadata_entry(payload: Any) -> _LocalDatasetCacheEntry:
             first_sample=None,
             first_task_id=None,
             first_sample_error=str(exc),
+            name=dataset_name,
+            description=dataset_description,
         )
     return _LocalDatasetCacheEntry(
         sample_count=sample_count,
         first_sample=first_sample,
         first_task_id=first_task_id,
         first_sample_error=None,
+        name=dataset_name,
+        description=dataset_description,
     )
 
 
@@ -300,6 +341,19 @@ def _estimate_sample_count(path: Path) -> int | None:
         return None
 
 
+def _is_under_tenant_dataset_root(path: Path, tenant_id: str | None) -> bool:
+    """Return True if ``path`` resolves strictly inside the tenant's dataset dir."""
+    if tenant_id is None:
+        return False
+    safe_tenant = sanitize_tenant_id(tenant_id)
+    tenant_root = tenant_dataset_dir(safe_tenant, create=False).resolve()
+    try:
+        path.resolve().relative_to(tenant_root)
+        return True
+    except ValueError:
+        return False
+
+
 def list_local_datasets(tenant_id: str | None = None) -> list[dict[str, Any]]:
     """Discover and return local JSON dataset files from known directories.
 
@@ -312,13 +366,27 @@ def list_local_datasets(tenant_id: str | None = None) -> list[dict[str, Any]]:
     options: list[dict[str, Any]] = []
     for root in _local_dataset_roots(tenant_id):
         for json_path in sorted(root.rglob("*.json")):
+            entry: _LocalDatasetCacheEntry | None = None
+            try:
+                entry = _get_local_dataset_metadata(json_path)
+            except (OSError, ValueError):
+                entry = None
             options.append(
                 {
                     "id": _safe_relative_id(json_path),
-                    "name": json_path.stem.replace("_", " "),
+                    "name": (
+                        entry.name
+                        if entry and entry.name
+                        else json_path.stem.replace("_", " ")
+                    ),
                     "source": "local",
-                    "description": f"Local JSON dataset ({json_path.parent.name})",
-                    "sample_count": _estimate_sample_count(json_path),
+                    "description": (
+                        entry.description
+                        if entry and entry.description
+                        else f"Local JSON dataset ({json_path.parent.name})"
+                    ),
+                    "sample_count": entry.sample_count if entry else None,
+                    "writable": _is_under_tenant_dataset_root(json_path, tenant_id),
                 }
             )
     dedup: dict[str, dict[str, Any]] = {}
@@ -413,6 +481,288 @@ def _resolve_local_dataset(dataset_ref: str, tenant_id: str | None = None) -> Pa
         return candidate
 
     raise ValueError(f"Local dataset not found or not allowed: {dataset_ref}")
+
+
+# ---------------------------------------------------------------------------
+# Tenant-scoped local dataset mutations (atomic write + per-file locking)
+# ---------------------------------------------------------------------------
+
+
+def sanitize_dataset_slug(name: str) -> str:
+    """Return a filesystem-safe lowercase slug for a local dataset filename."""
+    cleaned = _SLUG_NON_ALNUM_RE.sub("_", name.strip().lower()).strip("._-")
+    slug = cleaned[:_MAX_DATASET_SLUG_LEN].strip("._-")
+    if not slug or slug in {".", ".."}:
+        raise ValueError("Dataset name must contain at least one letter or number")
+    return slug
+
+
+def _file_lock(resolved_path: Path) -> threading.Lock:
+    """Return a process-wide mutex dedicated to ``resolved_path``."""
+    key = str(resolved_path)
+    with _DATASET_FILE_LOCKS_GUARD:
+        lock = _DATASET_FILE_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _DATASET_FILE_LOCKS[key] = lock
+        return lock
+
+
+def _atomic_write_json(path: Path, payload: Any) -> None:
+    """Atomically write ``payload`` as UTF-8 JSON to ``path``."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    serialized = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.stem}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(serialized)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
+
+
+def _resolve_writable_local_dataset(dataset_ref: str, tenant_id: str) -> Path:
+    """Resolve ``dataset_ref`` to an existing JSON file under ``tenant_dataset_dir``.
+
+    Rejects path traversal, symlinks escaping the tenant root, read-only
+    fixture/legacy roots, and repository dataset identifiers with
+    :class:`DatasetWriteForbiddenError`.
+    """
+    if not dataset_ref or "\x00" in dataset_ref or "\\" in dataset_ref:
+        raise DatasetWriteForbiddenError(
+            "Invalid local dataset identifier for write operation"
+        )
+
+    raw_path = Path(dataset_ref)
+    if raw_path.is_absolute() or ".." in raw_path.parts:
+        raise DatasetWriteForbiddenError(
+            "Path traversal or absolute paths are not permitted for dataset writes"
+        )
+
+    safe_tenant = sanitize_tenant_id(tenant_id)
+    tenant_root = tenant_dataset_dir(safe_tenant, create=False).resolve()
+
+    try:
+        candidate = (_WORKSPACE_ROOT / raw_path).resolve()
+    except (OSError, ValueError) as exc:
+        raise DatasetWriteForbiddenError(
+            "Invalid local dataset path for write operation"
+        ) from exc
+
+    if candidate.suffix != ".json":
+        raise DatasetWriteForbiddenError(
+            "Writes are only permitted to tenant-scoped local JSON datasets"
+        )
+
+    try:
+        candidate.relative_to(tenant_root)
+    except ValueError as exc:
+        raise DatasetWriteForbiddenError(
+            "Writes are only permitted inside the tenant dataset directory"
+        ) from exc
+
+    if not candidate.exists() or not candidate.is_file():
+        raise DatasetNotFoundError(f"Local dataset not found: {dataset_ref}")
+
+    return candidate
+
+
+def _build_curated_sample(
+    *,
+    inputs: dict[str, Any],
+    expected_output: Any = None,
+    source_run_id: str | None = None,
+    workflow_name: str | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build a normalized dataset sample compatible with ``match_workflow_dataset``."""
+    sample_id = (
+        f"run-{source_run_id}-{uuid4().hex[:8]}"
+        if source_run_id
+        else f"sample-{uuid4().hex[:10]}"
+    )
+    sample: dict[str, Any] = {
+        "id": sample_id,
+        "inputs": copy.deepcopy(inputs),
+    }
+    if expected_output is not None:
+        sample["expected_output"] = copy.deepcopy(expected_output)
+    if source_run_id:
+        sample["source_run_id"] = source_run_id
+    if workflow_name:
+        sample["workflow_name"] = workflow_name
+    if metadata:
+        sample["metadata"] = copy.deepcopy(metadata)
+    return sample
+
+
+def create_local_dataset(
+    *,
+    name: str,
+    description: str = "",
+    tenant_id: str,
+    initial_sample: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], int | None, dict[str, Any] | None]:
+    """Create a new tenant-scoped local JSON dataset under ``tenant_dataset_dir``.
+
+    Optionally stores ``initial_sample`` atomically in the same write.
+    Invalidates :data:`_LOCAL_METADATA_CACHE` after writing.
+    """
+    display_name = name.strip()
+    if not display_name:
+        raise ValueError("Dataset name must not be empty")
+    slug = sanitize_dataset_slug(display_name)
+    safe_tenant = sanitize_tenant_id(tenant_id)
+    tenant_root = tenant_dataset_dir(safe_tenant, create=True).resolve()
+    target_path = (tenant_root / f"{slug}.json").resolve()
+
+    try:
+        target_path.relative_to(tenant_root)
+    except ValueError as exc:
+        raise DatasetWriteForbiddenError(
+            "Dataset target escaped tenant dataset directory"
+        ) from exc
+
+    samples: list[dict[str, Any]] = []
+    stored_sample: dict[str, Any] | None = None
+    sample_index: int | None = None
+    if initial_sample is not None:
+        stored_sample = _build_curated_sample(
+            inputs=initial_sample["inputs"],
+            expected_output=initial_sample.get("expected_output"),
+            source_run_id=initial_sample.get("source_run_id"),
+            workflow_name=initial_sample.get("workflow_name"),
+            metadata=initial_sample.get("metadata"),
+        )
+        samples.append(stored_sample)
+        sample_index = 0
+
+    clean_description = description.strip()
+    payload: dict[str, Any] = {
+        "name": display_name,
+        "description": clean_description,
+        "samples": samples,
+    }
+
+    with _file_lock(target_path):
+        if target_path.exists():
+            raise DatasetAlreadyExistsError(
+                f"Local dataset '{slug}.json' already exists"
+            )
+        _atomic_write_json(target_path, payload)
+
+    _clear_local_dataset_cache()
+
+    dataset_option: dict[str, Any] = {
+        "id": _safe_relative_id(target_path),
+        "name": display_name,
+        "source": "local",
+        "description": (
+            clean_description or f"Local JSON dataset ({target_path.parent.name})"
+        ),
+        "sample_count": len(samples),
+        "writable": True,
+    }
+    return dataset_option, sample_index, stored_sample
+
+
+def append_local_dataset_sample(
+    dataset_ref: str,
+    *,
+    inputs: dict[str, Any],
+    expected_output: Any = None,
+    source_run_id: str | None = None,
+    workflow_name: str | None = None,
+    metadata: dict[str, Any] | None = None,
+    tenant_id: str,
+) -> tuple[dict[str, Any], int, dict[str, Any]]:
+    """Atomically append a curated sample to an existing tenant-scoped dataset.
+
+    Acquires a per-file lock, updates the JSON structure in place via atomic
+    temp-file rename, and invalidates :data:`_LOCAL_METADATA_CACHE`.
+    """
+    target_path = _resolve_writable_local_dataset(dataset_ref, tenant_id)
+    stored_sample = _build_curated_sample(
+        inputs=inputs,
+        expected_output=expected_output,
+        source_run_id=source_run_id,
+        workflow_name=workflow_name,
+        metadata=metadata,
+    )
+
+    dataset_name = target_path.stem.replace("_", " ")
+    dataset_description = f"Local JSON dataset ({target_path.parent.name})"
+
+    with _file_lock(target_path):
+        if not target_path.exists() or not target_path.is_file():
+            raise DatasetNotFoundError(f"Local dataset not found: {dataset_ref}")
+        try:
+            payload = json.loads(target_path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise ValueError(
+                f"Existing local dataset is not valid JSON: {dataset_ref}"
+            ) from exc
+
+        if isinstance(payload, list):
+            sample_index = len(payload)
+            payload.append(stored_sample)
+            sample_count = len(payload)
+        elif isinstance(payload, dict):
+            raw_name = payload.get("name")
+            if isinstance(raw_name, str) and raw_name.strip():
+                dataset_name = raw_name.strip()
+            raw_desc = payload.get("description")
+            if isinstance(raw_desc, str) and raw_desc.strip():
+                dataset_description = raw_desc.strip()
+
+            list_key: str | None = None
+            for candidate_key in ("samples", "tasks", "items"):
+                if isinstance(payload.get(candidate_key), list):
+                    list_key = candidate_key
+                    break
+
+            if list_key is not None:
+                entries: list[Any] = payload[list_key]
+                sample_index = len(entries)
+                entries.append(stored_sample)
+                sample_count = len(entries)
+            else:
+                payload = {"samples": [payload, stored_sample]}
+                sample_index = 1
+                sample_count = 2
+        else:
+            raise ValueError(
+                "Unsupported dataset format; expected JSON object or array"
+            )
+
+        _atomic_write_json(target_path, payload)
+
+    _clear_local_dataset_cache()
+
+    dataset_option: dict[str, Any] = {
+        "id": _safe_relative_id(target_path),
+        "name": dataset_name,
+        "source": "local",
+        "description": dataset_description,
+        "sample_count": sample_count,
+        "writable": True,
+    }
+    return dataset_option, sample_index, stored_sample
 
 
 def _sample_from_list(

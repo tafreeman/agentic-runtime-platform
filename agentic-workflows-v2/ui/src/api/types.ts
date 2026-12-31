@@ -343,6 +343,27 @@ export interface EvaluationDatasetOption {
   source: "repository" | "local";
   description: string;
   sample_count: number | null;
+  writable?: boolean;
+}
+
+export interface LocalDatasetSamplePayload {
+  inputs: Record<string, unknown>;
+  expected_output?: unknown;
+  source_run_id?: string | null;
+  workflow_name?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface CreateLocalDatasetRequest {
+  name: string;
+  description?: string;
+  sample?: LocalDatasetSamplePayload | null;
+}
+
+export interface LocalDatasetMutationResponse {
+  dataset: EvaluationDatasetOption;
+  sample_index?: number | null;
+  sample?: Record<string, unknown> | null;
 }
 
 export interface EvaluationSetOption {
