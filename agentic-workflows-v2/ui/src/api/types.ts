@@ -189,6 +189,34 @@ export interface RunCancelResponse {
   message?: string;
 }
 
+/** DELETE /api/runs/{filename} response. */
+export interface RunDeleteResponse {
+  filename: string;
+  run_id: string | null;
+  deleted: boolean;
+}
+
+/** Per-item status for bulk run lifecycle endpoints. */
+export type BulkRunItemStatus = "succeeded" | "skipped" | "failed";
+
+/** Per-item result for POST /api/runs/bulk-cancel and POST /api/runs/bulk-delete. */
+export interface BulkRunItemResult {
+  id: string;
+  status: BulkRunItemStatus;
+  reason?: string | null;
+}
+
+/** Structured response for POST /api/runs/bulk-cancel and POST /api/runs/bulk-delete. */
+export interface BulkRunActionResponse {
+  succeeded: BulkRunItemResult[];
+  skipped: BulkRunItemResult[];
+  failed: BulkRunItemResult[];
+  total: number;
+  succeeded_count: number;
+  skipped_count: number;
+  failed_count: number;
+}
+
 export interface RunRoutingStep {
   step: string;
   tier?: number | null;

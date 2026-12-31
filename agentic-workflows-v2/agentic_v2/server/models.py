@@ -239,6 +239,56 @@ class RunCancelResponse(BaseModel):
     message: str = "Cancellation requested"
 
 
+class RunDeleteResponse(BaseModel):
+    """Response returned by ``DELETE /api/runs/{filename}``."""
+
+    filename: str
+    run_id: str | None = None
+    deleted: bool = True
+
+
+class BulkCancelRunsRequest(BaseModel):
+    """Request body for ``POST /api/runs/bulk-cancel``."""
+
+    run_ids: list[str] = Field(
+        ...,
+        min_length=1,
+        max_length=200,
+        description="Run IDs to cancel (max 200 per request).",
+    )
+
+
+class BulkDeleteRunsRequest(BaseModel):
+    """Request body for ``POST /api/runs/bulk-delete``."""
+
+    filenames: list[str] = Field(
+        ...,
+        min_length=1,
+        max_length=200,
+        description="Run filenames or run IDs to delete (max 200 per request).",
+    )
+
+
+class BulkRunItemResult(BaseModel):
+    """Per-item outcome for bulk run lifecycle actions."""
+
+    id: str
+    status: Literal["succeeded", "skipped", "failed"]
+    reason: str | None = None
+
+
+class BulkRunActionResponse(BaseModel):
+    """Structured response for bulk cancel and bulk delete run operations."""
+
+    succeeded: list[BulkRunItemResult] = Field(default_factory=list)
+    skipped: list[BulkRunItemResult] = Field(default_factory=list)
+    failed: list[BulkRunItemResult] = Field(default_factory=list)
+    total: int
+    succeeded_count: int
+    skipped_count: int
+    failed_count: int
+
+
 class StepResultModel(BaseModel):
     """Serialized result of a single workflow step execution.
 

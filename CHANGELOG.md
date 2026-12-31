@@ -4,6 +4,13 @@
 
 ### Added
 
+- The Runs page can cancel or delete several runs at once. The API gains
+  `DELETE /api/runs/{filename}`, `POST /api/runs/bulk-cancel` and
+  `POST /api/runs/bulk-delete`. An active run is never deleted.
+- A run can be saved as an evaluation example with **Add to dataset**. The API
+  gains `POST /api/eval/datasets/local` and
+  `POST /api/eval/datasets/local/{dataset_id}/samples`. Files the app did not
+  create, such as the golden cases, never change.
 - The Workflows page can import, export, copy and delete a workflow. The API
   gains `GET /api/workflows/{name}/export`,
   `POST /api/workflows/{name}/duplicate` and `DELETE /api/workflows/{name}`.
