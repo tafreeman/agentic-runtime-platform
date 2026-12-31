@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getProviderSettings, probeProvider, putProviderSettings } from "../../api/client";
@@ -12,7 +12,9 @@ import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { invalidateModelContext } from "../../hooks/useModelProbeQuery";
 import { formatApiError } from "../../lib/apiErrors";
 import BPill from "../common/BPill";
+import { RouteLeaveGuard } from "../common/RouteLeaveGuard";
 import { toastFailure } from "../common/toastError";
+import { UnsavedChangesDialog } from "../common/UnsavedChangesDialog";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 
@@ -94,6 +96,30 @@ interface DraftProvider {
   api_key_env: string;
   default_model: string;
   enabled: boolean;
+}
+
+function isProviderDraftDirty(
+  draft: DraftProvider | null,
+  initial: DraftProvider | null,
+): boolean {
+  if (!draft || !initial) return false;
+  return (
+    draft.id !== initial.id ||
+    draft.label !== initial.label ||
+    draft.base_url !== initial.base_url ||
+    draft.api_key_env !== initial.api_key_env ||
+    draft.default_model !== initial.default_model ||
+    draft.enabled !== initial.enabled
+  );
+}
+
+type PendingProviderFormSwitch =
+  | { readonly kind: "add"; readonly type: ProviderType }
+  | { readonly kind: "edit"; readonly provider: ProviderEndpointConfig };
+
+export interface ProviderPanelProps {
+  readonly onDirtyChange?: (dirty: boolean) => void;
+  readonly allowNextNavigationRef?: RefObject<boolean>;
 }
 
 /** Suggest a unique slug id for a new provider of the given type. */
@@ -181,19 +207,40 @@ function providerErrorMessage(action: ProviderSaveAction | undefined): string {
   }
 }
 
-export default function ProviderPanel() {
+export default function ProviderPanel({
+  onDirtyChange,
+  allowNextNavigationRef,
+}: Readonly<ProviderPanelProps> = {}) {
   const queryClient = useQueryClient();
   const [addType, setAddType] = useState<ProviderType | null>(null);
   const [addDraft, setAddDraft] = useState<DraftProvider | null>(null);
+  const [addInitialDraft, setAddInitialDraft] = useState<DraftProvider | null>(null);
   const [addValidationError, setAddValidationError] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<DraftProvider | null>(null);
+  const [editInitialDraft, setEditInitialDraft] = useState<DraftProvider | null>(null);
   const [editValidationError, setEditValidationError] = useState<string | null>(null);
+  const [pendingSwitch, setPendingSwitch] =
+    useState<PendingProviderFormSwitch | null>(null);
   const editLabelRef = useRef<HTMLInputElement>(null);
   const [probeResults, setProbeResults] = useState<Record<string, ProviderProbeResponse>>({});
   const [probeErrors, setProbeErrors] = useState<Record<string, string>>({});
   const [probingIds, setProbingIds] = useState<ReadonlySet<string>>(new Set());
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
+  const isAddDirty = addType !== null && isProviderDraftDirty(addDraft, addInitialDraft);
+  const isEditDirty = editId !== null && isProviderDraftDirty(editDraft, editInitialDraft);
+  const isDirty = isAddDirty || isEditDirty;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["provider-settings"],
@@ -221,10 +268,12 @@ export default function ProviderPanel() {
       if (variables.action.kind === "add") {
         setAddType(null);
         setAddDraft(null);
+        setAddInitialDraft(null);
         setAddValidationError(null);
       } else if (variables.action.kind === "edit") {
         setEditId(null);
         setEditDraft(null);
+        setEditInitialDraft(null);
         setEditValidationError(null);
       }
       toast.success(providerSuccessMessage(variables.action));
@@ -278,37 +327,60 @@ export default function ProviderPanel() {
 
   const providers = data?.providers ?? [];
 
-  const openAddForm = (type: ProviderType) => {
+  const commitOpenAddForm = (type: ProviderType) => {
+    const initial = draftFor(type, providers);
     setAddType(type);
-    setAddDraft(draftFor(type, providers));
+    setAddDraft(initial);
+    setAddInitialDraft(initial);
     setAddValidationError(null);
     setEditId(null);
     setEditDraft(null);
+    setEditInitialDraft(null);
     setEditValidationError(null);
     saveMutation.reset();
   };
 
-  const openEditForm = (provider: ProviderEndpointConfig) => {
-    setAddType(null);
-    setAddDraft(null);
-    setAddValidationError(null);
-    setEditId(provider.id);
-    setEditDraft({
+  const commitOpenEditForm = (provider: ProviderEndpointConfig) => {
+    const initial: DraftProvider = {
       id: provider.id,
       label: provider.label,
       base_url: provider.base_url ?? "",
       api_key_env: provider.api_key_env ?? "",
       default_model: provider.default_model ?? "",
       enabled: provider.enabled,
-    });
+    };
+    setAddType(null);
+    setAddDraft(null);
+    setAddInitialDraft(null);
+    setAddValidationError(null);
+    setEditId(provider.id);
+    setEditDraft(initial);
+    setEditInitialDraft(initial);
     setEditValidationError(null);
     setPendingDeleteId(null);
     saveMutation.reset();
   };
 
+  const openAddForm = (type: ProviderType) => {
+    if (isDirty) {
+      setPendingSwitch({ kind: "add", type });
+      return;
+    }
+    commitOpenAddForm(type);
+  };
+
+  const openEditForm = (provider: ProviderEndpointConfig) => {
+    if (isDirty) {
+      setPendingSwitch({ kind: "edit", provider });
+      return;
+    }
+    commitOpenEditForm(provider);
+  };
+
   const cancelAddForm = () => {
     setAddType(null);
     setAddDraft(null);
+    setAddInitialDraft(null);
     setAddValidationError(null);
     saveMutation.reset();
   };
@@ -316,6 +388,7 @@ export default function ProviderPanel() {
   const cancelEditForm = () => {
     setEditId(null);
     setEditDraft(null);
+    setEditInitialDraft(null);
     setEditValidationError(null);
     saveMutation.reset();
   };
@@ -590,6 +663,11 @@ export default function ProviderPanel() {
                       >
                         cancel
                       </Button>
+                      {isEditDirty && (
+                        <span className="ml-1 text-xs font-semibold text-el-warning">
+                          Unsaved changes
+                        </span>
+                      )}
                       {apiDown && (
                         <p id={editFormHintId} className="text-micro text-el-muted">
                           Saving is unavailable: {apiDownReason}
@@ -910,6 +988,11 @@ export default function ProviderPanel() {
               >
                 cancel
               </Button>
+              {isAddDirty && (
+                <span className="ml-1 text-xs font-semibold text-el-warning">
+                  Unsaved changes
+                </span>
+              )}
               {apiDown && (
                 <p id={addFormHintId} className="text-micro text-el-muted">
                   Saving is unavailable: {apiDownReason}
@@ -929,6 +1012,41 @@ export default function ProviderPanel() {
           </span>
         </div>
       )}
+
+      {!onDirtyChange && (
+        <RouteLeaveGuard
+          isDirty={isDirty}
+          description="You have unsaved changes in Providers. Leaving this page will discard them."
+          confirmLabel="Discard and leave"
+          shouldBlock={() => !allowNextNavigationRef?.current}
+        />
+      )}
+
+      <UnsavedChangesDialog
+        open={pendingSwitch !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingSwitch(null);
+        }}
+        description={
+          isEditDirty
+            ? `You have unsaved changes to ${
+                providers.find((p) => p.id === editId)?.label ?? "this provider"
+              }. Switching forms will discard them.`
+            : `You have unsaved changes to the new ${
+                addType ? TYPE_PRESETS[addType].label : "provider"
+              } endpoint. Switching forms will discard them.`
+        }
+        confirmLabel="Discard and switch"
+        onConfirm={() => {
+          if (!pendingSwitch) return;
+          if (pendingSwitch.kind === "add") {
+            commitOpenAddForm(pendingSwitch.type);
+          } else {
+            commitOpenEditForm(pendingSwitch.provider);
+          }
+          setPendingSwitch(null);
+        }}
+      />
     </section>
   );
 }
