@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ArrowLeftRight } from "lucide-react";
 import { toast } from "sonner";
 import {
   useBulkCancelRuns,
@@ -42,6 +41,15 @@ import {
 } from "./runs/useRunsFilters";
 import RunsFilterBar from "./runs/RunsFilterBar";
 import RunsTableSection from "./runs/RunsTableSection";
+import BulkActionToolbar from "./runs/BulkActionToolbar";
+import BulkResultBanner, {
+  type BulkActionBannerState,
+} from "./runs/BulkResultBanner";
+
+interface BulkCancelSnapshot {
+  targetIds: string[];
+  skippedNonActiveCount: number;
+}
 
 /** True when focus sits on a control that handles Enter itself. */
 function isInteractiveFocus(el: Element | null): boolean {
@@ -145,7 +153,12 @@ function notifyBulkResult(
 export default function RunsPage() {
   const [liveTail, setLiveTail] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
+  const [cancelSnapshot, setCancelSnapshot] = useState<BulkCancelSnapshot | null>(
+    null,
+  );
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [bulkResultBanner, setBulkResultBanner] =
+    useState<BulkActionBannerState | null>(null);
   const { data: summary } = useRunsSummary();
   const { apiDown } = useApiAvailability();
   const bulkCancelMutation = useBulkCancelRuns();
@@ -383,11 +396,40 @@ export default function RunsPage() {
   const isBulkMutating =
     bulkCancelMutation.isPending || bulkDeleteMutation.isPending;
 
-  async function handleBulkCancel(): Promise<void> {
+  function openBulkCancelDialog(): void {
     if (activeSelectedRuns.length === 0 || apiDown || isBulkMutating) return;
-    const targetIds = activeSelectedRuns.map((run) => run.run_id ?? run.filename);
+    setCancelSnapshot({
+      targetIds: activeSelectedRuns.map((run) => run.run_id ?? run.filename),
+      skippedNonActiveCount: selectedRuns.length - activeSelectedRuns.length,
+    });
+  }
+
+  function applyBulkResultBanner(
+    action: "cancel" | "delete",
+    result: BulkRunActionResponse,
+  ): void {
+    const hasIssues =
+      (result.skipped?.length ?? 0) > 0 ||
+      (result.failed?.length ?? 0) > 0 ||
+      result.skipped_count > 0 ||
+      result.failed_count > 0;
+    setBulkResultBanner(hasIssues ? { action, result } : null);
+  }
+
+  async function handleConfirmBulkCancel(): Promise<void> {
+    if (
+      !cancelSnapshot ||
+      cancelSnapshot.targetIds.length === 0 ||
+      apiDown ||
+      isBulkMutating
+    ) {
+      return;
+    }
+    const { targetIds } = cancelSnapshot;
+    setCancelSnapshot(null);
     try {
       const result = await bulkCancelMutation.mutateAsync(targetIds);
+      applyBulkResultBanner("cancel", result);
       notifyBulkResult("Cancelled", result);
       if (result.failed_count > 0) {
         const failedIds = new Set(result.failed.map((item) => item.id));
@@ -410,6 +452,7 @@ export default function RunsPage() {
     setDeleteDialogOpen(false);
     try {
       const result = await bulkDeleteMutation.mutateAsync(targetFilenames);
+      applyBulkResultBanner("delete", result);
       notifyBulkResult("Deleted", result);
       const deletedIds = new Set(result.succeeded.map((item) => item.id));
       if (selected && deletedIds.has(selected.filename)) {
@@ -430,6 +473,24 @@ export default function RunsPage() {
     } catch (err) {
       toastFailure(err);
     }
+  }
+
+  const loadedFailedRuns = (() => {
+    if (!bulkResultBanner || !runs) return [];
+    const failedIds = new Set(
+      (bulkResultBanner.result.failed ?? []).map((item) => item.id),
+    );
+    if (failedIds.size === 0) return [];
+    return runs.filter(
+      (run) =>
+        failedIds.has(run.filename) ||
+        (run.run_id != null && failedIds.has(run.run_id)),
+    );
+  })();
+
+  function handleSelectFailedRuns(): void {
+    if (loadedFailedRuns.length === 0) return;
+    setSelectedRuns(loadedFailedRuns);
   }
 
   // Below md the inspector replaces the list (a full-width detail view, not a
@@ -665,100 +726,77 @@ export default function RunsPage() {
             </div>
           </div>
 
+          {/* Inline per-run result banner when a bulk action has skipped/failed items */}
+          {bulkResultBanner && (
+            <BulkResultBanner
+              banner={bulkResultBanner}
+              loadedFailedCount={loadedFailedRuns.length}
+              onSelectFailed={handleSelectFailedRuns}
+              onDismiss={() => setBulkResultBanner(null)}
+            />
+          )}
+
           {/* Contextual sticky bulk action bar when 1+ runs are checked */}
           {selectedRuns.length > 0 && (
-            <div
-              role="region"
-              aria-label="Selected runs actions"
-              data-testid="runs-compare-bar"
-              className="flex flex-wrap items-center justify-between gap-2 border-t border-el-divider bg-el-surface px-4 py-2.5"
-            >
-              <div className="min-w-0 text-xs text-el-ink">
-                <span className="font-mono font-medium tabular-nums">
-                  {selectedRuns.length === 1
-                    ? "1 run selected"
-                    : `${selectedRuns.length} runs selected`}
-                </span>
-                {selectedRuns.length === 2 ? (
-                  <span className="ml-2 truncate font-mono text-micro text-el-muted">
-                    A: {selectedRuns[0]!.run_id ?? selectedRuns[0]!.filename}
-                    {" · "}B: {selectedRuns[1]!.run_id ?? selectedRuns[1]!.filename}
-                    {selectionBreakdown ? ` · ${selectionBreakdown}` : ""}
-                  </span>
-                ) : selectionBreakdown ? (
-                  <span className="ml-2 truncate font-mono text-micro text-el-muted">
-                    · {selectionBreakdown}
-                  </span>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={isBulkMutating}
-                  onClick={clearSelection}
-                  className="h-8"
-                >
-                  Clear
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={selectedRuns.length !== 2 || isBulkMutating}
-                  onClick={swapCompareSelection}
-                  className="h-8"
-                >
-                  <ArrowLeftRight aria-hidden="true" className="size-3.5" />
-                  <span>Swap A/B</span>
-                </Button>
-                <Button
-                  ref={compareButtonRef}
-                  type="button"
-                  variant={selectedRuns.length === 2 ? "default" : "outline"}
-                  size="sm"
-                  disabled={selectedRuns.length !== 2 || isBulkMutating}
-                  onClick={openCompareSelected}
-                  className="h-8"
-                >
-                  Compare 2 runs
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={
-                    activeSelectedRuns.length === 0 || apiDown || isBulkMutating
-                  }
-                  onClick={() => void handleBulkCancel()}
-                  className="h-8 tabular-nums"
-                >
-                  {bulkCancelMutation.isPending
-                    ? "Cancelling…"
-                    : activeSelectedRuns.length > 0
-                      ? `Cancel selected (${activeSelectedRuns.length})`
-                      : "Cancel selected"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={
-                    deletableSelectedRuns.length === 0 || apiDown || isBulkMutating
-                  }
-                  onClick={() => setDeleteDialogOpen(true)}
-                  className="h-8 border-el-danger-control-border bg-el-danger-soft text-el-danger tabular-nums hover:bg-el-danger-soft/80"
-                >
-                  {bulkDeleteMutation.isPending
-                    ? "Deleting…"
-                    : deletableSelectedRuns.length > 0
-                      ? `Delete selected (${deletableSelectedRuns.length})`
-                      : "Delete selected"}
-                </Button>
-              </div>
-            </div>
+            <BulkActionToolbar
+              selectedRuns={selectedRuns}
+              activeSelectedCount={activeSelectedRuns.length}
+              deletableSelectedCount={deletableSelectedRuns.length}
+              selectionBreakdown={selectionBreakdown}
+              apiDown={apiDown}
+              isBulkMutating={isBulkMutating}
+              isCancelling={bulkCancelMutation.isPending}
+              isDeleting={bulkDeleteMutation.isPending}
+              compareButtonRef={compareButtonRef}
+              onClear={clearSelection}
+              onSwap={swapCompareSelection}
+              onCompare={openCompareSelected}
+              onRequestBulkCancel={openBulkCancelDialog}
+              onRequestBulkDelete={() => setDeleteDialogOpen(true)}
+            />
           )}
+
+          <AlertDialog
+            open={cancelSnapshot !== null}
+            onOpenChange={(open) => {
+              if (!open && !bulkCancelMutation.isPending) {
+                setCancelSnapshot(null);
+              }
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Stop {cancelSnapshot?.targetIds.length ?? 0} active run
+                  {cancelSnapshot?.targetIds.length === 1 ? "" : "s"}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  This will stop {cancelSnapshot?.targetIds.length ?? 0} active run
+                  {cancelSnapshot?.targetIds.length === 1 ? "" : "s"}. Any
+                  in-progress steps will be stopped and remaining steps will be
+                  skipped.
+                  {cancelSnapshot && cancelSnapshot.skippedNonActiveCount > 0
+                    ? ` ${cancelSnapshot.skippedNonActiveCount} non-active run${
+                        cancelSnapshot.skippedNonActiveCount === 1 ? "" : "s"
+                      } will be skipped.`
+                    : ""}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={bulkCancelMutation.isPending}>
+                  Keep running
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  disabled={bulkCancelMutation.isPending || apiDown}
+                  onClick={() => void handleConfirmBulkCancel()}
+                >
+                  Stop {cancelSnapshot?.targetIds.length ?? 0} run
+                  {cancelSnapshot?.targetIds.length === 1 ? "" : "s"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
 
           <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
             <AlertDialogContent>
