@@ -46,6 +46,7 @@ function wrap(ui: ReactNode, initialEntry: string) {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
+          <Route path="/runs" element={<div>Runs index stub</div>} />
           <Route path="/runs/:filename" element={ui} />
           <Route path="/live/:runId" element={<div>Live view probe</div>} />
         </Routes>
@@ -445,5 +446,28 @@ describe("RunDetailPage", () => {
     expect(screen.queryByText("0%")).not.toBeInTheDocument();
     expect(screen.queryByText("--")).not.toBeInTheDocument();
     expect(screen.getAllByText("no data").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("navigates back to /runs when opened in a fresh tab with no history", () => {
+    window.history.replaceState(null, "");
+    mockUseRunDetail.mockReturnValue({ data: RUN_FIXTURE, isLoading: false });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderAtRoute("run.json");
+
+    fireEvent.click(screen.getByRole("button", { name: /go back/i }));
+    expect(screen.getByText("Runs index stub")).toBeInTheDocument();
+  });
+
+  it("navigates to /runs when clicking the runs breadcrumb link", () => {
+    mockUseRunDetail.mockReturnValue({ data: RUN_FIXTURE, isLoading: false });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderAtRoute("run.json");
+
+    const runsLink = screen.getByRole("link", { name: "runs" });
+    expect(runsLink).toHaveAttribute("href", "/runs");
+    fireEvent.click(runsLink);
+    expect(screen.getByText("Runs index stub")).toBeInTheDocument();
   });
 });

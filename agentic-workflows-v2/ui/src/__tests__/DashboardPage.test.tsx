@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardPage from "../pages/DashboardPage";
@@ -687,6 +687,124 @@ describe("DashboardPage", () => {
 
       fireEvent.keyDown(window, { key: "n" });
       expect(screen.queryByText("workflows page stub")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Models recovery and Workflows overflow", () => {
+    it("surfaces a failed /api/agents response in both the top banner and an inline Models Retry button", async () => {
+      mockUseRunsSummary.mockReturnValue({
+        data: { total_runs: 2, success: 2, failed: 0 },
+        isLoading: false,
+        refetch: vi.fn(),
+      });
+      mockUseRuns.mockReturnValue({
+        data: [],
+        isLoading: false,
+        refetch: vi.fn(),
+      });
+      mockUseWorkflows.mockReturnValue({
+        data: ["triage"],
+        isLoading: false,
+        refetch: vi.fn(),
+      });
+      mockListAgents
+        .mockRejectedValueOnce(new Error('API 500: {"detail":"router registry offline"}'))
+        .mockResolvedValueOnce({
+          agents: [{ name: "anthropic:claude-sonnet", description: "", tier: "4" }],
+        });
+
+      renderDashboard();
+
+      // Top InlineError reflects the agents failure.
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(/couldn't be loaded/i);
+      expect(alert).toHaveTextContent("router registry offline");
+
+      // Scoped Models section shows an inline Retry button that refetches agentsQuery.
+      const modelsSection = screen
+        .getByRole("heading", { name: "Models" })
+        .closest("section")!;
+      expect(
+        within(modelsSection).getByText("Couldn't load models."),
+      ).toBeInTheDocument();
+      const inlineRetry = within(modelsSection).getByRole("button", {
+        name: /retry/i,
+      });
+
+      fireEvent.click(inlineRetry);
+      expect(
+        await within(modelsSection).findByText("anthropic:claude-sonnet"),
+      ).toBeInTheDocument();
+      expect(mockListAgents).toHaveBeenCalledTimes(2);
+    });
+
+    it("shows View all workflows header link and +N more workflows overflow link when >9 workflows exist", () => {
+      const thirteenWorkflows = Array.from(
+        { length: 13 },
+        (_, i) => `workflow_${i + 1}`,
+      );
+      mockUseRunsSummary.mockReturnValue({
+        data: { total_runs: 1, success: 1, failed: 0 },
+        isLoading: false,
+      });
+      mockUseRuns.mockReturnValue({ data: [], isLoading: false });
+      mockUseWorkflows.mockReturnValue({
+        data: thirteenWorkflows,
+        isLoading: false,
+      });
+
+      renderDashboard();
+
+      const workflowsSection = screen
+        .getByRole("heading", { name: "Workflows" })
+        .closest("section")!;
+      const headerLink = within(workflowsSection).getByRole("link", {
+        name: /view all workflows/i,
+      });
+      expect(headerLink).toHaveAttribute("href", "/workflows");
+
+      // Quick list remains capped at 9 workflows.
+      expect(
+        workflowsSection.querySelectorAll('a[href^="/workflows/"]'),
+      ).toHaveLength(9);
+
+      const overflowLink = within(workflowsSection).getByRole("link", {
+        name: /\+4 more workflows/i,
+      });
+      expect(overflowLink).toHaveAttribute("href", "/workflows");
+
+      fireEvent.click(overflowLink);
+      expect(screen.getByText("workflows page stub")).toBeInTheDocument();
+    });
+
+    it("omits the overflow footer link when 9 or fewer workflows exist while keeping View all workflows", () => {
+      const nineWorkflows = Array.from(
+        { length: 9 },
+        (_, i) => `workflow_${i + 1}`,
+      );
+      mockUseRunsSummary.mockReturnValue({
+        data: { total_runs: 1, success: 1, failed: 0 },
+        isLoading: false,
+      });
+      mockUseRuns.mockReturnValue({ data: [], isLoading: false });
+      mockUseWorkflows.mockReturnValue({
+        data: nineWorkflows,
+        isLoading: false,
+      });
+
+      renderDashboard();
+
+      const workflowsSection = screen
+        .getByRole("heading", { name: "Workflows" })
+        .closest("section")!;
+      expect(
+        within(workflowsSection).getByRole("link", {
+          name: /view all workflows/i,
+        }),
+      ).toHaveAttribute("href", "/workflows");
+      expect(
+        within(workflowsSection).queryByRole("link", { name: /more workflow/i }),
+      ).not.toBeInTheDocument();
     });
   });
 });

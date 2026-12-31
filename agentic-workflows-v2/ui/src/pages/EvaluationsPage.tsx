@@ -1,5 +1,5 @@
-import { Fragment, type ReactNode, useId, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, ChevronDown, ChevronRight, Search, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { evaluateRun } from "../api/client";
@@ -72,6 +72,8 @@ const HEADER_BTN_SECONDARY =
 
 export default function EvaluationsPage() {
   const { data: runs, isLoading, isError, error, refetch } = useRuns();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const runParam = searchParams.get("run");
   const [expandedFilename, setExpandedFilename] = useState<string | null>(null);
   const [selectedRunFilename, setSelectedRunFilename] = useState<string | null>(
     null,
@@ -80,6 +82,7 @@ export default function EvaluationsPage() {
   const [evaluateQuery, setEvaluateQuery] = useState("");
   const [historyQuery, setHistoryQuery] = useState("");
   const [historyPage, setHistoryPage] = useState(1);
+  const lastSyncedRunRef = useRef<string | null>(null);
   const queryClient = useQueryClient();
   const { apiDown, reason: apiDownReason } = useApiAvailability();
   const apiDownReasonId = useId();
@@ -91,6 +94,43 @@ export default function EvaluationsPage() {
     () => (runs ?? []).filter((r) => r.evaluation_score != null),
     [runs],
   );
+
+  useEffect(() => {
+    if (!runParam) {
+      if (lastSyncedRunRef.current !== null) {
+        lastSyncedRunRef.current = null;
+        setExpandedFilename(null);
+      }
+      return;
+    }
+    if (lastSyncedRunRef.current === runParam) return;
+    const matchIndex = evaluatedRuns.findIndex(
+      (r) => r.filename === runParam || r.run_id === runParam,
+    );
+    if (matchIndex === -1) return;
+    const matchedRun = evaluatedRuns[matchIndex]!;
+    lastSyncedRunRef.current = runParam;
+    setExpandedFilename(matchedRun.filename);
+    setHistoryPage(Math.floor(matchIndex / HISTORY_PAGE_SIZE) + 1);
+  }, [runParam, evaluatedRuns]);
+
+  const toggleExpandedRun = (filename: string) => {
+    const next = expandedFilename === filename ? null : filename;
+    lastSyncedRunRef.current = next;
+    setExpandedFilename(next);
+    setSearchParams(
+      (prev) => {
+        const updated = new URLSearchParams(prev);
+        if (next) {
+          updated.set("run", next);
+        } else {
+          updated.delete("run");
+        }
+        return updated;
+      },
+      { replace: true },
+    );
+  };
 
   const filteredEvaluatedRuns = useMemo(
     () => filterRunsByQuery(evaluatedRuns, historyQuery),
@@ -452,11 +492,7 @@ export default function EvaluationsPage() {
                       <Fragment key={run.filename}>
                         <tr
                           className="cursor-pointer border-b border-el-divider-soft transition-colors hover:bg-el-subtle"
-                          onClick={() =>
-                            setExpandedFilename(
-                              isExpanded ? null : run.filename,
-                            )
-                          }
+                          onClick={() => toggleExpandedRun(run.filename)}
                         >
                           <td className="truncate px-3 py-2 font-mono text-el-ink">
                             {run.workflow_name}
@@ -511,9 +547,7 @@ export default function EvaluationsPage() {
                               aria-expanded={isExpanded}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setExpandedFilename(
-                                  isExpanded ? null : run.filename,
-                                );
+                                toggleExpandedRun(run.filename);
                               }}
                             >
                               {isExpanded ? (
