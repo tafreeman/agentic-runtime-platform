@@ -906,6 +906,36 @@ describe("RunsPage", () => {
         expect(screen.getByRole("button", { name: "panel-compare-parent" })).toHaveFocus(),
       );
     });
+
+    it("swapping inside a Compare with parent drawer does not mutate table compareSelection checkboxes", () => {
+      mockUseRuns.mockReturnValue({ data: threeRuns(), isLoading: false });
+      mockRunDetails();
+      renderPage();
+
+      // Check two runs in the table so compareSelection is [a, b].
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_a for comparison" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_b for comparison" }));
+      const bar = screen.getByTestId("runs-compare-bar");
+      expect(bar).toHaveTextContent("A: run_a · B: run_b");
+
+      // Open a third run in the inspector and launch Compare with parent.
+      fireEvent.click(screen.getByRole("button", { name: "Inspect run run_c" }));
+      fireEvent.click(screen.getByRole("button", { name: "panel-compare-parent" }));
+
+      const drawer = screen.getByTestId("run-trace-diff-drawer");
+      expect(within(drawer).getByTestId("trace-diff-subtitle")).toHaveTextContent(
+        "A: parent vs B: c",
+      );
+
+      // Click Swap A/B inside the drawer.
+      fireEvent.click(within(drawer).getByRole("button", { name: /Swap A\/B/i }));
+      expect(within(drawer).getByTestId("trace-diff-subtitle")).toHaveTextContent(
+        "A: c vs B: parent",
+      );
+
+      // Table checkbox selection order stays unchanged.
+      expect(bar).toHaveTextContent("A: run_a · B: run_b");
+    });
   });
 
   describe("pagination, cancelled & date filters, and export", () => {

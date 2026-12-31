@@ -184,7 +184,19 @@ export default function RunsPage() {
   }
 
   function swapCompareSelection(): void {
-    setCompareSelection((prev) => (prev.length === 2 ? [prev[1]!, prev[0]!] : prev));
+    if (compareSelection.length !== 2) return;
+    const [first, second] = compareSelection;
+    setCompareSelection([second!, first!]);
+    setComparePair((pair) =>
+      pair &&
+      ((pair.runA === first!.filename && pair.runB === second!.filename) ||
+        (pair.runA === second!.filename && pair.runB === first!.filename))
+        ? { runA: pair.runB, runB: pair.runA }
+        : pair,
+    );
+  }
+
+  function swapComparePair(): void {
     setComparePair((prev) => (prev ? { runA: prev.runB, runB: prev.runA } : prev));
   }
 
@@ -515,7 +527,7 @@ export default function RunsPage() {
             <RunTraceDiffDrawer
               runA={comparePair.runA}
               runB={comparePair.runB}
-              onSwap={swapCompareSelection}
+              onSwap={swapComparePair}
               onClose={closeCompareDrawer}
             />
           </aside>

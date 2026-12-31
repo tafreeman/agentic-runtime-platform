@@ -265,4 +265,314 @@ describe("RunTraceDiffDrawer", () => {
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
     expect(refetchA).toHaveBeenCalledTimes(1);
   });
+
+  it("preserves manually expanded steps and active payload tab on A/B swap while inverting deltas", () => {
+    mockLoadedPair();
+    const { rerender } = render(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_b.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    // analyze_diff is auto-expanded; manually expand fetch_context as well.
+    expect(screen.getByTestId("step-diff-body-analyze_diff")).toBeInTheDocument();
+    expect(screen.queryByTestId("step-diff-body-fetch_context")).not.toBeInTheDocument();
+    const fetchHeader = within(screen.getByTestId("trace-diff-step-fetch_context")).getByRole("button");
+    fireEvent.click(fetchHeader);
+    expect(screen.getByTestId("step-diff-body-fetch_context")).toBeInTheDocument();
+
+    // Switch analyze_diff to Input tab.
+    const analyzeBody = screen.getByTestId("step-diff-body-analyze_diff");
+    const inputTab = within(analyzeBody).getByRole("tab", { name: /Input/i });
+    fireEvent.click(inputTab);
+    expect(inputTab).toHaveAttribute("aria-selected", "true");
+
+    // Swap runA and runB.
+    rerender(
+      <RunTraceDiffDrawer
+        runA="run_b.json"
+        runB="run_a.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    // Both steps stay expanded and Input tab remains selected.
+    expect(screen.getByTestId("step-diff-body-fetch_context")).toBeInTheDocument();
+    expect(screen.getByTestId("step-diff-body-analyze_diff")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("step-diff-body-analyze_diff")).getByRole("tab", {
+        name: /Input/i,
+      })
+    ).toHaveAttribute("aria-selected", "true");
+
+    // Deltas invert cleanly.
+    const summary = screen.getByTestId("trace-diff-summary");
+    expect(summary).toHaveTextContent("5.1s → 3.8s");
+    expect(summary).toHaveTextContent("(-1.3s)");
+    expect(summary).toHaveTextContent("5,100 → 3,120");
+    expect(summary).toHaveTextContent("(-1,980)");
+  });
+
+  it("resets expanded steps and payload tabs when switching to a different run pair", () => {
+    const runC: RunDetail = {
+      ...RUN_A,
+      run_id: "run_c3d4e5",
+      steps: [
+        RUN_A.steps[0]!,
+        {
+          ...RUN_A.steps[1]!,
+          // Output identical to RUN_A, only error differs.
+          error: "Timeout waiting for model",
+        },
+        RUN_A.steps[2]!,
+      ],
+    };
+
+    mockUseRunDetail.mockImplementation((filename: string) => ({
+      data: filename === "run_a.json" ? RUN_A : filename === "run_b.json" ? RUN_B : runC,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    }));
+
+    const { rerender } = render(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_b.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    // Expand fetch_context and switch analyze_diff to Input tab.
+    fireEvent.click(
+      within(screen.getByTestId("trace-diff-step-fetch_context")).getByRole("button")
+    );
+    fireEvent.click(
+      within(screen.getByTestId("step-diff-body-analyze_diff")).getByRole("tab", {
+        name: /Input/i,
+      })
+    );
+    expect(screen.getByTestId("step-diff-body-fetch_context")).toBeInTheDocument();
+
+    // Switch to a different run pair (run_a vs run_c).
+    rerender(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_c.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    // fetch_context collapses back, analyze_diff is auto-expanded and activeTab resets to Error (first changed tab).
+    expect(screen.queryByTestId("step-diff-body-fetch_context")).not.toBeInTheDocument();
+    const newBody = screen.getByTestId("step-diff-body-analyze_diff");
+    expect(within(newBody).getByRole("tab", { name: /Error/i })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    expect(within(newBody).getByRole("tab", { name: /Input/i })).toHaveAttribute(
+      "aria-selected",
+      "false"
+    );
+  });
+
+  it("renders an identical-payload summary banner by default and reveals full JSON on toggle", () => {
+    mockLoadedPair();
+    render(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_b.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    // Expand unchanged fetch_context step.
+    fireEvent.click(
+      within(screen.getByTestId("trace-diff-step-fetch_context")).getByRole("button")
+    );
+
+    const banner = screen.getByTestId("step-diff-identical-fetch_context");
+    expect(banner).toHaveTextContent("Output is identical in both runs (3 lines)");
+    expect(screen.queryByTestId("step-diff-lines-fetch_context")).not.toBeInTheDocument();
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Show full payload" }));
+    expect(screen.queryByTestId("step-diff-identical-fetch_context")).not.toBeInTheDocument();
+    expect(screen.getByTestId("step-diff-lines-fetch_context")).toHaveTextContent('"files": 3');
+  });
+
+  it("renders 1-based line numbers and collapsible folded hunks in unified and split views", () => {
+    const baseObj: Record<string, string> = {};
+    const nextObj: Record<string, string> = {};
+    for (let i = 1; i <= 20; i += 1) {
+      const key = `field_${String(i).padStart(2, "0")}`;
+      baseObj[key] = `value_${i}`;
+      nextObj[key] = i === 18 ? "CHANGED_VALUE" : `value_${i}`;
+    }
+
+    const largeA: RunDetail = {
+      ...RUN_A,
+      steps: [{ ...RUN_A.steps[1]!, output: baseObj }],
+    };
+    const largeB: RunDetail = {
+      ...RUN_B,
+      steps: [{ ...RUN_B.steps[1]!, output: nextObj }],
+    };
+
+    mockUseRunDetail.mockImplementation((filename: string) => ({
+      data: filename === "run_a.json" ? largeA : largeB,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    }));
+
+    render(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_b.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const unified = screen.getByTestId("step-diff-lines-analyze_diff");
+    expect(unified).toHaveTextContent("Show 15 unchanged lines");
+    expect(unified).toHaveTextContent('19- "field_18": "value_18",');
+    expect(unified).toHaveTextContent('19+ "field_18": "CHANGED_VALUE",');
+    expect(unified).not.toHaveTextContent('"field_01"');
+
+    // Expand the folded hunk inline.
+    fireEvent.click(within(unified).getByRole("button", { name: /Show 15 unchanged lines/i }));
+    expect(unified).toHaveTextContent('"field_01": "value_1",');
+
+    // Switch to Split view — also folds unchanged context and supports expansion.
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    const split = screen.getByTestId("step-diff-split-analyze_diff");
+    // Already expanded fold stays expanded; check line content in split view.
+    expect(split).toHaveTextContent('"field_01": "value_1",');
+    expect(split).toHaveTextContent('"field_18": "CHANGED_VALUE",');
+  });
+
+  it("formats collapsed step status transitions with statusMeta labels and colors non-zero token deltas", () => {
+    mockLoadedPair();
+    render(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_b.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const stepCard = screen.getByTestId("trace-diff-step-analyze_diff");
+    const headerBtn = within(stepCard).getByRole("button", { name: /analyze_diff/i });
+
+    // Sentence-case labels from statusMeta().label with tone classes.
+    const successSpan = within(headerBtn).getByText("Success");
+    const failedSpan = within(headerBtn).getByText("Failed");
+    expect(successSpan.className).toContain("text-el-success");
+    expect(failedSpan.className).toContain("text-el-danger");
+
+    // Non-zero positive token delta uses danger tone (not muted).
+    const tokSpan = within(headerBtn).getByText("(+1,750 tok)");
+    expect(tokSpan.className).toContain("text-el-danger");
+    expect(tokSpan.className).not.toContain("text-el-muted");
+  });
+
+  it("renders clickable /runs/:filename links and workflow mismatch warning when workflows differ", () => {
+    const differentWorkflowB: RunDetail = {
+      ...RUN_B,
+      workflow_name: "code_review_pipeline_v2",
+    };
+
+    mockUseRunDetail.mockImplementation((filename: string) => ({
+      data: filename === "run_a.json" ? RUN_A : differentWorkflowB,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    }));
+
+    const { rerender } = render(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_b.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const linkA = screen.getByRole("link", { name: /A: run_8a4f2c/i });
+    const linkB = screen.getByRole("link", { name: /B: run_9b1e7d/i });
+    expect(linkA).toHaveAttribute("href", "/runs/run_a.json");
+    expect(linkB).toHaveAttribute("href", "/runs/run_b.json");
+
+    const warning = screen.getByTestId("workflow-mismatch-warning");
+    expect(warning).toHaveTextContent(
+      "Workflows differ: code_review_pipeline vs code_review_pipeline_v2"
+    );
+
+    // Matching workflows hide the warning banner.
+    mockLoadedPair();
+    rerender(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_b.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.queryByTestId("workflow-mismatch-warning")).not.toBeInTheDocument();
+  });
+
+  it("supports Expand all, Collapse all, and Next/Prev diff navigation controls", () => {
+    mockLoadedPair();
+    render(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_b.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const toolbar = screen.getByTestId("trace-diff-toolbar");
+    expect(within(toolbar).getByTestId("trace-diff-changed-counter")).toHaveTextContent(
+      "1 of 3 changed"
+    );
+
+    // Expand all expands all 4 aligned steps.
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Expand all" }));
+    expect(screen.getByTestId("step-diff-body-fetch_context")).toBeInTheDocument();
+    expect(screen.getByTestId("step-diff-body-analyze_diff")).toBeInTheDocument();
+    expect(screen.getByTestId("step-diff-body-legacy_cleanup")).toBeInTheDocument();
+    expect(screen.getByTestId("step-diff-body-post_summary")).toBeInTheDocument();
+
+    // Collapse all collapses every step.
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Collapse all" }));
+    expect(screen.queryByTestId("step-diff-body-fetch_context")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("step-diff-body-analyze_diff")).not.toBeInTheDocument();
+
+    // Next diff advances counter and expands the target changed step (legacy_cleanup).
+    fireEvent.click(within(toolbar).getByRole("button", { name: /Next diff/i }));
+    expect(within(toolbar).getByTestId("trace-diff-changed-counter")).toHaveTextContent(
+      "2 of 3 changed"
+    );
+    expect(screen.getByTestId("step-diff-body-legacy_cleanup")).toBeInTheDocument();
+
+    // Prev diff moves back to 1 of 3 and expands analyze_diff.
+    fireEvent.click(within(toolbar).getByRole("button", { name: /Prev diff/i }));
+    expect(within(toolbar).getByTestId("trace-diff-changed-counter")).toHaveTextContent(
+      "1 of 3 changed"
+    );
+    expect(screen.getByTestId("step-diff-body-analyze_diff")).toBeInTheDocument();
+  });
 });
