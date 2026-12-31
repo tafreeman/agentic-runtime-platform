@@ -402,6 +402,7 @@ export default function CreateWorkflowDialog({
   const nameFieldError = useFieldError(submitErrorMessage, {
     describedBy: nameDescribedBy,
   });
+  const yamlFieldError = useFieldError(parsedImport.error);
 
   const applyImportedYaml = (
     text: string,
@@ -831,9 +832,7 @@ export default function CreateWorkflowDialog({
                     placeholder={
                       "name: team_review_v2\ndescription: Automated PR review pipeline\nsteps:\n  - name: plan\n    agent: tier2_planner"
                     }
-                    aria-invalid={
-                      parsedImport.error != null ? true : undefined
-                    }
+                    {...yamlFieldError.controlProps}
                     className="focus-ring w-full resize-y rounded-md border border-el-control-border bg-el-surface p-3 font-mono text-xs leading-relaxed text-el-ink placeholder:text-el-muted aria-invalid:border-el-danger"
                   />
                 </div>
@@ -936,8 +935,9 @@ export default function CreateWorkflowDialog({
               </div>
 
               {mode === "import" && parsedImport.error && (
-                <div
-                  role="alert"
+                <FieldError
+                  id={yamlFieldError.errorId}
+                  as="div"
                   data-testid="import-yaml-parse-error"
                   className="flex items-start gap-2 rounded-md border border-el-danger-control-border bg-el-danger-soft px-3 py-2 text-xs text-el-danger"
                 >
@@ -946,7 +946,7 @@ export default function CreateWorkflowDialog({
                     className="mt-0.5 size-4 shrink-0"
                   />
                   <span>{parsedImport.error}</span>
-                </div>
+                </FieldError>
               )}
 
               <div>
