@@ -336,7 +336,17 @@ export default function RunsPage() {
   }
 
   function swapComparePair(): void {
+    if (!comparePair) return;
+    const currentPair = comparePair;
     setComparePair((prev) => (prev ? { runA: prev.runB, runB: prev.runA } : prev));
+    setSelectedRuns((prev) => {
+      if (prev.length !== 2) return prev;
+      const [first, second] = prev;
+      if (first!.filename === currentPair.runA && second!.filename === currentPair.runB) {
+        return [second!, first!];
+      }
+      return prev;
+    });
   }
 
   function clearSelection(): void {
