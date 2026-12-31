@@ -309,7 +309,7 @@ describe("WorkflowEditorValidation severity labels and live regions", () => {
       />,
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent("2 blocking");
+    expect(screen.getByRole("status")).toHaveTextContent("1 blocking · 1 warning");
     expect(screen.getByText("Error")).toBeInTheDocument();
     expect(screen.getByText("Warning")).toBeInTheDocument();
     expect(screen.getByText("Missing agent field")).toBeInTheDocument();

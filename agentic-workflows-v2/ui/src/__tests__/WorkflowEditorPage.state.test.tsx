@@ -209,7 +209,7 @@ describe("WorkflowEditorPage state characterization", () => {
     expect(screen.getAllByText("not validated")).toHaveLength(2);
   });
 
-  it("renders blocking validation issues and the blocking count", async () => {
+  it("renders blocking validation issues with separate blocking and warning counts", async () => {
     mockValidateWorkflowEditorDocument.mockResolvedValue({
       valid: false,
       issues: [
@@ -222,14 +222,14 @@ describe("WorkflowEditorPage state characterization", () => {
     await waitFor(() => expect(screen.getByText("bad step")).toBeInTheDocument());
     expect(screen.getByText("steps[0]")).toBeInTheDocument();
     expect(screen.getByText("meh")).toBeInTheDocument();
-    expect(screen.getAllByText("2 blocking").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("1 blocking · 1 warning").length).toBeGreaterThan(0);
     expect(mockValidateWorkflowEditorDocument).toHaveBeenCalledWith(
       "review",
       expect.objectContaining({ name: "review" })
     );
   });
 
-  it("shows 'valid' when only warnings are reported", async () => {
+  it("shows an amber warning badge when only warnings are reported", async () => {
     mockValidateWorkflowEditorDocument.mockResolvedValue({
       valid: true,
       issues: [{ level: "warning", message: "just a warning" }],
@@ -237,7 +237,13 @@ describe("WorkflowEditorPage state characterization", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /validate/i }));
     await waitFor(() => expect(screen.getByText("just a warning")).toBeInTheDocument());
-    expect(screen.getAllByText("valid").length).toBeGreaterThan(0);
+    const warningBadges = screen.getAllByText("1 warning");
+    expect(warningBadges.length).toBeGreaterThan(0);
+    for (const badgeEl of warningBadges) {
+      expect(badgeEl.className).toContain("text-el-warning");
+      expect(badgeEl.className).not.toContain("text-el-success");
+    }
+    expect(screen.queryByTestId("editor-top-error-banner")).not.toBeInTheDocument();
   });
 
   it("patches an edge mapping and the target condition", () => {
