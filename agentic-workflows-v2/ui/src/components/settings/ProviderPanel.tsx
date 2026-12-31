@@ -223,6 +223,8 @@ export default function ProviderPanel({
   const [pendingSwitch, setPendingSwitch] =
     useState<PendingProviderFormSwitch | null>(null);
   const editLabelRef = useRef<HTMLInputElement>(null);
+  const editButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const returnFocusToEditIdRef = useRef<string | null>(null);
   const [probeResults, setProbeResults] = useState<Record<string, ProviderProbeResponse>>({});
   const [probeErrors, setProbeErrors] = useState<Record<string, string>>({});
   const [probingIds, setProbingIds] = useState<ReadonlySet<string>>(new Set());
@@ -256,6 +258,12 @@ export default function ProviderPanel({
   useEffect(() => {
     if (editId !== null) {
       editLabelRef.current?.focus();
+      return;
+    }
+    const targetId = returnFocusToEditIdRef.current;
+    if (targetId !== null) {
+      returnFocusToEditIdRef.current = null;
+      editButtonRefs.current[targetId]?.focus();
     }
   }, [editId]);
 
@@ -271,6 +279,7 @@ export default function ProviderPanel({
         setAddInitialDraft(null);
         setAddValidationError(null);
       } else if (variables.action.kind === "edit") {
+        returnFocusToEditIdRef.current = variables.action.providerId;
         setEditId(null);
         setEditDraft(null);
         setEditInitialDraft(null);
@@ -329,6 +338,7 @@ export default function ProviderPanel({
 
   const commitOpenAddForm = (type: ProviderType) => {
     const initial = draftFor(type, providers);
+    returnFocusToEditIdRef.current = null;
     setAddType(type);
     setAddDraft(initial);
     setAddInitialDraft(initial);
@@ -349,6 +359,7 @@ export default function ProviderPanel({
       default_model: provider.default_model ?? "",
       enabled: provider.enabled,
     };
+    returnFocusToEditIdRef.current = null;
     setAddType(null);
     setAddDraft(null);
     setAddInitialDraft(null);
@@ -386,6 +397,9 @@ export default function ProviderPanel({
   };
 
   const cancelEditForm = () => {
+    if (editId !== null) {
+      returnFocusToEditIdRef.current = editId;
+    }
     setEditId(null);
     setEditDraft(null);
     setEditInitialDraft(null);
@@ -702,6 +716,13 @@ export default function ProviderPanel({
                     {isProbingThis ? "Probing..." : "probe"}
                   </Button>
                   <Button
+                    ref={(el) => {
+                      if (el) {
+                        editButtonRefs.current[p.id] = el;
+                      } else {
+                        delete editButtonRefs.current[p.id];
+                      }
+                    }}
                     type="button"
                     variant="outline"
                     size="xs"
