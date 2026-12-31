@@ -248,6 +248,101 @@ function yamlScalar(value: string): string {
   return JSON.stringify(value);
 }
 
+function isYamlMapping(source: string): boolean {
+  if (!source.trim()) return false;
+  try {
+    const parsed: unknown = parseYaml(source);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+  } catch {
+    return false;
+  }
+}
+
+function findTopLevelKeyBlock(
+  lines: readonly string[],
+  key: "name" | "description",
+): { start: number; end: number } | null {
+  const pattern = key === "name" ? /^name\s*:/ : /^description\s*:/;
+  const start = lines.findIndex((line) => pattern.test(line));
+  if (start === -1) return null;
+
+  let end = start + 1;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line === undefined) break;
+    if (line.trim() === "") {
+      continue;
+    }
+    if (/^[ \t]+/.test(line)) {
+      end = i + 1;
+      continue;
+    }
+    break;
+  }
+  return { start, end };
+}
+
+function findMetadataInsertIndex(lines: readonly string[]): number {
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (line === undefined) break;
+    const trimmed = line.trim();
+    if (trimmed === "" || trimmed === "---" || trimmed.startsWith("#")) {
+      index += 1;
+      continue;
+    }
+    break;
+  }
+  return index;
+}
+
+export function syncImportYamlMetadata(
+  source: string,
+  updates: { name?: string; description?: string },
+): string {
+  if (!isYamlMapping(source)) {
+    return source;
+  }
+
+  const newline = source.includes("\r\n") ? "\r\n" : "\n";
+  const lines = source.split(/\r?\n/);
+
+  if (updates.name !== undefined) {
+    const trimmedName = updates.name.trim();
+    if (trimmedName) {
+      const nextLine = `name: ${yamlScalar(trimmedName)}`;
+      const block = findTopLevelKeyBlock(lines, "name");
+      if (block) {
+        lines.splice(block.start, block.end - block.start, nextLine);
+      } else {
+        lines.splice(findMetadataInsertIndex(lines), 0, nextLine);
+      }
+    }
+  }
+
+  if (updates.description !== undefined) {
+    const trimmedDesc = updates.description.trim();
+    const block = findTopLevelKeyBlock(lines, "description");
+    if (trimmedDesc) {
+      const nextLine = `description: ${yamlScalar(trimmedDesc)}`;
+      if (block) {
+        lines.splice(block.start, block.end - block.start, nextLine);
+      } else {
+        const nameBlock = findTopLevelKeyBlock(lines, "name");
+        const insertIndex = nameBlock
+          ? nameBlock.end
+          : findMetadataInsertIndex(lines);
+        lines.splice(insertIndex, 0, nextLine);
+      }
+    } else if (block) {
+      lines.splice(block.start, block.end - block.start);
+    }
+  }
+
+  return lines.join(newline);
+}
+
 function buildPreviewYaml(
   template: WorkflowTemplate | undefined,
   workflowName: string,
@@ -408,30 +503,50 @@ export default function CreateWorkflowDialog({
     text: string,
     fileMeta?: { name: string; size: number },
   ) => {
-    setYamlSource(text);
     setSubmitError(null);
     setFileError(null);
 
     const parsed = parseImportYaml(text);
+    let nextYaml = text;
+
     if (fileMeta) {
       setUploadedFile(fileMeta);
-      const derivedName = parsed.name || deriveNameFromFilename(fileMeta.name);
-      if (derivedName) {
-        setWorkflowName(derivedName);
-        setHasEditedName(true);
+      setHasEditedName(false);
+      setHasEditedDescription(false);
+      const candidateName = parsed.name || deriveNameFromFilename(fileMeta.name);
+      if (candidateName) {
+        const availableName = computeAvailableWorkflowName(
+          existingNames,
+          candidateName,
+        );
+        setWorkflowName(availableName);
+        if (availableName !== parsed.name) {
+          nextYaml = syncImportYamlMetadata(nextYaml, { name: availableName });
+        }
       }
-      if (parsed.description != null) {
-        setDescription(parsed.description);
-        setHasEditedDescription(true);
-      }
+      setDescription(parsed.description ?? "");
     } else {
+      setUploadedFile(null);
       if (!hasEditedName && parsed.name) {
-        setWorkflowName(parsed.name);
+        const availableName = computeAvailableWorkflowName(
+          existingNames,
+          parsed.name,
+        );
+        setWorkflowName(availableName);
+        if (availableName !== parsed.name) {
+          nextYaml = syncImportYamlMetadata(nextYaml, { name: availableName });
+        }
       }
-      if (!hasEditedDescription && parsed.description != null) {
-        setDescription(parsed.description);
+      if (!hasEditedDescription) {
+        if (parsed.description != null) {
+          setDescription(parsed.description);
+        } else if (isYamlMapping(text)) {
+          setDescription("");
+        }
       }
     }
+
+    setYamlSource(nextYaml);
   };
 
   const handleFileLoad = async (file: File | undefined) => {
@@ -503,7 +618,7 @@ export default function CreateWorkflowDialog({
         mode === "import"
           ? {
               name: trimmedName,
-              description: description.trim() || undefined,
+              description: description.trim(),
               yaml_text: yamlSource,
             }
           : {
@@ -896,9 +1011,19 @@ export default function CreateWorkflowDialog({
                   spellCheck={false}
                   value={workflowName}
                   onChange={(e) => {
+                    const nextName = e.target.value;
                     setHasEditedName(true);
-                    setWorkflowName(e.target.value);
+                    setWorkflowName(nextName);
                     if (submitError) setSubmitError(null);
+                    if (mode === "import") {
+                      const nextYaml = syncImportYamlMetadata(yamlSource, {
+                        name: nextName,
+                      });
+                      if (nextYaml !== yamlSource) {
+                        setYamlSource(nextYaml);
+                        setUploadedFile(null);
+                      }
+                    }
                   }}
                   placeholder={suggestedName}
                   {...nameFieldError.controlProps}
@@ -963,8 +1088,17 @@ export default function CreateWorkflowDialog({
                     rows={3}
                     value={description}
                     onChange={(e) => {
+                      const nextDescription = e.target.value;
                       setHasEditedDescription(true);
-                      setDescription(e.target.value);
+                      setDescription(nextDescription);
+                      if (submitError) setSubmitError(null);
+                      const nextYaml = syncImportYamlMetadata(yamlSource, {
+                        description: nextDescription,
+                      });
+                      if (nextYaml !== yamlSource) {
+                        setYamlSource(nextYaml);
+                        setUploadedFile(null);
+                      }
                     }}
                     placeholder="Optional summary of what this workflow verifies"
                     className="focus-ring w-full resize-none rounded-md border border-el-control-border bg-el-surface px-3 py-2 text-xs text-el-ink placeholder:text-el-muted"
