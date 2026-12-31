@@ -1103,6 +1103,30 @@ class RunLogger:
         record: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
         return record
 
+    def delete_run(self, path: Path) -> bool:
+        """Delete a persisted run JSON file and evict it from the metadata cache.
+
+        Returns ``True`` when the file existed and was removed, or ``False`` if
+        it was already absent. Raises ``ValueError`` if *path* resolves outside
+        ``base_runs_dir``.
+        """
+        resolved = path.resolve()
+        base = self.base_runs_dir.resolve()
+        if not resolved.is_relative_to(base):
+            raise ValueError(f"Run path is outside base runs directory: {path}")
+
+        dir_key, path_key = _canonical_path_keys(resolved)
+        deleted = False
+        try:
+            resolved.unlink()
+            deleted = True
+        except FileNotFoundError:
+            deleted = False
+        finally:
+            with _METADATA_CACHE_LOCK:
+                _cache_evict_locked(dir_key, path_key)
+        return deleted
+
     def annotate_run(self, path: Path, *, evaluation: dict[str, Any]) -> dict[str, Any]:
         """Attach (or replace) evaluation results on an existing run record.
 

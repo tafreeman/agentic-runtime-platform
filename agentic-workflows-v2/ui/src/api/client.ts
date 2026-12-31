@@ -32,7 +32,9 @@ import type {
   ProviderEndpointConfig,
   ProviderProbeResponse,
   ProviderSettingsResponse,
+  BulkRunActionResponse,
   RunCancelResponse,
+  RunDeleteResponse,
   RunCheckpointsResponse,
   RunDetail,
   RunEvaluationDetailResponse,
@@ -636,6 +638,33 @@ export function runWorkflow(
 export function cancelRun(runId: string): Promise<RunCancelResponse> {
   return fetchJSON(`${BASE}/runs/${encodeURIComponent(runId)}/cancel`, {
     method: "POST",
+  });
+}
+
+/** Delete a single persisted non-active run file. */
+export function deleteRun(filename: string): Promise<RunDeleteResponse> {
+  return fetchJSON(`${BASE}/runs/${encodeURIComponent(filename)}`, {
+    method: "DELETE",
+  });
+}
+
+/** Cooperatively cancel multiple active workflow runs (max 200 per request). */
+export function bulkCancelRuns(runIds: string[]): Promise<BulkRunActionResponse> {
+  return fetchJSON(`${BASE}/runs/bulk-cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ run_ids: runIds }),
+  });
+}
+
+/** Delete multiple persisted non-active run files (max 200 per request). */
+export function bulkDeleteRuns(
+  filenames: string[]
+): Promise<BulkRunActionResponse> {
+  return fetchJSON(`${BASE}/runs/bulk-delete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filenames }),
   });
 }
 

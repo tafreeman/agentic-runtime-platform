@@ -8,6 +8,8 @@ import type { RunSummary } from "../api/types";
 const mockUseRuns = vi.fn();
 const mockUseRunsSummary = vi.fn();
 const mockUseRunDetail = vi.fn();
+const mockUseBulkCancelRuns = vi.fn();
+const mockUseBulkDeleteRuns = vi.fn();
 const mockSetCli = vi.fn();
 const mockApiAvailability = vi.fn();
 const mockExportRuns = vi.fn();
@@ -17,6 +19,8 @@ vi.mock("../hooks/useRuns", () => ({
   useRuns: (...args: unknown[]) => mockUseRuns(...args),
   useRunsSummary: (...args: unknown[]) => mockUseRunsSummary(...args),
   useRunDetail: (...args: unknown[]) => mockUseRunDetail(...args),
+  useBulkCancelRuns: (...args: unknown[]) => mockUseBulkCancelRuns(...args),
+  useBulkDeleteRuns: (...args: unknown[]) => mockUseBulkDeleteRuns(...args),
 }));
 
 vi.mock("../api/client", async () => {
@@ -134,6 +138,14 @@ describe("RunsPage", () => {
       apiDown: false,
       checking: false,
       reason: undefined,
+    });
+    mockUseBulkCancelRuns.mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    });
+    mockUseBulkDeleteRuns.mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
     });
   });
 
@@ -837,9 +849,9 @@ describe("RunsPage", () => {
 
       expect(screen.queryByTestId("runs-compare-bar")).not.toBeInTheDocument();
 
-      const cbA = screen.getByRole("checkbox", { name: "Select run run_a for comparison" });
-      const cbB = screen.getByRole("checkbox", { name: "Select run run_b for comparison" });
-      const cbC = screen.getByRole("checkbox", { name: "Select run run_c for comparison" });
+      const cbA = screen.getByRole("checkbox", { name: "Select run run_a" });
+      const cbB = screen.getByRole("checkbox", { name: "Select run run_b" });
+      const cbC = screen.getByRole("checkbox", { name: "Select run run_c" });
 
       // Checking run A shows the compare bar without opening the single-run inspector.
       fireEvent.click(cbA);
@@ -849,11 +861,11 @@ describe("RunsPage", () => {
       expect(within(bar).getByRole("button", { name: "Compare 2 runs" })).toBeDisabled();
       expect(within(bar).getByRole("button", { name: /Swap A\/B/i })).toBeDisabled();
 
-      // Checking run B enables Compare 2 runs and disables the 3rd checkbox.
+      // Checking run B enables Compare 2 runs while keeping the 3rd checkbox enabled (unbounded selection).
       fireEvent.click(cbB);
       expect(bar).toHaveTextContent("2 runs selected");
       expect(bar).toHaveTextContent("A: run_a · B: run_b");
-      expect(cbC).toBeDisabled();
+      expect(cbC).not.toBeDisabled();
 
       // Swap A/B reverses order in the bar.
       fireEvent.click(within(bar).getByRole("button", { name: /Swap A\/B/i }));
@@ -879,8 +891,8 @@ describe("RunsPage", () => {
       fireEvent.change(searchInput, { target: { value: "code_review" } });
       expect(screen.queryByRole("button", { name: "Inspect run run_c" })).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_a for comparison" }));
-      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_b for comparison" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_a" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_b" }));
       fireEvent.click(screen.getByRole("button", { name: "Compare 2 runs" }));
       expect(screen.getByTestId("run-trace-diff-drawer")).toBeInTheDocument();
 
@@ -928,8 +940,8 @@ describe("RunsPage", () => {
       renderPage();
 
       // Check two runs in the table so compareSelection is [a, b].
-      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_a for comparison" }));
-      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_b for comparison" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_a" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_b" }));
       const bar = screen.getByTestId("runs-compare-bar");
       expect(bar).toHaveTextContent("A: run_a · B: run_b");
 
@@ -1453,6 +1465,162 @@ describe("RunsPage", () => {
       expect(screen.getByTestId("runs-scoreline-scope")).toHaveTextContent(
         "All runs · table narrowed to failed",
       );
+    });
+  });
+
+  describe("multi-select bulk cancel and delete", () => {
+    function mixedRuns(): RunSummary[] {
+      return [
+        makeRun({ filename: "r1.json", run_id: "run_1", status: "running", workflow_name: "eval_a" }),
+        makeRun({ filename: "r2.json", run_id: "run_2", status: "failed", workflow_name: "eval_b" }),
+        makeRun({ filename: "r3.json", run_id: "run_3", status: "running", workflow_name: "eval_c" }),
+        makeRun({ filename: "r4.json", run_id: "run_4", status: "success", workflow_name: "eval_d" }),
+      ];
+    }
+
+    it("supports selecting 3+ rows and toggles header select-all with indeterminate state", () => {
+      mockUseRuns.mockReturnValue({ data: mixedRuns(), isLoading: false });
+      renderPage();
+
+      const selectAll = screen.getByRole("checkbox", { name: "Select all loaded runs" });
+      expect(selectAll).toHaveAttribute("data-state", "unchecked");
+
+      // Selecting 3 rows individually sets header checkbox to indeterminate and disables 2-run compare controls.
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_1" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_2" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_3" }));
+
+      expect(selectAll).toHaveAttribute("data-state", "indeterminate");
+      const bar = screen.getByTestId("runs-compare-bar");
+      expect(bar).toHaveTextContent("3 runs selected");
+      expect(bar).toHaveTextContent("2 active, 1 failed");
+      expect(within(bar).getByRole("button", { name: "Compare 2 runs" })).toBeDisabled();
+      expect(within(bar).getByRole("button", { name: /Swap A\/B/i })).toBeDisabled();
+      expect(within(bar).getByRole("button", { name: "Cancel selected (2)" })).toBeEnabled();
+      expect(within(bar).getByRole("button", { name: "Delete selected (1)" })).toBeEnabled();
+
+      // Clicking header select-all selects all 4 loaded rows.
+      fireEvent.click(selectAll);
+      expect(screen.getByRole("checkbox", { name: "Deselect all loaded runs" })).toHaveAttribute(
+        "data-state",
+        "checked",
+      );
+      expect(bar).toHaveTextContent("4 runs selected");
+
+      // Clicking header select-all again clears all loaded rows.
+      fireEvent.click(screen.getByRole("checkbox", { name: "Deselect all loaded runs" }));
+      expect(screen.queryByTestId("runs-compare-bar")).not.toBeInTheDocument();
+    });
+
+    it("enables Cancel selected only when active runs are selected, calls bulk-cancel, and reports toast summary", async () => {
+      const mutateCancel = vi.fn().mockResolvedValue({
+        succeeded: [{ id: "run_1", status: "succeeded" }],
+        skipped: [{ id: "run_3", status: "skipped", reason: "Run already cancelled" }],
+        failed: [],
+        total: 2,
+        succeeded_count: 1,
+        skipped_count: 1,
+        failed_count: 0,
+      });
+      mockUseBulkCancelRuns.mockReturnValue({
+        mutateAsync: mutateCancel,
+        isPending: false,
+      });
+      mockUseRuns.mockReturnValue({ data: mixedRuns(), isLoading: false });
+      const successSpy = vi.spyOn(toast, "success");
+
+      renderPage();
+
+      // Only terminal run selected -> Cancel selected is disabled.
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_2" }));
+      const bar = screen.getByTestId("runs-compare-bar");
+      expect(within(bar).getByRole("button", { name: "Cancel selected" })).toBeDisabled();
+
+      // Select both active runs -> Cancel selected (2) enabled.
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_1" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_3" }));
+      const cancelBtn = within(bar).getByRole("button", { name: "Cancel selected (2)" });
+      expect(cancelBtn).toBeEnabled();
+
+      fireEvent.click(cancelBtn);
+      await waitFor(() => {
+        expect(mutateCancel).toHaveBeenCalledWith(["run_1", "run_3"]);
+      });
+      expect(successSpy).toHaveBeenCalledWith("Cancelled 1 run, 1 skipped.");
+      await waitFor(() => {
+        expect(screen.queryByTestId("runs-compare-bar")).not.toBeInTheDocument();
+      });
+    });
+
+    it("opens AlertDialog confirmation before bulk delete, notes active runs skipped, and retains failed items on partial failure", async () => {
+      const mutateDelete = vi.fn().mockResolvedValue({
+        succeeded: [{ id: "r2.json", status: "succeeded" }],
+        skipped: [{ id: "r1.json", status: "skipped", reason: "Run is currently active; cancel it before deleting" }],
+        failed: [{ id: "r4.json", status: "failed", reason: "Run not found" }],
+        total: 3,
+        succeeded_count: 1,
+        skipped_count: 1,
+        failed_count: 1,
+      });
+      mockUseBulkDeleteRuns.mockReturnValue({
+        mutateAsync: mutateDelete,
+        isPending: false,
+      });
+      mockUseRuns.mockReturnValue({ data: mixedRuns(), isLoading: false });
+      const warningSpy = vi.spyOn(toast, "warning");
+
+      renderPage();
+
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_1" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_2" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_4" }));
+
+      const bar = screen.getByTestId("runs-compare-bar");
+      fireEvent.click(within(bar).getByRole("button", { name: "Delete selected (2)" }));
+
+      // Confirmation dialog warns about permanent deletion and active runs skipped.
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog).toHaveTextContent("Delete 2 runs?");
+      expect(dialog).toHaveTextContent(/cannot be recovered/i);
+      expect(dialog).toHaveTextContent(/1 active run will be skipped/i);
+      expect(mutateDelete).not.toHaveBeenCalled();
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete 2 runs" }));
+
+      await waitFor(() => {
+        expect(mutateDelete).toHaveBeenCalledWith(["r1.json", "r2.json", "r4.json"]);
+      });
+      expect(warningSpy).toHaveBeenCalledWith("Deleted 1 run, 1 skipped, 1 failed.");
+
+      // Only the failed item (run_4) remains selected.
+      await waitFor(() => {
+        expect(screen.getByTestId("runs-compare-bar")).toHaveTextContent("1 run selected");
+      });
+      expect(screen.getByRole("checkbox", { name: "Select run run_4" })).toHaveAttribute(
+        "data-state",
+        "checked",
+      );
+      expect(screen.getByRole("checkbox", { name: "Select run run_2" })).toHaveAttribute(
+        "data-state",
+        "unchecked",
+      );
+    });
+
+    it("disables bulk cancel and delete buttons when apiDown is true", () => {
+      mockApiAvailability.mockReturnValue({
+        apiDown: true,
+        checking: false,
+        reason: "API unreachable",
+      });
+      mockUseRuns.mockReturnValue({ data: mixedRuns(), isLoading: false });
+      renderPage();
+
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_1" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_2" }));
+
+      const bar = screen.getByTestId("runs-compare-bar");
+      expect(within(bar).getByRole("button", { name: "Cancel selected (1)" })).toBeDisabled();
+      expect(within(bar).getByRole("button", { name: "Delete selected (1)" })).toBeDisabled();
     });
   });
 });

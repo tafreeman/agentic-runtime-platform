@@ -1,7 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import { toast } from "sonner";
-import { useRuns, useRunsSummary } from "../hooks/useRuns";
+import {
+  useBulkCancelRuns,
+  useBulkDeleteRuns,
+  useRuns,
+  useRunsSummary,
+} from "../hooks/useRuns";
 import { useHotkeys } from "../hooks/useHotkeys";
 import { hasOpenOverlay, isInOverlay } from "../components/el/keyboardGuards";
 import { formatShortcutHint, useShortcutMode } from "../hooks/useShortcutMode";
@@ -18,8 +23,18 @@ import InlineError from "../components/states/InlineError";
 import NoData from "../components/states/NoData";
 import RunDetailPanel from "../components/runs/RunDetailPanel";
 import RunTraceDiffDrawer from "../components/runs/RunTraceDiffDrawer";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog";
 import { Button } from "../components/ui/button";
-import type { RunSummary } from "../api/types";
+import type { BulkRunActionResponse, RunSummary } from "../api/types";
 import {
   STATUS_FILTER_LABEL,
   useRunsFilters,
@@ -76,16 +91,70 @@ function buildScorelineScopeLabel(
   return base;
 }
 
+function isRunActive(run: RunSummary): boolean {
+  const status = (run.status ?? "").trim().toLowerCase();
+  return status === "running" || status === "pending" || status === "in_progress";
+}
+
+function isRunFailed(run: RunSummary): boolean {
+  const status = (run.status ?? "").trim().toLowerCase();
+  return status === "failed" || status === "error";
+}
+
+function formatBulkSelectionBreakdown(selectedRuns: readonly RunSummary[]): string {
+  let active = 0;
+  let failed = 0;
+  for (const run of selectedRuns) {
+    if (isRunActive(run)) active += 1;
+    else if (isRunFailed(run)) failed += 1;
+  }
+  const parts: string[] = [];
+  if (active > 0) parts.push(`${active} active`);
+  if (failed > 0) parts.push(`${failed} failed`);
+  return parts.join(", ");
+}
+
+function notifyBulkResult(
+  verb: "Cancelled" | "Deleted",
+  result: BulkRunActionResponse,
+): void {
+  const parts: string[] = [];
+  if (result.succeeded_count > 0) {
+    parts.push(
+      `${verb} ${result.succeeded_count} run${result.succeeded_count === 1 ? "" : "s"}`,
+    );
+  }
+  if (result.skipped_count > 0) {
+    parts.push(`${result.skipped_count} skipped`);
+  }
+  if (result.failed_count > 0) {
+    parts.push(`${result.failed_count} failed`);
+  }
+  const message =
+    parts.length > 0 ? `${parts.join(", ")}.` : `No runs were ${verb.toLowerCase()}.`;
+
+  if (result.failed_count > 0) {
+    toast.warning(message);
+  } else if (result.succeeded_count > 0) {
+    toast.success(message);
+  } else {
+    toast.info(message);
+  }
+}
+
 export default function RunsPage() {
   const [liveTail, setLiveTail] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const { data: summary } = useRunsSummary();
   const { apiDown } = useApiAvailability();
+  const bulkCancelMutation = useBulkCancelRuns();
+  const bulkDeleteMutation = useBulkDeleteRuns();
   const [shortcutMode] = useShortcutMode();
   const filterHint = formatShortcutHint("/", shortcutMode);
   const inspectorId = useId();
   const [selected, setSelected] = useState<RunSummary | null>(null);
-  const [compareSelection, setCompareSelection] = useState<RunSummary[]>([]);
+  const [selectedRuns, setSelectedRuns] = useState<RunSummary[]>([]);
   const [comparePair, setComparePair] = useState<{ runA: string; runB: string } | null>(null);
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -164,6 +233,28 @@ export default function RunsPage() {
     setServerRuns(runs);
   }, [runs]);
 
+  // Keep checked rows synchronized with the latest loaded run list so deleted
+  // rows drop out and status changes (e.g. running -> cancelled) stay accurate.
+  useEffect(() => {
+    if (!runs) return;
+    const byFilename = new Map(runs.map((r) => [r.filename, r]));
+    setSelectedRuns((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const next: RunSummary[] = [];
+      for (const item of prev) {
+        const updated = byFilename.get(item.filename);
+        if (!updated) {
+          changed = true;
+          continue;
+        }
+        if (updated !== item) changed = true;
+        next.push(updated);
+      }
+      return changed ? next : prev;
+    });
+  }, [runs]);
+
   async function handleExport(format: RunExportFormat): Promise<void> {
     setIsExporting(true);
     try {
@@ -207,20 +298,34 @@ export default function RunsPage() {
     setCursor(index);
   }
 
-  function toggleCompareRun(run: RunSummary): void {
-    setCompareSelection((prev) => {
+  function toggleSelectRun(run: RunSummary): void {
+    setSelectedRuns((prev) => {
       if (prev.some((r) => r.filename === run.filename)) {
         return prev.filter((r) => r.filename !== run.filename);
       }
-      if (prev.length >= 2) return prev;
       return [...prev, run];
     });
   }
 
+  function toggleSelectAllRuns(): void {
+    const filteredFilenames = new Set(filtered.map((r) => r.filename));
+    setSelectedRuns((prev) => {
+      const allFilteredSelected =
+        filtered.length > 0 &&
+        filtered.every((r) => prev.some((s) => s.filename === r.filename));
+      if (allFilteredSelected) {
+        return prev.filter((r) => !filteredFilenames.has(r.filename));
+      }
+      const existing = new Set(prev.map((r) => r.filename));
+      const additions = filtered.filter((r) => !existing.has(r.filename));
+      return [...prev, ...additions];
+    });
+  }
+
   function swapCompareSelection(): void {
-    if (compareSelection.length !== 2) return;
-    const [first, second] = compareSelection;
-    setCompareSelection([second!, first!]);
+    if (selectedRuns.length !== 2) return;
+    const [first, second] = selectedRuns;
+    setSelectedRuns([second!, first!]);
     setComparePair((pair) =>
       pair &&
       ((pair.runA === first!.filename && pair.runB === second!.filename) ||
@@ -234,8 +339,8 @@ export default function RunsPage() {
     setComparePair((prev) => (prev ? { runA: prev.runB, runB: prev.runA } : prev));
   }
 
-  function clearCompareSelection(): void {
-    setCompareSelection([]);
+  function clearSelection(): void {
+    setSelectedRuns([]);
   }
 
   function openCompareDrawer(runA: string, runB: string): void {
@@ -268,9 +373,61 @@ export default function RunsPage() {
   }
 
   function openCompareSelected(): void {
-    if (compareSelection.length !== 2) return;
+    if (selectedRuns.length !== 2) return;
     setSelected(null);
-    openCompareDrawer(compareSelection[0]!.filename, compareSelection[1]!.filename);
+    openCompareDrawer(selectedRuns[0]!.filename, selectedRuns[1]!.filename);
+  }
+
+  const activeSelectedRuns = selectedRuns.filter(isRunActive);
+  const deletableSelectedRuns = selectedRuns.filter((run) => !isRunActive(run));
+  const isBulkMutating =
+    bulkCancelMutation.isPending || bulkDeleteMutation.isPending;
+
+  async function handleBulkCancel(): Promise<void> {
+    if (activeSelectedRuns.length === 0 || apiDown || isBulkMutating) return;
+    const targetIds = activeSelectedRuns.map((run) => run.run_id ?? run.filename);
+    try {
+      const result = await bulkCancelMutation.mutateAsync(targetIds);
+      notifyBulkResult("Cancelled", result);
+      if (result.failed_count > 0) {
+        const failedIds = new Set(result.failed.map((item) => item.id));
+        setSelectedRuns((prev) =>
+          prev.filter((run) => failedIds.has(run.run_id ?? run.filename)),
+        );
+      } else {
+        setSelectedRuns([]);
+      }
+    } catch (err) {
+      toastFailure(err);
+    }
+  }
+
+  async function handleConfirmBulkDelete(): Promise<void> {
+    if (deletableSelectedRuns.length === 0 || apiDown || isBulkMutating) return;
+    const targetFilenames = selectedRuns.map((run) => run.filename);
+    setDeleteDialogOpen(false);
+    try {
+      const result = await bulkDeleteMutation.mutateAsync(targetFilenames);
+      notifyBulkResult("Deleted", result);
+      const deletedIds = new Set(result.succeeded.map((item) => item.id));
+      if (selected && deletedIds.has(selected.filename)) {
+        setSelected(null);
+      }
+      if (
+        comparePair &&
+        (deletedIds.has(comparePair.runA) || deletedIds.has(comparePair.runB))
+      ) {
+        setComparePair(null);
+      }
+      if (result.failed_count > 0) {
+        const failedIds = new Set(result.failed.map((item) => item.id));
+        setSelectedRuns((prev) => prev.filter((run) => failedIds.has(run.filename)));
+      } else {
+        setSelectedRuns([]);
+      }
+    } catch (err) {
+      toastFailure(err);
+    }
   }
 
   // Below md the inspector replaces the list (a full-width detail view, not a
@@ -353,7 +510,8 @@ export default function RunsPage() {
   );
 
   const sidePanelOpen = Boolean(selected || comparePair);
-  const compareFilenames = compareSelection.map((r) => r.filename);
+  const selectedFilenames = selectedRuns.map((r) => r.filename);
+  const selectionBreakdown = formatBulkSelectionBreakdown(selectedRuns);
 
   return (
     <div className="flex h-full flex-col">
@@ -481,8 +639,9 @@ export default function RunsPage() {
                 inspectorId={inspectorId}
                 onSelectRun={selectRun}
                 onFocusRow={setCursor}
-                compareFilenames={compareFilenames}
-                onToggleCompare={toggleCompareRun}
+                selectedFilenames={selectedFilenames}
+                onToggleSelect={toggleSelectRun}
+                onToggleSelectAll={toggleSelectAllRuns}
                 compact={sidePanelOpen}
                 hasActiveFilters={hasActiveFilters}
                 onClearFilters={clearFilters}
@@ -504,33 +663,48 @@ export default function RunsPage() {
             </div>
           </div>
 
-          {/* Compact sticky compare action bar when 1 or 2 runs are checked */}
-          {compareSelection.length > 0 && (
+          {/* Contextual sticky bulk action bar when 1+ runs are checked */}
+          {selectedRuns.length > 0 && (
             <div
               role="region"
-              aria-label="Run comparison selection"
+              aria-label="Selected runs actions"
               data-testid="runs-compare-bar"
               className="flex flex-wrap items-center justify-between gap-2 border-t border-el-divider bg-el-surface px-4 py-2.5"
             >
               <div className="min-w-0 text-xs text-el-ink">
                 <span className="font-mono font-medium tabular-nums">
-                  {compareSelection.length === 1
+                  {selectedRuns.length === 1
                     ? "1 run selected"
-                    : "2 runs selected"}
+                    : `${selectedRuns.length} runs selected`}
                 </span>
-                <span className="ml-2 truncate font-mono text-micro text-el-muted">
-                  A: {compareSelection[0]!.run_id ?? compareSelection[0]!.filename}
-                  {compareSelection[1]
-                    ? ` · B: ${compareSelection[1].run_id ?? compareSelection[1].filename}`
-                    : " — select 1 more to compare"}
-                </span>
+                {selectedRuns.length === 2 ? (
+                  <span className="ml-2 truncate font-mono text-micro text-el-muted">
+                    A: {selectedRuns[0]!.run_id ?? selectedRuns[0]!.filename}
+                    {" · "}B: {selectedRuns[1]!.run_id ?? selectedRuns[1]!.filename}
+                    {selectionBreakdown ? ` · ${selectionBreakdown}` : ""}
+                  </span>
+                ) : selectionBreakdown ? (
+                  <span className="ml-2 truncate font-mono text-micro text-el-muted">
+                    · {selectionBreakdown}
+                  </span>
+                ) : null}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={compareSelection.length < 2}
+                  disabled={isBulkMutating}
+                  onClick={clearSelection}
+                  className="h-8"
+                >
+                  Clear
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={selectedRuns.length !== 2 || isBulkMutating}
                   onClick={swapCompareSelection}
                   className="h-8"
                 >
@@ -538,28 +712,83 @@ export default function RunsPage() {
                   <span>Swap A/B</span>
                 </Button>
                 <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={clearCompareSelection}
-                  className="h-8"
-                >
-                  Clear
-                </Button>
-                <Button
                   ref={compareButtonRef}
                   type="button"
-                  variant="default"
+                  variant={selectedRuns.length === 2 ? "default" : "outline"}
                   size="sm"
-                  disabled={compareSelection.length < 2}
+                  disabled={selectedRuns.length !== 2 || isBulkMutating}
                   onClick={openCompareSelected}
                   className="h-8"
                 >
                   Compare 2 runs
                 </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    activeSelectedRuns.length === 0 || apiDown || isBulkMutating
+                  }
+                  onClick={() => void handleBulkCancel()}
+                  className="h-8 tabular-nums"
+                >
+                  {bulkCancelMutation.isPending
+                    ? "Cancelling…"
+                    : activeSelectedRuns.length > 0
+                      ? `Cancel selected (${activeSelectedRuns.length})`
+                      : "Cancel selected"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    deletableSelectedRuns.length === 0 || apiDown || isBulkMutating
+                  }
+                  onClick={() => setDeleteDialogOpen(true)}
+                  className="h-8 border-el-danger-control-border bg-el-danger-soft text-el-danger tabular-nums hover:bg-el-danger-soft/80"
+                >
+                  {bulkDeleteMutation.isPending
+                    ? "Deleting…"
+                    : deletableSelectedRuns.length > 0
+                      ? `Delete selected (${deletableSelectedRuns.length})`
+                      : "Delete selected"}
+                </Button>
               </div>
             </div>
           )}
+
+          <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Delete {deletableSelectedRuns.length} run
+                  {deletableSelectedRuns.length === 1 ? "" : "s"}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  Deleted run files cannot be recovered.
+                  {activeSelectedRuns.length > 0
+                    ? ` ${activeSelectedRuns.length} active run${
+                        activeSelectedRuns.length === 1 ? "" : "s"
+                      } will be skipped and must be cancelled before deleting.`
+                    : ""}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={bulkDeleteMutation.isPending}>
+                  Cancel
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  disabled={bulkDeleteMutation.isPending}
+                  onClick={() => void handleConfirmBulkDelete()}
+                >
+                  Delete {deletableSelectedRuns.length} run
+                  {deletableSelectedRuns.length === 1 ? "" : "s"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
 
         {/* Trace diff drawer — wide right-side comparison panel */}
