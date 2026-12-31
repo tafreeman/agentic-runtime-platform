@@ -22,9 +22,7 @@ from tests._server_test_helpers import make_configured_app
 
 
 @pytest.fixture
-def isolated_dataset_roots(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Path:
+def isolated_dataset_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Redirect tenant_dataset_dir and _WORKSPACE_ROOT into tmp_path."""
     datasets_root = tmp_path / "datasets"
     datasets_root.mkdir(parents=True, exist_ok=True)
@@ -106,7 +104,10 @@ def test_create_local_dataset_and_append_sample_updates_catalog_and_audits(
         assert created["sample"]["workflow_name"] == "code_review_pipeline"
 
         target_file = (
-            isolated_dataset_roots / "datasets" / "acme" / "code_review_regressions.json"
+            isolated_dataset_roots
+            / "datasets"
+            / "acme"
+            / "code_review_regressions.json"
         )
         assert target_file.exists()
 
@@ -268,7 +269,9 @@ def test_concurrent_sample_appends_preserve_valid_json_and_all_samples(
     """Concurrent appends under per-file locking never corrupt JSON or drop samples."""
     target = isolated_dataset_roots / "datasets" / "acme" / "concurrent.json"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps({"name": "Concurrent", "samples": []}), encoding="utf-8")
+    target.write_text(
+        json.dumps({"name": "Concurrent", "samples": []}), encoding="utf-8"
+    )
 
     dataset_ref = "datasets/acme/concurrent.json"
     total_writes = 16
@@ -292,3 +295,37 @@ def test_concurrent_sample_appends_preserve_valid_json_and_all_samples(
     assert len(parsed["samples"]) == total_writes
     seen_inputs = {s["inputs"]["index"] for s in parsed["samples"]}
     assert seen_inputs == set(range(total_writes))
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param([{"id": "g1", "workflow": "code_review"}], id="golden-case-list"),
+        pytest.param({"steps": [], "overall_status": "success"}, id="golden-output"),
+    ],
+)
+def test_committed_golden_files_are_not_offered_or_changed(
+    isolated_dataset_roots: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    payload: Any,
+) -> None:
+    """A run can't be added to a file the eval gate reads from the tenant folder."""
+    target = isolated_dataset_roots / "datasets" / "default" / "golden.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    original = json.dumps(payload)
+    target.write_text(original, encoding="utf-8")
+
+    app = _make_tenant_app(monkeypatch)
+    headers = {"X-Tenant-ID": "default"}
+    with TestClient(app) as client:
+        listed = client.get("/api/eval/datasets", headers=headers).json()["local"]
+        response = client.post(
+            "/api/eval/datasets/local/datasets/default/golden.json/samples",
+            headers=headers,
+            json={"inputs": {"task": "x"}},
+        )
+
+    golden = next(i for i in listed if i["id"] == "datasets/default/golden.json")
+    assert golden["writable"] is False
+    assert response.status_code == 403
+    assert target.read_text(encoding="utf-8") == original

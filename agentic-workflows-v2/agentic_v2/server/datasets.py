@@ -85,6 +85,7 @@ class _LocalDatasetCacheEntry:
     first_sample_error: str | None = None
     name: str | None = None
     description: str | None = None
+    accepts_samples: bool = False
 
 
 _LOCAL_METADATA_CACHE: OrderedDict[tuple[str, int, int], _LocalDatasetCacheEntry] = (
@@ -248,6 +249,22 @@ def _sample_count_from_payload(data: Any) -> int | None:
     return None
 
 
+def _accepts_appended_samples(payload: Any) -> bool:
+    """Return whether a sample may be appended to this dataset file.
+
+    Only the shape ``create_local_dataset`` writes qualifies: an object whose
+    samples sit in one ``samples`` list. The tenant folder also holds committed
+    files, such as the golden cases the eval gate reads (a bare list) and golden
+    outputs (plain objects). Appending a run to one of those would change what
+    the gate measures.
+    """
+    return (
+        isinstance(payload, dict)
+        and isinstance(payload.get("samples"), list)
+        and not isinstance(payload.get("tasks"), list)
+    )
+
+
 def _build_local_metadata_entry(payload: Any) -> _LocalDatasetCacheEntry:
     """Build a cache entry (sample count + first sample) from a parsed payload."""
     sample_count = _sample_count_from_payload(payload)
@@ -261,6 +278,10 @@ def _build_local_metadata_entry(payload: Any) -> _LocalDatasetCacheEntry:
         if isinstance(raw_desc, str) and raw_desc.strip():
             dataset_description = raw_desc.strip()
     try:
+        if sample_count == 0:
+            # A dataset created without a first sample would otherwise show its
+            # own name and description as if they were one.
+            raise ValueError("Dataset has no samples")
         first_sample, first_task_id = _extract_sample(payload, 0)
     except ValueError as exc:
         return _LocalDatasetCacheEntry(
@@ -270,6 +291,7 @@ def _build_local_metadata_entry(payload: Any) -> _LocalDatasetCacheEntry:
             first_sample_error=str(exc),
             name=dataset_name,
             description=dataset_description,
+            accepts_samples=_accepts_appended_samples(payload),
         )
     return _LocalDatasetCacheEntry(
         sample_count=sample_count,
@@ -278,6 +300,7 @@ def _build_local_metadata_entry(payload: Any) -> _LocalDatasetCacheEntry:
         first_sample_error=None,
         name=dataset_name,
         description=dataset_description,
+        accepts_samples=_accepts_appended_samples(payload),
     )
 
 
@@ -386,7 +409,11 @@ def list_local_datasets(tenant_id: str | None = None) -> list[dict[str, Any]]:
                         else f"Local JSON dataset ({json_path.parent.name})"
                     ),
                     "sample_count": entry.sample_count if entry else None,
-                    "writable": _is_under_tenant_dataset_root(json_path, tenant_id),
+                    "writable": bool(
+                        entry
+                        and entry.accepts_samples
+                        and _is_under_tenant_dataset_root(json_path, tenant_id)
+                    ),
                 }
             )
     dedup: dict[str, dict[str, Any]] = {}
@@ -718,37 +745,22 @@ def append_local_dataset_sample(
                 f"Existing local dataset is not valid JSON: {dataset_ref}"
             ) from exc
 
-        if isinstance(payload, list):
-            sample_index = len(payload)
-            payload.append(stored_sample)
-            sample_count = len(payload)
-        elif isinstance(payload, dict):
-            raw_name = payload.get("name")
-            if isinstance(raw_name, str) and raw_name.strip():
-                dataset_name = raw_name.strip()
-            raw_desc = payload.get("description")
-            if isinstance(raw_desc, str) and raw_desc.strip():
-                dataset_description = raw_desc.strip()
-
-            list_key: str | None = None
-            for candidate_key in ("samples", "tasks", "items"):
-                if isinstance(payload.get(candidate_key), list):
-                    list_key = candidate_key
-                    break
-
-            if list_key is not None:
-                entries: list[Any] = payload[list_key]
-                sample_index = len(entries)
-                entries.append(stored_sample)
-                sample_count = len(entries)
-            else:
-                payload = {"samples": [payload, stored_sample]}
-                sample_index = 1
-                sample_count = 2
-        else:
-            raise ValueError(
-                "Unsupported dataset format; expected JSON object or array"
+        if not _accepts_appended_samples(payload):
+            raise DatasetWriteForbiddenError(
+                "Samples can only be added to a dataset that keeps them in a "
+                "'samples' list; create a new dataset instead"
             )
+        raw_name = payload.get("name")
+        if isinstance(raw_name, str) and raw_name.strip():
+            dataset_name = raw_name.strip()
+        raw_desc = payload.get("description")
+        if isinstance(raw_desc, str) and raw_desc.strip():
+            dataset_description = raw_desc.strip()
+
+        entries: list[Any] = payload["samples"]
+        sample_index = len(entries)
+        entries.append(stored_sample)
+        sample_count = len(entries)
 
         _atomic_write_json(target_path, payload)
 

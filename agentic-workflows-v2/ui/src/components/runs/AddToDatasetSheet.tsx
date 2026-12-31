@@ -33,12 +33,14 @@ export interface AddToDatasetSheetProps {
 type DatasetTargetMode = "existing" | "create";
 
 /**
- * Extract the default expected output text from a run's final step output.
- * Prefers the last step with a non-empty output object; returns a pretty-printed
- * JSON string for structured outputs, or the plain string if a single string
- * value is present.
+ * Pick the default expected output from a run's final step output: the last
+ * step with a non-empty output object. A single string value stands on its own,
+ * and anything else keeps its structure and shows as formatted JSON.
  */
-export function extractDefaultExpectedOutput(run: RunDetail): string {
+export function extractDefaultExpectedOutput(run: RunDetail): {
+  text: string;
+  value: unknown;
+} {
   for (let i = run.steps.length - 1; i >= 0; i -= 1) {
     const output = run.steps[i]?.output;
     if (!output || typeof output !== "object") continue;
@@ -48,12 +50,12 @@ export function extractDefaultExpectedOutput(run: RunDetail): string {
       const [onlyKey] = keys;
       const onlyValue = onlyKey !== undefined ? output[onlyKey] : undefined;
       if (typeof onlyValue === "string" && onlyValue.trim().length > 0) {
-        return onlyValue;
+        return { text: onlyValue, value: onlyValue };
       }
     }
-    return JSON.stringify(output, null, 2);
+    return { text: JSON.stringify(output, null, 2), value: output };
   }
-  return "";
+  return { text: "", value: null };
 }
 
 function parseInputsJson(raw: string): {
@@ -124,19 +126,10 @@ export default function AddToDatasetSheet({
   const createDataset = useCreateLocalDataset();
   const appendSample = useAppendLocalDatasetSample();
 
-  const writableDatasets = useMemo(() => {
-    const local = datasetsQuery.data?.local ?? [];
-    const flagged = local.filter((d) => d.writable === true);
-    if (flagged.length > 0) return flagged;
-    // Fallback when a mock/older server omits the writable flag: allow local
-    // datasets that are not clearly under read-only fixture/benchmark paths.
-    return local.filter(
-      (d) =>
-        d.writable !== false &&
-        !d.id.includes("tests/fixtures/") &&
-        !d.id.includes("gold_standards/")
-    );
-  }, [datasetsQuery.data]);
+  const writableDatasets = useMemo(
+    () => (datasetsQuery.data?.local ?? []).filter((d) => d.writable === true),
+    [datasetsQuery.data]
+  );
 
   const [modeOverride, setModeOverride] = useState<DatasetTargetMode | null>(
     null
@@ -159,8 +152,9 @@ export default function AddToDatasetSheet({
   const [inputsText, setInputsText] = useState(() =>
     JSON.stringify(run.inputs ?? {}, null, 2)
   );
-  const [expectedOutputText, setExpectedOutputText] = useState(() =>
-    extractDefaultExpectedOutput(run)
+  const [defaultOutput] = useState(() => extractDefaultExpectedOutput(run));
+  const [expectedOutputText, setExpectedOutputText] = useState(
+    defaultOutput.text
   );
   const [submittedOnce, setSubmittedOnce] = useState(false);
 
@@ -172,8 +166,13 @@ export default function AddToDatasetSheet({
 
   const parsedInputs = useMemo(() => parseInputsJson(inputsText), [inputsText]);
   const parsedOutput = useMemo(
-    () => parseExpectedOutput(expectedOutputText),
-    [expectedOutputText]
+    () =>
+      // Text output that starts with "[" or "{" is not always JSON, so save what
+      // the run recorded as it was unless someone edits it.
+      expectedOutputText === defaultOutput.text
+        ? { value: defaultOutput.value, error: null }
+        : parseExpectedOutput(expectedOutputText),
+    [expectedOutputText, defaultOutput]
   );
 
   const targetError =
@@ -392,6 +391,7 @@ export default function AddToDatasetSheet({
                   <input
                     id={nameInputId}
                     type="text"
+                    maxLength={120}
                     value={newDatasetName}
                     onChange={(e) => setNewDatasetName(e.target.value)}
                     placeholder="code_review_regressions"
@@ -414,6 +414,7 @@ export default function AddToDatasetSheet({
                   <input
                     id={descriptionInputId}
                     type="text"
+                    maxLength={500}
                     value={newDatasetDescription}
                     onChange={(e) => setNewDatasetDescription(e.target.value)}
                     placeholder="Short description of this regression set"

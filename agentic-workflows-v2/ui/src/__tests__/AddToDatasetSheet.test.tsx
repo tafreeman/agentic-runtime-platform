@@ -139,7 +139,7 @@ describe("AddToDatasetSheet", () => {
   });
 
   it("extracts default expected output from the final non-empty step", () => {
-    expect(extractDefaultExpectedOutput(SAMPLE_RUN)).toBe(
+    expect(extractDefaultExpectedOutput(SAMPLE_RUN).value).toBe(
       "Flag missing JWT exp claim validation in verifyToken() before calling next()."
     );
   });
@@ -294,5 +294,28 @@ describe("AddToDatasetSheet", () => {
     fireEvent.submit(saveButton.closest("form")!);
 
     expect(mockAppendLocalDatasetSample).not.toHaveBeenCalled();
+  });
+
+  it("saves text output that only looks like JSON exactly as the run recorded it", async () => {
+    mockAppendLocalDatasetSample.mockResolvedValue({
+      dataset: SAMPLE_DATASETS.local[0],
+      sample_index: 0,
+      sample: null,
+    });
+    const review = "[high] verifyToken() skips the exp claim";
+    renderSheet({
+      ...SAMPLE_RUN,
+      steps: [{ ...SAMPLE_RUN.steps[1]!, output: { review } }],
+    });
+    await screen.findByLabelText(/Target dataset/i);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save example" }));
+
+    await waitFor(() => {
+      expect(mockAppendLocalDatasetSample).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ expected_output: review })
+      );
+    });
   });
 });
