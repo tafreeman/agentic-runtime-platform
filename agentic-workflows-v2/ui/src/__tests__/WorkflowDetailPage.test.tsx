@@ -747,4 +747,251 @@ describe("WorkflowDetailPage", () => {
       });
     });
   });
+
+  describe("partial batch failure and remaining-jobs retry", () => {
+    function evalBatchFormValues() {
+      return {
+        ...defaultFormValues(),
+        evaluation: {
+          enabled: true,
+          datasetSource: "repository",
+          datasetId: "swe/bench_lite",
+          evalSetId: "",
+          selectedSamples: [0, 1],
+          runsPerRecord: 2,
+        },
+      };
+    }
+
+    it("refreshes run history and renders the partial-batch recovery banner on mid-batch failure", async () => {
+      const refetchRuns = vi.fn();
+      mockUseRuns.mockReturnValue({
+        data: [{ filename: "run.json" }],
+        isLoading: false,
+        refetch: refetchRuns,
+      });
+      mockRunWorkflow
+        .mockResolvedValueOnce({ run_id: "code_review-a1b2c3d4", status: "pending" })
+        .mockResolvedValueOnce({ run_id: "code_review-e5f6a7b8", status: "pending" })
+        .mockRejectedValueOnce(
+          new Error('API 503: {"detail": "Upstream queue saturated"}'),
+        );
+      formSpy.values = evalBatchFormValues();
+
+      renderPage();
+      fireEvent.click(screen.getByTestId("run-button"));
+
+      const banner = await screen.findByTestId("partial-batch-banner");
+      expect(banner).toHaveAttribute("role", "alert");
+      expect(banner).toHaveTextContent(/2 of 4 evaluation runs started/i);
+      expect(banner).toHaveTextContent(/sample 1 \(run 1\)/i);
+      expect(banner).toHaveTextContent(/The API failed \(HTTP 503\): Upstream queue saturated/);
+
+      const link1 = screen.getByRole("link", { name: /code_review-a1b2c3d4/i });
+      const link2 = screen.getByRole("link", { name: /code_review-e5f6a7b8/i });
+      expect(link1).toHaveAttribute("href", "/live/code_review-a1b2c3d4");
+      expect(link2).toHaveAttribute("href", "/live/code_review-e5f6a7b8");
+
+      expect(
+        screen.getByRole("button", { name: /Retry remaining 2 jobs/i }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Dismiss/i })).toBeInTheDocument();
+
+      await waitFor(() => {
+        expect(refetchRuns).toHaveBeenCalledTimes(1);
+      });
+      expect(mockRunWorkflow).toHaveBeenCalledTimes(3);
+    });
+
+    it("retries only the remaining unstarted jobs, disables top-bar Run during retry, and completes cleanly", async () => {
+      const refetchRuns = vi.fn();
+      mockUseRuns.mockReturnValue({
+        data: [{ filename: "run.json" }],
+        isLoading: false,
+        refetch: refetchRuns,
+      });
+
+      let resolveRetryFirst!: (val: { run_id: string; status: string }) => void;
+      const retryFirstPromise = new Promise<{ run_id: string; status: string }>(
+        (resolve) => {
+          resolveRetryFirst = resolve;
+        },
+      );
+
+      mockRunWorkflow
+        .mockResolvedValueOnce({ run_id: "run-1", status: "pending" })
+        .mockResolvedValueOnce({ run_id: "run-2", status: "pending" })
+        .mockRejectedValueOnce(new Error("API 503: "))
+        .mockReturnValueOnce(retryFirstPromise)
+        .mockResolvedValueOnce({ run_id: "run-4", status: "pending" });
+      formSpy.values = evalBatchFormValues();
+
+      renderPage();
+      fireEvent.click(screen.getByTestId("run-button"));
+
+      await screen.findByTestId("partial-batch-banner");
+      expect(mockRunWorkflow).toHaveBeenCalledTimes(3);
+      expect(refetchRuns).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /Retry remaining 2 jobs/i }),
+      );
+
+      // Top-bar Run button is disabled while the remaining-jobs retry is active.
+      await waitFor(() => {
+        expect(screen.getByTestId("run-button")).toBeDisabled();
+      });
+
+      await act(async () => {
+        resolveRetryFirst({ run_id: "run-3", status: "pending" });
+      });
+
+      await waitFor(() => {
+        expect(mockRunWorkflow).toHaveBeenCalledTimes(5);
+      });
+      // Calls 4 and 5 must both be for sample_index 1 (never re-submitting sample 0).
+      const retryCall1 = mockRunWorkflow.mock.calls[3]?.[0] as {
+        evaluation?: { sample_index?: number };
+      };
+      const retryCall2 = mockRunWorkflow.mock.calls[4]?.[0] as {
+        evaluation?: { sample_index?: number };
+      };
+      expect(retryCall1.evaluation?.sample_index).toBe(1);
+      expect(retryCall2.evaluation?.sample_index).toBe(1);
+
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("partial-batch-banner"),
+        ).not.toBeInTheDocument();
+      });
+      expect(refetchRuns).toHaveBeenCalledTimes(2);
+      expect(toastSpy.success).toHaveBeenCalledWith(
+        "Started 4 evaluation runs",
+        expect.objectContaining({
+          action: expect.objectContaining({ label: "View latest" }),
+        }),
+      );
+    });
+
+    it("merges newly started runs and updates remaining count when a retry also fails partway through", async () => {
+      const refetchRuns = vi.fn();
+      mockUseRuns.mockReturnValue({
+        data: [{ filename: "run.json" }],
+        isLoading: false,
+        refetch: refetchRuns,
+      });
+      mockRunWorkflow
+        .mockResolvedValueOnce({ run_id: "run-1", status: "pending" })
+        .mockResolvedValueOnce({ run_id: "run-2", status: "pending" })
+        .mockRejectedValueOnce(new Error("API 503: "))
+        .mockResolvedValueOnce({ run_id: "run-3", status: "pending" })
+        .mockRejectedValueOnce(new Error('API 502: {"detail": "gateway timeout"}'));
+      formSpy.values = evalBatchFormValues();
+
+      renderPage();
+      fireEvent.click(screen.getByTestId("run-button"));
+
+      await screen.findByTestId("partial-batch-banner");
+      fireEvent.click(
+        screen.getByRole("button", { name: /Retry remaining 2 jobs/i }),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("partial-batch-banner")).toHaveTextContent(
+          /3 of 4 evaluation runs started/i,
+        );
+      });
+      const banner = screen.getByTestId("partial-batch-banner");
+      expect(banner).toHaveTextContent(/sample 1 \(run 2\)/i);
+      expect(banner).toHaveTextContent(
+        /The API server isn't responding \(HTTP 502\)/i,
+      );
+      expect(screen.getByRole("link", { name: /run-1/i })).toHaveAttribute(
+        "href",
+        "/live/run-1",
+      );
+      expect(screen.getByRole("link", { name: /run-2/i })).toHaveAttribute(
+        "href",
+        "/live/run-2",
+      );
+      expect(screen.getByRole("link", { name: /run-3/i })).toHaveAttribute(
+        "href",
+        "/live/run-3",
+      );
+      expect(
+        screen.getByRole("button", { name: /Retry remaining 1 job$/i }),
+      ).toBeInTheDocument();
+      expect(refetchRuns).toHaveBeenCalledTimes(2);
+    });
+
+    it("clears the partial-batch banner when Dismiss is clicked", async () => {
+      mockRunWorkflow
+        .mockResolvedValueOnce({ run_id: "run-1", status: "pending" })
+        .mockRejectedValueOnce(new Error("API 503: "));
+      formSpy.values = evalBatchFormValues();
+
+      renderPage();
+      fireEvent.click(screen.getByTestId("run-button"));
+
+      await screen.findByTestId("partial-batch-banner");
+      fireEvent.click(screen.getByRole("button", { name: /Dismiss/i }));
+
+      expect(
+        screen.queryByTestId("partial-batch-banner"),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("clears the stale partial-batch banner when the user edits run configuration", async () => {
+      mockRunWorkflow
+        .mockResolvedValueOnce({ run_id: "run-1", status: "pending" })
+        .mockRejectedValueOnce(new Error("API 503: "));
+      formSpy.values = evalBatchFormValues();
+
+      renderPage();
+      fireEvent.click(screen.getByTestId("run-button"));
+
+      await screen.findByTestId("partial-batch-banner");
+
+      const onChange = formSpy.lastProps?.onChange as (values: unknown) => void;
+      act(() => {
+        formSpy.values = {
+          ...evalBatchFormValues(),
+          evaluation: {
+            ...evalBatchFormValues().evaluation,
+            selectedSamples: [2, 3],
+          },
+        };
+        onChange(formSpy.values);
+      });
+
+      expect(
+        screen.queryByTestId("partial-batch-banner"),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("falls back to the standard alert without refreshing runs when the very first batch job fails", async () => {
+      const refetchRuns = vi.fn();
+      mockUseRuns.mockReturnValue({
+        data: [{ filename: "run.json" }],
+        isLoading: false,
+        refetch: refetchRuns,
+      });
+      mockRunWorkflow.mockRejectedValueOnce(
+        new Error('API 503: {"detail": "server busy"}'),
+      );
+      formSpy.values = evalBatchFormValues();
+
+      renderPage();
+      fireEvent.click(screen.getByTestId("run-button"));
+
+      const alert = await screen.findByRole("alert");
+      expect(
+        screen.queryByTestId("partial-batch-banner"),
+      ).not.toBeInTheDocument();
+      expect(alert).toHaveTextContent(/server busy/i);
+      expect(refetchRuns).not.toHaveBeenCalled();
+    });
+  });
 });

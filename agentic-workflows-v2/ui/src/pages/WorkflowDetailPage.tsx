@@ -1,6 +1,14 @@
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
-import { Play, ArrowLeft, Loader2, Pencil, CircleAlert } from "lucide-react";
+import {
+  Play,
+  ArrowLeft,
+  Loader2,
+  Pencil,
+  CircleAlert,
+  AlertTriangle,
+  ArrowUpRight,
+} from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useWorkflowDAG } from "../hooks/useWorkflows";
@@ -165,20 +173,106 @@ function parseEvalDeepLink(
   };
 }
 
+/** A single scheduled job in a batch run (1-based repeat index). */
+interface BatchJob {
+  sampleIndex: number;
+  repeatIndex: number;
+}
+
+/** A batch job that was accepted by POST /api/run. */
+interface StartedBatchRun {
+  sampleIndex: number;
+  repeatIndex: number;
+  runId: string;
+}
+
+/** Immutable request configuration captured when a batch starts. */
+interface BatchConfigSnapshot {
+  workflow: string;
+  inputData: Record<string, unknown>;
+  executionProfile: RunConfigValues["executionProfile"];
+  rubricId: string;
+  modelOverride: string;
+  modelPack?: RunConfigValues["modelPack"];
+  evaluation: RunConfigValues["evaluation"];
+}
+
+/** Recovery state retained when a batch fails after starting >= 1 run. */
+interface PartialBatchFailure {
+  totalJobs: number;
+  evaluationEnabled: boolean;
+  startedRuns: StartedBatchRun[];
+  failedJob: BatchJob;
+  error: { summary: string; remedy: string };
+  remainingJobs: BatchJob[];
+  configSnapshot: BatchConfigSnapshot;
+}
+
+/** Thrown when a batch fails after at least one run has already started. */
+class PartialBatchError extends Error {
+  readonly partial: PartialBatchFailure;
+  readonly startedInAttempt: number;
+
+  constructor(partial: PartialBatchFailure, startedInAttempt: number) {
+    super(partial.error.summary);
+    this.partial = partial;
+    this.startedInAttempt = startedInAttempt;
+  }
+}
+
+/** Value-equality check for RunConfigValues so harmless re-renders keep state. */
+function areRunConfigsEqual(a: RunConfigValues, b: RunConfigValues): boolean {
+  if (
+    a.rubricId !== b.rubricId ||
+    a.modelOverride !== b.modelOverride ||
+    a.executionProfile.runtime !== b.executionProfile.runtime
+  ) {
+    return false;
+  }
+  const packA = a.modelPack ?? null;
+  const packB = b.modelPack ?? null;
+  if (
+    (packA === null) !== (packB === null) ||
+    (packA && packB && (packA.id !== packB.id || packA.version !== packB.version))
+  ) {
+    return false;
+  }
+  const evalA = a.evaluation;
+  const evalB = b.evaluation;
+  if (
+    evalA.enabled !== evalB.enabled ||
+    evalA.datasetSource !== evalB.datasetSource ||
+    evalA.datasetId !== evalB.datasetId ||
+    evalA.evalSetId !== evalB.evalSetId ||
+    evalA.runsPerRecord !== evalB.runsPerRecord ||
+    evalA.selectedSamples.length !== evalB.selectedSamples.length ||
+    evalA.selectedSamples.some((s, idx) => s !== evalB.selectedSamples[idx])
+  ) {
+    return false;
+  }
+  const keysA = Object.keys(a.inputValues);
+  const keysB = Object.keys(b.inputValues);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (a.inputValues[key] !== b.inputValues[key]) return false;
+  }
+  return true;
+}
+
 /** Expand selected samples × runs-per-record into a flat job list. */
 function buildJobList(
   evaluation: RunConfigValues["evaluation"],
-): Array<{ sampleIndex: number }> {
+): BatchJob[] {
   const samples =
     evaluation.enabled && evaluation.selectedSamples.length > 0
       ? evaluation.selectedSamples
       : [0];
   const runsPerRecord = evaluation.enabled ? (evaluation.runsPerRecord ?? 1) : 1;
 
-  const jobs: Array<{ sampleIndex: number }> = [];
+  const jobs: BatchJob[] = [];
   for (const s of samples) {
     for (let r = 0; r < runsPerRecord; r++) {
-      jobs.push({ sampleIndex: s });
+      jobs.push({ sampleIndex: s, repeatIndex: r + 1 });
     }
   }
   return jobs;
@@ -242,9 +336,17 @@ export default function WorkflowDetailPage() {
     },
   });
 
+  const [partialBatchFailure, setPartialBatchFailure] =
+    useState<PartialBatchFailure | null>(null);
+
   const handleConfigChange = useCallback((values: RunConfigValues) => {
-    const prevInputs = configRef.current.inputValues;
+    const prevConfig = configRef.current;
+    const prevInputs = prevConfig.inputValues;
+    const configChanged = !areRunConfigsEqual(prevConfig, values);
     configRef.current = values;
+    if (configChanged) {
+      setPartialBatchFailure((prev) => (prev ? null : prev));
+    }
     setEvaluationEnabled((prev) =>
       prev === values.evaluation.enabled ? prev : values.evaluation.enabled,
     );
@@ -312,7 +414,72 @@ export default function WorkflowDetailPage() {
   const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
 
   const runMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (retryState?: PartialBatchFailure) => {
+      if (retryState) {
+        const snapshot = retryState.configSnapshot;
+        const overrideField = snapshot.modelOverride
+          ? { model_override: snapshot.modelOverride }
+          : {};
+        const packField = snapshot.modelPack
+          ? { model_pack: snapshot.modelPack }
+          : {};
+        const startedRuns: StartedBatchRun[] = [...retryState.startedRuns];
+        let startedInAttempt = 0;
+
+        setBatchProgress({
+          done: startedRuns.length,
+          total: retryState.totalJobs,
+        });
+
+        for (let i = 0; i < retryState.remainingJobs.length; i++) {
+          const job = retryState.remainingJobs[i]!;
+          try {
+            const started = await runWorkflow({
+              workflow: snapshot.workflow,
+              input_data: snapshot.inputData,
+              evaluation: buildEvalRequest(
+                snapshot.evaluation,
+                snapshot.rubricId,
+                job.sampleIndex,
+              ),
+              execution_profile: snapshot.executionProfile,
+              ...packField,
+              ...overrideField,
+            });
+            startedRuns.push({
+              sampleIndex: job.sampleIndex,
+              repeatIndex: job.repeatIndex,
+              runId: started.run_id,
+            });
+            startedInAttempt += 1;
+            setBatchProgress({
+              done: startedRuns.length,
+              total: retryState.totalJobs,
+            });
+          } catch (err) {
+            throw new PartialBatchError(
+              {
+                totalJobs: retryState.totalJobs,
+                evaluationEnabled: retryState.evaluationEnabled,
+                startedRuns,
+                failedJob: job,
+                error: describeRunError(err),
+                remainingJobs: retryState.remainingJobs.slice(i),
+                configSnapshot: snapshot,
+              },
+              startedInAttempt,
+            );
+          }
+        }
+
+        return {
+          kind: "batch" as const,
+          count: retryState.totalJobs,
+          evaluationEnabled: retryState.evaluationEnabled,
+          lastRunId: startedRuns.at(-1)?.runId,
+        };
+      }
+
       const { executionProfile, rubricId, evaluation, modelOverride, modelPack } =
         configRef.current;
       // Dataset-backed evaluation fills inputs from the dataset sample
@@ -346,11 +513,12 @@ export default function WorkflowDetailPage() {
 
       const jobs = buildJobList(evaluation);
       const isBatch = jobs.length > 1;
+      const inputData = buildInputData();
 
       if (!isBatch) {
         const run = await runWorkflow({
           workflow: name!,
-          input_data: buildInputData(),
+          input_data: inputData,
           evaluation: buildEvalRequest(
             evaluation,
             rubricId,
@@ -363,37 +531,73 @@ export default function WorkflowDetailPage() {
         return { kind: "single" as const, run };
       }
 
+      const configSnapshot: BatchConfigSnapshot = {
+        workflow: name!,
+        inputData,
+        executionProfile: { ...executionProfile },
+        rubricId,
+        modelOverride,
+        modelPack: modelPack ? { ...modelPack } : null,
+        evaluation: {
+          ...evaluation,
+          selectedSamples: [...evaluation.selectedSamples],
+        },
+      };
+
       setBatchProgress({ done: 0, total: jobs.length });
-      let lastRunId: string | undefined;
+      const startedRuns: StartedBatchRun[] = [];
       for (let i = 0; i < jobs.length; i++) {
-        const started = await runWorkflow({
-          workflow: name!,
-          input_data: buildInputData(),
-          evaluation: buildEvalRequest(
-            evaluation,
-            rubricId,
-            jobs[i]?.sampleIndex ?? 0,
-          ),
-          execution_profile: executionProfile,
-          ...packField,
-          ...overrideField,
-        });
-        lastRunId = started?.run_id;
-        setBatchProgress({ done: i + 1, total: jobs.length });
+        const job = jobs[i]!;
+        try {
+          const started = await runWorkflow({
+            workflow: configSnapshot.workflow,
+            input_data: configSnapshot.inputData,
+            evaluation: buildEvalRequest(
+              configSnapshot.evaluation,
+              configSnapshot.rubricId,
+              job.sampleIndex,
+            ),
+            execution_profile: configSnapshot.executionProfile,
+            ...packField,
+            ...overrideField,
+          });
+          startedRuns.push({
+            sampleIndex: job.sampleIndex,
+            repeatIndex: job.repeatIndex,
+            runId: started.run_id,
+          });
+          setBatchProgress({ done: startedRuns.length, total: jobs.length });
+        } catch (err) {
+          if (startedRuns.length > 0) {
+            throw new PartialBatchError(
+              {
+                totalJobs: jobs.length,
+                evaluationEnabled: evaluation.enabled,
+                startedRuns,
+                failedJob: job,
+                error: describeRunError(err),
+                remainingJobs: jobs.slice(i),
+                configSnapshot,
+              },
+              startedRuns.length,
+            );
+          }
+          throw err;
+        }
       }
       return {
         kind: "batch" as const,
         count: jobs.length,
         evaluationEnabled: evaluation.enabled,
-        lastRunId,
+        lastRunId: startedRuns.at(-1)?.runId,
       };
     },
     onSuccess: (result) => {
       setBatchProgress(null);
+      setPartialBatchFailure(null);
       if (result.kind === "single") {
         navigate(`/live/${result.run.run_id}`);
       } else {
-        void refetchRuns?.();
         const label = result.evaluationEnabled
           ? `Started ${result.count} evaluation runs`
           : `Started ${result.count} runs`;
@@ -410,8 +614,21 @@ export default function WorkflowDetailPage() {
         );
       }
     },
-    onError: () => {
+    onError: (error) => {
       setBatchProgress(null);
+      if (error instanceof PartialBatchError) {
+        setPartialBatchFailure(error.partial);
+      }
+    },
+    // Settled, not success: a batch that fails partway through still started
+    // earlier runs on the server, so refresh Run history whenever >= 1 started.
+    onSettled: (data, error) => {
+      const startedAnyBatchRun =
+        data?.kind === "batch" ||
+        (error instanceof PartialBatchError && error.startedInAttempt > 0);
+      if (startedAnyBatchRun) {
+        void refetchRuns?.();
+      }
     },
   });
 
@@ -433,9 +650,14 @@ export default function WorkflowDetailPage() {
     runMutation.isPending,
     evaluationEnabled,
   );
-  const runFailure =
-    runMutation.isError || demoMutation.isError
-      ? describeRunError(demoMutation.error ?? runMutation.error)
+  const activePartialFailure =
+    partialBatchFailure && partialBatchFailure.configSnapshot.workflow === name
+      ? partialBatchFailure
+      : null;
+  const runFailure = demoMutation.isError
+    ? describeRunError(demoMutation.error)
+    : runMutation.isError && !(runMutation.error instanceof PartialBatchError)
+      ? describeRunError(runMutation.error)
       : null;
 
   let runDisabledReason: string | null = null;
@@ -493,6 +715,7 @@ export default function WorkflowDetailPage() {
               // cannot outlive the attempt that replaced it. Only an error is
               // cleared; a pending run keeps its state.
               if (runMutation.isError) runMutation.reset();
+              setPartialBatchFailure(null);
               demoMutation.mutate();
             }}
             disabled={demoMutation.isPending || runUnavailable}
@@ -516,7 +739,8 @@ export default function WorkflowDetailPage() {
                 : `agentic run ${name}${hasInputs ? " --input <inputs.json>" : ""}`,
             );
             if (demoMutation.isError) demoMutation.reset();
-            runMutation.mutate();
+            setPartialBatchFailure(null);
+            runMutation.mutate(undefined);
           }}
           disabled={runMutation.isPending || runUnavailable}
           aria-describedby={runDisabledReason ? runDisabledReasonId : undefined}
@@ -673,17 +897,100 @@ export default function WorkflowDetailPage() {
         </div>
       </div>
 
-      {runFailure && (
+      {activePartialFailure ? (
         <div
           role="alert"
-          className="border-t border-el-danger bg-el-danger-soft px-4 py-2 text-xs text-el-danger"
+          data-testid="partial-batch-banner"
+          className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-el-danger bg-el-danger-soft px-4 py-2.5 text-xs text-el-danger"
         >
-          <span className="flex items-start gap-1.5">
-            <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 flex-none" />
-            <span>{runFailure.summary}</span>
-          </span>
-          <span className="block pl-5 text-el-ink">{runFailure.remedy}</span>
+          <div className="flex min-w-0 items-start gap-2.5">
+            <AlertTriangle
+              aria-hidden="true"
+              className="mt-0.5 size-4 flex-none text-el-danger"
+            />
+            <div className="min-w-0 space-y-1.5">
+              <p className="m-0 font-semibold text-el-danger">
+                {activePartialFailure.startedRuns.length} of{" "}
+                {activePartialFailure.totalJobs}{" "}
+                {activePartialFailure.evaluationEnabled
+                  ? "evaluation runs"
+                  : "runs"}{" "}
+                started. Stopped at sample{" "}
+                {activePartialFailure.failedJob.sampleIndex} (run{" "}
+                {activePartialFailure.failedJob.repeatIndex}):{" "}
+                {activePartialFailure.error.summary}
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-medium text-el-danger">
+                  Started runs:
+                </span>
+                {activePartialFailure.startedRuns.map((started) => (
+                  <Link
+                    key={`${started.runId}-${started.sampleIndex}-${started.repeatIndex}`}
+                    to={`/live/${started.runId}`}
+                    className="focus-ring inline-flex items-center gap-1 rounded border border-el-control-border bg-el-surface px-2 py-0.5 font-mono text-micro text-el-ink transition-colors hover:bg-el-hover"
+                  >
+                    <span>{started.runId}</span>
+                    <ArrowUpRight
+                      aria-hidden="true"
+                      className="size-3 flex-none"
+                    />
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-none items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (runMutation.isPending) return;
+                if (demoMutation.isError) demoMutation.reset();
+                runMutation.mutate(activePartialFailure);
+              }}
+              disabled={runMutation.isPending || runUnavailable}
+              className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-md bg-el-action px-3 text-xs font-medium text-el-action-ink transition-colors hover:bg-el-action/90 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {runMutation.isPending ? (
+                <>
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-3 animate-spin motion-reduce:animate-none"
+                  />
+                  <span>Retrying…</span>
+                </>
+              ) : (
+                <span>
+                  Retry remaining {activePartialFailure.remainingJobs.length}{" "}
+                  {activePartialFailure.remainingJobs.length === 1
+                    ? "job"
+                    : "jobs"}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPartialBatchFailure(null)}
+              disabled={runMutation.isPending}
+              className="focus-ring inline-flex h-8 items-center rounded-md border border-el-danger-control-border bg-el-surface px-3 text-xs font-medium text-el-ink transition-colors hover:bg-el-hover disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
+      ) : (
+        runFailure && (
+          <div
+            role="alert"
+            className="border-t border-el-danger bg-el-danger-soft px-4 py-2 text-xs text-el-danger"
+          >
+            <span className="flex items-start gap-1.5">
+              <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 flex-none" />
+              <span>{runFailure.summary}</span>
+            </span>
+            <span className="block pl-5 text-el-ink">{runFailure.remedy}</span>
+          </div>
+        )
       )}
     </div>
   );
