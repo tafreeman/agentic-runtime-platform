@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   VERIFICATION_STORAGE_KEY,
-  clearVerifications,
-  getVerification,
   loadVerifications,
   recordVerification,
 } from "../lib/modelVerification";
@@ -16,15 +14,14 @@ describe("modelVerification", () => {
     vi.restoreAllMocks();
   });
 
-  it("starts empty and returns null for unknown models", () => {
+  it("starts empty", () => {
     expect(loadVerifications()).toEqual({});
-    expect(getVerification("ollama:qwen3:8b")).toBeNull();
   });
 
   it("records an ok outcome with an ISO timestamp", () => {
     recordVerification("ollama:qwen3:8b", "ok");
 
-    const entry = getVerification("ollama:qwen3:8b");
+    const entry = loadVerifications()["ollama:qwen3:8b"];
     expect(entry?.status).toBe("ok");
     expect(entry?.message).toBeUndefined();
     expect(entry?.at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
@@ -33,7 +30,7 @@ describe("modelVerification", () => {
   it("records an error outcome with the failure message", () => {
     recordVerification("openai:gpt-4o", "error", "no API key configured");
 
-    expect(getVerification("openai:gpt-4o")).toMatchObject({
+    expect(loadVerifications()["openai:gpt-4o"]).toMatchObject({
       status: "error",
       message: "no API key configured",
     });
@@ -51,17 +48,9 @@ describe("modelVerification", () => {
     recordVerification("a:model-1", "error", "was down");
     recordVerification("a:model-1", "ok");
 
-    const entry = getVerification("a:model-1");
+    const entry = loadVerifications()["a:model-1"];
     expect(entry?.status).toBe("ok");
     expect(entry?.message).toBeUndefined();
-  });
-
-  it("clearVerifications drops the whole registry", () => {
-    recordVerification("a:model-1", "ok");
-
-    clearVerifications();
-
-    expect(loadVerifications()).toEqual({});
   });
 
   it("treats malformed JSON as an empty registry", () => {
@@ -98,19 +87,14 @@ describe("modelVerification", () => {
       });
 
     expect(loadVerifications()).toEqual({});
-    expect(getVerification("a:model-1")).toBeNull();
     expect(throwingGet).toHaveBeenCalled();
   });
 
-  it("survives a throwing localStorage.setItem and removeItem", () => {
+  it("survives a throwing localStorage.setItem", () => {
     vi.spyOn(localStorage, "setItem").mockImplementation(() => {
       throw new Error("quota exceeded");
     });
-    vi.spyOn(localStorage, "removeItem").mockImplementation(() => {
-      throw new Error("storage disabled");
-    });
 
     expect(() => recordVerification("a:model-1", "ok")).not.toThrow();
-    expect(() => clearVerifications()).not.toThrow();
   });
 });

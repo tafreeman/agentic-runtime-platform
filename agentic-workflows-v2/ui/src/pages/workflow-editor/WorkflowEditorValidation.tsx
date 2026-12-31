@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import type { WorkflowEditorValidationIssue } from "../../api/types";
 import { LiveStatus } from "../../components/el/LiveStatus";
 import { formatApiError } from "../../lib/apiErrors";
@@ -9,6 +10,7 @@ export interface WorkflowEditorValidationProps {
   isValidating: boolean;
   validateError: unknown;
   saveError: unknown;
+  containerRef?: RefObject<HTMLDivElement | null>;
 }
 
 export default function WorkflowEditorValidation({
@@ -17,9 +19,15 @@ export default function WorkflowEditorValidation({
   isValidating,
   validateError,
   saveError,
+  containerRef,
 }: Readonly<WorkflowEditorValidationProps>) {
   return (
-    <div className={`p-[18px] xl:col-span-2 ${PANEL_CLASS}`}>
+    <div
+      ref={containerRef}
+      id="workflow-editor-validation"
+      tabIndex={-1}
+      className={`p-[18px] outline-hidden focus-ring xl:col-span-2 ${PANEL_CLASS}`}
+    >
       <div className="mb-3.5 flex items-center gap-3">
         <span className={OVERLINE_CLASS}>Validation</span>
         <LiveStatus

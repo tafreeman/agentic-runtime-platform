@@ -57,11 +57,6 @@ export function loadVerifications(): Record<string, ModelVerification> {
   }
 }
 
-/** Look up one model's latest verification, or null when never probed. */
-export function getVerification(modelId: string): ModelVerification | null {
-  return loadVerifications()[modelId] ?? null;
-}
-
 /**
  * Record a verification outcome for a model. Read-modify-writes a fresh copy
  * of the registry (never mutates a loaded object) and swallows storage errors.
@@ -83,14 +78,5 @@ export function recordVerification(
     localStorage.setItem(VERIFICATION_STORAGE_KEY, JSON.stringify(next));
   } catch {
     /* best-effort persistence — quota/private mode failures are ignored */
-  }
-}
-
-/** Drop every recorded verification. */
-export function clearVerifications(): void {
-  try {
-    localStorage.removeItem(VERIFICATION_STORAGE_KEY);
-  } catch {
-    /* ignore — nothing to clear if storage is unavailable */
   }
 }

@@ -146,6 +146,7 @@ function ModelFinderContent() {
   const [category, setCategory] = useState<ModelTaskCategory | "all">("all");
   const [sortBy, setSortBy] = useState<ModelSortField>("downloads");
   const [packsDirty, setPacksDirty] = useState(false);
+  const [tiersDirty, setTiersDirty] = useState(false);
   const [pendingTab, setPendingTab] = useState<ModelRouterTab | null>(null);
   const allowTabLeaveRef = useRef(false);
 
@@ -167,7 +168,7 @@ function ModelFinderContent() {
 
   const openTab = (next: ModelRouterTab) => {
     if (next === tab) return;
-    if (tab === "packs" && packsDirty) {
+    if ((tab === "packs" && packsDirty) || (tab === "tiers" && tiersDirty)) {
       setPendingTab(next);
       return;
     }
@@ -277,7 +278,10 @@ function ModelFinderContent() {
         </TabsList>
 
         <TabsContent value="tiers" className={MODEL_TAB_CONTENT_CLASS}>
-          <TierBoard />
+          <TierBoard
+            onDirtyChange={setTiersDirty}
+            allowNextNavigationRef={allowTabLeaveRef}
+          />
         </TabsContent>
         <TabsContent value="packs" className={MODEL_TAB_CONTENT_CLASS}>
           <ModelPacksPanel
@@ -480,7 +484,11 @@ function ModelFinderContent() {
         onOpenChange={(open) => {
           if (!open) setPendingTab(null);
         }}
-        description="You have unsaved changes to this model pack. Leaving the Packs tab will discard them."
+        description={
+          tab === "tiers"
+            ? "You have unsaved capability changes in Model tiers. Leaving the Tiers tab will discard them."
+            : "You have unsaved changes to this model pack. Leaving the Packs tab will discard them."
+        }
         confirmLabel="Discard and leave"
         onConfirm={() => {
           if (pendingTab) {
@@ -488,6 +496,7 @@ function ModelFinderContent() {
             commitOpenTab(pendingTab);
             setPendingTab(null);
             setPacksDirty(false);
+            setTiersDirty(false);
           }
         }}
       />

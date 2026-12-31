@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isApplePlatform, paletteShortcutKeys } from "../lib/platform";
+import { isApplePlatform } from "../lib/platform";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -40,12 +40,5 @@ describe("isApplePlatform", () => {
   it("is false without a navigator global", () => {
     vi.stubGlobal("navigator", undefined);
     expect(isApplePlatform()).toBe(false);
-  });
-});
-
-describe("paletteShortcutKeys", () => {
-  it("names the platform's modifier key", () => {
-    expect(paletteShortcutKeys({ platform: "MacIntel" })).toEqual(["⌘", "K"]);
-    expect(paletteShortcutKeys({ platform: "Win32" })).toEqual(["Ctrl", "K"]);
   });
 });

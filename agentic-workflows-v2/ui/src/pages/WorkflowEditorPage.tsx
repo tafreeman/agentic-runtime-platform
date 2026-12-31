@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
+  computeStepDeletionImpact,
   deriveGraph,
   documentsEqual,
   edgeInfo,
@@ -24,6 +25,7 @@ import InlineError from "../components/states/InlineError";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import { useWorkflowEditor } from "../hooks/useWorkflows";
 import { describeApiError } from "../lib/apiErrors";
+import { DeleteStepDialog } from "./workflow-editor/DeleteStepDialog";
 import WorkflowEditorCanvas from "./workflow-editor/WorkflowEditorCanvas";
 import WorkflowEditorHeader from "./workflow-editor/WorkflowEditorHeader";
 import WorkflowEditorInspector from "./workflow-editor/WorkflowEditorInspector";
@@ -133,7 +135,11 @@ export default function WorkflowEditorPage() {
 
   const [state, dispatch] = useWorkflowEditorState(data);
   const [isTestDrawerOpen, setIsTestDrawerOpen] = useState(false);
+  const [pendingDeleteStep, setPendingDeleteStep] = useState<string | null>(
+    null
+  );
   const testStepButtonRef = useRef<HTMLButtonElement | null>(null);
+  const validationRef = useRef<HTMLDivElement | null>(null);
   const allowLeaveRef = useRef(false);
   const [pendingNavigation, setPendingNavigation] =
     useState<PendingNavigation | null>(null);
@@ -219,10 +225,18 @@ export default function WorkflowEditorPage() {
     return edgeInfo(draftDocument, source, target);
   }, [draftDocument, selection]);
 
+  const scrollToValidation = useCallback(() => {
+    const el = validationRef.current;
+    if (!el) return;
+    el.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    el.focus({ preventScroll: true });
+  }, []);
+
   const { saveMutation, validateMutation } = useWorkflowEditorMutations(
     name,
     state,
-    dispatch
+    dispatch,
+    { onViewIssues: scrollToValidation }
   );
 
   const isDirty =
@@ -240,6 +254,55 @@ export default function WorkflowEditorPage() {
     selectedEdge,
     dispatch,
   });
+
+  const deleteImpact = useMemo(() => {
+    if (!pendingDeleteStep || !draftDocument) return null;
+    if (!getStep(draftDocument, pendingDeleteStep)) return null;
+    return computeStepDeletionImpact(draftDocument, pendingDeleteStep);
+  }, [draftDocument, pendingDeleteStep]);
+
+  const handleRequestDeleteSelectedStep = () => {
+    if (!draftDocument || isReadOnly || selection?.kind !== "node") return;
+    setPendingDeleteStep(selection.id);
+  };
+
+  const handleConfirmDeleteStep = (stepName: string) => {
+    actions.handleDeleteStep(stepName);
+    setPendingDeleteStep(null);
+  };
+
+  const topErrorBannerMessage = useMemo(() => {
+    if (saveMutation.isError) {
+      const described = describeApiError(saveMutation.error);
+      if (described.detail) {
+        return `Save failed: ${described.detail}`;
+      }
+      return described.status !== undefined
+        ? `Save failed (HTTP ${described.status}). Open the validation panel for recovery details.`
+        : "Save failed. Open the validation panel for recovery details.";
+    }
+    if (validateMutation.isError) {
+      const described = describeApiError(validateMutation.error);
+      if (described.detail) {
+        return `Validation failed: ${described.detail}`;
+      }
+      return described.status !== undefined
+        ? `Validation failed (HTTP ${described.status}). Open the validation panel for details.`
+        : "Validation failed. Open the validation panel for details.";
+    }
+    const blockingCount = issues.filter((issue) => issue.level === "error").length;
+    if (blockingCount > 0) {
+      const label = blockingCount === 1 ? "error" : "errors";
+      return `Validation found ${blockingCount} blocking ${label}.`;
+    }
+    return null;
+  }, [
+    saveMutation.isError,
+    saveMutation.error,
+    validateMutation.isError,
+    validateMutation.error,
+    issues,
+  ]);
 
   const handleConfirmLeave = () => {
     if (!pendingNavigation) return;
@@ -341,6 +404,7 @@ export default function WorkflowEditorPage() {
         onModeSwitch={actions.handleModeSwitch}
         onValidate={() => validateMutation.mutate()}
         onSave={() => saveMutation.mutate()}
+        onJumpToValidation={scrollToValidation}
         onRequestLeave={(to) =>
           setPendingNavigation({
             to,
@@ -349,6 +413,30 @@ export default function WorkflowEditorPage() {
           })
         }
       />
+
+      {topErrorBannerMessage && !showNotice && (
+        <div className="px-4 pt-3">
+          <div
+            role="alert"
+            data-testid="editor-top-error-banner"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-el-danger/40 bg-el-danger-soft px-4 py-2.5 text-sm text-el-danger"
+          >
+            <span className="flex items-center gap-2 font-medium">
+              <AlertCircle aria-hidden="true" className="size-4 flex-none" />
+              <span>{topErrorBannerMessage}</span>
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={scrollToValidation}
+              className="border-el-danger-control-border bg-el-raised text-el-danger hover:bg-el-danger-soft"
+            >
+              View issues
+            </Button>
+          </div>
+        </div>
+      )}
 
       {hasRemoteUpdate && !showNotice && (
         <div className="px-4 pt-3">
@@ -416,7 +504,7 @@ export default function WorkflowEditorPage() {
             onPatchStepOutput={actions.handlePatchStepOutput}
             onRemoveStepOutput={actions.handleRemoveStepOutput}
             onRenameStepOutputKey={actions.handleRenameStepOutputKey}
-            onDeleteStep={actions.handleDeleteSelectedStep}
+            onDeleteStep={handleRequestDeleteSelectedStep}
             onAddDependency={actions.handleAddDependency}
             onRemoveDependency={actions.handleRemoveDependency}
           />
@@ -459,9 +547,16 @@ export default function WorkflowEditorPage() {
             isValidating={validateMutation.isPending}
             validateError={validateMutation.isError ? validateMutation.error : null}
             saveError={saveMutation.isError ? saveMutation.error : null}
+            containerRef={validationRef}
           />
         </div>
       )}
+
+      <DeleteStepDialog
+        impact={deleteImpact}
+        onCancel={() => setPendingDeleteStep(null)}
+        onConfirm={handleConfirmDeleteStep}
+      />
 
       <RouteLeaveGuard
         isDirty={isDirty || hasRunningStepTests}

@@ -24,6 +24,7 @@ import { Button } from "../../components/ui/button";
 import { FieldError, useFieldError } from "../../components/el/FieldError";
 import { ScrollableRegion } from "../../components/ui/scrollable-region";
 import InlineError from "../../components/states/InlineError";
+import { formatRelativeWhen, formatSeconds } from "../../lib/runFormatters";
 import {
   DEFAULT_STEP_SEED_CONFIG,
   EMPTY_STEP_LIVE_STATE,
@@ -76,24 +77,8 @@ export interface StepTestDrawerProps {
 function formatRunOptionLabel(run: RunSummary): string {
   const id = run.run_id ?? run.filename;
   const status = run.status ? ` · ${run.status}` : "";
-  if (!run.start_time) return `Run ${id}${status}`;
-  const diffMs = Date.now() - new Date(run.start_time).getTime();
-  if (Number.isNaN(diffMs) || diffMs < 0) return `Run ${id}${status}`;
-  const mins = Math.floor(diffMs / 60_000);
-  const age =
-    mins < 1
-      ? "just now"
-      : mins < 60
-        ? `${mins}m ago`
-        : mins < 1440
-          ? `${Math.floor(mins / 60)}h ago`
-          : `${Math.floor(mins / 1440)}d ago`;
-  return `Run ${id} (${age})${status}`;
-}
-
-function formatSeconds(ms: number | undefined): string {
-  if (ms == null || Number.isNaN(ms)) return "0.00s";
-  return `${(ms / 1000).toFixed(2)}s`;
+  const age = formatRelativeWhen(run.start_time, { fallback: "" });
+  return age ? `Run ${id} (${age})${status}` : `Run ${id}${status}`;
 }
 
 export default function StepTestDrawer({

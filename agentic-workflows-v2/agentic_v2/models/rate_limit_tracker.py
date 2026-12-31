@@ -108,6 +108,87 @@ _DEFAULT_LIMITS: dict[str, dict[str, int]] = {
 }
 
 
+@dataclass(frozen=True)
+class _HeaderSpec:
+    """Declarative rate-limit header specification for a provider format."""
+
+    request_remaining: tuple[str, ...]
+    request_reset: tuple[str, ...]
+    token_remaining: tuple[str, ...] = ()
+    token_reset: tuple[str, ...] = ()
+    default_reset_seconds: float | None = None
+    default_cooldown_seconds: int | None = None
+
+
+_OPENAI_HEADER_SPEC = _HeaderSpec(
+    request_remaining=(
+        "x-ratelimit-remaining-requests",
+        "x-ms-ratelimit-remaining-requests",
+    ),
+    request_reset=(
+        "x-ratelimit-reset-requests",
+        "x-ms-ratelimit-reset-requests",
+    ),
+    token_remaining=(
+        "x-ratelimit-remaining-tokens",
+        "x-ms-ratelimit-remaining-tokens",
+    ),
+    token_reset=(
+        "x-ratelimit-reset-tokens",
+        "x-ms-ratelimit-reset-tokens",
+    ),
+)
+
+_GITHUB_HEADER_SPEC = _HeaderSpec(
+    request_remaining=("x-ratelimit-remaining", "ratelimit-remaining"),
+    request_reset=("x-ratelimit-reset", "ratelimit-reset"),
+)
+
+_GEMINI_HEADER_SPEC = _HeaderSpec(
+    request_remaining=(
+        "x-ratelimit-remaining-requests",
+        "x-ratelimit-remaining",
+        "x-goog-ratelimit-remaining-requests",
+        "x-goog-ratelimit-remaining",
+    ),
+    request_reset=(
+        "x-ratelimit-reset-requests",
+        "x-ratelimit-reset",
+        "x-goog-ratelimit-reset-requests",
+        "x-goog-ratelimit-reset",
+    ),
+    token_remaining=(
+        "x-ratelimit-remaining-tokens",
+        "x-goog-ratelimit-remaining-tokens",
+    ),
+    token_reset=(
+        "x-ratelimit-reset-tokens",
+        "x-goog-ratelimit-reset-tokens",
+    ),
+)
+
+_ANTHROPIC_HEADER_SPEC = _HeaderSpec(
+    request_remaining=(
+        "anthropic-ratelimit-requests-remaining",
+        "x-ratelimit-remaining-requests",
+    ),
+    request_reset=(
+        "anthropic-ratelimit-requests-reset",
+        "x-ratelimit-reset-requests",
+    ),
+    default_reset_seconds=60.0,
+    default_cooldown_seconds=60,
+)
+
+_PROVIDER_HEADER_SPECS: dict[str, tuple[_HeaderSpec, ...]] = {
+    "openai": (_OPENAI_HEADER_SPEC,),
+    "azure": (_OPENAI_HEADER_SPEC,),
+    "gh": (_OPENAI_HEADER_SPEC, _GITHUB_HEADER_SPEC),
+    "gemini": (_GEMINI_HEADER_SPEC,),
+    "anthropic": (_ANTHROPIC_HEADER_SPEC,),
+}
+
+
 @dataclass
 class RateLimitTracker:
     """Track rate limits per provider using dual token buckets (ADR-002E).
@@ -216,14 +297,10 @@ class RateLimitTracker:
             return retry_after
 
         # Provider-specific header parsing
-        if provider in ("openai", "azure"):
-            return self._parse_openai_headers(state, lower_headers)
-        if provider == "gh":
-            return self._parse_github_headers(state, lower_headers)
-        if provider == "gemini":
-            return self._parse_gemini_headers(state, lower_headers)
-        if provider == "anthropic":
-            return self._parse_anthropic_headers(state, lower_headers)
+        for spec in _PROVIDER_HEADER_SPECS.get(provider, ()):
+            cooldown = self._apply_header_spec(state, lower_headers, spec)
+            if cooldown is not None:
+                return cooldown
 
         return None
 
@@ -300,44 +377,34 @@ class RateLimitTracker:
         error_rate = state.recent_errors / state.total_requests
         return min(1.0, error_rate * 2)
 
-    def _parse_openai_headers(
-        self, state: ProviderRateLimits, headers: dict[str, str]
+    def _apply_header_spec(
+        self,
+        state: ProviderRateLimits,
+        headers: dict[str, str],
+        spec: _HeaderSpec,
     ) -> int | None:
-        """Parse OpenAI-style rate-limit headers."""
-        remaining_requests = _first_safe_int(
-            headers,
-            (
-                "x-ratelimit-remaining-requests",
-                "x-ms-ratelimit-remaining-requests",
-            ),
-        )
-        reset_requests = _first_reset_seconds(
-            headers,
-            (
-                "x-ratelimit-reset-requests",
-                "x-ms-ratelimit-reset-requests",
-            ),
-        )
-        remaining_tokens = _first_safe_int(
-            headers,
-            (
-                "x-ratelimit-remaining-tokens",
-                "x-ms-ratelimit-remaining-tokens",
-            ),
-        )
-        reset_tokens = _first_reset_seconds(
-            headers,
-            (
-                "x-ratelimit-reset-tokens",
-                "x-ms-ratelimit-reset-tokens",
-            ),
+        """Apply a declarative rate-limit header spec to provider state."""
+        remaining_requests = _first_safe_int(headers, spec.request_remaining)
+        reset_requests = _first_reset_seconds(headers, spec.request_reset)
+        effective_request_reset = (
+            reset_requests if reset_requests is not None else spec.default_reset_seconds
         )
 
         # Update RPM bucket
-        if remaining_requests is not None and reset_requests is not None:
-            state.rpm_bucket.reset(remaining_requests, reset_requests)
+        if remaining_requests is not None and effective_request_reset is not None:
+            state.rpm_bucket.reset(remaining_requests, effective_request_reset)
 
         # Update TPM bucket
+        remaining_tokens = (
+            _first_safe_int(headers, spec.token_remaining)
+            if spec.token_remaining
+            else None
+        )
+        reset_tokens = (
+            _first_reset_seconds(headers, spec.token_reset)
+            if spec.token_reset
+            else None
+        )
         if (
             state.tpm_bucket
             and remaining_tokens is not None
@@ -348,6 +415,8 @@ class RateLimitTracker:
         cooldowns: list[int] = []
         if remaining_requests is not None and remaining_requests <= 0:
             cooldown = _cooldown_seconds(reset_requests)
+            if cooldown is None:
+                cooldown = spec.default_cooldown_seconds
             if cooldown is not None:
                 cooldowns.append(cooldown)
         if remaining_tokens is not None and remaining_tokens <= 0:
@@ -356,116 +425,6 @@ class RateLimitTracker:
                 cooldowns.append(cooldown)
 
         return max(cooldowns) if cooldowns else None
-
-    def _parse_github_headers(
-        self, state: ProviderRateLimits, headers: dict[str, str]
-    ) -> int | None:
-        """Parse GitHub Models rate-limit headers."""
-        openai_style_cooldown = self._parse_openai_headers(state, headers)
-        if openai_style_cooldown is not None:
-            return openai_style_cooldown
-
-        remaining = _first_safe_int(
-            headers,
-            ("x-ratelimit-remaining", "ratelimit-remaining"),
-        )
-        reset = _first_reset_seconds(
-            headers,
-            ("x-ratelimit-reset", "ratelimit-reset"),
-        )
-
-        if remaining is not None and reset is not None:
-            state.rpm_bucket.reset(remaining, reset)
-
-        if remaining is not None and remaining <= 0:
-            return _cooldown_seconds(reset)
-
-        return None
-
-    def _parse_gemini_headers(
-        self, state: ProviderRateLimits, headers: dict[str, str]
-    ) -> int | None:
-        """Parse Gemini/Google rate-limit reset headers."""
-        remaining = _first_safe_int(
-            headers,
-            (
-                "x-ratelimit-remaining-requests",
-                "x-ratelimit-remaining",
-                "x-goog-ratelimit-remaining-requests",
-                "x-goog-ratelimit-remaining",
-            ),
-        )
-        reset = _first_reset_seconds(
-            headers,
-            (
-                "x-ratelimit-reset-requests",
-                "x-ratelimit-reset",
-                "x-goog-ratelimit-reset-requests",
-                "x-goog-ratelimit-reset",
-            ),
-        )
-        remaining_tokens = _first_safe_int(
-            headers,
-            (
-                "x-ratelimit-remaining-tokens",
-                "x-goog-ratelimit-remaining-tokens",
-            ),
-        )
-        reset_tokens = _first_reset_seconds(
-            headers,
-            (
-                "x-ratelimit-reset-tokens",
-                "x-goog-ratelimit-reset-tokens",
-            ),
-        )
-
-        if remaining is not None and reset is not None:
-            state.rpm_bucket.reset(remaining, reset)
-        if (
-            state.tpm_bucket
-            and remaining_tokens is not None
-            and reset_tokens is not None
-        ):
-            state.tpm_bucket.reset(remaining_tokens, reset_tokens)
-
-        cooldowns: list[int] = []
-        if remaining is not None and remaining <= 0:
-            cooldown = _cooldown_seconds(reset)
-            if cooldown is not None:
-                cooldowns.append(cooldown)
-        if remaining_tokens is not None and remaining_tokens <= 0:
-            cooldown = _cooldown_seconds(reset_tokens)
-            if cooldown is not None:
-                cooldowns.append(cooldown)
-
-        return max(cooldowns) if cooldowns else None
-
-    def _parse_anthropic_headers(
-        self, state: ProviderRateLimits, headers: dict[str, str]
-    ) -> int | None:
-        """Parse Anthropic-style rate-limit headers."""
-        remaining = _first_safe_int(
-            headers,
-            (
-                "anthropic-ratelimit-requests-remaining",
-                "x-ratelimit-remaining-requests",
-            ),
-        )
-        reset = _first_reset_seconds(
-            headers,
-            (
-                "anthropic-ratelimit-requests-reset",
-                "x-ratelimit-reset-requests",
-            ),
-        )
-
-        if remaining is not None:
-            state.rpm_bucket.reset(remaining, reset or 60.0)
-
-        if remaining is not None and remaining <= 0:
-            return _cooldown_seconds(reset) or 60
-
-        return None
 
 
 def _extract_provider(model: str) -> str:

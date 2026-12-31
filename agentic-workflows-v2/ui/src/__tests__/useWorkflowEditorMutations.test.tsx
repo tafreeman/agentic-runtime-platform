@@ -10,6 +10,17 @@ const mockSaveWorkflowEditor = vi.fn();
 const mockSaveWorkflowEditorDocument = vi.fn();
 const mockValidateWorkflowEditor = vi.fn();
 const mockValidateWorkflowEditorDocument = vi.fn();
+const mockToastSuccess = vi.fn();
+const mockToastError = vi.fn();
+const mockToastWarning = vi.fn();
+
+vi.mock("sonner", () => ({
+  toast: {
+    success: (...args: unknown[]) => mockToastSuccess(...args),
+    error: (...args: unknown[]) => mockToastError(...args),
+    warning: (...args: unknown[]) => mockToastWarning(...args),
+  },
+}));
 
 vi.mock("../api/client", () => ({
   saveWorkflowEditor: (...args: unknown[]) => mockSaveWorkflowEditor(...args),
@@ -39,7 +50,7 @@ describe("useWorkflowEditorMutations", () => {
     vi.clearAllMocks();
   });
 
-  it("updates workflow-editor cache and invalidates workflow-dag and workflows on save", async () => {
+  it("updates workflow-editor cache, invalidates queries, and emits success toast on save", async () => {
     const savedWorkflow = makeWorkflow();
     mockSaveWorkflowEditorDocument.mockResolvedValue({
       saved: true,
@@ -88,5 +99,120 @@ describe("useWorkflowEditorMutations", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ["workflows"],
     });
+    expect(mockToastSuccess).toHaveBeenCalledWith('Saved workflow "review"');
+  });
+
+  it("emits failure toast via toastFailure when save fails", async () => {
+    mockSaveWorkflowEditorDocument.mockRejectedValue(
+      new Error('API 400: {"detail":"step summarize_review references unknown output"}')
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const dispatch = vi.fn();
+    const state: EditorState = {
+      ...initialEditorState,
+      mode: "visual",
+      draftDocument: { name: "review", steps: [{ name: "step_1" }] },
+    };
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    const { result } = renderHook(
+      () => useWorkflowEditorMutations("review", state, dispatch),
+      { wrapper }
+    );
+
+    act(() => {
+      result.current.saveMutation.mutate();
+    });
+
+    await waitFor(() => {
+      expect(result.current.saveMutation.isError).toBe(true);
+    });
+    expect(mockToastError).toHaveBeenCalledWith(
+      "step summarize_review references unknown output.",
+      expect.objectContaining({ description: "Fix the input and try again." })
+    );
+  });
+
+  it("emits success, warning, and error toasts with View issues action on validate", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const dispatch = vi.fn();
+    const onViewIssues = vi.fn();
+    const state: EditorState = {
+      ...initialEditorState,
+      mode: "visual",
+      draftDocument: { name: "review", steps: [{ name: "step_1" }] },
+    };
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    const { result } = renderHook(
+      () =>
+        useWorkflowEditorMutations("review", state, dispatch, {
+          onViewIssues,
+        }),
+      { wrapper }
+    );
+
+    // 1. Clean validation pass -> toast.success
+    mockValidateWorkflowEditorDocument.mockResolvedValueOnce({
+      valid: true,
+      issues: [],
+    });
+    act(() => {
+      result.current.validateMutation.mutate();
+    });
+    await waitFor(() => {
+      expect(mockToastSuccess).toHaveBeenCalledWith(
+        "Workflow is valid",
+        expect.objectContaining({ description: "No schema or graph issues found." })
+      );
+    });
+
+    // 2. Warnings only -> toast.warning with View issues action
+    mockValidateWorkflowEditorDocument.mockResolvedValueOnce({
+      valid: true,
+      issues: [{ level: "warning", message: "unused output" }],
+    });
+    act(() => {
+      result.current.validateMutation.mutate();
+    });
+    await waitFor(() => {
+      expect(mockToastWarning).toHaveBeenCalledWith(
+        "Workflow is valid with 1 warning",
+        expect.objectContaining({
+          action: expect.objectContaining({ label: "View issues" }),
+        })
+      );
+    });
+
+    // 3. Blocking errors -> toast.error with View issues action
+    mockValidateWorkflowEditorDocument.mockResolvedValueOnce({
+      valid: false,
+      issues: [{ level: "error", message: "missing output" }],
+    });
+    act(() => {
+      result.current.validateMutation.mutate();
+    });
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledWith(
+        "Validation found 1 blocking error",
+        expect.objectContaining({
+          action: expect.objectContaining({ label: "View issues" }),
+        })
+      );
+    });
+
+    const errorCallOptions = mockToastError.mock.calls[0]?.[1] as {
+      action?: { onClick: () => void };
+    };
+    errorCallOptions.action?.onClick();
+    expect(onViewIssues).toHaveBeenCalledTimes(1);
   });
 });

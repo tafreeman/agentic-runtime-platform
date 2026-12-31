@@ -1,4 +1,4 @@
-import { Pin, Plus } from "lucide-react";
+import { PauseCircle, Pin, Plus } from "lucide-react";
 import TierMark, { tierLevel } from "../../components/common/TierMark";
 import WorkflowDAG from "../../components/dag/WorkflowDAG";
 import type { deriveGraph } from "../../components/editor/documentModel";
@@ -59,7 +59,9 @@ export default function WorkflowEditorCanvas({
       <div className={`flex min-h-[420px] flex-col p-3.5 ${PANEL_CLASS}`}>
         <div className="flex items-center justify-between gap-3">
           <span className={OVERLINE_CLASS}>
-            Graph · click nodes and edges to configure · drag handles to connect
+            {mode === "yaml"
+              ? "Graph preview · paused in YAML mode"
+              : "Graph · click nodes and edges to configure · drag handles to connect"}
           </span>
           <Button
             type="button"
@@ -73,6 +75,22 @@ export default function WorkflowEditorCanvas({
             add step
           </Button>
         </div>
+        {mode === "yaml" && (
+          <div
+            role="status"
+            data-testid="yaml-graph-paused-banner"
+            className="mt-2.5 flex items-center gap-2 rounded-md border border-el-info/30 bg-el-info-soft px-3 py-2 text-xs text-el-ink"
+          >
+            <PauseCircle
+              aria-hidden="true"
+              className="size-4 flex-none text-el-info"
+            />
+            <span>
+              Graph preview is paused while editing YAML. Switch back to visual
+              mode to inspect or connect steps.
+            </span>
+          </div>
+        )}
         {/* Explicit height, not min-h/flex-1: WorkflowDAG's root is
             h-full and React Flow needs a measurable parent (#004).
             Percentage heights don't resolve against ancestors that
@@ -80,16 +98,34 @@ export default function WorkflowEditorCanvas({
             canvas rendered invisible. */}
         <div
           data-testid="editor-graph-pane"
-          className="mt-2.5 h-[420px] overflow-hidden"
+          className={`mt-2.5 h-[420px] overflow-hidden ${
+            mode === "yaml" ? "opacity-75" : ""
+          }`}
         >
           <WorkflowDAG
             dagNodes={graph.nodes}
             dagEdges={graph.edges}
-            onNodeClick={(id) => onSelect({ kind: "node", id })}
-            onEdgeClick={(id) => onSelect({ kind: "edge", id })}
+            onNodeClick={
+              mode === "visual"
+                ? (id) => onSelect({ kind: "node", id })
+                : undefined
+            }
+            onEdgeClick={
+              mode === "visual"
+                ? (id) => onSelect({ kind: "edge", id })
+                : undefined
+            }
             onConnect={mode === "visual" && !isReadOnly ? onConnect : undefined}
-            selectedNodeId={selection?.kind === "node" ? selection.id : null}
-            selectedEdgeId={selection?.kind === "edge" ? selection.id : null}
+            selectedNodeId={
+              mode === "visual" && selection?.kind === "node"
+                ? selection.id
+                : null
+            }
+            selectedEdgeId={
+              mode === "visual" && selection?.kind === "edge"
+                ? selection.id
+                : null
+            }
             pinnedStepIds={pinnedStepIds}
             showEdgeLabels
           />
@@ -110,10 +146,13 @@ export default function WorkflowEditorCanvas({
               <button
                 type="button"
                 key={node.id}
-                onClick={() => onSelect({ kind: "node", id: node.id })}
-                aria-pressed={isSelected}
-                className={`flex min-h-9 items-center gap-2 rounded-md border px-2.5 py-1.5 text-left transition-colors focus-ring ${
-                  isSelected
+                onClick={() => {
+                  if (mode === "visual") onSelect({ kind: "node", id: node.id });
+                }}
+                disabled={mode !== "visual"}
+                aria-pressed={mode === "visual" && isSelected}
+                className={`flex min-h-9 items-center gap-2 rounded-md border px-2.5 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-ring ${
+                  mode === "visual" && isSelected
                     ? "border-el-accent-strong bg-el-subtle"
                     : "border-el-control-border bg-el-canvas hover:bg-el-hover"
                 }`}
@@ -162,10 +201,13 @@ export default function WorkflowEditorCanvas({
               <button
                 type="button"
                 key={edge.id}
-                onClick={() => onSelect({ kind: "edge", id: edge.id })}
-                aria-pressed={isSelected}
-                className={`flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left transition-colors focus-ring ${
-                  isSelected
+                onClick={() => {
+                  if (mode === "visual") onSelect({ kind: "edge", id: edge.id });
+                }}
+                disabled={mode !== "visual"}
+                aria-pressed={mode === "visual" && isSelected}
+                className={`flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-ring ${
+                  mode === "visual" && isSelected
                     ? "border-el-accent-strong bg-el-subtle"
                     : "border-el-control-border bg-el-canvas hover:bg-el-hover"
                 }`}

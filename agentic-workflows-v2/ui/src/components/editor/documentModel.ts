@@ -200,6 +200,67 @@ export function renameStep(
   return nextDoc;
 }
 
+export interface StepDeletionImpactItem {
+  stepName: string;
+  removesDependency: boolean;
+  scrubbedInputs: { key: string; expression: string }[];
+}
+
+export interface StepDeletionImpact {
+  stepName: string;
+  affectedSteps: StepDeletionImpactItem[];
+  totalScrubbedInputs: number;
+}
+
+/**
+ * Compute every downstream step that references `name` in `depends_on` or in
+ * string `inputs` expressions (`steps.<name>.`), mirroring what `removeStep`
+ * will scrub.
+ */
+export function computeStepDeletionImpact(
+  document: RawDocument,
+  name: string
+): StepDeletionImpact {
+  const marker = `steps.${name}.`;
+  const affectedSteps: StepDeletionImpactItem[] = [];
+  let totalScrubbedInputs = 0;
+
+  for (const step of getSteps(document)) {
+    if (step.name === name) continue;
+    const deps = Array.isArray(step.depends_on)
+      ? step.depends_on.map(String)
+      : [];
+    const removesDependency = deps.includes(name);
+
+    const scrubbedInputs: { key: string; expression: string }[] = [];
+    const inputs = step.inputs;
+    if (typeof inputs === "object" && inputs !== null) {
+      for (const [key, value] of Object.entries(
+        inputs as Record<string, unknown>
+      )) {
+        if (typeof value === "string" && value.includes(marker)) {
+          scrubbedInputs.push({ key, expression: value });
+        }
+      }
+    }
+
+    if (removesDependency || scrubbedInputs.length > 0) {
+      affectedSteps.push({
+        stepName: String(step.name ?? ""),
+        removesDependency,
+        scrubbedInputs,
+      });
+      totalScrubbedInputs += scrubbedInputs.length;
+    }
+  }
+
+  return {
+    stepName: name,
+    affectedSteps,
+    totalScrubbedInputs,
+  };
+}
+
 /**
  * Drop input entries on `step` whose expressions reference `sourceName`.
  * Returns the original object when nothing referenced it.

@@ -277,6 +277,85 @@ class TestRateLimitTracker:
 
         assert cooldown == 42
 
+    def test_update_from_headers_github_prefers_openai_style_over_generic(self) -> None:
+        tracker = RateLimitTracker()
+        headers = {
+            "x-ratelimit-remaining-requests": "0",
+            "x-ratelimit-reset-requests": "12s",
+            "x-ratelimit-remaining": "0",
+            "x-ratelimit-reset": "45s",
+        }
+
+        cooldown = tracker.update_from_headers("gh:openai/gpt-4o-mini", headers)
+
+        assert cooldown == 12
+
+    def test_update_from_headers_github_falls_back_when_openai_not_exhausted(
+        self,
+    ) -> None:
+        tracker = RateLimitTracker()
+        headers = {
+            "x-ratelimit-remaining-requests": "5",
+            "x-ratelimit-reset-requests": "10s",
+            "ratelimit-remaining": "0",
+            "ratelimit-reset": "28s",
+        }
+
+        cooldown = tracker.update_from_headers("gh:openai/gpt-4o-mini", headers)
+
+        assert cooldown == 28
+        state = tracker.get_provider("gh:openai/gpt-4o-mini")
+        assert state.rpm_bucket.remaining() == pytest.approx(0.0, abs=0.1)
+
+    def test_update_from_headers_anthropic_defaults_and_explicit_reset(self) -> None:
+        tracker = RateLimitTracker()
+        # Without reset header, remaining resets rpm_bucket with 60.0s window
+        cooldown = tracker.update_from_headers(
+            "anthropic:claude-3-sonnet",
+            {"anthropic-ratelimit-requests-remaining": "30"},
+        )
+        assert cooldown is None
+        state = tracker.get_provider("anthropic:claude-3-sonnet")
+        assert state.rpm_bucket.remaining() == pytest.approx(30.0, abs=0.2)
+        assert state.rpm_bucket.refill_rate == pytest.approx(0.5, abs=0.01)
+
+        # With explicit reset header, uses parsed cooldown instead of 60s fallback
+        cooldown = tracker.update_from_headers(
+            "anthropic:claude-3-sonnet",
+            {
+                "anthropic-ratelimit-requests-remaining": "0",
+                "anthropic-ratelimit-requests-reset": "15s",
+            },
+        )
+        assert cooldown == 15
+
+    def test_update_from_headers_openai_and_gemini_max_rpm_tpm_cooldown(self) -> None:
+        tracker = RateLimitTracker()
+        openai_cooldown = tracker.update_from_headers(
+            "openai:gpt-4o",
+            {
+                "x-ratelimit-remaining-requests": "0",
+                "x-ratelimit-reset-requests": "6s",
+                "x-ratelimit-remaining-tokens": "0",
+                "x-ratelimit-reset-tokens": "25s",
+            },
+        )
+        assert openai_cooldown == 25
+        openai_state = tracker.get_provider("openai:gpt-4o")
+        assert openai_state.tpm_bucket is not None
+        assert openai_state.tpm_bucket.remaining() == pytest.approx(0.0, abs=200.0)
+
+        gemini_cooldown = tracker.update_from_headers(
+            "gemini:gemini-2.0-flash",
+            {
+                "x-goog-ratelimit-remaining-requests": "0",
+                "x-goog-ratelimit-reset-requests": "18s",
+                "x-goog-ratelimit-remaining-tokens": "0",
+                "x-goog-ratelimit-reset-tokens": "9s",
+            },
+        )
+        assert gemini_cooldown == 18
+
     def test_get_cooldown_seconds_with_retry_after(self) -> None:
         tracker = RateLimitTracker()
         headers = {"Retry-After": "3"}

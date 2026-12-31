@@ -170,6 +170,7 @@ describe("HardwareOverrideForm", () => {
   });
 
   it("shows Clearing... with aria-busy and emits a success toast on clear", async () => {
+    mockGetHardwareOverride.mockResolvedValue({ override: { ram_gb: 64 } });
     let resolveDelete!: (value: { override: null }) => void;
     mockDeleteHardwareOverride.mockImplementation(
       () =>
@@ -191,10 +192,16 @@ describe("HardwareOverrideForm", () => {
     const clearBtn = screen.getByTestId("clear-specs");
     fireEvent.click(clearBtn);
 
+    const confirmBtn = screen.getByTestId("confirm-clear-specs");
+    fireEvent.click(confirmBtn);
+
     await waitFor(() => {
       expect(clearBtn).toHaveTextContent("Clearing...");
       expect(clearBtn).toHaveAttribute("aria-busy", "true");
       expect(clearBtn).toBeDisabled();
+      expect(confirmBtn).toHaveTextContent("Clearing...");
+      expect(confirmBtn).toHaveAttribute("aria-busy", "true");
+      expect(confirmBtn).toBeDisabled();
     });
 
     resolveDelete({ override: null });
@@ -219,6 +226,7 @@ describe("HardwareOverrideForm", () => {
     );
 
     await screen.findByTestId("hardware-override-form");
+    fireEvent.change(screen.getByTestId("spec-ram-gb"), { target: { value: "64" } });
     fireEvent.click(screen.getByTestId("save-specs"));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/write failed/);
@@ -227,6 +235,10 @@ describe("HardwareOverrideForm", () => {
   });
 
   it("invalidates all dependent model-context caches on save and clear", async () => {
+    mockGetHardwareOverride
+      .mockResolvedValueOnce({ override: null })
+      .mockResolvedValue({ override: { ram_gb: 64 } });
+    mockPutHardwareOverride.mockResolvedValue({ override: { ram_gb: 64 } });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
@@ -238,6 +250,7 @@ describe("HardwareOverrideForm", () => {
     );
 
     await screen.findByTestId("hardware-override-form");
+    fireEvent.change(screen.getByTestId("spec-ram-gb"), { target: { value: "64" } });
     fireEvent.click(screen.getByTestId("save-specs"));
 
     await waitFor(() => expect(mockPutHardwareOverride).toHaveBeenCalledTimes(1));
@@ -254,6 +267,7 @@ describe("HardwareOverrideForm", () => {
 
     invalidateSpy.mockClear();
     fireEvent.click(screen.getByTestId("clear-specs"));
+    fireEvent.click(screen.getByTestId("confirm-clear-specs"));
 
     await waitFor(() => expect(mockDeleteHardwareOverride).toHaveBeenCalledTimes(1));
     for (const queryKey of [
@@ -317,8 +331,11 @@ describe("HardwareOverrideForm", () => {
       }),
     );
 
-    // Clear resets all fields in place and emits toast with action.
+    // Clear opens inline confirmation and resets all fields after Confirm clear.
     fireEvent.click(screen.getByTestId("clear-specs"));
+    expect(screen.getByTestId("clear-specs-confirm")).toBeInTheDocument();
+    expect(mockDeleteHardwareOverride).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("confirm-clear-specs"));
     await waitFor(() => expect(mockDeleteHardwareOverride).toHaveBeenCalledTimes(1));
     expect(ramInput).toHaveValue(null);
     expect(cpuInput).toHaveValue("");
@@ -331,5 +348,83 @@ describe("HardwareOverrideForm", () => {
         }),
       }),
     );
+  });
+
+  it("disables Save, Cancel, and Clear appropriately, shows Unsaved changes when dirty, and guards Clear with inline confirmation", async () => {
+    const onDirtyChange = vi.fn();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    const { unmount } = render(
+      <QueryClientProvider client={queryClient}>
+        <HardwareOverrideForm onDirtyChange={onDirtyChange} />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByTestId("hardware-override-form");
+    const saveBtn = screen.getByTestId("save-specs");
+    const clearBtn = screen.getByTestId("clear-specs");
+    const cancelBtn = screen.getByRole("button", {
+      name: "Cancel editing hardware specs",
+    });
+
+    // Clean with no active override: Save, Cancel, and Clear are all disabled.
+    expect(saveBtn).toBeDisabled();
+    expect(cancelBtn).toBeDisabled();
+    expect(clearBtn).toBeDisabled();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+
+    // Editing a field marks the form dirty and enables Save and Cancel.
+    fireEvent.change(screen.getByTestId("spec-ram-gb"), {
+      target: { value: "128" },
+    });
+    expect(saveBtn).not.toBeDisabled();
+    expect(cancelBtn).not.toBeDisabled();
+    expect(clearBtn).toBeDisabled();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+
+    // Reverting to the initial value clears dirty state.
+    fireEvent.change(screen.getByTestId("spec-ram-gb"), {
+      target: { value: "" },
+    });
+    expect(saveBtn).toBeDisabled();
+    expect(cancelBtn).toBeDisabled();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+
+    unmount();
+
+    // With an active override, Clear is enabled and opens an inline confirmation bar.
+    mockGetHardwareOverride.mockResolvedValue({ override: { ram_gb: 64 } });
+    const queryClient2 = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const { container } = render(
+      <QueryClientProvider client={queryClient2}>
+        <HardwareOverrideForm />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByTestId("hardware-override-form");
+    const activeClearBtn = screen.getByTestId("clear-specs");
+    expect(activeClearBtn).not.toBeDisabled();
+    fireEvent.click(activeClearBtn);
+
+    const confirmStrip = screen.getByTestId("clear-specs-confirm");
+    expect(confirmStrip).toHaveTextContent(
+      "Clear active hardware override and return to detected specs?",
+    );
+    expect(mockDeleteHardwareOverride).not.toHaveBeenCalled();
+    expectLabelInName(container);
+
+    // Canceling dismisses the confirmation bar without calling DELETE.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel clearing hardware override" }),
+    );
+    expect(screen.queryByTestId("clear-specs-confirm")).not.toBeInTheDocument();
+    expect(mockDeleteHardwareOverride).not.toHaveBeenCalled();
   });
 });
