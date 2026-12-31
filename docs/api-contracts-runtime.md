@@ -83,6 +83,9 @@ and the settings API never returns secret values.
 | `GET` | `/api/workflows/{name}/capabilities` | Return declared input and output capabilities (used for dataset matching, not engine support) |
 | `GET` | `/api/workflows/{name}/editor` | Return an editable workflow document |
 | `PUT` | `/api/workflows/{name}` | Validate and save a workflow document |
+| `DELETE` | `/api/workflows/{name}` | Delete a workflow definition for good (saved runs stay) |
+| `GET` | `/api/workflows/{name}/export` | Download the workflow as YAML |
+| `POST` | `/api/workflows/{name}/duplicate` | Copy a workflow under a new name (`409` when the name is taken) |
 | `POST` | `/api/workflows/validate` | Validate an unsaved workflow document |
 | `POST` | `/api/run` | Start a workflow run |
 | `GET` | `/api/workflows/{workflow_name}/preview-dataset-inputs` | Preview how a dataset sample maps to workflow inputs |

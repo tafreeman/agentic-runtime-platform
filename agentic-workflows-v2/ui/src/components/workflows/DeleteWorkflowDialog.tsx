@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { AlertCircle, Loader2, Trash2 } from "lucide-react";
 import {
   AlertDialog,
@@ -18,12 +18,15 @@ export interface DeleteWorkflowDialogProps {
   workflowName: string | null;
   onClose: () => void;
   onDeleted?: (deletedName: string) => void;
+  /** Gets focus back when the dialog closes, if it is still on the page. */
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export default function DeleteWorkflowDialog({
   workflowName,
   onClose,
   onDeleted,
+  returnFocusRef,
 }: Readonly<DeleteWorkflowDialogProps>) {
   const deleteMutation = useDeleteWorkflow();
   const open = workflowName !== null;
@@ -47,9 +50,8 @@ export default function DeleteWorkflowDialog({
     setSubmitError(null);
     try {
       await deleteMutation.mutateAsync(workflowName);
-      const removed = workflowName;
+      onDeleted?.(workflowName);
       onClose();
-      onDeleted?.(removed);
     } catch (err) {
       setSubmitError(err);
     }
@@ -64,7 +66,15 @@ export default function DeleteWorkflowDialog({
         }
       }}
     >
-      <AlertDialogContent data-testid="delete-workflow-dialog">
+      <AlertDialogContent
+        data-testid="delete-workflow-dialog"
+        onCloseAutoFocus={(event) => {
+          if (returnFocusRef?.current?.isConnected) {
+            event.preventDefault();
+            returnFocusRef.current.focus();
+          }
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>Delete workflow</AlertDialogTitle>
           <AlertDialogDescription>

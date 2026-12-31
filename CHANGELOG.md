@@ -2,7 +2,11 @@
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- The Workflows page can import, export, copy and delete a workflow. The API
+  gains `GET /api/workflows/{name}/export`,
+  `POST /api/workflows/{name}/duplicate` and `DELETE /api/workflows/{name}`.
 
 ## [0.4.0-rc.1] - 2026-12-28
 

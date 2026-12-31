@@ -588,7 +588,8 @@ export default function WorkflowEditorPage() {
           onClose={() => setDuplicateOpen(false)}
           existingNames={workflowNames}
           onDuplicated={(newName) => {
-            allowLeaveRef.current = true;
+            // The copy is of the saved file, so edits not saved here aren't in
+            // it. Leave the route guard on, and it asks before they're lost.
             navigate(`/workflows/${encodeURIComponent(newName)}/edit`);
           }}
         />

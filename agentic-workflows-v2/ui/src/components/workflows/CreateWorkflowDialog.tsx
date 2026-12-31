@@ -7,6 +7,7 @@ import {
   type ChangeEvent,
   type DragEvent,
   type FormEvent,
+  type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -285,12 +286,16 @@ export interface CreateWorkflowDialogProps {
   open: boolean;
   onClose: (reason?: CreateWorkflowDialogCloseReason) => void;
   existingNames?: readonly string[];
+  returnFocusRef?: RefObject<HTMLElement | null>;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export default function CreateWorkflowDialog({
   open,
   onClose,
   existingNames = EMPTY_EXISTING_NAMES,
+  returnFocusRef,
+  fallbackFocusRef,
 }: Readonly<CreateWorkflowDialogProps>) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -324,14 +329,18 @@ export default function CreateWorkflowDialog({
   const [fileError, setFileError] = useState<string | null>(null);
   const [isDragActive, setIsDragActive] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
+  const closeReasonRef = useRef<CreateWorkflowDialogCloseReason | null>(null);
   const submitErrorMessage =
     submitError != null ? formatApiError(submitError) : null;
 
   useEffect(() => {
     if (!open) {
       setMode("template");
+      setActiveCategory("All");
+      setSelectedId(null);
       setHasEditedName(false);
       setHasEditedDescription(false);
+      setWorkflowName(suggestedName);
       setDescription("");
       setYamlSource("");
       setUploadedFile(null);
@@ -340,6 +349,7 @@ export default function CreateWorkflowDialog({
       setSubmitError(null);
       return;
     }
+    closeReasonRef.current = null;
     if (!hasEditedName && mode === "template") {
       setWorkflowName(suggestedName);
     }
@@ -505,6 +515,7 @@ export default function CreateWorkflowDialog({
       const destination = isWorkflowBuilderEnabled()
         ? `/workflows/${encodedName}/edit`
         : `/workflows/${encodedName}`;
+      closeReasonRef.current = "created";
       onClose("created");
       navigate(destination, { replace: location.pathname === "/workflows/new" });
     } catch (err) {
@@ -525,6 +536,21 @@ export default function CreateWorkflowDialog({
         showCloseButton={false}
         aria-label="Create a workflow"
         data-testid="create-workflow-dialog"
+        onCloseAutoFocus={(event) => {
+          if (closeReasonRef.current === "created") {
+            event.preventDefault();
+            return;
+          }
+          const target = returnFocusRef?.current?.isConnected
+            ? returnFocusRef.current
+            : fallbackFocusRef?.current?.isConnected
+              ? fallbackFocusRef.current
+              : null;
+          if (target) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
         className="flex max-h-[90vh] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[920px]"
       >
         {/* Modal Header */}
@@ -549,16 +575,15 @@ export default function CreateWorkflowDialog({
             </DialogClose>
           </div>
 
-          {/* Segmented Mode Tab Bar */}
+          {/* Creation mode, as toggle buttons like the category filter below */}
           <div
-            role="tablist"
+            role="group"
             aria-label="Workflow creation mode"
             className="mt-4 flex items-center gap-6"
           >
             <button
               type="button"
-              role="tab"
-              aria-selected={mode === "template"}
+              aria-pressed={mode === "template"}
               data-testid="create-mode-template"
               onClick={() => {
                 setMode("template");
@@ -577,8 +602,7 @@ export default function CreateWorkflowDialog({
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={mode === "import"}
+              aria-pressed={mode === "import"}
               data-testid="create-mode-import"
               onClick={() => {
                 setMode("import");

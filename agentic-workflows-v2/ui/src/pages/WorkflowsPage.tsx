@@ -64,6 +64,11 @@ export default function WorkflowsPage({
   const [exportingName, setExportingName] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const newWorkflowButtonRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  // The "More actions" button last used. Its menu is gone by the time a dialog
+  // closes, so the dialog can't find its own way back.
+  const rowActionsRef = useRef<HTMLElement | null>(null);
   const [shortcutMode] = useShortcutMode();
   const filterHint = formatShortcutHint("/", shortcutMode);
   const loadFailure = isError ? describeApiError(error) : null;
@@ -73,16 +78,31 @@ export default function WorkflowsPage({
 
   useEffect(() => {
     if (defaultCreateOpen) {
+      returnFocusRef.current = null;
       setCreateOpen(true);
     }
   }, [defaultCreateOpen]);
+
+  useEffect(() => {
+    const state = location.state as { focusNewWorkflow?: boolean } | null;
+    if (!state?.focusNewWorkflow) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        newWorkflowButtonRef.current?.focus();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [location.key, location.state]);
 
   const handleCloseCreate = (
     reason: CreateWorkflowDialogCloseReason = "dismiss",
   ) => {
     setCreateOpen(false);
     if (reason !== "created" && location.pathname === "/workflows/new") {
-      navigate("/workflows");
+      navigate("/workflows", { state: { focusNewWorkflow: true } });
     }
   };
 
@@ -148,10 +168,14 @@ export default function WorkflowsPage({
               </p>
             </div>
             <Button
+              ref={newWorkflowButtonRef}
               type="button"
               size="sm"
               data-testid="new-workflow-button"
-              onClick={() => setCreateOpen(true)}
+              onClick={(event) => {
+                returnFocusRef.current = event.currentTarget;
+                setCreateOpen(true);
+              }}
             >
               <Plus aria-hidden="true" className="size-3.5" />
               New workflow
@@ -225,7 +249,10 @@ export default function WorkflowsPage({
                     type="button"
                     size="sm"
                     data-testid="empty-create-workflow-button"
-                    onClick={() => setCreateOpen(true)}
+                    onClick={(event) => {
+                      returnFocusRef.current = event.currentTarget;
+                      setCreateOpen(true);
+                    }}
                   >
                     <Plus aria-hidden="true" className="size-3.5" />
                     Create workflow
@@ -289,6 +316,9 @@ export default function WorkflowsPage({
                             type="button"
                             aria-label={`More actions for ${name}`}
                             data-testid={`workflow-actions-${name}`}
+                            onFocus={(event) => {
+                              rowActionsRef.current = event.currentTarget;
+                            }}
                             className="focus-ring-inset flex h-full w-11 items-center justify-center text-el-muted transition-colors hover:bg-el-subtle hover:text-el-ink"
                           >
                             <MoreHorizontal
@@ -339,19 +369,20 @@ export default function WorkflowsPage({
         </div>
       </div>
 
-      {createOpen && (
-        <CreateWorkflowDialog
-          open={createOpen}
-          onClose={handleCloseCreate}
-          existingNames={workflows}
-        />
-      )}
+      <CreateWorkflowDialog
+        open={createOpen}
+        onClose={handleCloseCreate}
+        existingNames={workflows}
+        returnFocusRef={returnFocusRef}
+        fallbackFocusRef={newWorkflowButtonRef}
+      />
 
       {duplicateTarget !== null && (
         <DuplicateWorkflowDialog
           sourceName={duplicateTarget}
           onClose={() => setDuplicateTarget(null)}
           existingNames={workflows}
+          returnFocusRef={rowActionsRef}
         />
       )}
 
@@ -360,8 +391,11 @@ export default function WorkflowsPage({
           workflowName={deleteTarget}
           onClose={() => setDeleteTarget(null)}
           onDeleted={(deletedName) => {
+            // The row, and the button that opened this, are about to go.
+            rowActionsRef.current = newWorkflowButtonRef.current;
             toast.success(`Deleted workflow "${deletedName}"`);
           }}
+          returnFocusRef={rowActionsRef}
         />
       )}
     </div>

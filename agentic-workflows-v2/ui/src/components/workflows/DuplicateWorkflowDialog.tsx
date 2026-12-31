@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertCircle, Copy, Loader2 } from "lucide-react";
 import {
@@ -26,6 +32,8 @@ export interface DuplicateWorkflowDialogProps {
   onClose: () => void;
   existingNames?: readonly string[];
   onDuplicated?: (newName: string) => void;
+  /** Gets focus back when the dialog closes, if it is still on the page. */
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export default function DuplicateWorkflowDialog({
@@ -33,6 +41,7 @@ export default function DuplicateWorkflowDialog({
   onClose,
   existingNames = EMPTY_EXISTING_NAMES,
   onDuplicated,
+  returnFocusRef,
 }: Readonly<DuplicateWorkflowDialogProps>) {
   const navigate = useNavigate();
   const duplicateMutation = useDuplicateWorkflow();
@@ -109,6 +118,12 @@ export default function DuplicateWorkflowDialog({
     >
       <DialogContent
         data-testid="duplicate-workflow-dialog"
+        onCloseAutoFocus={(event) => {
+          if (returnFocusRef?.current?.isConnected) {
+            event.preventDefault();
+            returnFocusRef.current.focus();
+          }
+        }}
         className="sm:max-w-md"
       >
         <DialogHeader>
