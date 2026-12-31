@@ -22,6 +22,7 @@ import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 import { ScrollableRegion } from "../ui/scrollable-region";
 import { Switch } from "../ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import {
   computeRunTraceDiff,
   formatDurationDelta,
@@ -271,221 +272,226 @@ function StepDiffBody({ step }: StepDiffBodyProps) {
       </div>
 
       {/* Payload tabs + Unified/Split view switch */}
-      <div className="flex items-center justify-between gap-2 border-b border-el-divider bg-el-surface px-4">
-        <div role="tablist" aria-label={`${step.stepName} payload diff`} className="flex items-center gap-4">
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => handleTabChange(value as StepPayloadTab)}
+        className="gap-0"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-el-divider bg-el-surface px-4">
+          <TabsList
+            aria-label={`${step.stepName} payload diff`}
+            className="flex items-center gap-2 border-b-0"
+          >
+            {tabs.map((tab) => (
+              <TabsTrigger
                 key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => handleTabChange(tab.id)}
-                className={`focus-ring border-b-2 py-2 text-xs transition-colors ${
-                  isActive
-                    ? "border-el-accent-strong font-semibold text-el-accent-strong"
-                    : "border-transparent text-el-muted hover:text-el-ink"
-                }`}
+                value={tab.id}
+                className="h-auto flex-none px-1.5 py-2 text-xs font-normal text-el-muted hover:text-el-ink data-[state=active]:border-el-accent-strong data-[state=active]:font-semibold data-[state=active]:text-el-accent-strong"
               >
                 {tab.label}
                 {tab.changed ? " (diff)" : ""}
-              </button>
-            );
-          })}
-        </div>
+              </TabsTrigger>
+            ))}
+          </TabsList>
 
-        <div className="flex items-center rounded-md border border-el-divider bg-el-subtle p-0.5 text-micro">
-          <button
-            type="button"
-            aria-pressed={diffLayout === "unified"}
-            onClick={() => setDiffLayout("unified")}
-            className={`focus-ring rounded px-2 py-0.5 font-medium transition-colors ${
-              diffLayout === "unified"
-                ? "bg-el-surface text-el-ink shadow-xs"
-                : "text-el-muted hover:text-el-ink"
-            }`}
-          >
-            Unified
-          </button>
-          <button
-            type="button"
-            aria-pressed={diffLayout === "split"}
-            onClick={() => setDiffLayout("split")}
-            className={`focus-ring rounded px-2 py-0.5 font-medium transition-colors ${
-              diffLayout === "split"
-                ? "bg-el-surface text-el-ink shadow-xs"
-                : "text-el-muted hover:text-el-ink"
-            }`}
-          >
-            Split
-          </button>
-        </div>
-      </div>
-
-      {/* Diff content */}
-      <div className="bg-el-surface p-3">
-        {activeTab === "error" && numberedDiffLines.length === 0 ? (
-          <div className="rounded-md border border-el-divider bg-el-sunken px-3 py-2.5 font-mono text-xs text-el-muted">
-            No errors recorded for this step in either run.
-          </div>
-        ) : isIdenticalPayload && !showFullPayload ? (
-          <div
-            data-testid={`step-diff-identical-${step.key}`}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-el-divider bg-el-sunken px-3 py-2"
-          >
-            <span className="font-mono text-xs text-el-muted">
-              {activeTabLabel} is identical in both runs ({numberedDiffLines.length}{" "}
-              {numberedDiffLines.length === 1 ? "line" : "lines"})
-            </span>
-            <Button
+          <div className="flex items-center rounded-md border border-el-divider bg-el-subtle p-0.5 text-micro">
+            <button
               type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setShowFullPayload(true)}
-              className="h-7 shrink-0 text-xs"
+              aria-pressed={diffLayout === "unified"}
+              onClick={() => setDiffLayout("unified")}
+              className={`focus-ring rounded px-2 py-0.5 font-medium transition-colors ${
+                diffLayout === "unified"
+                  ? "bg-el-surface text-el-ink shadow-xs"
+                  : "text-el-muted hover:text-el-ink"
+              }`}
             >
-              Show full payload
-            </Button>
+              Unified
+            </button>
+            <button
+              type="button"
+              aria-pressed={diffLayout === "split"}
+              onClick={() => setDiffLayout("split")}
+              className={`focus-ring rounded px-2 py-0.5 font-medium transition-colors ${
+                diffLayout === "split"
+                  ? "bg-el-surface text-el-ink shadow-xs"
+                  : "text-el-muted hover:text-el-ink"
+              }`}
+            >
+              Split
+            </button>
           </div>
-        ) : diffLayout === "unified" ? (
-          <ScrollableRegion
-            aria-label={`${step.stepName} unified diff`}
-            data-testid={`step-diff-lines-${step.key}`}
-            className="max-h-80 overflow-auto rounded-md border border-el-divider bg-el-sunken py-1 font-mono text-xs leading-5"
+        </div>
+
+        {/* Diff content */}
+        {tabs.map((tab) => (
+          <TabsContent
+            key={tab.id}
+            value={tab.id}
+            className="bg-el-surface p-3 focus-ring-inset data-[state=inactive]:hidden"
           >
-            {diffSegments.map((segment, segIdx) => {
-              if (segment.kind === "fold" && !expandedFolds.has(segment.id)) {
-                return (
-                  <button
-                    key={segment.id}
-                    type="button"
-                    data-testid={`diff-fold-${segment.id}`}
-                    onClick={() => expandFold(segment.id)}
-                    className="focus-ring grid w-full grid-cols-[44px_1fr] border-y border-el-divider-soft bg-el-subtle/70 text-left font-mono text-xs leading-5 transition-colors hover:bg-el-hover"
-                  >
-                    <span className="select-none border-r border-el-divider-soft px-2 py-0.5 text-right text-el-faint">
-                      …
-                    </span>
-                    <span className="px-2.5 py-0.5 font-medium text-el-select">
-                      … Show {segment.lines.length} unchanged{" "}
-                      {segment.lines.length === 1 ? "line" : "lines"} …
-                    </span>
-                  </button>
-                );
-              }
-              return segment.lines.map((line, idx) => {
-                const lineNo = line.kind === "removed" ? line.lineA : line.lineB;
-                return (
-                  <div
-                    key={`${segIdx}-${idx}-${line.kind}`}
-                    className={`grid grid-cols-[44px_1fr] ${
-                      line.kind === "removed"
-                        ? "bg-el-danger-soft text-el-danger"
-                        : line.kind === "added"
-                          ? "bg-el-success-soft text-el-success"
-                          : "text-el-muted"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`select-none border-r border-el-divider-soft px-2 py-0.5 text-right tabular-nums ${
-                        line.kind === "same" ? "text-el-faint" : ""
-                      }`}
-                    >
-                      {lineNo ?? ""}
-                    </span>
-                    <span className="whitespace-pre px-2.5 py-0.5">
-                      {line.kind === "removed"
-                        ? `- ${line.text}`
-                        : line.kind === "added"
-                          ? `+ ${line.text}`
-                          : `  ${line.text}`}
-                    </span>
-                  </div>
-                );
-              });
-            })}
-          </ScrollableRegion>
-        ) : (
-          <ScrollableRegion
-            aria-label={`${step.stepName} split diff`}
-            data-testid={`step-diff-split-${step.key}`}
-            className="max-h-80 overflow-auto rounded-md border border-el-divider bg-el-sunken font-mono text-xs leading-5"
-          >
-            <div className="grid grid-cols-2 border-b border-el-divider bg-el-subtle px-2 py-1 text-micro font-semibold text-el-muted">
-              <span>Run A (baseline)</span>
-              <span className="border-l border-el-divider pl-2">Run B (candidate)</span>
-            </div>
-            {diffSegments.map((segment, segIdx) => {
-              if (segment.kind === "fold" && !expandedFolds.has(segment.id)) {
-                return (
-                  <button
-                    key={segment.id}
-                    type="button"
-                    data-testid={`diff-fold-${segment.id}`}
-                    onClick={() => expandFold(segment.id)}
-                    className="focus-ring flex w-full items-center justify-center border-y border-el-divider-soft bg-el-subtle/70 px-3 py-1 text-center font-mono text-xs font-medium text-el-select transition-colors hover:bg-el-hover"
-                  >
-                    … Show {segment.lines.length} unchanged{" "}
-                    {segment.lines.length === 1 ? "line" : "lines"} …
-                  </button>
-                );
-              }
-              const rows = buildSplitRows(segment.lines);
-              return rows.map((row, idx) => (
-                <div
-                  key={`${segIdx}-${idx}`}
-                  className="grid grid-cols-2 border-b border-el-divider-soft/50 last:border-b-0"
+            {tab.id !== activeTab ? null : activeTab === "error" && numberedDiffLines.length === 0 ? (
+              <div className="rounded-md border border-el-divider bg-el-surface-sunken px-3 py-2.5 font-mono text-xs text-el-muted">
+                No errors recorded for this step in either run.
+              </div>
+            ) : isIdenticalPayload && !showFullPayload ? (
+              <div
+                data-testid={`step-diff-identical-${step.key}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-el-divider bg-el-surface-sunken px-3 py-2"
+              >
+                <span className="font-mono text-xs text-el-muted">
+                  {activeTabLabel} is identical in both runs ({numberedDiffLines.length}{" "}
+                  {numberedDiffLines.length === 1 ? "line" : "lines"})
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowFullPayload(true)}
+                  className="h-7 shrink-0 text-xs"
                 >
-                  <div
-                    className={`grid grid-cols-[36px_1fr] ${
-                      row.left?.kind === "removed"
-                        ? "bg-el-danger-soft text-el-danger"
-                        : "text-el-muted"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`select-none border-r border-el-divider-soft px-1.5 py-0.5 text-right tabular-nums ${
-                        row.left?.kind === "removed" ? "" : "text-el-faint"
-                      }`}
-                    >
-                      {row.left?.lineA ?? ""}
-                    </span>
-                    <span className="whitespace-pre-wrap break-all px-2 py-0.5">
-                      {row.left
-                        ? `${row.left.kind === "removed" ? "- " : "  "}${row.left.text}`
-                        : ""}
-                    </span>
-                  </div>
-                  <div
-                    className={`grid grid-cols-[36px_1fr] border-l border-el-divider ${
-                      row.right?.kind === "added"
-                        ? "bg-el-success-soft text-el-success"
-                        : "text-el-muted"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`select-none border-r border-el-divider-soft px-1.5 py-0.5 text-right tabular-nums ${
-                        row.right?.kind === "added" ? "" : "text-el-faint"
-                      }`}
-                    >
-                      {row.right?.lineB ?? ""}
-                    </span>
-                    <span className="whitespace-pre-wrap break-all px-2 py-0.5">
-                      {row.right
-                        ? `${row.right.kind === "added" ? "+ " : "  "}${row.right.text}`
-                        : ""}
-                    </span>
-                  </div>
+                  Show full payload
+                </Button>
+              </div>
+            ) : diffLayout === "unified" ? (
+              <ScrollableRegion
+                aria-label={`${step.stepName} unified diff`}
+                data-testid={`step-diff-lines-${step.key}`}
+                className="max-h-80 overflow-auto rounded-md border border-el-divider bg-el-surface-sunken py-1 font-mono text-xs leading-5"
+              >
+                {diffSegments.map((segment, segIdx) => {
+                  if (segment.kind === "fold" && !expandedFolds.has(segment.id)) {
+                    return (
+                      <button
+                        key={segment.id}
+                        type="button"
+                        data-testid={`diff-fold-${segment.id}`}
+                        onClick={() => expandFold(segment.id)}
+                        className="focus-ring grid w-full grid-cols-[44px_1fr] border-y border-el-divider-soft bg-el-subtle/70 text-left font-mono text-xs leading-5 transition-colors hover:bg-el-hover"
+                      >
+                        <span className="select-none border-r border-el-divider-soft px-2 py-0.5 text-right text-el-faint">
+                          …
+                        </span>
+                        <span className="px-2.5 py-0.5 font-medium text-el-select">
+                          … Show {segment.lines.length} unchanged{" "}
+                          {segment.lines.length === 1 ? "line" : "lines"} …
+                        </span>
+                      </button>
+                    );
+                  }
+                  return segment.lines.map((line, idx) => {
+                    const lineNo = line.kind === "removed" ? line.lineA : line.lineB;
+                    return (
+                      <div
+                        key={`${segIdx}-${idx}-${line.kind}`}
+                        className={`grid grid-cols-[44px_1fr] ${
+                          line.kind === "removed"
+                            ? "bg-el-danger-soft text-el-danger"
+                            : line.kind === "added"
+                              ? "bg-el-success-soft text-el-success"
+                              : "text-el-muted"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`select-none border-r border-el-divider-soft px-2 py-0.5 text-right tabular-nums ${
+                            line.kind === "same" ? "text-el-faint" : ""
+                          }`}
+                        >
+                          {lineNo ?? ""}
+                        </span>
+                        <span className="whitespace-pre px-2.5 py-0.5">
+                          {line.kind === "removed"
+                            ? `- ${line.text}`
+                            : line.kind === "added"
+                              ? `+ ${line.text}`
+                              : `  ${line.text}`}
+                        </span>
+                      </div>
+                    );
+                  });
+                })}
+              </ScrollableRegion>
+            ) : (
+              <ScrollableRegion
+                aria-label={`${step.stepName} split diff`}
+                data-testid={`step-diff-split-${step.key}`}
+                className="max-h-80 overflow-auto rounded-md border border-el-divider bg-el-surface-sunken font-mono text-xs leading-5"
+              >
+                <div className="grid grid-cols-2 border-b border-el-divider bg-el-subtle px-2 py-1 text-micro font-semibold text-el-muted">
+                  <span>Run A (baseline)</span>
+                  <span className="border-l border-el-divider pl-2">Run B (candidate)</span>
                 </div>
-              ));
-            })}
-          </ScrollableRegion>
-        )}
-      </div>
+                {diffSegments.map((segment, segIdx) => {
+                  if (segment.kind === "fold" && !expandedFolds.has(segment.id)) {
+                    return (
+                      <button
+                        key={segment.id}
+                        type="button"
+                        data-testid={`diff-fold-${segment.id}`}
+                        onClick={() => expandFold(segment.id)}
+                        className="focus-ring flex w-full items-center justify-center border-y border-el-divider-soft bg-el-subtle/70 px-3 py-1 text-center font-mono text-xs font-medium text-el-select transition-colors hover:bg-el-hover"
+                      >
+                        … Show {segment.lines.length} unchanged{" "}
+                        {segment.lines.length === 1 ? "line" : "lines"} …
+                      </button>
+                    );
+                  }
+                  const rows = buildSplitRows(segment.lines);
+                  return rows.map((row, idx) => (
+                    <div
+                      key={`${segIdx}-${idx}`}
+                      className="grid grid-cols-2 border-b border-el-divider-soft/50 last:border-b-0"
+                    >
+                      <div
+                        className={`grid grid-cols-[36px_1fr] ${
+                          row.left?.kind === "removed"
+                            ? "bg-el-danger-soft text-el-danger"
+                            : "text-el-muted"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`select-none border-r border-el-divider-soft px-1.5 py-0.5 text-right tabular-nums ${
+                            row.left?.kind === "removed" ? "" : "text-el-faint"
+                          }`}
+                        >
+                          {row.left?.lineA ?? ""}
+                        </span>
+                        <span className="whitespace-pre-wrap break-all px-2 py-0.5">
+                          {row.left
+                            ? `${row.left.kind === "removed" ? "- " : "  "}${row.left.text}`
+                            : ""}
+                        </span>
+                      </div>
+                      <div
+                        className={`grid grid-cols-[36px_1fr] border-l border-el-divider ${
+                          row.right?.kind === "added"
+                            ? "bg-el-success-soft text-el-success"
+                            : "text-el-muted"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`select-none border-r border-el-divider-soft px-1.5 py-0.5 text-right tabular-nums ${
+                            row.right?.kind === "added" ? "" : "text-el-faint"
+                          }`}
+                        >
+                          {row.right?.lineB ?? ""}
+                        </span>
+                        <span className="whitespace-pre-wrap break-all px-2 py-0.5">
+                          {row.right
+                            ? `${row.right.kind === "added" ? "+ " : "  "}${row.right.text}`
+                            : ""}
+                        </span>
+                      </div>
+                    </div>
+                  ));
+                })}
+              </ScrollableRegion>
+            )}
+          </TabsContent>
+        ))}
+      </Tabs>
     </div>
   );
 }
