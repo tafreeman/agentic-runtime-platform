@@ -9,7 +9,7 @@ const TAG = "flex-none rounded-sm border px-1.5 py-px font-mono text-micro";
  * (rows are min-h-10, so neighbouring rows' targets never overlap).
  */
 const ROW_ACTION =
-  "relative flex-none rounded-sm border border-el-divider px-2 py-0.5 text-xs text-el-secondary transition-colors hover:bg-el-hover hover:text-el-ink focus-ring after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-9 after:min-w-9 after:-translate-x-1/2 after:-translate-y-1/2 disabled:opacity-50";
+  "relative flex-none rounded-sm border border-el-control-border px-2 py-0.5 text-xs text-el-secondary transition-colors hover:bg-el-hover hover:text-el-ink focus-ring after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-9 after:min-w-9 after:-translate-x-1/2 after:-translate-y-1/2 disabled:opacity-50";
 
 /** Price pill: 11px floor, 2px radius, one line. */
 const PRICE_PILL =

@@ -261,7 +261,7 @@ export function ApprovalGate({
                 data-testid="approval-deny-btn"
                 onClick={onDeny}
                 disabled={submitting}
-                className="text-el-danger hover:border-el-danger/50"
+                className="text-el-danger hover:border-el-danger"
               >
                 {state === "denying" ? "Denying…" : "Deny"}
               </Button>

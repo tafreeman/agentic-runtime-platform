@@ -31,7 +31,7 @@ function chipClass(active: boolean): string {
   return `inline-flex min-h-9 items-center rounded-md border px-2 font-mono text-micro transition-colors focus-ring ${
     active
       ? "border-el-ink bg-el-subtle text-el-ink"
-      : "border-el-divider bg-el-canvas text-el-muted hover:bg-el-hover hover:text-el-ink"
+      : "border-el-control-border bg-el-canvas text-el-muted hover:bg-el-hover hover:text-el-ink"
   }`;
 }
 

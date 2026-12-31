@@ -646,7 +646,7 @@ export default function ProviderPanel() {
                     onClick={() => toggleEnabled(p)}
                     className={`${CARD_ACTION_CLASS} ${
                       p.enabled
-                        ? "border-el-success/40 text-el-success"
+                        ? "border-el-success text-el-success"
                         : "text-el-muted"
                     }`}
                   >
@@ -660,7 +660,7 @@ export default function ProviderPanel() {
                     aria-describedby={apiDown ? listHintId : undefined}
                     disabled={saveMutation.isPending || apiDown}
                     onClick={() => setPendingDeleteId(p.id)}
-                    className={`${CARD_ACTION_CLASS} text-el-secondary hover:border-el-danger/40 hover:text-el-danger`}
+                    className={`${CARD_ACTION_CLASS} text-el-secondary hover:border-el-danger hover:text-el-danger`}
                   >
                     delete
                   </Button>

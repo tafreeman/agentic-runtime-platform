@@ -733,7 +733,7 @@ export default function ChatPlaygroundPanel({
               data-testid="chat-retry"
               onClick={handleRetry}
               disabled={streaming || apiDown || effectiveModel === ""}
-              className="ml-auto border-el-danger/60 text-el-danger hover:bg-el-danger/10"
+              className="ml-auto border-el-danger-control-border text-el-danger hover:bg-el-danger/10"
             >
               Retry
             </Button>
