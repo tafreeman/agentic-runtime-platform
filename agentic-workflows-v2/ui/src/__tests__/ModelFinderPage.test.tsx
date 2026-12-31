@@ -543,4 +543,68 @@ describe("ModelFinderPage", () => {
       "settings:/settings",
     );
   });
+
+  it("prompts before leaving the Tiers tab or route when TierBoard capability edits are unsaved", async () => {
+    mockGetTierSettings.mockResolvedValue({
+      tiers: [
+        {
+          tier: 1,
+          default_chain: ["anthropic:haiku"],
+          override: [],
+          effective: ["anthropic:haiku"],
+        },
+      ],
+      models: [
+        {
+          id: "anthropic:haiku",
+          provider: "anthropic",
+          capabilities: ["tools"],
+          capability_overridden: false,
+        },
+      ],
+      known_capabilities: ["tools", "thinking"],
+    });
+
+    const { router } = renderPage(["/settings", "/models?tab=tiers"]);
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "anthropic:haiku Routes here tools, tier 1, edit capabilities",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "thinking" }));
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    // Switching to Models tab opens UnsavedChangesDialog.
+    const modelsTab = screen.getByRole("tab", { name: "Models" });
+    fireEvent.mouseDown(modelsTab, { button: 0 });
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+
+    // Keep editing preserves the dirty capability tag.
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByRole("button", { name: "thinking" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // Browser Back is also blocked by RouteLeaveGuard.
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+
+    // Confirming tab switch leaves Tiers without double-prompting.
+    fireEvent.mouseDown(modelsTab, { button: 0 });
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and leave" }));
+    expect(
+      await screen.findByTestId("hardware-summary-strip"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(modelsTab).toHaveAttribute("aria-selected", "true");
+  });
 });

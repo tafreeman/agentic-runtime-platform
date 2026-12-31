@@ -1,4 +1,4 @@
-import { Fragment, useId, useMemo, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useState, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getTierSettings, putTierSettings } from "../../api/client";
@@ -11,7 +11,9 @@ import type {
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { formatApiError } from "../../lib/apiErrors";
 import BPill from "../common/BPill";
+import { RouteLeaveGuard } from "../common/RouteLeaveGuard";
 import { toastFailure } from "../common/toastError";
+import { UnsavedChangesDialog } from "../common/UnsavedChangesDialog";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 
@@ -40,6 +42,21 @@ interface CapabilityEditorState {
   key: string;
   modelId: string;
   tags: string[];
+  initialTags: readonly string[];
+}
+
+type PendingEditorAction =
+  | { readonly kind: "close" }
+  | { readonly kind: "open"; readonly key: string; readonly modelId: string; readonly tags: string[] };
+
+function areTagSetsEqual(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((tag) => b.includes(tag));
+}
+
+export interface TierBoardProps {
+  readonly onDirtyChange?: (dirty: boolean) => void;
+  readonly allowNextNavigationRef?: RefObject<boolean>;
 }
 
 type TierMutationAction =
@@ -177,11 +194,29 @@ function ModelChipRow({
   );
 }
 
-export default function TierBoard() {
+export default function TierBoard({
+  onDirtyChange,
+  allowNextNavigationRef,
+}: Readonly<TierBoardProps> = {}) {
   const queryClient = useQueryClient();
   const [editor, setEditor] = useState<CapabilityEditorState | null>(null);
+  const [pendingEditorAction, setPendingEditorAction] =
+    useState<PendingEditorAction | null>(null);
   const [dryTier, setDryTier] = useState(2);
   const [dryCapability, setDryCapability] = useState("");
+
+  const isDirty =
+    editor !== null && !areTagSetsEqual(editor.tags, editor.initialTags);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["tier-settings"],
@@ -228,17 +263,36 @@ export default function TierBoard() {
     });
   };
 
-  const toggleEditor = (tier: TierChain, modelId: string) => {
-    const key = `${tier.tier}:${modelId}`;
-    if (editor?.key === key) {
+  const commitEditorAction = (action: PendingEditorAction) => {
+    if (action.kind === "close") {
       setEditor(null);
       return;
     }
     setEditor({
-      key,
-      modelId,
-      tags: modelById.get(modelId)?.capabilities ?? [],
+      key: action.key,
+      modelId: action.modelId,
+      tags: [...action.tags],
+      initialTags: [...action.tags],
     });
+  };
+
+  const toggleEditor = (tier: TierChain, modelId: string) => {
+    const key = `${tier.tier}:${modelId}`;
+    const action: PendingEditorAction =
+      editor?.key === key
+        ? { kind: "close" }
+        : {
+            kind: "open",
+            key,
+            modelId,
+            tags: modelById.get(modelId)?.capabilities ?? [],
+          };
+
+    if (isDirty) {
+      setPendingEditorAction(action);
+      return;
+    }
+    commitEditorAction(action);
   };
 
   const toggleTag = (tag: string) => {
@@ -497,6 +551,11 @@ export default function TierBoard() {
                                   ? "Clearing..."
                                   : "clear override"}
                               </Button>
+                              {isDirty && (
+                                <span className="ml-1 text-xs font-semibold text-el-warning">
+                                  Unsaved changes
+                                </span>
+                              )}
                             </div>
                           </div>
                         )}
@@ -509,6 +568,35 @@ export default function TierBoard() {
           );
         })}
       </div>
+
+      <RouteLeaveGuard
+        isDirty={isDirty}
+        description={`You have unsaved capability changes for ${editor?.modelId ?? "this model"}. Leaving this page will discard them.`}
+        confirmLabel="Discard and leave"
+        shouldBlock={() => !allowNextNavigationRef?.current}
+      />
+
+      <UnsavedChangesDialog
+        open={pendingEditorAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingEditorAction(null);
+        }}
+        description={
+          pendingEditorAction?.kind === "open"
+            ? `You have unsaved capability changes for ${editor?.modelId ?? "this model"}. Switching to ${pendingEditorAction.modelId} will discard them.`
+            : `You have unsaved capability changes for ${editor?.modelId ?? "this model"}. Closing the editor will discard them.`
+        }
+        confirmLabel={
+          pendingEditorAction?.kind === "open"
+            ? "Discard and switch"
+            : "Discard changes"
+        }
+        onConfirm={() => {
+          if (!pendingEditorAction) return;
+          commitEditorAction(pendingEditorAction);
+          setPendingEditorAction(null);
+        }}
+      />
     </section>
   );
 }

@@ -1,9 +1,11 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
+import { RouteLeaveGuard } from "../components/common/RouteLeaveGuard";
 import Scoreline from "../components/common/Scoreline";
+import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import InlineError from "../components/states/InlineError";
 import HardwareOverrideForm, {
   hasActiveHardwareOverride,
@@ -54,6 +56,7 @@ function ValueSkeleton() {
 export default function SettingsPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab") as SettingsTab | null;
   const tab: SettingsTab =
@@ -61,7 +64,20 @@ export default function SettingsPage() {
       ? requestedTab
       : "providers";
 
-  const openTab = (next: SettingsTab) => {
+  const [providersDirty, setProvidersDirty] = useState(false);
+  const [hardwareDirty, setHardwareDirty] = useState(false);
+  const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null);
+  const allowTabLeaveRef = useRef(false);
+
+  useEffect(() => {
+    allowTabLeaveRef.current = false;
+  }, [location.key]);
+
+  const activeDirty =
+    (tab === "providers" && providersDirty) ||
+    (tab === "hardware" && hardwareDirty);
+
+  const commitOpenTab = (next: SettingsTab) => {
     setSearchParams((prev) => {
       const params = new URLSearchParams(prev);
       if (next === "providers") {
@@ -71,6 +87,15 @@ export default function SettingsPage() {
       }
       return params;
     });
+  };
+
+  const openTab = (next: SettingsTab) => {
+    if (next === tab) return;
+    if (activeDirty) {
+      setPendingTab(next);
+      return;
+    }
+    commitOpenTab(next);
   };
 
   const openModelInPlayground = (modelId: string) => {
@@ -173,7 +198,10 @@ export default function SettingsPage() {
 
         <TabsContent value="providers" className={SETTINGS_TAB_CONTENT_CLASS}>
           <div className="mx-auto max-w-6xl space-y-10">
-            <ProviderPanel />
+            <ProviderPanel
+              onDirtyChange={setProvidersDirty}
+              allowNextNavigationRef={allowTabLeaveRef}
+            />
             <ProviderProbeList
               probe={probe}
               probing={probing}
@@ -252,10 +280,44 @@ export default function SettingsPage() {
             </div>
             <HardwareOverrideForm
               onViewTiers={() => navigate("/models?tab=tiers")}
+              onDirtyChange={setHardwareDirty}
+              allowNextNavigationRef={allowTabLeaveRef}
             />
           </div>
         </TabsContent>
       </Tabs>
+
+      <RouteLeaveGuard
+        isDirty={activeDirty}
+        description={
+          tab === "hardware"
+            ? "You have unsaved changes in Hardware override. Leaving this page will discard them."
+            : "You have unsaved changes in Providers. Leaving this page will discard them."
+        }
+        confirmLabel="Discard and leave"
+        shouldBlock={() => !allowTabLeaveRef.current}
+      />
+
+      <UnsavedChangesDialog
+        open={pendingTab !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingTab(null);
+        }}
+        description={
+          tab === "hardware"
+            ? "You have unsaved changes in Hardware override. Switching to Providers will discard them."
+            : "You have unsaved changes in Providers. Switching to Hardware will discard them."
+        }
+        confirmLabel="Discard and leave"
+        onConfirm={() => {
+          if (!pendingTab) return;
+          allowTabLeaveRef.current = true;
+          commitOpenTab(pendingTab);
+          setPendingTab(null);
+          setProvidersDirty(false);
+          setHardwareDirty(false);
+        }}
+      />
     </div>
   );
 }

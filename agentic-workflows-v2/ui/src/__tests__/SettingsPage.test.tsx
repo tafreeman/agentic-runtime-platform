@@ -7,7 +7,14 @@ import {
   within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  Route,
+  RouterProvider,
+  Routes,
+  useLocation,
+} from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsPage from "../pages/SettingsPage";
 import { recordVerification } from "../lib/modelVerification";
@@ -158,6 +165,27 @@ function renderPage(initialEntry = "/settings") {
     </QueryClientProvider>,
   );
   return { ...result, queryClient };
+}
+
+function renderPageWithDataRouter(initialEntries: string | string[] = "/settings") {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const entries = Array.isArray(initialEntries) ? initialEntries : [initialEntries];
+  const router = createMemoryRouter(
+    [
+      { path: "/settings", element: <SettingsPage /> },
+      { path: "/playground", element: <DestinationEcho label="playground" /> },
+      { path: "/models", element: <DestinationEcho label="models" /> },
+    ],
+    { initialEntries: entries },
+  );
+  const result = render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return { ...result, queryClient, router };
 }
 
 describe("SettingsPage", () => {
@@ -623,6 +651,9 @@ describe("SettingsPage", () => {
     expect(screen.getByTestId("spec-ram-gb")).toHaveValue(64);
 
     fireEvent.click(screen.getByTestId("clear-specs"));
+    expect(screen.getByTestId("clear-specs-confirm")).toBeInTheDocument();
+    expect(mockDeleteHardwareOverride).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("confirm-clear-specs"));
 
     await waitFor(() => expect(mockDeleteHardwareOverride).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId("nav-destination")).not.toBeInTheDocument();
@@ -879,5 +910,115 @@ describe("SettingsPage", () => {
       }
     });
     expect(await screen.findByTestId("probe-mode")).toHaveTextContent("LLM mode");
+  });
+
+  it("prompts before switching tabs when Hardware override has unsaved edits and preserves edits on Keep editing", async () => {
+    renderPageWithDataRouter("/settings?tab=hardware");
+
+    const ramInput = await screen.findByTestId("spec-ram-gb");
+    fireEvent.change(ramInput, { target: { value: "128" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    const providersTab = screen.getByRole("tab", { name: "Providers" });
+    fireEvent.mouseDown(providersTab, { button: 0 });
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(
+      /You have unsaved changes in Hardware override\. Switching to Providers will discard them\./,
+    );
+
+    // Keep editing preserves edits and keeps Hardware tab active.
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("spec-ram-gb")).toHaveValue(128);
+    expect(screen.getByRole("tab", { name: "Hardware" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    // Discard and leave switches to Providers without double-prompting.
+    fireEvent.mouseDown(providersTab, { button: 0 });
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and leave" }));
+    expect(await screen.findByText("$ANTHROPIC_API_KEY")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(providersTab).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("guards switching between provider forms when an active provider draft is dirty", async () => {
+    mockGetProviderSettings.mockResolvedValue(
+      makeProviderResponse({
+        providers: [
+          makeProvider({ id: "anthropic-main", label: "Anthropic" }),
+          makeProvider({
+            id: "ollama-local",
+            type: "ollama",
+            label: "Ollama Local",
+            base_url: "http://localhost:11434",
+            api_key_env: null,
+            default_model: "qwen3:8b",
+          }),
+        ],
+      }),
+    );
+
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit provider anthropic-main" }),
+    );
+    const labelInput = screen.getByLabelText(/^label$/i);
+    fireEvent.change(labelInput, { target: { value: "Anthropic Edited" } });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    // Clicking Edit on another provider prompts before discarding edits.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit provider ollama-local" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(/Anthropic/);
+
+    // Keep editing preserves the active draft.
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText(/^label$/i)).toHaveValue("Anthropic Edited");
+
+    // Clicking an Add provider preset also prompts; confirming switches to the add form.
+    fireEvent.click(screen.getByRole("button", { name: "Add OpenAI provider" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and switch" }));
+    expect(screen.getByRole("button", { name: "save provider" })).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("blocks SPA navigation and browser Back when SettingsPage has unsaved edits", async () => {
+    const { router } = renderPageWithDataRouter([
+      "/models",
+      "/settings?tab=hardware",
+    ]);
+
+    const ramInput = await screen.findByTestId("spec-ram-gb");
+    fireEvent.change(ramInput, { target: { value: "96" } });
+
+    // SPA navigation to /playground is blocked.
+    await act(async () => {
+      await router.navigate("/playground");
+    });
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId("spec-ram-gb")).toHaveValue(96);
+    expect(router.state.location.pathname).toBe("/settings");
+
+    // Browser Back is also blocked; confirming navigates to /models.
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and leave" }));
+    expect(await screen.findByTestId("nav-destination")).toHaveTextContent(
+      "models:/models",
+    );
   });
 });
