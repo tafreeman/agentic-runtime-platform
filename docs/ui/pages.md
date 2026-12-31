@@ -22,6 +22,11 @@ detail. Live tail keeps its existing visibility and retry
 safeguards, and the page does not imply that you have the complete history when
 only a window is loaded.
 
+Tick rows to act on several runs at once, or use the header box for every loaded
+row. **Cancel selected** stops the active ones, and **Delete selected** asks
+first, then removes the saved files for good and leaves active runs alone. With
+exactly two ticked you can compare them.
+
 ## Run detail — `/runs/:filename`
 
 The permanent run evidence includes metadata, workflow structure, step input and

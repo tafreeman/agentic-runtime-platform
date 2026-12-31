@@ -2,7 +2,11 @@
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- The Runs page can cancel or delete several runs at once. The API gains
+  `DELETE /api/runs/{filename}`, `POST /api/runs/bulk-cancel` and
+  `POST /api/runs/bulk-delete`. An active run is never deleted.
 
 ## [0.4.0-rc.1] - 2026-12-28
 

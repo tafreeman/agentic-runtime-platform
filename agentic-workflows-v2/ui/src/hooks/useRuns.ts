@@ -1,6 +1,13 @@
 import { useMemo, useRef } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  bulkCancelRuns,
+  bulkDeleteRuns,
   listRuns,
   listRunsPage,
   getRunDetail,
@@ -8,7 +15,9 @@ import {
   getRunEvaluationDetail,
   type ListRunsPage,
 } from "../api/client";
-import type { RunSummary } from "../api/types";
+import type { BulkRunActionResponse, RunSummary } from "../api/types";
+
+let runsTotalCacheEpoch = 0;
 
 export interface UseRunsOptions {
   /**
@@ -34,8 +43,13 @@ export function useRuns(workflow?: string, options?: UseRunsOptions) {
   const until = options?.until || undefined;
   const hasDateFilter = Boolean(since || until);
   const filterKey = JSON.stringify([workflow, limit, status, q, since, until]);
-  const lastKnownTotalRef = useRef<{ key: string; total: number | undefined }>({
+  const lastKnownTotalRef = useRef<{
+    key: string;
+    epoch: number;
+    total: number | undefined;
+  }>({
     key: "",
+    epoch: -1,
     total: undefined,
   });
 
@@ -47,6 +61,7 @@ export function useRuns(workflow?: string, options?: UseRunsOptions) {
         const isCursorFetch = typeof pageParam === "string";
         const hasKnownTotal =
           lastKnownTotalRef.current.key === filterKey &&
+          lastKnownTotalRef.current.epoch === runsTotalCacheEpoch &&
           lastKnownTotalRef.current.total !== undefined;
         const includeTotal = !isCursorFetch && !hasKnownTotal;
         const page = await listRunsPage({
@@ -60,11 +75,16 @@ export function useRuns(workflow?: string, options?: UseRunsOptions) {
           ...(includeTotal ? {} : { includeTotal: false }),
         });
         if (typeof page.totalMatched === "number") {
-          lastKnownTotalRef.current = { key: filterKey, total: page.totalMatched };
+          lastKnownTotalRef.current = {
+            key: filterKey,
+            epoch: runsTotalCacheEpoch,
+            total: page.totalMatched,
+          };
           return page;
         }
         if (
           lastKnownTotalRef.current.key === filterKey &&
+          lastKnownTotalRef.current.epoch === runsTotalCacheEpoch &&
           lastKnownTotalRef.current.total !== undefined
         ) {
           return { ...page, totalMatched: lastKnownTotalRef.current.total };
@@ -169,5 +189,35 @@ export function useRunEvaluationDetail(filename: string | undefined) {
     queryKey: ["run-evaluation", filename],
     queryFn: () => getRunEvaluationDetail(filename!),
     enabled: !!filename,
+  });
+}
+
+export function useBulkCancelRuns() {
+  const queryClient = useQueryClient();
+  return useMutation<BulkRunActionResponse, Error, string[]>({
+    mutationFn: (runIds) => bulkCancelRuns(runIds),
+    // Settled, not success: a failed later batch still leaves earlier ones applied.
+    onSettled: async () => {
+      runsTotalCacheEpoch += 1;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["runs"] }),
+        queryClient.invalidateQueries({ queryKey: ["runs-summary"] }),
+      ]);
+    },
+  });
+}
+
+export function useBulkDeleteRuns() {
+  const queryClient = useQueryClient();
+  return useMutation<BulkRunActionResponse, Error, string[]>({
+    mutationFn: (filenames) => bulkDeleteRuns(filenames),
+    // Settled, not success: a failed later batch still leaves earlier ones applied.
+    onSettled: async () => {
+      runsTotalCacheEpoch += 1;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["runs"] }),
+        queryClient.invalidateQueries({ queryKey: ["runs-summary"] }),
+      ]);
+    },
   });
 }
