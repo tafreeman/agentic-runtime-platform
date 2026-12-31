@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CreateWorkflowDialog, {
+  syncImportYamlMetadata,
   computeAvailableWorkflowName,
   validateWorkflowName,
   type CreateWorkflowDialogCloseReason,
@@ -722,5 +723,34 @@ describe("CreateWorkflowDialog", () => {
       target: { value: "New summary" },
     });
     expect(yamlInput).toHaveValue(brokenYaml);
+  });
+
+  it("leaves the YAML as typed when a half-typed name collides", async () => {
+    renderDialog({ existingNames: ["code_review"] });
+    await screen.findByText("Deterministic Starter");
+    fireEvent.click(screen.getByTestId("create-mode-import"));
+
+    const yamlInput = screen.getByTestId("import-yaml-textarea");
+    fireEvent.input(yamlInput, {
+      target: { value: "name: code_review" },
+      inputType: "insertText",
+    });
+
+    expect(yamlInput).toHaveValue("name: code_review");
+    expect(screen.getByLabelText("Workflow name")).toHaveValue("code_review_2");
+  });
+
+  it("syncs only YAML it can edit safely", () => {
+    const quotedKey = '"name": old\nsteps: []\n';
+    const flow = "{name: old, steps: []}\n";
+    expect(syncImportYamlMetadata(quotedKey, { name: "new" })).toBe(quotedKey);
+    expect(syncImportYamlMetadata(flow, { description: "" })).toBe(flow);
+    expect(syncImportYamlMetadata(flow, { name: "new" })).toBe(flow);
+    expect(
+      syncImportYamlMetadata("# header\nname: old\nsteps: []\n", {
+        name: "new",
+        description: "What: it does",
+      }),
+    ).toBe('# header\nname: new\ndescription: "What: it does"\nsteps: []\n');
   });
 });

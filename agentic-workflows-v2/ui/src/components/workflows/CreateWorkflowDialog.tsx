@@ -248,14 +248,34 @@ function yamlScalar(value: string): string {
   return JSON.stringify(value);
 }
 
-function isYamlMapping(source: string): boolean {
-  if (!source.trim()) return false;
+function parseYamlMapping(source: string): Record<string, unknown> | null {
+  if (!source.trim()) return null;
   try {
     const parsed: unknown = parseYaml(source);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function isYamlMapping(source: string): boolean {
+  return parseYamlMapping(source) !== null;
+}
+
+/**
+ * True when a textarea change put whole text in, such as a paste. Keystrokes
+ * and undo are left as typed, because rewriting the YAML under the caret moves
+ * it to the end of the text.
+ */
+function isBulkInsert(event: Event): boolean {
+  const inputType = (event as InputEvent).inputType;
+  return (
+    !inputType ||
+    inputType === "insertFromPaste" ||
+    inputType === "insertFromDrop"
+  );
 }
 
 function findTopLevelKeyBlock(
@@ -297,6 +317,11 @@ function findMetadataInsertIndex(lines: readonly string[]): number {
   return index;
 }
 
+/**
+ * Write the form's name and description into the YAML line by line, so comments
+ * and formatting survive. Returns `source` unchanged when the YAML is laid out
+ * in a way this can't edit safely, such as a quoted key or `{name: x}`.
+ */
 export function syncImportYamlMetadata(
   source: string,
   updates: { name?: string; description?: string },
@@ -340,7 +365,16 @@ export function syncImportYamlMetadata(
     }
   }
 
-  return lines.join(newline);
+  const synced = lines.join(newline);
+  const parsed = parseYamlMapping(synced);
+  const nameSynced =
+    !updates.name?.trim() || String(parsed?.name) === updates.name.trim();
+  const descriptionSynced =
+    updates.description === undefined ||
+    (updates.description.trim()
+      ? String(parsed?.description) === updates.description.trim()
+      : parsed?.description === undefined);
+  return parsed && nameSynced && descriptionSynced ? synced : source;
 }
 
 function buildPreviewYaml(
@@ -502,6 +536,7 @@ export default function CreateWorkflowDialog({
   const applyImportedYaml = (
     text: string,
     fileMeta?: { name: string; size: number },
+    keepText = false,
   ) => {
     setSubmitError(null);
     setFileError(null);
@@ -533,7 +568,7 @@ export default function CreateWorkflowDialog({
           parsed.name,
         );
         setWorkflowName(availableName);
-        if (availableName !== parsed.name) {
+        if (!keepText && availableName !== parsed.name) {
           nextYaml = syncImportYamlMetadata(nextYaml, { name: availableName });
         }
       }
@@ -943,7 +978,13 @@ export default function CreateWorkflowDialog({
                     rows={11}
                     spellCheck={false}
                     value={yamlSource}
-                    onChange={(e) => applyImportedYaml(e.target.value)}
+                    onChange={(e) =>
+                      applyImportedYaml(
+                        e.target.value,
+                        undefined,
+                        !isBulkInsert(e.nativeEvent),
+                      )
+                    }
                     placeholder={
                       "name: team_review_v2\ndescription: Automated PR review pipeline\nsteps:\n  - name: plan\n    agent: tier2_planner"
                     }
