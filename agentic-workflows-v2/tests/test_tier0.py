@@ -240,6 +240,78 @@ class TestTemplateRenderTool:
         assert "apple" in result.data
         assert "banana" in result.data
 
+    @pytest.mark.asyncio
+    async def test_conditionals_and_filters(self):
+        """Test benign conditionals, filters, and safe str.format rendering."""
+        template = (
+            "{% if active %}{{ name | upper }}{% else %}inactive{% endif %}"
+            " ({{ 'count={0}'.format(items | length) }})"
+        )
+        variables = {"active": True, "name": "alice", "items": [1, 2, 3]}
+
+        tool = TemplateRenderTool()
+        result = await tool(template=template, variables=variables)
+
+        assert result.success
+        assert result.data == "ALICE (count=3)"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            "{{ ''.__class__.__mro__[1].__name__ }}",
+            "{{ x.__class__ }}",
+            "{{ '' | attr('__class__') }}",
+            "{{ ''['__class__'] }}",
+            "{{ '{0.__class__}'.format('') }}",
+            "{{ '{a.__class__}'.format_map({'a': ''}) }}",
+        ],
+    )
+    async def test_blocks_unsafe_attribute_traversal(self, payload: str):
+        """Test sandbox blocks dunder and format-string attribute traversal."""
+        tool = TemplateRenderTool()
+        result = await tool(template=payload, variables={"x": "hello"})
+
+        assert result.success is False
+        assert result.error is not None
+        assert "blocked by sandbox" in result.error
+
+    @pytest.mark.asyncio
+    async def test_blocks_container_mutation(self):
+        """Test sandbox blocks in-place list and dict mutation."""
+        tool = TemplateRenderTool()
+        items = ["a"]
+        mapping = {"k": "v"}
+
+        list_result = await tool(
+            template="{{ items.append('b') }}",
+            variables={"items": items},
+        )
+        assert list_result.success is False
+        assert items == ["a"]
+
+        dict_update_result = await tool(
+            template="{{ mapping.update({'k2': 'v2'}) }}",
+            variables={"mapping": mapping},
+        )
+        assert dict_update_result.success is False
+        assert mapping == {"k": "v"}
+
+        dict_pop_result = await tool(
+            template="{% set _ = mapping.pop('k') %}",
+            variables={"mapping": mapping},
+        )
+        assert dict_pop_result.success is False
+        assert mapping == {"k": "v"}
+
+    @pytest.mark.asyncio
+    async def test_stripped_globals_unavailable(self):
+        """Test unnecessary Jinja2 globals like lipsum are removed."""
+        tool = TemplateRenderTool()
+        result = await tool(template="{{ lipsum() }}", variables={})
+
+        assert result.success is False
+
 
 class TestConfigMergeTool:
     """Tests for ConfigMergeTool."""
