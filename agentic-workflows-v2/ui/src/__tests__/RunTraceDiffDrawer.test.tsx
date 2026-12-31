@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import RunTraceDiffDrawer from "../components/runs/RunTraceDiffDrawer";
 import type { RunDetail } from "../api/types";
@@ -108,6 +108,10 @@ const RUN_B: RunDetail = {
   },
 };
 
+function selectTab(tab: HTMLElement) {
+  fireEvent.mouseDown(tab, { button: 0 });
+}
+
 function mockLoadedPair() {
   mockUseRunDetail.mockImplementation((filename: string) => ({
     data: filename === "run_a.json" ? RUN_A : RUN_B,
@@ -182,7 +186,7 @@ describe("RunTraceDiffDrawer", () => {
     expect(diffLines).toHaveTextContent('+ "severity": "medium",');
 
     // Switch to Input tab.
-    fireEvent.click(within(stepBody).getByRole("tab", { name: /Input/i }));
+    selectTab(within(stepBody).getByRole("tab", { name: /Input/i }));
     expect(screen.getByTestId("step-diff-lines-analyze_diff")).toHaveTextContent(
       '- "mode": "fast"'
     );
@@ -191,7 +195,7 @@ describe("RunTraceDiffDrawer", () => {
     );
 
     // Switch to Error tab.
-    fireEvent.click(within(stepBody).getByRole("tab", { name: /Error/i }));
+    selectTab(within(stepBody).getByRole("tab", { name: /Error/i }));
     expect(screen.getByTestId("step-diff-lines-analyze_diff")).toHaveTextContent(
       "+ Rate limit exceeded"
     );
@@ -287,7 +291,7 @@ describe("RunTraceDiffDrawer", () => {
     // Switch analyze_diff to Input tab.
     const analyzeBody = screen.getByTestId("step-diff-body-analyze_diff");
     const inputTab = within(analyzeBody).getByRole("tab", { name: /Input/i });
-    fireEvent.click(inputTab);
+    selectTab(inputTab);
     expect(inputTab).toHaveAttribute("aria-selected", "true");
 
     // Swap runA and runB.
@@ -353,7 +357,7 @@ describe("RunTraceDiffDrawer", () => {
     fireEvent.click(
       within(screen.getByTestId("trace-diff-step-fetch_context")).getByRole("button")
     );
-    fireEvent.click(
+    selectTab(
       within(screen.getByTestId("step-diff-body-analyze_diff")).getByRole("tab", {
         name: /Input/i,
       })
@@ -574,5 +578,140 @@ describe("RunTraceDiffDrawer", () => {
       "1 of 3 changed"
     );
     expect(screen.getByTestId("step-diff-body-analyze_diff")).toBeInTheDocument();
+  });
+
+  it("exposes Radix tab ARIA semantics, roving tabIndex, and Arrow/Home/End keyboard navigation", async () => {
+    mockLoadedPair();
+    render(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_b.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const stepBody = screen.getByTestId("step-diff-body-analyze_diff");
+    const tablist = within(stepBody).getByRole("tablist", { name: "analyze_diff payload diff" });
+    expect(tablist).toBeInTheDocument();
+
+    const outputTab = within(stepBody).getByRole("tab", { name: /Output/i });
+    const inputTab = within(stepBody).getByRole("tab", { name: /Input/i });
+    const errorTab = within(stepBody).getByRole("tab", { name: /Error/i });
+
+    // Every tab declares aria-controls pointing to a real panel element.
+    for (const tab of [outputTab, inputTab, errorTab]) {
+      const controlsId = tab.getAttribute("aria-controls");
+      expect(controlsId).toBeTruthy();
+      expect(document.getElementById(controlsId!)).not.toBeNull();
+    }
+
+    // Active tabpanel is linked via aria-labelledby and aria-controls.
+    const initialPanel = within(stepBody).getByRole("tabpanel");
+    expect(initialPanel).toHaveAttribute("id", outputTab.getAttribute("aria-controls"));
+    expect(initialPanel).toHaveAttribute("aria-labelledby", outputTab.getAttribute("id"));
+
+    // Keyboard navigation: focus active tab, then ArrowRight -> Input, End -> Error, ArrowLeft -> Input, Home -> Output.
+    act(() => {
+      outputTab.focus();
+    });
+    await waitFor(() => {
+      expect(outputTab).toHaveFocus();
+      expect(outputTab).toHaveAttribute("tabindex", "0");
+      expect(inputTab).toHaveAttribute("tabindex", "-1");
+      expect(errorTab).toHaveAttribute("tabindex", "-1");
+    });
+
+    fireEvent.keyDown(outputTab, { key: "ArrowRight" });
+    await waitFor(() => {
+      expect(inputTab).toHaveFocus();
+      expect(inputTab).toHaveAttribute("aria-selected", "true");
+      expect(inputTab).toHaveAttribute("tabindex", "0");
+      expect(outputTab).toHaveAttribute("tabindex", "-1");
+    });
+    expect(within(stepBody).getByRole("tabpanel")).toHaveAttribute(
+      "id",
+      inputTab.getAttribute("aria-controls")
+    );
+    expect(screen.getByTestId("step-diff-lines-analyze_diff")).toHaveTextContent(
+      '+ "mode": "deep"'
+    );
+
+    fireEvent.keyDown(inputTab, { key: "End" });
+    await waitFor(() => {
+      expect(errorTab).toHaveFocus();
+      expect(errorTab).toHaveAttribute("aria-selected", "true");
+      expect(errorTab).toHaveAttribute("tabindex", "0");
+      expect(inputTab).toHaveAttribute("tabindex", "-1");
+    });
+    expect(screen.getByTestId("step-diff-lines-analyze_diff")).toHaveTextContent(
+      "+ Rate limit exceeded"
+    );
+
+    fireEvent.keyDown(errorTab, { key: "ArrowLeft" });
+    await waitFor(() => {
+      expect(inputTab).toHaveFocus();
+      expect(inputTab).toHaveAttribute("aria-selected", "true");
+    });
+
+    fireEvent.keyDown(inputTab, { key: "Home" });
+    await waitFor(() => {
+      expect(outputTab).toHaveFocus();
+      expect(outputTab).toHaveAttribute("aria-selected", "true");
+    });
+    expect(screen.getByTestId("step-diff-lines-analyze_diff")).toHaveTextContent(
+      '+ "severity": "medium",'
+    );
+
+    // Expanding a second step generates distinct, non-colliding tab and panel IDs.
+    fireEvent.click(
+      within(screen.getByTestId("trace-diff-step-fetch_context")).getByRole("button")
+    );
+    const fetchBody = screen.getByTestId("step-diff-body-fetch_context");
+    const fetchOutputTab = within(fetchBody).getByRole("tab", { name: /Output/i });
+    expect(fetchOutputTab.getAttribute("id")).not.toBe(outputTab.getAttribute("id"));
+    expect(fetchOutputTab.getAttribute("aria-controls")).not.toBe(
+      outputTab.getAttribute("aria-controls")
+    );
+  });
+
+  it("uses bg-el-surface-sunken on recessed diff panes, identical banner, and empty error notice", () => {
+    mockLoadedPair();
+    render(
+      <RunTraceDiffDrawer
+        runA="run_a.json"
+        runB="run_b.json"
+        onSwap={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    // Unified diff region on analyze_diff uses bg-el-surface-sunken.
+    const unified = screen.getByTestId("step-diff-lines-analyze_diff");
+    expect(unified.className).toContain("bg-el-surface-sunken");
+    expect(unified.className).not.toContain("bg-el-sunken");
+
+    // Split diff region uses bg-el-surface-sunken.
+    const analyzeBody = screen.getByTestId("step-diff-body-analyze_diff");
+    fireEvent.click(within(analyzeBody).getByRole("button", { name: "Split" }));
+    const split = screen.getByTestId("step-diff-split-analyze_diff");
+    expect(split.className).toContain("bg-el-surface-sunken");
+    expect(split.className).not.toContain("bg-el-sunken");
+
+    // Expand fetch_context to check identical payload banner and empty error notice.
+    fireEvent.click(
+      within(screen.getByTestId("trace-diff-step-fetch_context")).getByRole("button")
+    );
+    const identicalBanner = screen.getByTestId("step-diff-identical-fetch_context");
+    expect(identicalBanner.className).toContain("bg-el-surface-sunken");
+    expect(identicalBanner.className).not.toContain("bg-el-sunken");
+
+    const fetchBody = screen.getByTestId("step-diff-body-fetch_context");
+    selectTab(within(fetchBody).getByRole("tab", { name: /Error/i }));
+    const emptyError = within(fetchBody).getByText(
+      "No errors recorded for this step in either run."
+    );
+    expect(emptyError.className).toContain("bg-el-surface-sunken");
+    expect(emptyError.className).not.toContain("bg-el-sunken");
   });
 });

@@ -41,6 +41,8 @@ export default function WorkflowsPage({
   const [createOpen, setCreateOpen] = useState(defaultCreateOpen);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const newWorkflowButtonRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const [shortcutMode] = useShortcutMode();
   const filterHint = formatShortcutHint("/", shortcutMode);
   const loadFailure = isError ? describeApiError(error) : null;
@@ -50,16 +52,31 @@ export default function WorkflowsPage({
 
   useEffect(() => {
     if (defaultCreateOpen) {
+      returnFocusRef.current = null;
       setCreateOpen(true);
     }
   }, [defaultCreateOpen]);
+
+  useEffect(() => {
+    const state = location.state as { focusNewWorkflow?: boolean } | null;
+    if (!state?.focusNewWorkflow) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        newWorkflowButtonRef.current?.focus();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [location.key, location.state]);
 
   const handleCloseCreate = (
     reason: CreateWorkflowDialogCloseReason = "dismiss",
   ) => {
     setCreateOpen(false);
     if (reason !== "created" && location.pathname === "/workflows/new") {
-      navigate("/workflows");
+      navigate("/workflows", { state: { focusNewWorkflow: true } });
     }
   };
 
@@ -112,10 +129,14 @@ export default function WorkflowsPage({
               </p>
             </div>
             <Button
+              ref={newWorkflowButtonRef}
               type="button"
               size="sm"
               data-testid="new-workflow-button"
-              onClick={() => setCreateOpen(true)}
+              onClick={(event) => {
+                returnFocusRef.current = event.currentTarget;
+                setCreateOpen(true);
+              }}
             >
               <Plus aria-hidden="true" className="size-3.5" />
               New workflow
@@ -189,7 +210,10 @@ export default function WorkflowsPage({
                     type="button"
                     size="sm"
                     data-testid="empty-create-workflow-button"
-                    onClick={() => setCreateOpen(true)}
+                    onClick={(event) => {
+                      returnFocusRef.current = event.currentTarget;
+                      setCreateOpen(true);
+                    }}
                   >
                     <Plus aria-hidden="true" className="size-3.5" />
                     Create workflow
@@ -262,13 +286,13 @@ export default function WorkflowsPage({
         </div>
       </div>
 
-      {createOpen && (
-        <CreateWorkflowDialog
-          open={createOpen}
-          onClose={handleCloseCreate}
-          existingNames={workflows}
-        />
-      )}
+      <CreateWorkflowDialog
+        open={createOpen}
+        onClose={handleCloseCreate}
+        existingNames={workflows}
+        returnFocusRef={returnFocusRef}
+        fallbackFocusRef={newWorkflowButtonRef}
+      />
     </div>
   );
 }

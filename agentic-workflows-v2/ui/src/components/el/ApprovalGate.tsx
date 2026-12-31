@@ -296,13 +296,14 @@ function ArgumentsList({
           className="grid grid-cols-[minmax(88px,max-content)_minmax(0,1fr)] gap-x-4 px-3.5 py-2"
         >
           <dt className="font-medium text-el-muted">{key}</dt>
-          <ScrollableRegion
-            as="dd"
-            aria-label={`${key} argument value`}
-            className="m-0 max-h-36 overflow-auto whitespace-pre-wrap break-all text-el-ink"
-          >
-            {formatArgValue(value)}
-          </ScrollableRegion>
+          <dd className="m-0 min-w-0">
+            <ScrollableRegion
+              aria-label={`${key} argument value`}
+              className="max-h-36 overflow-auto whitespace-pre-wrap break-all text-el-ink"
+            >
+              {formatArgValue(value)}
+            </ScrollableRegion>
+          </dd>
         </div>
       ))}
     </dl>

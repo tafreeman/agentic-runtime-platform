@@ -13,6 +13,7 @@ import type {
   ProbedModel,
   ToolInfo,
 } from "../../api/types";
+import { FieldError, useFieldError } from "../el/FieldError";
 import { Button } from "../ui/button";
 import type { RawStep } from "./documentModel";
 
@@ -92,6 +93,72 @@ interface KeyValueRow {
 interface InPlaceRename {
   from: string;
   to: string;
+}
+
+interface KeyValueRowItemProps {
+  row: KeyValueRow;
+  index: number;
+  singularLabel: string;
+  keyPlaceholder: string;
+  valuePlaceholder: string;
+  readOnly: boolean;
+  onKeyChange: (rowId: number, nextKey: string) => void;
+  onValueChange: (rowId: number, nextValue: string) => void;
+  onRemove: (row: KeyValueRow) => void;
+}
+
+function KeyValueRowItem({
+  row,
+  index,
+  singularLabel,
+  keyPlaceholder,
+  valuePlaceholder,
+  readOnly,
+  onKeyChange,
+  onValueChange,
+  onRemove,
+}: Readonly<KeyValueRowItemProps>) {
+  const keyFieldError = useFieldError(row.error);
+
+  return (
+    <div>
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          value={row.key}
+          onChange={(event) => onKeyChange(row.id, event.target.value)}
+          disabled={readOnly}
+          placeholder={keyPlaceholder}
+          aria-label={`${singularLabel} key ${index + 1}`}
+          {...keyFieldError.controlProps}
+          className={`${KV_INPUT_CLASS} w-1/3 min-w-0`}
+        />
+        <input
+          type="text"
+          value={row.value}
+          onChange={(event) => onValueChange(row.id, event.target.value)}
+          disabled={readOnly}
+          placeholder={valuePlaceholder}
+          aria-label={`${singularLabel} value ${index + 1}`}
+          className={`${KV_INPUT_CLASS} min-w-0 flex-1`}
+        />
+        <button
+          type="button"
+          onClick={() => onRemove(row)}
+          disabled={readOnly}
+          aria-label={`Remove ${singularLabel.toLowerCase()} ${row.key.trim() || index + 1}`}
+          className="inline-flex h-8 w-8 flex-none items-center justify-center rounded-md text-sm text-el-muted transition-colors hover:bg-el-hover hover:text-el-danger disabled:cursor-not-allowed disabled:opacity-50 focus-ring"
+        >
+          ×
+        </button>
+      </div>
+      <FieldError
+        id={keyFieldError.errorId}
+        message={row.error}
+        className="mt-1 text-xs text-el-danger"
+      />
+    </div>
+  );
 }
 
 interface KeyValueSectionProps {
@@ -296,43 +363,18 @@ function KeyValueSection({
       ) : (
         <div className="mt-2.5 space-y-2">
           {rows.map((row, index) => (
-            <div key={row.id}>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={row.key}
-                  onChange={(event) => handleKeyChange(row.id, event.target.value)}
-                  disabled={readOnly}
-                  placeholder={keyPlaceholder}
-                  aria-label={`${singularLabel} key ${index + 1}`}
-                  aria-invalid={row.error !== null}
-                  className={`${KV_INPUT_CLASS} w-1/3 min-w-0`}
-                />
-                <input
-                  type="text"
-                  value={row.value}
-                  onChange={(event) => handleValueChange(row.id, event.target.value)}
-                  disabled={readOnly}
-                  placeholder={valuePlaceholder}
-                  aria-label={`${singularLabel} value ${index + 1}`}
-                  className={`${KV_INPUT_CLASS} min-w-0 flex-1`}
-                />
-                <button
-                  type="button"
-                  onClick={() => handleRemoveRow(row)}
-                  disabled={readOnly}
-                  aria-label={`Remove ${singularLabel.toLowerCase()} ${row.key.trim() || index + 1}`}
-                  className="inline-flex h-8 w-8 flex-none items-center justify-center rounded-md text-sm text-el-muted transition-colors hover:bg-el-hover hover:text-el-danger disabled:cursor-not-allowed disabled:opacity-50 focus-ring"
-                >
-                  ×
-                </button>
-              </div>
-              {row.error && (
-                <p role="alert" className="mt-1 text-xs text-el-danger">
-                  {row.error}
-                </p>
-              )}
-            </div>
+            <KeyValueRowItem
+              key={row.id}
+              row={row}
+              index={index}
+              singularLabel={singularLabel}
+              keyPlaceholder={keyPlaceholder}
+              valuePlaceholder={valuePlaceholder}
+              readOnly={readOnly}
+              onKeyChange={handleKeyChange}
+              onValueChange={handleValueChange}
+              onRemove={handleRemoveRow}
+            />
           ))}
         </div>
       )}
@@ -376,6 +418,7 @@ export default function NodeInspector({
   const name = asString(step.name);
   const [nameDraft, setNameDraft] = useState(name);
   const [nameError, setNameError] = useState<string | null>(null);
+  const nameFieldError = useFieldError(nameError);
   const lastCommittedNameRef = useRef(name);
   const inPlaceRenameRef = useRef<InPlaceRename | null>(null);
 
@@ -488,8 +531,7 @@ export default function NodeInspector({
               onBlur={handleNameBlur}
               onKeyDown={handleNameKeyDown}
               disabled={readOnly}
-              aria-invalid={nameError !== null}
-              aria-describedby={nameError ? "step-name-error" : undefined}
+              {...nameFieldError.controlProps}
               className={`${INPUT_CLASS} flex-1 font-mono`}
             />
             <Button
@@ -504,15 +546,11 @@ export default function NodeInspector({
               <Trash2 aria-hidden="true" />
             </Button>
           </div>
-          {nameError && (
-            <p
-              id="step-name-error"
-              role="alert"
-              className="mt-1 text-xs text-el-danger"
-            >
-              {nameError}
-            </p>
-          )}
+          <FieldError
+            id={nameFieldError.errorId}
+            message={nameError}
+            className="mt-1 text-xs text-el-danger"
+          />
         </div>
         <div>
           <label className={FIELD_LABEL_CLASS} htmlFor="step-description-input">
