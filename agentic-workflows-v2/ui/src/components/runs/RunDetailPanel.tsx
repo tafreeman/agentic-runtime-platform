@@ -4,6 +4,7 @@ import {
   Download,
   GitBranch,
   GitCompareArrows,
+  ListPlus,
   Play,
   RotateCcw,
   X,
@@ -29,6 +30,7 @@ import { toastFailure } from "../common/toastError";
 import type { RunCheckpointsResponse } from "../../api/types";
 import RunDetailSteps, { type StepForkabilityInfo } from "./RunDetail";
 import RunTraceDiffDrawer from "./RunTraceDiffDrawer";
+import AddToDatasetSheet from "./AddToDatasetSheet";
 import { ReRunSheet } from "../el/ReRunSheet";
 import DurationDisplay from "../common/DurationDisplay";
 import CopyId from "../common/CopyId";
@@ -144,6 +146,7 @@ export default function RunDetailPanel({
     runB: string;
   } | null>(null);
   const [replayDialogOpen, setReplayDialogOpen] = useState(false);
+  const [addToDatasetOpen, setAddToDatasetOpen] = useState(false);
   const navigate = useNavigate();
   const { setCli } = useCli();
   const { apiDown, reason: apiDownReason } = useApiAvailability();
@@ -782,6 +785,24 @@ export default function RunDetailPanel({
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={apiDown || run.inputs == null}
+            title={
+              apiDown
+                ? (apiDownReason ?? "Backend API is unavailable.")
+                : run.inputs == null
+                  ? "This run has no captured inputs to save to a dataset."
+                  : "Save this run's inputs and output to a local evaluation dataset"
+            }
+            onClick={() => setAddToDatasetOpen(true)}
+            className="h-9"
+          >
+            <ListPlus aria-hidden="true" className="size-3.5" />
+            <span>Add to dataset</span>
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -1083,6 +1104,14 @@ export default function RunDetailPanel({
           ) : null}
         </SheetContent>
       </Sheet>
+
+      {addToDatasetOpen ? (
+        <AddToDatasetSheet
+          open={addToDatasetOpen}
+          onOpenChange={setAddToDatasetOpen}
+          run={run}
+        />
+      ) : null}
 
       <AlertDialog open={replayDialogOpen} onOpenChange={setReplayDialogOpen}>
         <AlertDialogContent>

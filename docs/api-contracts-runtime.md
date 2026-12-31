@@ -111,6 +111,8 @@ and the settings API never returns secret values.
 | `POST` | `/api/runs/{run_id}/approvals/{approval_id}` | Approve or deny one waiting call (`409` when it is already decided or timed out) |
 | `POST` | `/api/eval/compare` | Compare evaluation results |
 | `GET` | `/api/eval/datasets` | List evaluation datasets (optional `workflow` filter) |
+| `POST` | `/api/eval/datasets/local` | Create a dataset in your tenant folder, with an optional first sample (`409` when the name is taken) |
+| `POST` | `/api/eval/datasets/local/{dataset_id:path}/samples` | Add a sample to a dataset made this way (`403` for any other file) |
 | `GET` | `/api/eval/datasets/{source}/{dataset_id:path}/samples` | List dataset samples (`offset`, `limit`) |
 | `GET` | `/api/eval/datasets/{source}/{dataset_id:path}/samples/{sample_index}` | Read one dataset sample |
 

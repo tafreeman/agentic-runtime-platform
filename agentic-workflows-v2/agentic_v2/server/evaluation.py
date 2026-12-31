@@ -51,6 +51,9 @@ from ..workflows.loader import (
     WorkflowInput,
 )
 from .datasets import (
+    DatasetAlreadyExistsError,
+    DatasetNotFoundError,
+    DatasetWriteForbiddenError,
     _dataset_value_for_input,
     _extract_message_text,
     _is_empty_value,
@@ -58,6 +61,8 @@ from .datasets import (
     _materialize_file_input,
     _pick_first,
     adapt_sample_to_workflow_inputs,
+    append_local_dataset_sample,
+    create_local_dataset,
     list_eval_sets,
     list_local_datasets,
     list_repository_datasets,
@@ -67,6 +72,7 @@ from .datasets import (
     load_repository_dataset_samples,
     match_workflow_dataset,
     rehydrate_dataset_sample,
+    sanitize_dataset_slug,
     validate_required_inputs_present,
 )
 
@@ -108,6 +114,9 @@ def score_workflow_result(
 
 __all__ = [
     "CriterionFloorResult",
+    "DatasetAlreadyExistsError",
+    "DatasetNotFoundError",
+    "DatasetWriteForbiddenError",
     "HardGateResult",
     "JudgeRequiredError",
     "rehydrate_dataset_sample",
@@ -133,7 +142,9 @@ __all__ = [
     "_tokenize",
     "_validate_rubric_weights",
     "adapt_sample_to_workflow_inputs",
+    "append_local_dataset_sample",
     "compute_hard_gates",
+    "create_local_dataset",
     "list_eval_sets",
     "list_local_datasets",
     "list_repository_datasets",
@@ -143,6 +154,7 @@ __all__ = [
     "load_repository_dataset_samples",
     "match_workflow_dataset",
     "pass_threshold",
+    "sanitize_dataset_slug",
     "score_workflow_result",
     "validate_evaluation_payload_schema",
     "validate_required_inputs_present",

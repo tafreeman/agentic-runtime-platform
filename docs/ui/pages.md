@@ -43,6 +43,11 @@ output that is kept, the steps that run again, and their models. The button is
 disabled, with the reason beside it, when the server holds no checkpoint for the
 run, for example after a restart.
 
+**Add to dataset** saves the run's inputs and output as an evaluation example.
+Check or edit both, then pick a dataset you made here or name a new one. The
+files go in `datasets/<tenant>/`, and the golden files committed there are never
+offered.
+
 The page displays recorded evidence as untrusted text, and the evidence is never
 editable.
 

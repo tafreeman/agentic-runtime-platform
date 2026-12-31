@@ -22,6 +22,37 @@ vi.mock("../hooks/useRuns", () => ({
 }));
 vi.mock("../hooks/useWorkflows", () => ({
   useWorkflowDAG: (...a: unknown[]) => mockUseWorkflowDAG(...a),
+  useEvaluationDatasets: () => ({
+    data: {
+      repository: [],
+      local: [
+        {
+          id: "datasets/default/code_review_regressions.json",
+          name: "code_review_regressions",
+          source: "local",
+          description: "Local dataset",
+          sample_count: 12,
+          writable: true,
+        },
+      ],
+      eval_sets: [],
+    },
+    isLoading: false,
+  }),
+  useCreateLocalDataset: () => ({
+    isPending: false,
+    isError: false,
+    error: null,
+    mutateAsync: vi.fn(),
+    reset: vi.fn(),
+  }),
+  useAppendLocalDatasetSample: () => ({
+    isPending: false,
+    isError: false,
+    error: null,
+    mutateAsync: vi.fn(),
+    reset: vi.fn(),
+  }),
 }));
 vi.mock("../api/client", () => ({
   runWorkflow: vi.fn(),
@@ -1433,5 +1464,48 @@ describe("RunDetailPanel characterization", () => {
     setup(makeRun({ status: "failed" }));
     const exportBtn = screen.getByRole("button", { name: /Export/i });
     expect(exportBtn).toBeEnabled();
+  });
+
+  it("opens Add run to dataset sheet when Add to dataset is clicked", () => {
+    setup(
+      makeRun({
+        status: "failed",
+        inputs: { task: "Review auth diff", diff_path: "src/auth.ts" },
+      })
+    );
+    const addBtn = screen.getByRole("button", { name: /Add to dataset/i });
+    expect(addBtn).toBeEnabled();
+    fireEvent.click(addBtn);
+    const dialog = screen.getByRole("dialog", { name: "Add run to dataset" });
+    expect(dialog).toBeInTheDocument();
+    expect(
+      (within(dialog).getByLabelText(/Run inputs/i) as HTMLTextAreaElement).value
+    ).toContain("src/auth.ts");
+  });
+
+  it("disables Add to dataset with explanatory tooltip when inputs are null or API is down", async () => {
+    const { unmount } = setup(makeRun({ status: "failed", inputs: null }));
+    const disabledNoInputs = screen.getByRole("button", {
+      name: /Add to dataset/i,
+    });
+    expect(disabledNoInputs).toBeDisabled();
+    expect(disabledNoInputs).toHaveAttribute(
+      "title",
+      expect.stringMatching(/no captured inputs/i)
+    );
+    unmount();
+
+    mockHealthCheck.mockRejectedValue(new Error("Connection refused"));
+    setup(makeRun({ status: "failed", inputs: { task: "Review diff" } }));
+    await waitFor(() => {
+      const disabledApiDown = screen.getByRole("button", {
+        name: /Add to dataset/i,
+      });
+      expect(disabledApiDown).toBeDisabled();
+      expect(disabledApiDown).toHaveAttribute(
+        "title",
+        expect.stringMatching(/unavailable|reachable/i)
+      );
+    });
   });
 });
