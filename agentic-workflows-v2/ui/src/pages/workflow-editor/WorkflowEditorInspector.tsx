@@ -87,9 +87,13 @@ export default function WorkflowEditorInspector({
       />
       <div className="flex items-center gap-2.5">
         <h2 className="text-xs font-medium text-el-ink">
-          {selection?.kind === "edge" ? "Configure edge" : "Configure step"}
+          {mode === "yaml"
+            ? "Workflow YAML"
+            : selection?.kind === "edge"
+              ? "Configure edge"
+              : "Configure step"}
         </h2>
-        {selection && (
+        {mode === "visual" && selection && (
           <span className="text-xs text-el-muted">{selection.id}</span>
         )}
       </div>

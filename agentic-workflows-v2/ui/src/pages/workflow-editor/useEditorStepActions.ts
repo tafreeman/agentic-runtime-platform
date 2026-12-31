@@ -1,7 +1,9 @@
 import type { Dispatch } from "react";
+import { toast } from "sonner";
 import {
   addDependency,
   addStep,
+  computeStepDeletionImpact,
   patchStep,
   patchStepInput,
   patchStepOutput,
@@ -65,8 +67,23 @@ export function useEditorStepActions({
 
   const handleDeleteStep = (stepName: string) => {
     if (!draftDocument || isReadOnly) return;
+    const impact = computeStepDeletionImpact(draftDocument, stepName);
     applyDocument(removeStep(draftDocument, stepName));
     setSelection(null);
+    if (impact.affectedSteps.length > 0) {
+      const stepLabel = impact.affectedSteps.length === 1 ? "step" : "steps";
+      const mappingPart =
+        impact.totalScrubbedInputs > 0
+          ? ` and removed ${impact.totalScrubbedInputs} input ${
+              impact.totalScrubbedInputs === 1 ? "mapping" : "mappings"
+            }`
+          : "";
+      toast.success(`Deleted step "${stepName}"`, {
+        description: `Updated ${impact.affectedSteps.length} downstream ${stepLabel}${mappingPart}.`,
+      });
+    } else {
+      toast.success(`Deleted step "${stepName}"`);
+    }
   };
 
   const handleConnect = (source: string, target: string) => {
@@ -191,6 +208,7 @@ export function useEditorStepActions({
     handlePatchStepOutput,
     handleRemoveStepOutput,
     handleRenameStepOutputKey,
+    handleDeleteStep,
     handleDeleteSelectedStep,
     handleAddDependency,
     handleRemoveDependency,

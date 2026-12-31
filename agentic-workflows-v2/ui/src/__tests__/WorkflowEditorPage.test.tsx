@@ -22,6 +22,17 @@ const mockListRuns = vi.fn();
 const mockGetRunDetail = vi.fn();
 const mockReplayWorkflowStep = vi.fn();
 const mockStreamRunEvents = vi.fn();
+const mockToastSuccess = vi.fn();
+const mockToastError = vi.fn();
+const mockToastWarning = vi.fn();
+
+vi.mock("sonner", () => ({
+  toast: {
+    success: (...args: unknown[]) => mockToastSuccess(...args),
+    error: (...args: unknown[]) => mockToastError(...args),
+    warning: (...args: unknown[]) => mockToastWarning(...args),
+  },
+}));
 
 vi.mock("../hooks/useWorkflows", () => ({
   useWorkflowEditor: (...args: unknown[]) => mockUseWorkflowEditor(...args),
@@ -336,17 +347,24 @@ describe("WorkflowEditorPage", () => {
     expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument();
   });
 
-  it("adds a step and deletes a step through the inspector", () => {
+  it("adds a step and deletes a step through the inspector after confirming", async () => {
     renderPage();
 
     fireEvent.click(screen.getByRole("button", { name: /add step/i }));
     expect(screen.getByRole("button", { name: "step_3" })).toBeInTheDocument();
 
-    // The new step is selected; delete it again.
+    // The new step is selected; clicking delete opens confirmation dialog.
     fireEvent.click(screen.getByLabelText("Delete step step_3"));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^delete step$/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
     expect(
       screen.queryByRole("button", { name: "step_3" })
     ).not.toBeInTheDocument();
+    expect(mockToastSuccess).toHaveBeenCalledWith('Deleted step "step_3"');
   });
 
   it("validates and saves raw YAML in yaml mode", async () => {
@@ -447,11 +465,14 @@ describe("WorkflowEditorPage", () => {
       screen.getByText(/A step named "review" already exists/i)
     ).toBeInTheDocument();
 
-    // Valid rename updates canvas node, stays selected, and cascades edge/input references.
+    // Valid rename commits on blur, updates canvas node, stays selected, and cascades edge/input references.
     fireEvent.change(stepNameInput, { target: { value: "parse_diff" } });
     expect(
       screen.queryByText(/Step name cannot be blank|already exists/i)
     ).not.toBeInTheDocument();
+    // Before blur/Enter, the graph still shows the original name.
+    expect(screen.getByRole("button", { name: "ingest" })).toBeInTheDocument();
+    fireEvent.blur(stepNameInput);
     expect(screen.getByRole("button", { name: "parse_diff" })).toBeInTheDocument();
     expect(screen.getByTestId("edge-parse_diff->review")).toBeInTheDocument();
 
@@ -1081,5 +1102,156 @@ describe("WorkflowEditorPage", () => {
     fireEvent.change(seedTextarea, { target: { value: "{}" } });
     expect(seedTextarea).not.toHaveAttribute("aria-invalid");
     expect(document.getElementById(errorId!)).toBeNull();
+  });
+
+  it("shows downstream impact in the delete confirmation dialog, preserves draft on cancel, and scrubs references on confirm", async () => {
+    renderPage();
+
+    // "ingest" feeds "review" via depends_on + ${steps.ingest.outputs.report}.
+    fireEvent.click(screen.getByLabelText("Delete step ingest"));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(/Delete step\s+ingest\?/);
+    expect(dialog).toHaveTextContent(/review/);
+    expect(dialog).toHaveTextContent(/removes dependency and 1 input mapping/);
+    expect(dialog).toHaveTextContent("${steps.ingest.outputs.report}");
+
+    // Canceling closes dialog and leaves draftDocument unchanged.
+    fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("2 steps · 1 edges")).toBeInTheDocument();
+    expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
+
+    // Confirming removes the step, scrubs downstream references, and shows a toast.
+    fireEvent.click(screen.getByLabelText("Delete step ingest"));
+    await screen.findByRole("alertdialog");
+    fireEvent.click(screen.getByRole("button", { name: /^delete step$/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("1 steps · 0 edges")).toBeInTheDocument();
+    expect(mockToastSuccess).toHaveBeenCalledWith(
+      'Deleted step "ingest"',
+      expect.objectContaining({
+        description: "Updated 1 downstream step and removed 1 input mapping.",
+      })
+    );
+  });
+
+  it("emits toasts and renders an above-the-fold error banner with jump-to-validation on Save/Validate errors", async () => {
+    const scrollIntoViewMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    mockValidateWorkflowEditorDocument.mockResolvedValue({
+      valid: false,
+      issues: [
+        {
+          level: "error",
+          message: "step review references unknown output",
+          path: "steps[1].inputs.report",
+        },
+      ],
+    });
+
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /validate/i }));
+
+    const banner = await screen.findByTestId("editor-top-error-banner");
+    expect(banner).toHaveTextContent("Validation found 1 blocking error.");
+    expect(mockToastError).toHaveBeenCalledWith(
+      "Validation found 1 blocking error",
+      expect.objectContaining({
+        action: expect.objectContaining({ label: "View issues" }),
+      })
+    );
+
+    const validationPanel = document.getElementById("workflow-editor-validation");
+    expect(validationPanel).not.toBeNull();
+
+    // Clicking "View issues" in the top banner smooth-scrolls to and focuses the validation panel.
+    fireEvent.click(screen.getByRole("button", { name: /view issues/i }));
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({
+      behavior: "smooth",
+      block: "start",
+    });
+    expect(document.activeElement).toBe(validationPanel);
+
+    // Clicking the header validation badge also jumps to the validation panel.
+    scrollIntoViewMock.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /1 blocking/i }));
+    expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(validationPanel);
+  });
+
+  it("updates inspector header to Workflow YAML, shows paused-preview banner, and blocks canvas selection clicks in YAML mode", () => {
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Configure step" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "yaml" }));
+
+    expect(screen.getByRole("heading", { name: "Workflow YAML" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /Configure (step|edge)/ })
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("yaml-graph-paused-banner")).toHaveTextContent(
+      /Graph preview is paused while editing YAML/i
+    );
+
+    // Clicking a node or edge in the paused canvas does not change the inspector header.
+    fireEvent.click(screen.getByRole("button", { name: "review" }));
+    fireEvent.click(screen.getByTestId("edge-ingest->review"));
+    expect(screen.getByRole("heading", { name: "Workflow YAML" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Workflow source")).toBeInTheDocument();
+  });
+
+  it("preserves uncommitted draft input and output rows across step rename without React state-updater warnings", () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+
+    try {
+      renderPage();
+
+      // Add uncommitted blank draft input & output rows on "ingest".
+      fireEvent.click(screen.getByRole("button", { name: "+ add input" }));
+      fireEvent.change(screen.getByLabelText("Input value 1"), {
+        target: { value: "${inputs.draft_val}" },
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "+ add output" }));
+      fireEvent.change(screen.getByLabelText("Output value 2"), {
+        target: { value: "draft_out_ctx" },
+      });
+
+      // Rename the step via Enter.
+      const stepNameInput = screen.getByLabelText("Step name");
+      fireEvent.change(stepNameInput, { target: { value: "collect_diff" } });
+      fireEvent.keyDown(stepNameInput, { key: "Enter" });
+
+      expect(screen.getByRole("button", { name: "collect_diff" })).toBeInTheDocument();
+
+      // Draft input & output rows remain intact!
+      expect(screen.getByLabelText("Input key 1")).toHaveValue("");
+      expect(screen.getByLabelText("Input value 1")).toHaveValue(
+        "${inputs.draft_val}"
+      );
+      expect(screen.getByLabelText("Output key 2")).toHaveValue("");
+      expect(screen.getByLabelText("Output value 2")).toHaveValue(
+        "draft_out_ctx"
+      );
+
+      // Committing the draft key should not trigger React state-updater warnings.
+      fireEvent.change(screen.getByLabelText("Input key 1"), {
+        target: { value: "raw_diff" },
+      });
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      // Switching to a different step still resets uncommitted draft rows.
+      fireEvent.click(screen.getByRole("button", { name: "review" }));
+      expect(screen.queryByLabelText("Output value 2")).not.toBeInTheDocument();
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
   });
 });
