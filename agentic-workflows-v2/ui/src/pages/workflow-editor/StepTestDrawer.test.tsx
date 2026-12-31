@@ -870,4 +870,61 @@ describe("StepTestDrawer", () => {
       resolveStream!();
     });
   });
+
+  it("clamps clock skew to 'just now' and omits parenthesized age for missing or invalid start_time", async () => {
+    vi.mocked(apiClient.listRuns).mockResolvedValue([
+      {
+        ...SAMPLE_RUNS[0]!,
+        filename: "skewed.json",
+        run_id: "skew-1",
+        status: "success",
+        start_time: new Date(Date.now() + 15_000).toISOString(),
+      },
+      {
+        ...SAMPLE_RUNS[0]!,
+        filename: "missing.json",
+        run_id: "missing-2",
+        status: "failed",
+        start_time: null,
+      },
+      {
+        ...SAMPLE_RUNS[0]!,
+        filename: "invalid.json",
+        run_id: "invalid-3",
+        status: "success",
+        start_time: "not-a-timestamp",
+      },
+    ]);
+
+    renderWithQuery(
+      <StepTestDrawer
+        workflowName="code_review"
+        draftDocument={DRAFT_DOC}
+        draftSource=""
+        mode="visual"
+        selectedStep={STYLE_CHECK_STEP}
+        apiDown={false}
+        pinnedOutputs={{}}
+        lastStepTestResults={{}}
+        onPinOutput={vi.fn()}
+        onUnpinOutput={vi.fn()}
+        onClearAllPins={vi.fn()}
+        onRecordResult={vi.fn()}
+      />
+    );
+
+    const select = screen.getByRole("combobox", { name: /select baseline run/i });
+    await waitFor(() => {
+      expect(select.querySelectorAll("option")).toHaveLength(3);
+    });
+
+    const optionTexts = Array.from(select.querySelectorAll("option")).map(
+      (opt) => opt.textContent
+    );
+    expect(optionTexts).toEqual([
+      "Run skew-1 (just now) · success",
+      "Run missing-2 · failed",
+      "Run invalid-3 · success",
+    ]);
+  });
 });

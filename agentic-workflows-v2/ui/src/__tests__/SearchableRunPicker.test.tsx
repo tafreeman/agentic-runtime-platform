@@ -93,4 +93,25 @@ describe("SearchableRunPicker", () => {
       screen.getByText(/all loaded runs have already been scored/i),
     ).toBeInTheDocument();
   });
+
+  it("renders 'just now' consistently for recent and slightly clock-skewed runs", () => {
+    const skewed = makeRun({
+      filename: "skewed.json",
+      run_id: "skew1234",
+      workflow_name: "skew_flow",
+      start_time: new Date(Date.now() + 10_000).toISOString(),
+    });
+    render(
+      <SearchableRunPicker
+        runs={[skewed]}
+        query=""
+        selectedFilename={null}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    const btn = screen.getByRole("button", { name: /skew_flow/i });
+    expect(btn).toHaveTextContent("just now");
+    expect(btn).not.toHaveTextContent(/-\d+s ago/);
+  });
 });
