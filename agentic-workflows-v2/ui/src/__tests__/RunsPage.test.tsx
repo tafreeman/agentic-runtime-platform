@@ -963,6 +963,37 @@ describe("RunsPage", () => {
       // Table checkbox selection order stays unchanged.
       expect(bar).toHaveTextContent("A: run_a · B: run_b");
     });
+
+    it("swapping A/B inside RunTraceDiffDrawer synchronizes the sticky bottom compare bar when comparing selected runs", () => {
+      mockUseRuns.mockReturnValue({ data: threeRuns(), isLoading: false });
+      mockRunDetails();
+      renderPage();
+
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_a" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select run run_b" }));
+      const bar = screen.getByTestId("runs-compare-bar");
+      expect(bar).toHaveTextContent("A: run_a · B: run_b");
+
+      fireEvent.click(within(bar).getByRole("button", { name: "Compare 2 runs" }));
+      const drawer = screen.getByTestId("run-trace-diff-drawer");
+      expect(within(drawer).getByTestId("trace-diff-subtitle")).toHaveTextContent(
+        "A: a vs B: b",
+      );
+
+      // Swap from inside the drawer: both drawer subtitle and bottom bar update together.
+      fireEvent.click(within(drawer).getByRole("button", { name: /Swap A\/B/i }));
+      expect(within(drawer).getByTestId("trace-diff-subtitle")).toHaveTextContent(
+        "A: b vs B: a",
+      );
+      expect(bar).toHaveTextContent("A: run_b · B: run_a");
+
+      // Swapping again restores original order in both places.
+      fireEvent.click(within(drawer).getByRole("button", { name: /Swap A\/B/i }));
+      expect(within(drawer).getByTestId("trace-diff-subtitle")).toHaveTextContent(
+        "A: a vs B: b",
+      );
+      expect(bar).toHaveTextContent("A: run_a · B: run_b");
+    });
   });
 
   describe("pagination, cancelled & date filters, and export", () => {
