@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Circle,
   Loader2,
   Pin,
   PinOff,
@@ -378,6 +379,10 @@ export default function StepTestDrawer({
     liveDurationMs ?? currentResult?.duration_ms ?? null;
   const displayModel = liveModel ?? currentResult?.model_used ?? null;
   const displayStatus = liveStatus ?? currentResult?.status ?? null;
+  const isTerminalStatus =
+    displayStatus === "success" ||
+    displayStatus === "failed" ||
+    displayStatus === "skipped";
 
   return (
     <section
@@ -453,6 +458,26 @@ export default function StepTestDrawer({
               {runningStepNames.length === 1
                 ? `Running ${runningStepNames[0]}…`
                 : `Running ${runningStepNames.length} steps…`}
+            </span>
+          )}
+          {!isRunning && isTerminalStatus && (
+            <span
+              data-testid="step-test-header-status"
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] font-medium ${
+                displayStatus === "success"
+                  ? "bg-el-success-soft text-el-success"
+                  : displayStatus === "failed"
+                    ? "bg-el-danger-soft text-el-danger"
+                    : "bg-el-warning-soft text-el-warning"
+              }`}
+            >
+              <span>{displayStatus}</span>
+              {displayDurationMs != null && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{formatSeconds(displayDurationMs)}</span>
+                </>
+              )}
             </span>
           )}
           {pinnedNames.length > 0 && (
@@ -600,7 +625,9 @@ export default function StepTestDrawer({
                   disabled={runsQuery.isLoading || recentRuns.length === 0}
                   className="w-full rounded-md border border-el-control-border bg-el-canvas px-2.5 py-1.5 font-mono text-xs text-el-ink focus-ring"
                 >
-                  {recentRuns.length === 0 ? (
+                  {runsQuery.isLoading ? (
+                    <option value="">Loading recent runs...</option>
+                  ) : recentRuns.length === 0 ? (
                     <option value="">No prior runs for {workflowName}</option>
                   ) : (
                     recentRuns.map((run) => (
@@ -611,6 +638,16 @@ export default function StepTestDrawer({
                   )}
                 </select>
               ))}
+
+            {seedMode === "from_run" && runDetailQuery.isLoading && (
+              <div
+                data-testid="step-test-run-detail-loading"
+                className="flex items-center gap-1.5 font-mono text-[11px] text-el-muted"
+              >
+                <Loader2 aria-hidden="true" className="size-3 animate-spin" />
+                <span>Loading baseline run details…</span>
+              </div>
+            )}
 
             {seedMode === "from_run" && runDetailQuery.isError && (
               <InlineError
@@ -688,6 +725,25 @@ export default function StepTestDrawer({
             )}
 
             {/* Editable JSON seed payload */}
+            {seedMode === "from_run" && hasManualEdit && (
+              <div
+                data-testid="seed-edited-bar"
+                className="flex items-center justify-between rounded-md border border-el-divider bg-el-subtle px-2.5 py-1 text-[11px]"
+              >
+                <span className="font-medium text-el-muted">Edited</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (stepName) {
+                      patchStepSeedConfig(stepName, { hasManualEdit: false });
+                    }
+                  }}
+                  className="rounded px-1.5 py-0.5 font-medium text-el-ink transition-colors hover:bg-el-hover focus-ring"
+                >
+                  Reset to baseline
+                </button>
+              </div>
+            )}
             <textarea
               aria-label="Seed JSON payload"
               value={seedJsonText}
@@ -768,49 +824,61 @@ export default function StepTestDrawer({
                     : "Select a step node on the graph to test it."}
                 </div>
               ) : (
-                streamLog.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-start gap-2 rounded-md border border-el-divider bg-el-canvas p-2"
-                  >
-                    {item.tone === "success" && (
-                      <CheckCircle2
-                        aria-hidden="true"
-                        className="mt-0.5 size-3.5 flex-none text-el-info"
-                      />
-                    )}
-                    {item.tone === "error" && (
-                      <AlertCircle
-                        aria-hidden="true"
-                        className="mt-0.5 size-3.5 flex-none text-el-danger"
-                      />
-                    )}
-                    {item.tone === "warning" && (
-                      <SkipForward
-                        aria-hidden="true"
-                        className="mt-0.5 size-3.5 flex-none text-el-warning"
-                      />
-                    )}
-                    {item.tone === "info" && (
-                      <Loader2
-                        aria-hidden="true"
-                        className={`mt-0.5 size-3.5 flex-none text-el-info ${
-                          isRunning ? "animate-spin" : ""
-                        }`}
-                      />
-                    )}
-                    <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
-                      <span className="break-words text-el-ink">
-                        {item.label}
-                      </span>
-                      {item.elapsedSec != null && (
-                        <span className="shrink-0 text-el-muted">
-                          {item.elapsedSec.toFixed(2)}s
-                        </span>
+                streamLog.map((item, idx) => {
+                  const isActiveInfoRow =
+                    item.tone === "info" &&
+                    isRunning &&
+                    idx === streamLog.length - 1;
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-start gap-2 rounded-md border border-el-divider bg-el-canvas p-2"
+                    >
+                      {item.tone === "success" && (
+                        <CheckCircle2
+                          aria-hidden="true"
+                          className="mt-0.5 size-3.5 flex-none text-el-success"
+                        />
                       )}
+                      {item.tone === "error" && (
+                        <AlertCircle
+                          aria-hidden="true"
+                          className="mt-0.5 size-3.5 flex-none text-el-danger"
+                        />
+                      )}
+                      {item.tone === "warning" && (
+                        <SkipForward
+                          aria-hidden="true"
+                          className="mt-0.5 size-3.5 flex-none text-el-warning"
+                        />
+                      )}
+                      {item.tone === "info" &&
+                        (isActiveInfoRow ? (
+                          <Loader2
+                            aria-hidden="true"
+                            data-testid="stream-log-spinner"
+                            className="mt-0.5 size-3.5 flex-none animate-spin text-el-info"
+                          />
+                        ) : (
+                          <Circle
+                            aria-hidden="true"
+                            data-testid="stream-log-settled-icon"
+                            className="mt-0.5 size-3.5 flex-none text-el-muted"
+                          />
+                        ))}
+                      <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
+                        <span className="break-words text-el-ink">
+                          {item.label}
+                        </span>
+                        {item.elapsedSec != null && (
+                          <span className="shrink-0 text-el-muted">
+                            {item.elapsedSec.toFixed(2)}s
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </ScrollableRegion>
 
@@ -959,7 +1027,7 @@ export default function StepTestDrawer({
                         line.kind === "removed"
                           ? "rounded bg-el-danger-soft px-1.5 text-el-danger"
                           : line.kind === "added"
-                            ? "rounded bg-el-info-soft px-1.5 text-el-info"
+                            ? "rounded bg-el-success-soft px-1.5 text-el-success"
                             : "px-1.5 text-el-muted"
                       }
                     >
