@@ -13,6 +13,7 @@ import type {
 } from "../api/types";
 
 const mockGetModelRecommendations = vi.fn();
+const mockGetHardwareOverride = vi.fn();
 const mockHealthCheck = vi.fn();
 const mockListModelPacks = vi.fn();
 const mockGetTierSettings = vi.fn();
@@ -24,6 +25,8 @@ vi.mock("../api/client", async () => {
     ...actual,
     getModelRecommendations: (...args: unknown[]) =>
       mockGetModelRecommendations(...args),
+    getHardwareOverride: (...args: unknown[]) =>
+      mockGetHardwareOverride(...args),
     listModelPacks: (...args: unknown[]) => mockListModelPacks(...args),
     getTierSettings: (...args: unknown[]) => mockGetTierSettings(...args),
     probeModels: (...args: unknown[]) => mockProbeModels(...args),
@@ -131,7 +134,7 @@ function renderPage(initialEntries: string | string[] = "/models") {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { ...view, router };
+  return { ...view, router, queryClient };
 }
 
 describe("ModelFinderPage", () => {
@@ -140,6 +143,7 @@ describe("ModelFinderPage", () => {
     localStorage.clear();
     mockHealthCheck.mockResolvedValue({ status: "ok", version: "test" });
     mockGetModelRecommendations.mockResolvedValue(makeResponse());
+    mockGetHardwareOverride.mockResolvedValue({ override: null });
     mockListModelPacks.mockResolvedValue({
       packs: [],
       active: null,
@@ -239,6 +243,8 @@ describe("ModelFinderPage", () => {
       name: "Edit hardware in Settings",
     });
     expect(editLink).toHaveAttribute("href", "/settings?tab=hardware");
+    expect(strip).toHaveTextContent("Detected hardware");
+    expect(strip.className).not.toContain("bg-el-info-soft");
 
     // No duplicate HardwareOverrideForm, Scoreline, or ProviderProbeList on /models.
     expect(screen.queryByTestId("hardware-override-form")).not.toBeInTheDocument();
@@ -252,6 +258,41 @@ describe("ModelFinderPage", () => {
     expect(screen.queryByText(/CAPABILITY TIERS/)).not.toBeInTheDocument();
     expect(screen.getByText("acme/headroom-7b")).toBeInTheDocument();
     expect(screen.getByText("acme/comfortable-13b")).toBeInTheDocument();
+  });
+
+  it("shows Custom hardware override and Manage override in Settings when a hardware override is active", async () => {
+    mockGetHardwareOverride.mockResolvedValue({
+      override: { ram_gb: 64, cpu_name: "Apple M3 Max" },
+    });
+    const { queryClient } = renderPage();
+
+    const strip = await screen.findByTestId("hardware-summary-strip");
+    await waitFor(() => {
+      expect(strip).toHaveTextContent("Custom hardware override");
+    });
+    expect(strip.className).toContain("bg-el-info-soft");
+    expect(strip.className).toContain("border-el-info/40");
+
+    const manageLink = screen.getByRole("link", {
+      name: "Manage override in Settings",
+    });
+    expect(manageLink).toHaveAttribute("href", "/settings?tab=hardware");
+    expect(
+      screen.queryByRole("link", { name: "Edit hardware in Settings" }),
+    ).not.toBeInTheDocument();
+
+    // Clearing the shared ["hardware-override"] cache reverts the strip immediately.
+    act(() => {
+      queryClient.setQueryData(["hardware-override"], { override: null });
+    });
+
+    await waitFor(() => {
+      expect(strip).toHaveTextContent("Detected hardware");
+    });
+    expect(strip.className).not.toContain("bg-el-info-soft");
+    expect(
+      screen.getByRole("link", { name: "Edit hardware in Settings" }),
+    ).toBeInTheDocument();
   });
 
   it("shows em dashes, not fabricated zeros, when the hardware profile is unavailable", async () => {
