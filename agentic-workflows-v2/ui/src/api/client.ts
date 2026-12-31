@@ -56,10 +56,13 @@ import type {
   ListWorkflowTemplatesResponse,
   WorkflowCreateRequest,
   WorkflowCreateResponse,
+  WorkflowDeleteResponse,
+  WorkflowDuplicateRequest,
   WorkflowEditorDocument,
   WorkflowEditorMutationRequest,
   WorkflowEditorSaveResponse,
   WorkflowEditorValidateResponse,
+  WorkflowExportResult,
   WorkflowRunRequest,
   WorkflowRunResponse,
   ModelProbeResponse,
@@ -247,6 +250,43 @@ export function createWorkflow(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
+  });
+}
+
+/** Download a workflow definition as a raw YAML Blob. */
+export async function exportWorkflow(
+  name: string
+): Promise<WorkflowExportResult> {
+  const res = await fetch(
+    resolveRequestUrl(`${BASE}/workflows/${encodeURIComponent(name)}/export`)
+  );
+  if (!res.ok) {
+    throw await toApiError(res);
+  }
+  const blob = await res.blob();
+  const filename = parseContentDispositionFilename(
+    res.headers?.get("Content-Disposition") ?? null,
+    `${name}.yaml`
+  );
+  return { blob, filename };
+}
+
+/** Duplicate an existing workflow definition under a new unique name. */
+export function duplicateWorkflow(
+  name: string,
+  request: WorkflowDuplicateRequest
+): Promise<WorkflowCreateResponse> {
+  return fetchJSON(`${BASE}/workflows/${encodeURIComponent(name)}/duplicate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+}
+
+/** Delete an existing workflow definition from disk. */
+export function deleteWorkflow(name: string): Promise<WorkflowDeleteResponse> {
+  return fetchJSON(`${BASE}/workflows/${encodeURIComponent(name)}`, {
+    method: "DELETE",
   });
 }
 

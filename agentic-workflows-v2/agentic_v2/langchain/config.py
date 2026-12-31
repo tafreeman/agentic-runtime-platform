@@ -425,6 +425,17 @@ def save_workflow_document(
     return path, persisted_document, config, yaml_text
 
 
+def delete_workflow_document(
+    name: str,
+    definitions_dir: Path | None = None,
+) -> Path:
+    """Resolve and delete an existing workflow YAML file from disk."""
+    path = get_workflow_path(name, definitions_dir=definitions_dir, must_exist=True)
+    path.unlink()
+    load_workflow_config.cache_clear()
+    return path
+
+
 # ---------------------------------------------------------------------------
 # Internal parsing
 # ---------------------------------------------------------------------------

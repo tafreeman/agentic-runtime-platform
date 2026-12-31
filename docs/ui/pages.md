@@ -76,6 +76,11 @@ launch and detail pages. Descriptions, latest-run state, and model-pack status
 appear only when an API provides them. Empty and error states offer a retry or
 first-run navigation.
 
+**New workflow** starts from a template or from YAML that you paste or drop in.
+Each row's menu exports the definition as YAML, copies it under a new name, or
+deletes it. Deleting asks you to type the name, removes the file, and keeps the
+saved runs.
+
 ## Workflow launch — `/workflows/:name`
 
 This page combines the workflow graph (DAG), schema-driven inputs, the runtime

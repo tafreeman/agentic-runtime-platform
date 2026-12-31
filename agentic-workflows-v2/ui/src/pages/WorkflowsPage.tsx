@@ -1,6 +1,17 @@
 import { useMemo, useRef, useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ChevronRight, Pencil, Plus, Search } from "lucide-react";
+import {
+  ChevronRight,
+  Copy,
+  Download,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
+import { exportWorkflow, triggerBlobDownload } from "../api/client";
 import { useWorkflows } from "../hooks/useWorkflows";
 import { useRuns } from "../hooks/useRuns";
 import BTopBar from "../components/layout/BTopBar";
@@ -8,9 +19,18 @@ import StatusBadge from "../components/common/StatusBadge";
 import InlineError from "../components/states/InlineError";
 import NoData from "../components/states/NoData";
 import { Button } from "../components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
 import CreateWorkflowDialog, {
   type CreateWorkflowDialogCloseReason,
 } from "../components/workflows/CreateWorkflowDialog";
+import DuplicateWorkflowDialog from "../components/workflows/DuplicateWorkflowDialog";
+import DeleteWorkflowDialog from "../components/workflows/DeleteWorkflowDialog";
 import { isWorkflowBuilderEnabled } from "../config/featureFlags";
 import { describeApiError, formatApiError } from "../lib/apiErrors";
 import type { RunSummary } from "../api/types";
@@ -39,10 +59,16 @@ export default function WorkflowsPage({
   const location = useLocation();
   const navigate = useNavigate();
   const [createOpen, setCreateOpen] = useState(defaultCreateOpen);
+  const [duplicateTarget, setDuplicateTarget] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [exportingName, setExportingName] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const newWorkflowButtonRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  // The "More actions" button last used. Its menu is gone by the time a dialog
+  // closes, so the dialog can't find its own way back.
+  const rowActionsRef = useRef<HTMLElement | null>(null);
   const [shortcutMode] = useShortcutMode();
   const filterHint = formatShortcutHint("/", shortcutMode);
   const loadFailure = isError ? describeApiError(error) : null;
@@ -77,6 +103,19 @@ export default function WorkflowsPage({
     setCreateOpen(false);
     if (reason !== "created" && location.pathname === "/workflows/new") {
       navigate("/workflows", { state: { focusNewWorkflow: true } });
+    }
+  };
+
+  const handleExportWorkflow = async (name: string) => {
+    setExportingName(name);
+    try {
+      const { blob, filename } = await exportWorkflow(name);
+      triggerBlobDownload(blob, filename);
+      toast.success(`Exported ${filename}`);
+    } catch (err) {
+      toast.error(`Failed to export ${name}: ${formatApiError(err)}`);
+    } finally {
+      setExportingName((prev) => (prev === name ? null : prev));
     }
   };
 
@@ -203,7 +242,7 @@ export default function WorkflowsPage({
                   No workflow definitions found
                 </p>
                 <p className="mt-1 text-xs text-el-muted">
-                  Start from a curated starter template or a minimal YAML skeleton.
+                  Start from a curated starter template or import an existing YAML file.
                 </p>
                 <div className="mt-5 flex items-center justify-center">
                   <Button
@@ -229,6 +268,7 @@ export default function WorkflowsPage({
                 <span className="flex-1">Workflow</span>
                 <span>Last run</span>
                 {workflowBuilderEnabled && <span aria-hidden="true" className="w-[62px]" />}
+                <span aria-hidden="true" className="w-[34px]" />
               </div>
               {/* Hairline-ruled ledger rows (no card per row). */}
               <ul className="divide-y divide-el-divider-soft border-y border-el-divider">
@@ -269,6 +309,49 @@ export default function WorkflowsPage({
                         Edit
                       </Link>
                     )}
+                    <div className="relative z-10 flex shrink-0 items-center border-l border-el-divider-soft">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`More actions for ${name}`}
+                            data-testid={`workflow-actions-${name}`}
+                            onFocus={(event) => {
+                              rowActionsRef.current = event.currentTarget;
+                            }}
+                            className="focus-ring-inset flex h-full w-11 items-center justify-center text-el-muted transition-colors hover:bg-el-subtle hover:text-el-ink"
+                          >
+                            <MoreHorizontal
+                              aria-hidden="true"
+                              className="size-4"
+                            />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44">
+                          <DropdownMenuItem
+                            disabled={exportingName === name}
+                            onSelect={() => void handleExportWorkflow(name)}
+                          >
+                            <Download aria-hidden="true" className="size-3.5" />
+                            Export YAML
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => setDuplicateTarget(name)}
+                          >
+                            <Copy aria-hidden="true" className="size-3.5" />
+                            Duplicate
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => setDeleteTarget(name)}
+                          >
+                            <Trash2 aria-hidden="true" className="size-3.5" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                   </li>
                 );
               })}
@@ -293,6 +376,28 @@ export default function WorkflowsPage({
         returnFocusRef={returnFocusRef}
         fallbackFocusRef={newWorkflowButtonRef}
       />
+
+      {duplicateTarget !== null && (
+        <DuplicateWorkflowDialog
+          sourceName={duplicateTarget}
+          onClose={() => setDuplicateTarget(null)}
+          existingNames={workflows}
+          returnFocusRef={rowActionsRef}
+        />
+      )}
+
+      {deleteTarget !== null && (
+        <DeleteWorkflowDialog
+          workflowName={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onDeleted={(deletedName) => {
+            // The row, and the button that opened this, are about to go.
+            rowActionsRef.current = newWorkflowButtonRef.current;
+            toast.success(`Deleted workflow "${deletedName}"`);
+          }}
+          returnFocusRef={rowActionsRef}
+        />
+      )}
     </div>
   );
 }

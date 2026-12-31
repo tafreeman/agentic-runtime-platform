@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
 import {
   computeStepDeletionImpact,
   deriveGraph,
@@ -11,10 +12,12 @@ import {
   type RawStep,
 } from "../components/editor/documentModel";
 import {
+  exportWorkflow,
   listObservers,
   listPersonas,
   listTools,
   probeModels,
+  triggerBlobDownload,
 } from "../api/client";
 import type { StepTestResult } from "../api/types";
 import { RouteLeaveGuard } from "../components/common/RouteLeaveGuard";
@@ -22,9 +25,10 @@ import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog"
 import { LiveStatus } from "../components/el/LiveStatus";
 import { Button } from "../components/ui/button";
 import InlineError from "../components/states/InlineError";
+import DuplicateWorkflowDialog from "../components/workflows/DuplicateWorkflowDialog";
 import { useApiAvailability } from "../hooks/useApiAvailability";
-import { useWorkflowEditor } from "../hooks/useWorkflows";
-import { describeApiError } from "../lib/apiErrors";
+import { useWorkflowEditor, useWorkflows } from "../hooks/useWorkflows";
+import { describeApiError, formatApiError } from "../lib/apiErrors";
 import { DeleteStepDialog } from "./workflow-editor/DeleteStepDialog";
 import WorkflowEditorCanvas from "./workflow-editor/WorkflowEditorCanvas";
 import WorkflowEditorHeader from "./workflow-editor/WorkflowEditorHeader";
@@ -131,10 +135,13 @@ export default function WorkflowEditorPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { data, isLoading, isError, error, refetch } = useWorkflowEditor(name, true);
+  const { data: workflowNames } = useWorkflows();
   const { apiDown, reason: apiReason } = useApiAvailability();
 
   const [state, dispatch] = useWorkflowEditorState(data);
   const [isTestDrawerOpen, setIsTestDrawerOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [pendingDeleteStep, setPendingDeleteStep] = useState<string | null>(
     null
   );
@@ -380,6 +387,20 @@ export default function WorkflowEditorPage() {
     };
   }, [pendingNavigation]);
 
+  const handleExportYaml = useCallback(async () => {
+    if (!name) return;
+    setIsExporting(true);
+    try {
+      const { blob, filename } = await exportWorkflow(name);
+      triggerBlobDownload(blob, filename);
+      toast.success(`Exported ${filename}`);
+    } catch (err) {
+      toast.error(`Failed to export ${name}: ${formatApiError(err)}`);
+    } finally {
+      setIsExporting(false);
+    }
+  }, [name]);
+
   const showNotice = isLoading || isError || !data;
 
   return (
@@ -397,6 +418,7 @@ export default function WorkflowEditorPage() {
         apiReason={apiReason}
         isValidating={validateMutation.isPending}
         isSaving={saveMutation.isPending}
+        isExporting={isExporting}
         isTestDrawerOpen={isTestDrawerOpen}
         isStepTestRunning={hasRunningStepTests}
         onToggleTestDrawer={() => setIsTestDrawerOpen((open) => !open)}
@@ -404,6 +426,8 @@ export default function WorkflowEditorPage() {
         onModeSwitch={actions.handleModeSwitch}
         onValidate={() => validateMutation.mutate()}
         onSave={() => saveMutation.mutate()}
+        onExportYaml={() => void handleExportYaml()}
+        onDuplicate={() => setDuplicateOpen(true)}
         onJumpToValidation={scrollToValidation}
         onRequestLeave={(to) =>
           setPendingNavigation({
@@ -557,6 +581,19 @@ export default function WorkflowEditorPage() {
         onCancel={() => setPendingDeleteStep(null)}
         onConfirm={handleConfirmDeleteStep}
       />
+
+      {duplicateOpen && name && (
+        <DuplicateWorkflowDialog
+          sourceName={name}
+          onClose={() => setDuplicateOpen(false)}
+          existingNames={workflowNames}
+          onDuplicated={(newName) => {
+            // The copy is of the saved file, so edits not saved here aren't in
+            // it. Leave the route guard on, and it asks before they're lost.
+            navigate(`/workflows/${encodeURIComponent(newName)}/edit`);
+          }}
+        />
+      )}
 
       <RouteLeaveGuard
         isDirty={isDirty || hasRunningStepTests}

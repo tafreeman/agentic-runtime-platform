@@ -41,6 +41,14 @@ def _patch_definitions_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
             definitions_dir=tmp_path,
         ),
     )
+    monkeypatch.setattr(
+        workflows,
+        "delete_workflow_document",
+        lambda name: lc_config.delete_workflow_document(
+            name,
+            definitions_dir=tmp_path,
+        ),
+    )
 
 
 def test_get_workflow_templates_returns_valid_curated_starters() -> None:
@@ -213,3 +221,184 @@ def test_post_workflows_returns_503_when_directory_is_read_only(
 
     assert response.status_code == 503
     assert "not writable" in response.json()["detail"]
+
+
+def test_post_workflows_accepts_yaml_text_and_rejects_invalid_yaml(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_definitions_dir(monkeypatch, tmp_path)
+    client = TestClient(make_configured_app())
+
+    valid_yaml = (
+        "name: imported_pipeline\n"
+        "description: Imported from YAML\n"
+        "steps:\n"
+        "  - name: plan\n"
+        "    agent: tier2_planner\n"
+        "  - name: review\n"
+        "    agent: tier2_reviewer\n"
+    )
+    ok_res = client.post(
+        "/api/workflows",
+        json={"name": "imported_pipeline", "yaml_text": valid_yaml},
+    )
+    assert ok_res.status_code == 201
+    assert ok_res.json()["name"] == "imported_pipeline"
+    assert ok_res.json()["step_count"] == 2
+    assert (tmp_path / "imported_pipeline.yaml").exists()
+
+    # Invalid YAML syntax returns actionable 422 (not 500).
+    bad_syntax_res = client.post(
+        "/api/workflows",
+        json={"name": "broken_yaml", "yaml_text": "name: broken\nsteps: [unclosed"},
+    )
+    assert bad_syntax_res.status_code == 422
+
+    # Missing steps returns 422.
+    no_steps_res = client.post(
+        "/api/workflows",
+        json={"name": "no_steps_yaml", "yaml_text": "name: no_steps_yaml\n"},
+    )
+    assert no_steps_res.status_code == 422
+
+
+def test_export_workflow_returns_raw_yaml_and_enforces_path_safety(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_definitions_dir(monkeypatch, tmp_path)
+    raw_yaml = (
+        "name: export_demo\n"
+        "description: Exportable workflow\n"
+        "steps:\n"
+        "  - name: step1\n"
+        "    agent: tier0_process\n"
+    )
+    (tmp_path / "export_demo.yaml").write_text(raw_yaml, encoding="utf-8")
+
+    client = TestClient(make_configured_app())
+    res = client.get("/api/workflows/export_demo/export")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("application/x-yaml")
+    assert (
+        res.headers["content-disposition"] == 'attachment; filename="export_demo.yaml"'
+    )
+    assert res.text == raw_yaml
+
+    missing = client.get("/api/workflows/does_not_exist/export")
+    assert missing.status_code == 404
+
+    unsafe = client.get("/api/workflows/bad$name/export")
+    assert unsafe.status_code == 422
+
+
+def test_duplicate_workflow_creates_copy_and_rejects_conflicts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_definitions_dir(monkeypatch, tmp_path)
+    (tmp_path / "source_flow.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "name": "source_flow",
+                "description": "Original workflow",
+                "steps": [{"name": "step1", "agent": "tier0_process"}],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    invalidated: list[str] = []
+    monkeypatch.setattr(
+        workflows, "invalidate_compiled_workflow", lambda name: invalidated.append(name)
+    )
+
+    client = TestClient(make_configured_app())
+    res = client.post(
+        "/api/workflows/source_flow/duplicate",
+        json={"name": "source_flow_copy"},
+    )
+    assert res.status_code == 201
+    payload = res.json()
+    assert payload["name"] == "source_flow_copy"
+    assert payload["step_count"] == 1
+    assert (tmp_path / "source_flow_copy.yaml").exists()
+    assert "source_flow_copy" in invalidated
+
+    # Duplicate conflict returns 409 rather than overwriting.
+    conflict = client.post(
+        "/api/workflows/source_flow/duplicate",
+        json={"name": "source_flow_copy"},
+    )
+    assert conflict.status_code == 409
+
+    # Missing source returns 404.
+    missing = client.post(
+        "/api/workflows/missing_source/duplicate",
+        json={"name": "new_copy"},
+    )
+    assert missing.status_code == 404
+
+    # Unsafe target name returns 422.
+    unsafe = client.post(
+        "/api/workflows/source_flow/duplicate",
+        json={"name": "../escape"},
+    )
+    assert unsafe.status_code == 422
+
+
+def test_delete_workflow_removes_file_clears_caches_audits_and_preserves_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_definitions_dir(monkeypatch, tmp_path)
+    (tmp_path / "scratch_flow.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "name": "scratch_flow",
+                "steps": [{"name": "step1", "agent": "tier0_process"}],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    # Create a simulated run log alongside to verify deletion never touches run logs.
+    run_log = tmp_path / "runs" / "scratch_flow-run1.json"
+    run_log.parent.mkdir(parents=True, exist_ok=True)
+    run_log.write_text('{"workflow_name": "scratch_flow"}', encoding="utf-8")
+
+    invalidated: list[str] = []
+    audit_events: list[tuple[str, dict[str, Any]]] = []
+
+    async def _fake_audit(
+        _req: Any,
+        event_type: str,
+        *,
+        outcome: str = "success",
+        target: dict[str, Any] | None = None,
+        **_kwargs: Any,
+    ) -> None:
+        audit_events.append((event_type, {"outcome": outcome, "target": target}))
+
+    monkeypatch.setattr(
+        workflows, "invalidate_compiled_workflow", lambda name: invalidated.append(name)
+    )
+    monkeypatch.setattr(workflows, "audit_request_event", _fake_audit)
+
+    client = TestClient(make_configured_app())
+    res = client.delete("/api/workflows/scratch_flow")
+    assert res.status_code == 200
+    assert res.json() == {"name": "scratch_flow", "deleted": True}
+    assert not (tmp_path / "scratch_flow.yaml").exists()
+    assert run_log.exists()
+    assert "scratch_flow" in invalidated
+    assert audit_events == [
+        (
+            "workflow.deleted",
+            {"outcome": "success", "target": {"workflow": "scratch_flow"}},
+        )
+    ]
+
+    # Deleting again returns 404.
+    assert client.delete("/api/workflows/scratch_flow").status_code == 404
+
+    # Unsafe name returns 422.
+    assert client.delete("/api/workflows/bad$name").status_code == 422

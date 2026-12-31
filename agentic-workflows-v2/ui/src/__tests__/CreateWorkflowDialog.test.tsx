@@ -432,4 +432,124 @@ describe("CreateWorkflowDialog", () => {
     expect(preview).toHaveAttribute("tabindex", "0");
     expect(preview).toHaveClass("focus-ring-inset");
   });
+
+  it("imports valid YAML via paste, renders live step flow, and submits yaml_text", async () => {
+    mockCreateWorkflow.mockResolvedValue({
+      name: "team_review_v2",
+      path: "/tmp/team_review_v2.yaml",
+      yaml_text: "name: team_review_v2\n",
+      document: { name: "team_review_v2", steps: [] },
+      step_count: 2,
+    });
+
+    const { onClose, invalidateSpy } = renderDialog({
+      existingNames: ["code_review"],
+    });
+    await screen.findByText("Deterministic Starter");
+
+    fireEvent.click(screen.getByTestId("create-mode-import"));
+    expect(screen.getByRole("button", { name: /import workflow/i })).toBeDisabled();
+
+    const yamlInput = screen.getByTestId("import-yaml-textarea");
+    const sampleYaml = [
+      "name: team_review_v2",
+      "description: Automated PR review pipeline",
+      "steps:",
+      "  - name: plan",
+      "    agent: tier2_planner",
+      "  - name: review",
+      "    agent: tier2_reviewer",
+    ].join("\n");
+
+    fireEvent.change(yamlInput, { target: { value: sampleYaml } });
+
+    expect(screen.getByTestId("template-step-flow")).toHaveTextContent(
+      "1. plan · tier2_planner",
+    );
+    expect(screen.getByTestId("template-step-flow")).toHaveTextContent(
+      "2. review · tier2_reviewer",
+    );
+    expect(screen.getByLabelText("Workflow name")).toHaveValue("team_review_v2");
+    expect(screen.getByLabelText("Description")).toHaveValue(
+      "Automated PR review pipeline",
+    );
+    expect(screen.getByTestId("import-yaml-valid-status")).toHaveTextContent(
+      "Valid YAML · 2 steps · name available",
+    );
+
+    const importBtn = screen.getByRole("button", { name: /import workflow/i });
+    expect(importBtn).not.toBeDisabled();
+    fireEvent.click(importBtn);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("editor-route")).toBeInTheDocument();
+    });
+    expect(mockCreateWorkflow).toHaveBeenCalledWith({
+      name: "team_review_v2",
+      description: "Automated PR review pipeline",
+      yaml_text: sampleYaml,
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["workflows"] });
+    expect(onClose).toHaveBeenCalledWith("created");
+  });
+
+  it("shows inline error for invalid YAML and server 409 conflict without closing dialog", async () => {
+    mockCreateWorkflow.mockRejectedValue(
+      new ApiRequestError(
+        409,
+        'API 409: {"detail":"Workflow \'conflict_flow\' already exists."}',
+        "Workflow 'conflict_flow' already exists.",
+      ),
+    );
+
+    const { onClose } = renderDialog();
+    await screen.findByText("Deterministic Starter");
+    fireEvent.click(screen.getByTestId("create-mode-import"));
+
+    const yamlInput = screen.getByTestId("import-yaml-textarea");
+    fireEvent.change(yamlInput, {
+      target: { value: "name: broken\nsteps: [unclosed" },
+    });
+    expect(screen.getByTestId("import-yaml-parse-error")).toHaveTextContent(
+      /invalid yaml syntax/i,
+    );
+    expect(screen.getByRole("button", { name: /import workflow/i })).toBeDisabled();
+
+    // Now provide valid YAML and trigger a server-side 409 conflict.
+    fireEvent.change(yamlInput, {
+      target: {
+        value: "name: conflict_flow\nsteps:\n  - name: step1\n    agent: tier0_process\n",
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /import workflow/i }));
+
+    expect(
+      await screen.findByText(/already exists/i),
+    ).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("loads a .yaml file from the file input and displays the uploaded file pill", async () => {
+    renderDialog();
+    await screen.findByText("Deterministic Starter");
+    fireEvent.click(screen.getByTestId("create-mode-import"));
+
+    const fileContent =
+      "name: uploaded_flow\ndescription: From disk\nsteps:\n  - name: step1\n    agent: tier0_process\n";
+    const file = new File([fileContent], "uploaded_flow.yaml", {
+      type: "application/x-yaml",
+    });
+    Object.defineProperty(file, "text", {
+      value: () => Promise.resolve(fileContent),
+    });
+
+    const input = screen.getByTestId("yaml-file-input");
+    fireEvent.change(input, { target: { files: [file] } });
+
+    expect(await screen.findByTestId("uploaded-yaml-pill")).toHaveTextContent(
+      "uploaded_flow.yaml",
+    );
+    expect(screen.getByLabelText("Workflow name")).toHaveValue("uploaded_flow");
+    expect(screen.getByLabelText("Description")).toHaveValue("From disk");
+  });
 });

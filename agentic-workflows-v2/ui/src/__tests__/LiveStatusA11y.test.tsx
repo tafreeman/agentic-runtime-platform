@@ -25,6 +25,11 @@ const mockCompareRuns = vi.fn();
 
 vi.mock("../hooks/useWorkflows", () => ({
   useWorkflowEditor: (...args: unknown[]) => mockUseWorkflowEditor(...args),
+  useWorkflows: () => ({ data: ["code_review"], isLoading: false }),
+  useDuplicateWorkflow: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 vi.mock("../hooks/useRuns", () => ({
@@ -43,6 +48,8 @@ vi.mock("../api/client", () => ({
   saveWorkflowEditorDocument: vi.fn(),
   validateWorkflowEditor: vi.fn(),
   validateWorkflowEditorDocument: vi.fn(),
+  exportWorkflow: vi.fn(),
+  triggerBlobDownload: vi.fn(),
   listPersonas: vi.fn().mockResolvedValue({ personas: [] }),
   listTools: vi.fn().mockResolvedValue({ tools: [] }),
   listObservers: vi.fn().mockResolvedValue({ observers: [] }),

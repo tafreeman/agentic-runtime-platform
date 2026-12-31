@@ -13,6 +13,10 @@ import type {
 import { expectLabelInName } from "./a11yLabelInName";
 
 const mockUseWorkflowEditor = vi.fn();
+const mockUseWorkflows = vi.fn(() => ({ data: ["code_review"], isLoading: false }));
+const mockDuplicateMutateAsync = vi.fn();
+const mockExportWorkflow = vi.fn();
+const mockTriggerBlobDownload = vi.fn();
 const mockSaveWorkflowEditor = vi.fn();
 const mockSaveWorkflowEditorDocument = vi.fn();
 const mockValidateWorkflowEditor = vi.fn();
@@ -36,10 +40,17 @@ vi.mock("sonner", () => ({
 
 vi.mock("../hooks/useWorkflows", () => ({
   useWorkflowEditor: (...args: unknown[]) => mockUseWorkflowEditor(...args),
+  useWorkflows: () => mockUseWorkflows(),
+  useDuplicateWorkflow: () => ({
+    mutateAsync: (...args: unknown[]) => mockDuplicateMutateAsync(...args),
+    isPending: false,
+  }),
 }));
 
 vi.mock("../api/client", () => ({
   healthCheck: () => mockHealthCheck(),
+  exportWorkflow: (...args: unknown[]) => mockExportWorkflow(...args),
+  triggerBlobDownload: (...args: unknown[]) => mockTriggerBlobDownload(...args),
   saveWorkflowEditor: (...args: unknown[]) => mockSaveWorkflowEditor(...args),
   saveWorkflowEditorDocument: (...args: unknown[]) =>
     mockSaveWorkflowEditorDocument(...args),
@@ -1306,5 +1317,69 @@ describe("WorkflowEditorPage", () => {
     } finally {
       consoleErrorSpy.mockRestore();
     }
+  });
+
+  it("exports YAML and duplicates the workflow from the editor header", async () => {
+    const yamlBlob = new Blob(["name: review\n"], {
+      type: "application/x-yaml",
+    });
+    mockExportWorkflow.mockResolvedValue({
+      blob: yamlBlob,
+      filename: "review.yaml",
+    });
+    mockDuplicateMutateAsync.mockResolvedValue({
+      name: "review_copy",
+      path: "/tmp/review_copy.yaml",
+      yaml_text: "name: review_copy\n",
+      document: { name: "review_copy", steps: [] },
+      step_count: 2,
+    });
+
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /export yaml/i }));
+    await waitFor(() => {
+      expect(mockExportWorkflow).toHaveBeenCalledWith("review");
+      expect(mockTriggerBlobDownload).toHaveBeenCalledWith(
+        yamlBlob,
+        "review.yaml",
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^duplicate$/i }));
+    expect(screen.getByTestId("duplicate-workflow-dialog")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: /duplicate workflow/i }),
+    );
+
+    await waitFor(() => {
+      expect(mockDuplicateMutateAsync).toHaveBeenCalledWith({
+        sourceName: "review",
+        request: { name: "review_copy" },
+      });
+    });
+  });
+
+  it("asks before leaving unsaved edits behind for the copy", async () => {
+    mockDuplicateMutateAsync.mockResolvedValue({
+      name: "review_copy",
+      path: "/tmp/review_copy.yaml",
+      yaml_text: "name: review_copy\n",
+      document: { name: "review_copy", steps: [] },
+      step_count: 2,
+    });
+    const { router } = renderPage();
+    fireEvent.change(screen.getByLabelText("Temperature"), {
+      target: { value: "0.9" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^duplicate$/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /duplicate workflow/i }),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Temperature")).toHaveValue(0.9);
+    expect(router.state.location.pathname).toBe("/workflows/review/edit");
   });
 });

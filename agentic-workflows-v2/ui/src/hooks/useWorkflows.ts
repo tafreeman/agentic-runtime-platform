@@ -3,6 +3,8 @@ import {
   appendLocalDatasetSample,
   createLocalDataset,
   createWorkflow,
+  deleteWorkflow,
+  duplicateWorkflow,
   listWorkflows,
   listWorkflowTemplates,
   getWorkflowDAG,
@@ -13,6 +15,7 @@ import type {
   CreateLocalDatasetRequest,
   LocalDatasetSamplePayload,
   WorkflowCreateRequest,
+  WorkflowDuplicateRequest,
 } from "../api/types";
 
 export function useWorkflows() {
@@ -36,6 +39,34 @@ export function useCreateWorkflow() {
     mutationFn: (request: WorkflowCreateRequest) => createWorkflow(request),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["workflows"] });
+    },
+  });
+}
+
+export function useDuplicateWorkflow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sourceName,
+      request,
+    }: {
+      sourceName: string;
+      request: WorkflowDuplicateRequest;
+    }) => duplicateWorkflow(sourceName, request),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["workflows"] });
+    },
+  });
+}
+
+export function useDeleteWorkflow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => deleteWorkflow(name),
+    onSuccess: (_result, name) => {
+      void queryClient.invalidateQueries({ queryKey: ["workflows"] });
+      queryClient.removeQueries({ queryKey: ["workflow-editor", name] });
+      queryClient.removeQueries({ queryKey: ["workflow-dag", name] });
     },
   });
 }
