@@ -18,7 +18,7 @@ dependencies = [
     # transitively via langchain-ollama; pinned directly so the always-on
     # local backend does not depend on the optional `langchain` extra.
     "ollama>=0.5.1,<1",
-    "jinja2>=3.0,<4",
+    "jinja2>=3.1.6,<4",
     "jmespath>=1.0,<2",
     "pyyaml>=6.0,<7",
     "aiofiles>=23.0,<26",

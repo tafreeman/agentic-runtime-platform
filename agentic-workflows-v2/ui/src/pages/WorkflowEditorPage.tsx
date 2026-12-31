@@ -36,7 +36,11 @@ import WorkflowEditorHeader from "./workflow-editor/WorkflowEditorHeader";
 import WorkflowEditorInspector from "./workflow-editor/WorkflowEditorInspector";
 import WorkflowEditorValidation from "./workflow-editor/WorkflowEditorValidation";
 import StepTestDrawer from "./workflow-editor/StepTestDrawer";
-import { getValidationBadge } from "./workflow-editor/styles";
+import {
+  formatBlockingBannerMessage,
+  getValidationBadge,
+  summarizeValidationIssues,
+} from "./workflow-editor/styles";
 import { useEditorStepActions } from "./workflow-editor/useEditorStepActions";
 import type {
   StepLiveState,
@@ -164,6 +168,8 @@ export default function WorkflowEditorPage() {
     draftSource,
     savedSource,
     issues,
+    validationStatus,
+    lastValidatedAt,
     modeSwitchError,
     lastSavedAt,
     hasRemoteUpdate,
@@ -253,7 +259,7 @@ export default function WorkflowEditorPage() {
       ? draftDocument != null && !documentsEqual(draftDocument, savedDocument)
       : data != null && draftSource !== savedSource;
   const isReadOnly = Boolean(data?.read_only);
-  const badge = getValidationBadge(issues);
+  const badge = getValidationBadge(issues, validationStatus);
 
   const actions = useEditorStepActions({
     draftDocument,
@@ -299,10 +305,8 @@ export default function WorkflowEditorPage() {
         ? `Validation failed (HTTP ${described.status}). Open the validation panel for details.`
         : "Validation failed. Open the validation panel for details.";
     }
-    const blockingCount = issues.filter((issue) => issue.level === "error").length;
-    if (blockingCount > 0) {
-      const label = blockingCount === 1 ? "error" : "errors";
-      return `Validation found ${blockingCount} blocking ${label}.`;
+    if (validationStatus === "invalid") {
+      return formatBlockingBannerMessage(summarizeValidationIssues(issues));
     }
     return null;
   }, [
@@ -310,6 +314,7 @@ export default function WorkflowEditorPage() {
     saveMutation.error,
     validateMutation.isError,
     validateMutation.error,
+    validationStatus,
     issues,
   ]);
 
@@ -583,8 +588,17 @@ export default function WorkflowEditorPage() {
 
           <WorkflowEditorValidation
             badge={badge}
+            validationStatus={validationStatus}
+            lastValidatedAt={lastValidatedAt}
             issues={issues}
             isValidating={validateMutation.isPending}
+            isValidateDisabled={
+              apiDown ||
+              validateMutation.isPending ||
+              saveMutation.isPending ||
+              isReadOnly
+            }
+            onValidate={() => validateMutation.mutate()}
             validateError={validateMutation.isError ? validateMutation.error : null}
             saveError={saveMutation.isError ? saveMutation.error : null}
             containerRef={validationRef}

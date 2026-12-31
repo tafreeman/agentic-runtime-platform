@@ -1603,4 +1603,95 @@ describe("WorkflowEditorPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId("duplicate-workflow-dialog")).toBeInTheDocument();
   });
+
+  it("tracks clean pass, consistent error/warning counts, stale-on-edit, and revalidation", async () => {
+    // 1. Clean validation pass updates header badge and validation panel to valid.
+    mockValidateWorkflowEditorDocument.mockResolvedValueOnce({
+      valid: true,
+      issues: [],
+    });
+
+    renderPage();
+    expect(
+      screen.getByText(/No validation messages yet\./i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^validate$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("validation-clean-pass")).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByText(/No validation messages yet\./i)
+    ).not.toBeInTheDocument();
+    const validBadges = screen.getAllByText("valid");
+    expect(validBadges.length).toBeGreaterThanOrEqual(2);
+    expect(validBadges[0]!.className).toContain("text-el-success");
+
+    // 2. Mixed 1 error + 2 warnings displays consistently across header, banner, toast, and panel.
+    mockValidateWorkflowEditorDocument.mockResolvedValueOnce({
+      valid: false,
+      issues: [
+        {
+          level: "error",
+          message: "Missing required input mapping for prompt",
+          path: "steps.review.inputs.prompt",
+        },
+        {
+          level: "warning",
+          message: "Model override falls back to workspace default",
+          path: "steps.review.model",
+        },
+        {
+          level: "warning",
+          message: "Unused output report",
+          path: "steps.ingest.outputs.report",
+        },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^validate$/i }));
+
+    const banner = await screen.findByTestId("editor-top-error-banner");
+    expect(banner).toHaveTextContent(
+      "Validation found 1 blocking error and 2 warnings."
+    );
+    expect(screen.getAllByText("1 blocking · 2 warnings")).toHaveLength(2);
+    expect(mockToastError).toHaveBeenCalledWith(
+      "Validation found 1 blocking error",
+      expect.objectContaining({
+        description: "2 warnings also reported.",
+      })
+    );
+
+    // 3. Editing marks results stale, clears the top blocking banner, and retains dimmed issues under Revalidate notice.
+    fireEvent.change(screen.getByLabelText("Temperature"), {
+      target: { value: "0.3" },
+    });
+
+    expect(screen.queryByTestId("editor-top-error-banner")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /outdated/i })).toBeInTheDocument();
+    expect(screen.getByTestId("validation-stale-notice")).toHaveTextContent(
+      /Workflow edited since last validation/i
+    );
+    expect(screen.getByTestId("validation-issues-list").className).toContain(
+      "opacity-80"
+    );
+    expect(
+      screen.getByText("Missing required input mapping for prompt")
+    ).toBeInTheDocument();
+
+    // 4. Clicking Revalidate runs validation again and transitions back to clean valid pass.
+    mockValidateWorkflowEditorDocument.mockResolvedValueOnce({
+      valid: true,
+      issues: [],
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^revalidate$/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("validation-clean-pass")).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId("validation-stale-notice")
+    ).not.toBeInTheDocument();
+  });
 });

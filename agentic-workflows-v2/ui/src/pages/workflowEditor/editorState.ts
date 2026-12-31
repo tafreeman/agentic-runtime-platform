@@ -16,8 +16,16 @@ import type {
   WorkflowEditorDocument,
   WorkflowEditorValidationIssue,
 } from "../../api/types";
+import { summarizeValidationIssues } from "../workflow-editor/styles";
 
 export type EditorMode = "visual" | "yaml";
+
+export type ValidationStatus =
+  | "unvalidated"
+  | "valid"
+  | "warnings"
+  | "invalid"
+  | "stale";
 
 export type SeedMode = "from_run" | "manual_json";
 export type OutputViewMode = "diff" | "raw_json";
@@ -73,11 +81,15 @@ export type Selection =
 export interface EditorState {
   mode: EditorMode;
   selection: Selection;
+  /** Server name of the loaded workflow; `name` is optional in the document. */
+  workflowName: string | null;
   draftDocument: RawDocument | null;
   savedDocument: RawDocument | null;
   draftSource: string;
   savedSource: string;
   issues: WorkflowEditorValidationIssue[];
+  validationStatus: ValidationStatus;
+  lastValidatedAt: string | null;
   /** Inline parse error shown when YAML -> Visual sync fails. */
   modeSwitchError: string | null;
   lastSavedAt: string | null;
@@ -99,7 +111,11 @@ export type EditorAction =
   | { type: "adoptRemote" }
   /** A save succeeded: adopt the persisted workflow as draft and saved copy. */
   | { type: "saved"; workflow: WorkflowEditorDocument; now: string }
-  | { type: "validated"; issues: WorkflowEditorValidationIssue[] }
+  | {
+      type: "validated";
+      issues: WorkflowEditorValidationIssue[];
+      validatedAt?: string;
+    }
   | { type: "select"; selection: Selection }
   | { type: "editDocument"; document: RawDocument }
   | { type: "editSource"; source: string }
@@ -135,11 +151,14 @@ export type EditorAction =
 export const initialEditorState: EditorState = {
   mode: "visual",
   selection: null,
+  workflowName: null,
   draftDocument: null,
   savedDocument: null,
   draftSource: "",
   savedSource: "",
   issues: [],
+  validationStatus: "unvalidated",
+  lastValidatedAt: null,
   modeSwitchError: null,
   lastSavedAt: null,
   hasRemoteUpdate: false,
@@ -167,15 +186,22 @@ function adoptWorkflow(
   const document = workflow.document ?? null;
   return {
     ...state,
+    workflowName: workflow.name,
     draftDocument: document ? cloneDocument(document) : null,
     savedDocument: document ? cloneDocument(document) : null,
     draftSource: workflow.source ?? "",
     savedSource: workflow.source ?? "",
     issues: [],
+    validationStatus: "unvalidated",
+    lastValidatedAt: null,
     modeSwitchError: null,
     lastSavedAt,
     hasRemoteUpdate: false,
   };
+}
+
+function markValidationStale(status: ValidationStatus): ValidationStatus {
+  return status === "unvalidated" ? "unvalidated" : "stale";
 }
 
 function rekeyRecord<T>(
@@ -234,12 +260,9 @@ export function editorReducer(
 ): EditorState {
   switch (action.type) {
     case "loaded": {
-      const currentName =
-        typeof state.savedDocument?.name === "string"
-          ? state.savedDocument.name
-          : null;
       const isDifferentWorkflow =
-        currentName !== null && action.data.name !== currentName;
+        state.workflowName !== null &&
+        action.data.name !== state.workflowName;
 
       if (!isDifferentWorkflow && isEditorDirty(state)) {
         const nextSavedDocument = action.data.document
@@ -275,6 +298,8 @@ export function editorReducer(
           : null,
         draftSource: state.savedSource,
         issues: [],
+        validationStatus: "unvalidated",
+        lastValidatedAt: null,
         modeSwitchError: null,
         hasRemoteUpdate: false,
       };
@@ -284,14 +309,35 @@ export function editorReducer(
         action.workflow,
         action.workflow.updated_at ?? action.now
       );
-    case "validated":
-      return { ...state, issues: action.issues };
+    case "validated": {
+      const { errorCount, warningCount } = summarizeValidationIssues(
+        action.issues
+      );
+      const validationStatus: ValidationStatus =
+        errorCount > 0 ? "invalid" : warningCount > 0 ? "warnings" : "valid";
+      return {
+        ...state,
+        issues: action.issues,
+        validationStatus,
+        lastValidatedAt: action.validatedAt ?? new Date().toISOString(),
+      };
+    }
     case "select":
       return { ...state, selection: action.selection };
     case "editDocument":
-      return { ...state, draftDocument: action.document, modeSwitchError: null };
+      return {
+        ...state,
+        draftDocument: action.document,
+        validationStatus: markValidationStale(state.validationStatus),
+        modeSwitchError: null,
+      };
     case "editSource":
-      return { ...state, draftSource: action.source, modeSwitchError: null };
+      return {
+        ...state,
+        draftSource: action.source,
+        validationStatus: markValidationStale(state.validationStatus),
+        modeSwitchError: null,
+      };
     case "renameStep": {
       if (!state.draftDocument) return state;
       const trimmed = action.newName.trim();
@@ -300,6 +346,7 @@ export function editorReducer(
       return {
         ...state,
         draftDocument: nextDocument,
+        validationStatus: markValidationStale(state.validationStatus),
         selection: renameSelection(state.selection, action.oldName, trimmed),
         pinnedOutputs: rekeyRecord(state.pinnedOutputs, action.oldName, trimmed),
         lastStepTestResults: rekeyRecord(

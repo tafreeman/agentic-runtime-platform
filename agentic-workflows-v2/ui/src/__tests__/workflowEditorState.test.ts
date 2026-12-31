@@ -5,6 +5,12 @@ import {
   isEditorDirty,
   type EditorState,
 } from "../pages/workflowEditor/editorState";
+import {
+  formatBlockingBannerMessage,
+  formatWarningCount,
+  getValidationBadge,
+  summarizeValidationIssues,
+} from "../pages/workflow-editor/styles";
 import type { WorkflowEditorDocument } from "../api/types";
 
 function workflow(
@@ -268,6 +274,28 @@ describe("editorReducer", () => {
     expect(adopted.hasRemoteUpdate).toBe(false);
   });
 
+  it("loaded replaces a dirty draft when another workflow opens, even without a document name", () => {
+    let s = editorReducer(initialEditorState, {
+      type: "loaded",
+      data: workflow({ document: { steps: [{ name: "a" }] } }),
+    });
+    s = editorReducer(s, {
+      type: "editDocument",
+      document: { description: "unsaved", steps: [{ name: "a" }] },
+    });
+    expect(isEditorDirty(s)).toBe(true);
+
+    const copy = workflow({
+      name: "wf_copy",
+      document: { name: "wf_copy", steps: [{ name: "a" }] },
+    });
+    s = editorReducer(s, { type: "loaded", data: copy });
+
+    expect(isEditorDirty(s)).toBe(false);
+    expect(s.draftDocument).toEqual(copy.document);
+    expect(s.hasRemoteUpdate).toBe(false);
+  });
+
   it("loaded preserves dirty YAML drafts on refetch and flags remote changes", () => {
     const initial = editorReducer(initialEditorState, {
       type: "loaded",
@@ -344,5 +372,174 @@ describe("editorReducer", () => {
     });
     expect(s.stepSeedConfigs.parse_diff?.seedJsonText).toBe('{"raw_patch": "diff"}');
     expect(s.liveStateByStep.parse_diff?.isRunning).toBe(true);
+  });
+
+  it("tracks all five validation lifecycle transitions and resets on load, adoptRemote, and save", () => {
+    const wf = workflow({ updated_at: "t0" });
+    let s = editorReducer(initialEditorState, { type: "loaded", data: wf });
+    expect(s.validationStatus).toBe("unvalidated");
+    expect(s.lastValidatedAt).toBeNull();
+
+    // Editing before ever validating keeps validationStatus unvalidated.
+    s = editorReducer(s, {
+      type: "editDocument",
+      document: { name: "wf", steps: [{ name: "a", description: "draft" }] },
+    });
+    expect(s.validationStatus).toBe("unvalidated");
+
+    // 1. Clean pass -> valid with timestamp.
+    s = editorReducer(s, {
+      type: "validated",
+      issues: [],
+      validatedAt: "2026-12-31T10:00:00Z",
+    });
+    expect(s.validationStatus).toBe("valid");
+    expect(s.lastValidatedAt).toBe("2026-12-31T10:00:00Z");
+
+    // Editing document transitions valid -> stale and preserves lastValidatedAt.
+    s = editorReducer(s, {
+      type: "editDocument",
+      document: { name: "wf", steps: [{ name: "a", description: "edited" }] },
+    });
+    expect(s.validationStatus).toBe("stale");
+    expect(s.lastValidatedAt).toBe("2026-12-31T10:00:00Z");
+
+    // 2. Warnings only -> warnings.
+    s = editorReducer(s, {
+      type: "validated",
+      issues: [
+        { level: "warning", message: "unused output" },
+        { level: "warning", message: "fallback model" },
+      ],
+      validatedAt: "2026-12-31T10:01:00Z",
+    });
+    expect(s.validationStatus).toBe("warnings");
+    expect(s.issues).toHaveLength(2);
+
+    // Editing source transitions warnings -> stale while retaining prior issues.
+    s = editorReducer(s, { type: "editSource", source: "name: wf\n# edit\n" });
+    expect(s.validationStatus).toBe("stale");
+    expect(s.issues).toHaveLength(2);
+
+    // 3. Mixed errors and warnings -> invalid.
+    s = editorReducer(s, {
+      type: "validated",
+      issues: [
+        { level: "error", message: "missing prompt" },
+        { level: "warning", message: "fallback model" },
+      ],
+      validatedAt: "2026-12-31T10:02:00Z",
+    });
+    expect(s.validationStatus).toBe("invalid");
+    expect(s.issues).toHaveLength(2);
+
+    // Renaming a step transitions invalid -> stale while retaining prior issues.
+    s = editorReducer(s, {
+      type: "renameStep",
+      oldName: "a",
+      newName: "ingest",
+    });
+    expect(s.validationStatus).toBe("stale");
+    expect(s.issues).toHaveLength(2);
+
+    // Adopting remote update resets validation state to unvalidated.
+    const adopted = editorReducer(s, { type: "adoptRemote" });
+    expect(adopted.validationStatus).toBe("unvalidated");
+    expect(adopted.issues).toEqual([]);
+    expect(adopted.lastValidatedAt).toBeNull();
+
+    // Saving resets validation state to unvalidated.
+    const saved = editorReducer(s, {
+      type: "saved",
+      workflow: wf,
+      now: "2026-12-31T10:05:00Z",
+    });
+    expect(saved.validationStatus).toBe("unvalidated");
+    expect(saved.issues).toEqual([]);
+    expect(saved.lastValidatedAt).toBeNull();
+
+    // Loading a clean workflow resets validation state to unvalidated.
+    const revalidated = editorReducer(saved, {
+      type: "validated",
+      issues: [],
+      validatedAt: "2026-12-31T10:06:00Z",
+    });
+    expect(revalidated.validationStatus).toBe("valid");
+    const reloaded = editorReducer(revalidated, { type: "loaded", data: wf });
+    expect(reloaded.validationStatus).toBe("unvalidated");
+    expect(reloaded.lastValidatedAt).toBeNull();
+  });
+});
+
+describe("validation summary and badge formatting", () => {
+  it("separates blocking errors from warnings and formats all five lifecycle badges", () => {
+    const mixed = [
+      { level: "error" as const, message: "missing prompt" },
+      { level: "warning" as const, message: "unused output" },
+      { level: "warning" as const, message: "fallback model" },
+    ];
+    const summary = summarizeValidationIssues(mixed);
+    expect(summary).toEqual({ errorCount: 1, warningCount: 2, totalCount: 3 });
+    expect(formatWarningCount(1)).toBe("1 warning");
+    expect(formatWarningCount(2)).toBe("2 warnings");
+    expect(formatBlockingBannerMessage(summary)).toBe(
+      "Validation found 1 blocking error and 2 warnings."
+    );
+    expect(
+      formatBlockingBannerMessage({ errorCount: 1, warningCount: 0, totalCount: 1 })
+    ).toBe("Validation found 1 blocking error.");
+    expect(
+      formatBlockingBannerMessage({ errorCount: 0, warningCount: 2, totalCount: 2 })
+    ).toBeNull();
+
+    expect(getValidationBadge([], "unvalidated")).toMatchObject({
+      status: "unvalidated",
+      text: "not validated",
+      textClass: "text-el-muted",
+      dotClass: "bg-el-neutral",
+      pillClass: "",
+    });
+    expect(getValidationBadge([], "valid")).toMatchObject({
+      status: "valid",
+      text: "valid",
+      textClass: "text-el-success",
+      dotClass: "bg-el-success",
+      pillClass: "bg-el-success-soft",
+    });
+    expect(
+      getValidationBadge(
+        [
+          { level: "warning", message: "w1" },
+          { level: "warning", message: "w2" },
+        ],
+        "warnings"
+      )
+    ).toMatchObject({
+      status: "warnings",
+      text: "2 warnings",
+      textClass: "text-el-warning",
+      dotClass: "bg-el-warning",
+      pillClass: "bg-el-warning-soft",
+      errorCount: 0,
+      warningCount: 2,
+    });
+    expect(getValidationBadge(mixed, "invalid")).toMatchObject({
+      status: "invalid",
+      text: "1 blocking · 2 warnings",
+      textClass: "text-el-danger",
+      dotClass: "bg-el-danger",
+      pillClass: "bg-el-danger-soft",
+      errorCount: 1,
+      warningCount: 2,
+    });
+    expect(getValidationBadge(mixed, "stale")).toMatchObject({
+      status: "stale",
+      text: "outdated",
+      textClass: "text-el-warning",
+      dotClass: "bg-el-warning",
+      pillClass: "bg-el-warning-soft",
+      errorCount: 1,
+      warningCount: 2,
+    });
   });
 });
