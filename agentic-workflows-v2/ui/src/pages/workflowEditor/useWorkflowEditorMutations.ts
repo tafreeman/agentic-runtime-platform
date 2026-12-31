@@ -8,6 +8,10 @@ import {
   validateWorkflowEditorDocument,
 } from "../../api/client";
 import { toastFailure } from "../../components/common/toastError";
+import {
+  formatWarningCount,
+  summarizeValidationIssues,
+} from "../workflow-editor/styles";
 import type { EditorAction, EditorState } from "./editorState";
 
 export interface UseWorkflowEditorMutationsOptions {
@@ -58,10 +62,13 @@ export function useWorkflowEditorMutations(
     },
     onSuccess: (response) => {
       const issues = response.issues ?? [];
-      dispatch({ type: "validated", issues });
+      dispatch({
+        type: "validated",
+        issues,
+        validatedAt: new Date().toISOString(),
+      });
 
-      const errorCount = issues.filter((issue) => issue.level === "error").length;
-      const warningCount = issues.length - errorCount;
+      const { errorCount, warningCount } = summarizeValidationIssues(issues);
       const viewAction = onViewIssues
         ? { label: "View issues", onClick: onViewIssues }
         : undefined;
@@ -70,16 +77,15 @@ export function useWorkflowEditorMutations(
         const errorLabel = errorCount === 1 ? "error" : "errors";
         const warningNote =
           warningCount > 0
-            ? `${warningCount} ${warningCount === 1 ? "warning" : "warnings"} also reported.`
+            ? `${formatWarningCount(warningCount)} also reported.`
             : undefined;
         toast.error(`Validation found ${errorCount} blocking ${errorLabel}`, {
           description: warningNote,
           action: viewAction,
         });
       } else if (warningCount > 0) {
-        const warningLabel = warningCount === 1 ? "warning" : "warnings";
         toast.warning(
-          `Workflow is valid with ${warningCount} ${warningLabel}`,
+          `Workflow is valid with ${formatWarningCount(warningCount)}`,
           {
             action: viewAction,
           }

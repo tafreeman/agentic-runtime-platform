@@ -152,7 +152,7 @@ export default function WorkflowEditorHeader({
           <span className="text-xs text-el-muted">
             {stepCount} steps · {edgeCount} edges
           </span>
-          {badge.text === "not validated" ? (
+          {badge.status === "unvalidated" ? (
             <a
               href="#workflow-editor-validation"
               onClick={(event) => {
@@ -174,9 +174,7 @@ export default function WorkflowEditorHeader({
               type="button"
               onClick={onJumpToValidation}
               title="Jump to validation panel"
-              className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-micro transition-colors focus-ring hover:bg-el-hover ${
-                badge.dotClass === "bg-el-danger" ? "bg-el-danger-soft" : ""
-              } ${badge.textClass}`}
+              className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-micro transition-colors focus-ring hover:bg-el-hover ${badge.pillClass} ${badge.textClass}`}
             >
               <span
                 aria-hidden="true"
