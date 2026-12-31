@@ -49,6 +49,7 @@ export interface RunsFilterBarProps {
   onExport?: (format: RunExportFormat) => void;
   query: string;
   onQueryChange: (next: string) => void;
+  onClearQuery?: () => void;
   filteredCount: number;
   inputRef: RefObject<HTMLInputElement | null>;
   activeFilters?: readonly ActiveFilterItem[];
@@ -98,6 +99,7 @@ export default function RunsFilterBar({
   onExport,
   query,
   onQueryChange,
+  onClearQuery,
   filteredCount,
   inputRef,
   activeFilters = [],
@@ -109,6 +111,15 @@ export default function RunsFilterBar({
   const effectiveTotal = totalMatched ?? filteredCount;
   const exportDisabled = apiDown || isExporting || effectiveTotal === 0;
   const showMatchBadge = Boolean(query.trim()) || hasActiveFilters;
+
+  function handleClearSearch(): void {
+    if (onClearQuery) {
+      onClearQuery();
+    } else {
+      onQueryChange("");
+    }
+    inputRef.current?.focus();
+  }
 
   return (
     <>
@@ -312,6 +323,16 @@ export default function RunsFilterBar({
             ? `${effectiveTotal} match${effectiveTotal === 1 ? "" : "es"}`
             : ""}
         </LiveStatus>
+        {query.length > 0 && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={handleClearSearch}
+            className="focus-ring inline-flex size-5 flex-none items-center justify-center rounded-sm text-el-muted transition-colors hover:text-el-ink"
+          >
+            <X aria-hidden="true" className="size-3.5" />
+          </button>
+        )}
       </div>
     </>
   );
