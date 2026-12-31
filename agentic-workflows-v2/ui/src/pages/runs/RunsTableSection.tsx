@@ -56,13 +56,12 @@ interface RunsTableRowProps {
   gridCols: string;
   compact: boolean;
   isSelected: boolean;
-  isCompareChecked: boolean;
-  compareDisabled: boolean;
+  isRowChecked: boolean;
   isFocused: boolean;
   inspectorId: string;
   onSelectRun: (run: RunSummary, index: number) => void;
   onFocusRow: (index: number) => void;
-  onToggleCompare?: (run: RunSummary) => void;
+  onToggleSelect?: (run: RunSummary) => void;
 }
 
 function RunsTableRow({
@@ -71,13 +70,12 @@ function RunsTableRow({
   gridCols,
   compact,
   isSelected,
-  isCompareChecked,
-  compareDisabled,
+  isRowChecked,
   isFocused,
   inspectorId,
   onSelectRun,
   onFocusRow,
-  onToggleCompare,
+  onToggleSelect,
 }: RunsTableRowProps) {
   const grade = gradeLetter(run.evaluation_grade, run.evaluation_score);
   const scoreClass = gradeColorClass(grade);
@@ -91,39 +89,32 @@ function RunsTableRow({
       className={`relative grid cursor-pointer ${gridCols} min-h-14 items-center gap-3 border-b border-el-divider-soft px-[18px] py-[13px] text-xs transition-colors last:border-b-0 hover:bg-el-hover ${
         isSelected
           ? "bg-el-subtle"
-          : isCompareChecked
+          : isRowChecked
             ? "bg-el-accent-soft/50"
             : ""
       }`}
     >
       {/* Selection/focus indicator: inset rail — vermilion
-          when selected or checked for compare, faint ink when merely the j/k cursor. */}
+          when inspected or checked, faint ink when merely the j/k cursor. */}
       <span
         aria-hidden="true"
-        className={`absolute inset-y-0 left-0 w-0.5 ${rowRailClass(isSelected, isCompareChecked, isFocused)}`}
+        className={`absolute inset-y-0 left-0 ${isSelected || isRowChecked ? "w-[3px]" : "w-0.5"} ${rowRailClass(isSelected, isRowChecked, isFocused)}`}
       />
-      {/* RUN — optional compare checkbox plus the row's primary control (inspect)
+      {/* RUN — multi-select checkbox plus the row's primary control (inspect)
           and deep link to the full page. The id truncates inside the button
           (min-w-0 + flex-1); no overflow clipping on the cell, which would clip
           the ::after hit areas back to the 16px text box. */}
       <div role="cell" className="flex min-w-0 items-center gap-2">
-        {onToggleCompare ? (
+        {onToggleSelect ? (
           <span
             onClick={(e) => e.stopPropagation()}
             className="relative z-10 flex flex-none items-center"
           >
             <Checkbox
-              checked={isCompareChecked}
-              disabled={compareDisabled}
-              aria-label={`Select run ${id} for comparison`}
-              title={
-                compareDisabled
-                  ? "Select up to 2 runs to compare"
-                  : isCompareChecked
-                    ? `Remove ${id} from comparison`
-                    : `Select ${id} for comparison`
-              }
-              onCheckedChange={() => onToggleCompare(run)}
+              checked={isRowChecked}
+              aria-label={`Select run ${id}`}
+              title={isRowChecked ? `Deselect ${id}` : `Select ${id}`}
+              onCheckedChange={() => onToggleSelect(run)}
             />
           </span>
         ) : null}
@@ -194,10 +185,12 @@ export interface RunsTableSectionProps {
   inspectorId: string;
   onSelectRun: (run: RunSummary, index: number) => void;
   onFocusRow: (index: number) => void;
-  /** Filenames currently checked for two-run comparison (max 2). */
-  compareFilenames?: readonly string[];
-  /** Toggles a run in/out of the two-run comparison selection. */
-  onToggleCompare?: (run: RunSummary) => void;
+  /** Filenames currently checked for bulk actions or two-run comparison. */
+  selectedFilenames?: readonly string[];
+  /** Toggles a single run in/out of the multi-run selection. */
+  onToggleSelect?: (run: RunSummary) => void;
+  /** Selects or clears all currently loaded filtered rows. */
+  onToggleSelectAll?: () => void;
   /** Forces the compact 4-column layout when a side drawer (e.g. trace diff) is open. */
   compact?: boolean;
   /** Whether any filter or search query is currently active. */
@@ -215,8 +208,9 @@ export default function RunsTableSection({
   inspectorId,
   onSelectRun,
   onFocusRow,
-  compareFilenames = [],
-  onToggleCompare,
+  selectedFilenames = [],
+  onToggleSelect,
+  onToggleSelectAll,
   compact: compactOverride,
   hasActiveFilters = false,
   onClearFilters,
@@ -235,8 +229,21 @@ export default function RunsTableSection({
   }
 
   const compact = compactOverride ?? selectedFilename !== null;
-  const compareSet = new Set(compareFilenames);
-  const compareFull = compareSet.size >= 2;
+  const selectedSet = new Set(selectedFilenames);
+  const visibleSelectedCount = runs.reduce(
+    (acc, run) => acc + (selectedSet.has(run.filename) ? 1 : 0),
+    0,
+  );
+  const allVisibleSelected =
+    runs.length > 0 && visibleSelectedCount === runs.length;
+  const someVisibleSelected =
+    visibleSelectedCount > 0 && visibleSelectedCount < runs.length;
+  const headerCheckboxState: boolean | "indeterminate" = allVisibleSelected
+    ? true
+    : someVisibleSelected
+      ? "indeterminate"
+      : false;
+
   // Column order mirrors the design kit's runs table (RUN first, WHEN last);
   // the grid narrows to the four identity columns while the inspector or trace
   // diff drawer is open. Narrow viewports scroll the table horizontally inside
@@ -259,9 +266,28 @@ export default function RunsTableSection({
       <div role="rowgroup">
         <div
           role="row"
-          className={`grid ${gridCols} gap-3 border-b border-el-divider px-[18px] py-[11px] text-micro font-semibold uppercase tracking-[0.8px] text-el-muted`}
+          className={`grid ${gridCols} items-center gap-3 border-b border-el-divider px-[18px] py-[11px] text-micro font-semibold uppercase tracking-[0.8px] text-el-muted`}
         >
-          <span role="columnheader">Run</span>
+          <span role="columnheader" className="flex items-center gap-2">
+            {onToggleSelectAll ? (
+              <Checkbox
+                checked={headerCheckboxState}
+                disabled={runs.length === 0}
+                aria-label={
+                  allVisibleSelected
+                    ? "Deselect all loaded runs"
+                    : "Select all loaded runs"
+                }
+                title={
+                  allVisibleSelected
+                    ? "Deselect all loaded runs"
+                    : "Select all loaded runs"
+                }
+                onCheckedChange={() => onToggleSelectAll()}
+              />
+            ) : null}
+            <span>Run</span>
+          </span>
           <span role="columnheader">Workflow</span>
           <span role="columnheader">Status</span>
           <span role="columnheader" className="text-right">Duration</span>
@@ -301,7 +327,7 @@ export default function RunsTableSection({
           </div>
         ) : (
           runs.map((run, index) => {
-            const isCompareChecked = compareSet.has(run.filename);
+            const isRowChecked = selectedSet.has(run.filename);
             return (
               <RunsTableRow
                 key={run.filename}
@@ -310,13 +336,12 @@ export default function RunsTableSection({
                 gridCols={gridCols}
                 compact={compact}
                 isSelected={selectedFilename === run.filename}
-                isCompareChecked={isCompareChecked}
-                compareDisabled={compareFull && !isCompareChecked}
+                isRowChecked={isRowChecked}
                 isFocused={index === cursor}
                 inspectorId={inspectorId}
                 onSelectRun={onSelectRun}
                 onFocusRow={onFocusRow}
-                onToggleCompare={onToggleCompare}
+                onToggleSelect={onToggleSelect}
               />
             );
           })
