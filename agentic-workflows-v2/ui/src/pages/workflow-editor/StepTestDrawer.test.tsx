@@ -942,6 +942,8 @@ describe("StepTestDrawer", () => {
     expect(
       await screen.findByTestId("step-test-run-detail-loading")
     ).toBeInTheDocument();
+    // The indicator can show before the request starts, so wait for the request.
+    await waitFor(() => expect(resolveDetail).not.toBeNull());
 
     await act(async () => {
       resolveDetail!(SAMPLE_RUN_DETAIL);

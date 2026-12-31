@@ -15,6 +15,7 @@ import BPill from "../common/BPill";
 import { RouteLeaveGuard } from "../common/RouteLeaveGuard";
 import { toastFailure } from "../common/toastError";
 import { UnsavedChangesDialog } from "../common/UnsavedChangesDialog";
+import { FieldError, useFieldError } from "../el/FieldError";
 import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 
@@ -223,6 +224,8 @@ export default function ProviderPanel({
   const [pendingSwitch, setPendingSwitch] =
     useState<PendingProviderFormSwitch | null>(null);
   const editLabelRef = useRef<HTMLInputElement>(null);
+  const editButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const returnFocusToEditIdRef = useRef<string | null>(null);
   const [probeResults, setProbeResults] = useState<Record<string, ProviderProbeResponse>>({});
   const [probeErrors, setProbeErrors] = useState<Record<string, string>>({});
   const [probingIds, setProbingIds] = useState<ReadonlySet<string>>(new Set());
@@ -252,10 +255,40 @@ export default function ProviderPanel({
   const listHintId = useId();
   const addFormHintId = useId();
   const editFormHintId = useId();
+  const addKeyEnvHintId = useId();
+  const editKeyEnvHintId = useId();
+
+  const addKeyEnvWarning =
+    addDraft &&
+    addDraft.api_key_env.trim() !== "" &&
+    !ENV_NAME_PATTERN.test(addDraft.api_key_env.trim())
+      ? KEY_WARNING_TEXT
+      : null;
+  const editKeyEnvWarning =
+    editDraft &&
+    editDraft.api_key_env.trim() !== "" &&
+    !ENV_NAME_PATTERN.test(editDraft.api_key_env.trim())
+      ? KEY_WARNING_TEXT
+      : null;
+
+  const addIdFieldError = useFieldError(addValidationError);
+  const addKeyEnvFieldError = useFieldError(addKeyEnvWarning, {
+    describedBy: addKeyEnvHintId,
+  });
+  const editKeyEnvFieldError = useFieldError(editKeyEnvWarning, {
+    describedBy: editKeyEnvHintId,
+  });
+  const editValidationFieldError = useFieldError(editValidationError);
 
   useEffect(() => {
     if (editId !== null) {
       editLabelRef.current?.focus();
+      return;
+    }
+    const targetId = returnFocusToEditIdRef.current;
+    if (targetId !== null) {
+      returnFocusToEditIdRef.current = null;
+      editButtonRefs.current[targetId]?.focus();
     }
   }, [editId]);
 
@@ -271,6 +304,7 @@ export default function ProviderPanel({
         setAddInitialDraft(null);
         setAddValidationError(null);
       } else if (variables.action.kind === "edit") {
+        returnFocusToEditIdRef.current = variables.action.providerId;
         setEditId(null);
         setEditDraft(null);
         setEditInitialDraft(null);
@@ -329,6 +363,7 @@ export default function ProviderPanel({
 
   const commitOpenAddForm = (type: ProviderType) => {
     const initial = draftFor(type, providers);
+    returnFocusToEditIdRef.current = null;
     setAddType(type);
     setAddDraft(initial);
     setAddInitialDraft(initial);
@@ -349,6 +384,7 @@ export default function ProviderPanel({
       default_model: provider.default_model ?? "",
       enabled: provider.enabled,
     };
+    returnFocusToEditIdRef.current = null;
     setAddType(null);
     setAddDraft(null);
     setAddInitialDraft(null);
@@ -386,6 +422,9 @@ export default function ProviderPanel({
   };
 
   const cancelEditForm = () => {
+    if (editId !== null) {
+      returnFocusToEditIdRef.current = editId;
+    }
     setEditId(null);
     setEditDraft(null);
     setEditInitialDraft(null);
@@ -556,6 +595,11 @@ export default function ProviderPanel({
                   </div>
                   <form
                     className="mt-3 space-y-3"
+                    aria-describedby={
+                      editValidationFieldError.hasError
+                        ? editValidationFieldError.errorId
+                        : undefined
+                    }
                     onSubmit={(event) => {
                       event.preventDefault();
                       submitEditDraft(p);
@@ -594,18 +638,18 @@ export default function ProviderPanel({
                         value={editDraft.api_key_env}
                         onChange={(e) => updateEditDraft({ api_key_env: e.target.value })}
                         placeholder="OLLAMA_API_KEY (env var name, not the key)"
+                        {...editKeyEnvFieldError.controlProps}
                         className={INPUT_CLASS}
                       />
-                      <p className="mt-1 text-xs text-el-muted">
+                      <p id={editKeyEnvHintId} className="mt-1 text-xs text-el-muted">
                         name of the environment variable — the key itself is never
                         stored
                       </p>
-                      {editDraft.api_key_env.trim() !== "" &&
-                        !ENV_NAME_PATTERN.test(editDraft.api_key_env.trim()) && (
-                          <p role="alert" className="mt-1 text-xs text-el-warning">
-                            {KEY_WARNING_TEXT}
-                          </p>
-                        )}
+                      <FieldError
+                        id={editKeyEnvFieldError.errorId}
+                        message={editKeyEnvWarning}
+                        className="mt-1 text-xs text-el-warning"
+                      />
                     </div>
                     <div>
                       <label htmlFor={defaultModelFieldId} className={FIELD_LABEL_CLASS}>
@@ -630,11 +674,12 @@ export default function ProviderPanel({
                       </label>
                     </div>
 
-                    {editValidationError && (
-                      <div role="alert" className="text-sm text-el-danger">
-                        {editValidationError}
-                      </div>
-                    )}
+                    <FieldError
+                      id={editValidationFieldError.errorId}
+                      as="div"
+                      message={editValidationError}
+                      className="text-sm text-el-danger"
+                    />
 
                     {activeEditErrorId === p.id && (
                       <InlineError
@@ -702,6 +747,13 @@ export default function ProviderPanel({
                     {isProbingThis ? "Probing..." : "probe"}
                   </Button>
                   <Button
+                    ref={(el) => {
+                      if (el) {
+                        editButtonRefs.current[p.id] = el;
+                      } else {
+                        delete editButtonRefs.current[p.id];
+                      }
+                    }}
                     type="button"
                     variant="outline"
                     size="xs"
@@ -879,6 +931,7 @@ export default function ProviderPanel({
                   value={addDraft.id}
                   onChange={(e) => updateAddDraft({ id: e.target.value })}
                   required
+                  {...addIdFieldError.controlProps}
                   className={INPUT_CLASS}
                 />
               </div>
@@ -914,21 +967,18 @@ export default function ProviderPanel({
                   value={addDraft.api_key_env}
                   onChange={(e) => updateAddDraft({ api_key_env: e.target.value })}
                   placeholder="OLLAMA_API_KEY (env var name, not the key)"
+                  {...addKeyEnvFieldError.controlProps}
                   className={INPUT_CLASS}
                 />
-                <p className="mt-1 text-xs text-el-muted">
+                <p id={addKeyEnvHintId} className="mt-1 text-xs text-el-muted">
                   name of the environment variable — the key itself is never
                   stored
                 </p>
-                {addDraft.api_key_env.trim() !== "" &&
-                  !ENV_NAME_PATTERN.test(addDraft.api_key_env.trim()) && (
-                    <p
-                      role="alert"
-                      className="mt-1 text-xs text-el-warning"
-                    >
-                      {KEY_WARNING_TEXT}
-                    </p>
-                  )}
+                <FieldError
+                  id={addKeyEnvFieldError.errorId}
+                  message={addKeyEnvWarning}
+                  className="mt-1 text-xs text-el-warning"
+                />
               </div>
               <div>
                 <label htmlFor="add-provider-default-model" className={FIELD_LABEL_CLASS}>
@@ -954,11 +1004,12 @@ export default function ProviderPanel({
               </div>
             </div>
 
-            {addValidationError && (
-              <div role="alert" className="mt-3 text-sm text-el-danger">
-                {addValidationError}
-              </div>
-            )}
+            <FieldError
+              id={addIdFieldError.errorId}
+              as="div"
+              message={addValidationError}
+              className="mt-3 text-sm text-el-danger"
+            />
 
             {showAddSaveError && (
               <InlineError

@@ -212,4 +212,99 @@ test.describe('settings', () => {
       'true',
     );
   });
+
+  test('ProviderPanel restores focus to Edit provider button on cancel and save', async ({
+    page,
+  }) => {
+    let providers = [
+      {
+        id: 'anthropic-main',
+        type: 'anthropic',
+        label: 'Anthropic',
+        base_url: null,
+        api_key_env: 'ANTHROPIC_API_KEY',
+        default_model: 'claude-sonnet-4-6',
+        enabled: true,
+        options: {},
+      },
+    ];
+
+    await page.route('**/api/settings/providers', async (route) => {
+      const method = route.request().method();
+      if (method === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            providers,
+            provider_types: [
+              'openai',
+              'anthropic',
+              'gh',
+              'ollama',
+              'foundry_local',
+              'custom',
+            ],
+            env_configured_providers: [],
+          }),
+        });
+        return;
+      }
+      if (method === 'PUT') {
+        const body = route.request().postDataJSON();
+        if (Array.isArray(body?.providers)) {
+          providers = body.providers;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            providers,
+            provider_types: [
+              'openai',
+              'anthropic',
+              'gh',
+              'ollama',
+              'foundry_local',
+              'custom',
+            ],
+            env_configured_providers: [],
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto('/settings');
+
+    const providerRegion = page.getByRole('region', { name: 'provider endpoints' });
+    const editButton = providerRegion.getByRole('button', {
+      name: 'Edit provider anthropic-main',
+    });
+    await expect(editButton).toBeVisible();
+
+    // Cancel returns focus to the matching Edit provider button.
+    await editButton.click();
+    const labelInput = providerRegion.getByLabel(/^label$/i);
+    await expect(labelInput).toBeFocused();
+    await providerRegion.getByRole('button', { name: 'cancel' }).click();
+    await expect(editButton).toBeFocused();
+
+    // Save changes returns focus to the matching Edit provider button.
+    await editButton.click();
+    await expect(labelInput).toBeFocused();
+    await labelInput.fill('Anthropic Primary');
+    await providerRegion.getByRole('button', { name: 'save changes' }).click();
+    await expect(editButton).toBeFocused();
+
+    // Switching directly to the add-provider form does not steal focus back to Edit provider.
+    await editButton.click();
+    await expect(labelInput).toBeFocused();
+    await providerRegion.getByRole('button', { name: 'Add Ollama provider' }).click();
+    await expect(
+      providerRegion.getByRole('button', { name: 'save provider' }),
+    ).toBeVisible();
+    await expect(editButton).not.toBeFocused();
+  });
 });

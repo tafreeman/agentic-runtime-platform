@@ -114,9 +114,11 @@ describe("UI primitives — focus, motion and geometry", () => {
         </ScrollableRegion>
         <dl>
           <dt>arg</dt>
-          <ScrollableRegion as="dd" aria-label="arg value">
-            arg body
-          </ScrollableRegion>
+          <dd className="m-0 min-w-0">
+            <ScrollableRegion aria-label="arg value">
+              arg body
+            </ScrollableRegion>
+          </dd>
         </dl>
       </>,
     );
@@ -139,15 +141,22 @@ describe("UI primitives — focus, motion and geometry", () => {
     expect(outputRegion.className).toContain("focus-ring-inset");
     expect(outputRegion.className).not.toMatch(NON_COMPLIANT_FOCUS);
 
-    const ddRegion = screen.getByRole("region", { name: "arg value" });
-    expect(ddRegion.tagName).toBe("DD");
-    expect(ddRegion).toHaveAttribute("tabindex", "0");
-    expect(ddRegion.className).toContain("focus-ring-inset");
+    const argRegion = screen.getByRole("region", { name: "arg value" });
+    expect(argRegion.tagName).toBe("DIV");
+    expect(argRegion.parentElement?.tagName).toBe("DD");
+    expect(argRegion.parentElement).not.toHaveAttribute("role");
+    expect(argRegion).toHaveAttribute("tabindex", "0");
+    expect(argRegion.className).toContain("focus-ring-inset");
   });
 
   it("requires an accessible name on ScrollableRegion at compile time", () => {
     // @ts-expect-error ScrollableRegion must declare aria-label or aria-labelledby
     render(<ScrollableRegion>unnamed</ScrollableRegion>);
+  });
+
+  it('disallows as="dd" on ScrollableRegion at compile time', () => {
+    // @ts-expect-error ScrollableRegion must not override native <dd> semantics with role="region"
+    render(<ScrollableRegion as="dd" aria-label="arg value">arg body</ScrollableRegion>);
   });
 });
 
