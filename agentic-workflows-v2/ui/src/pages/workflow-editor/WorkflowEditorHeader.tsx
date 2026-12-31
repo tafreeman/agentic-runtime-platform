@@ -1,5 +1,13 @@
 import type { MouseEvent, RefObject } from "react";
-import { ArrowLeft, CheckCircle2, Loader2, Play, Save } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Copy,
+  Download,
+  Loader2,
+  Play,
+  Save,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/button";
 import type { EditorMode } from "../workflowEditor/editorState";
@@ -41,6 +49,7 @@ export interface WorkflowEditorHeaderProps {
   apiReason: string | null | undefined;
   isValidating: boolean;
   isSaving: boolean;
+  isExporting?: boolean;
   isTestDrawerOpen?: boolean;
   isStepTestRunning?: boolean;
   onToggleTestDrawer?: () => void;
@@ -48,6 +57,8 @@ export interface WorkflowEditorHeaderProps {
   onModeSwitch: (next: EditorMode) => void;
   onValidate: () => void;
   onSave: () => void;
+  onExportYaml?: () => void;
+  onDuplicate?: () => void;
   onJumpToValidation?: () => void;
   onRequestLeave?: (to: string) => void;
 }
@@ -65,6 +76,7 @@ export default function WorkflowEditorHeader({
   apiReason,
   isValidating,
   isSaving,
+  isExporting = false,
   isTestDrawerOpen = false,
   isStepTestRunning = false,
   onToggleTestDrawer,
@@ -72,6 +84,8 @@ export default function WorkflowEditorHeader({
   onModeSwitch,
   onValidate,
   onSave,
+  onExportYaml,
+  onDuplicate,
   onJumpToValidation,
   onRequestLeave,
 }: Readonly<WorkflowEditorHeaderProps>) {
@@ -244,6 +258,39 @@ export default function WorkflowEditorHeader({
                   · Running
                 </span>
               )}
+            </Button>
+          )}
+          {onExportYaml && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onExportYaml}
+              disabled={apiDown || isExporting || !name}
+              aria-busy={isExporting}
+              className="h-9"
+              {...apiActionProps}
+            >
+              {isExporting ? (
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+              ) : (
+                <Download aria-hidden="true" className="size-3.5" />
+              )}
+              Export YAML
+            </Button>
+          )}
+          {onDuplicate && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onDuplicate}
+              disabled={apiDown || !name}
+              className="h-9"
+              {...apiActionProps}
+            >
+              <Copy aria-hidden="true" className="size-3.5" />
+              Duplicate
             </Button>
           )}
           <Button asChild variant="outline" size="sm" className="h-9">

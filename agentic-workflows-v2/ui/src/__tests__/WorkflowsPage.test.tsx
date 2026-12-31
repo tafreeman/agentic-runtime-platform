@@ -7,13 +7,28 @@ import { setShortcutMode } from "../hooks/useShortcutMode";
 const mockUseWorkflows = vi.fn();
 const mockUseWorkflowTemplates = vi.fn();
 const mockUseCreateWorkflow = vi.fn();
+const mockUseDuplicateWorkflow = vi.fn();
+const mockUseDeleteWorkflow = vi.fn();
 const mockUseRuns = vi.fn();
 const mockBuilderFlag = vi.fn();
+const mockExportWorkflow = vi.fn();
+const mockTriggerBlobDownload = vi.fn();
+
+vi.mock("../api/client", async () => {
+  const actual = await vi.importActual<typeof import("../api/client")>("../api/client");
+  return {
+    ...actual,
+    exportWorkflow: (...args: unknown[]) => mockExportWorkflow(...args),
+    triggerBlobDownload: (...args: unknown[]) => mockTriggerBlobDownload(...args),
+  };
+});
 
 vi.mock("../hooks/useWorkflows", () => ({
   useWorkflows: () => mockUseWorkflows(),
   useWorkflowTemplates: () => mockUseWorkflowTemplates(),
   useCreateWorkflow: () => mockUseCreateWorkflow(),
+  useDuplicateWorkflow: () => mockUseDuplicateWorkflow(),
+  useDeleteWorkflow: () => mockUseDeleteWorkflow(),
 }));
 
 vi.mock("../hooks/useRuns", () => ({
@@ -48,6 +63,14 @@ describe("WorkflowsPage", () => {
       isError: false,
     });
     mockUseCreateWorkflow.mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    });
+    mockUseDuplicateWorkflow.mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    });
+    mockUseDeleteWorkflow.mockReturnValue({
       mutateAsync: vi.fn(),
       isPending: false,
     });
@@ -440,6 +463,106 @@ describe("WorkflowsPage", () => {
         shiftKey: true,
       });
       expect(search).toHaveFocus();
+    });
+  });
+
+  describe("workflow row lifecycle actions", () => {
+    it("renders row overflow menu with Export YAML, Duplicate, and Delete actions", async () => {
+      const exportBlob = new Blob(["name: code_review\n"], {
+        type: "application/x-yaml",
+      });
+      mockExportWorkflow.mockResolvedValue({
+        blob: exportBlob,
+        filename: "code_review.yaml",
+      });
+      const duplicateMutateAsync = vi.fn().mockResolvedValue({
+        name: "code_review_copy",
+        path: "/tmp/code_review_copy.yaml",
+        yaml_text: "name: code_review_copy\n",
+        document: { name: "code_review_copy", steps: [] },
+        step_count: 1,
+      });
+      const deleteMutateAsync = vi.fn().mockResolvedValue({
+        name: "code_review",
+        deleted: true,
+      });
+      mockUseDuplicateWorkflow.mockReturnValue({
+        mutateAsync: duplicateMutateAsync,
+        isPending: false,
+      });
+      mockUseDeleteWorkflow.mockReturnValue({
+        mutateAsync: deleteMutateAsync,
+        isPending: false,
+      });
+      mockUseWorkflows.mockReturnValue({
+        data: ["code_review"],
+        isLoading: false,
+      });
+
+      render(
+        <MemoryRouter initialEntries={["/workflows"]}>
+          <Routes>
+            <Route path="/workflows" element={<WorkflowsPage />} />
+            <Route
+              path="/workflows/:name/edit"
+              element={<div data-testid="editor-route" />}
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      // Open overflow menu and click Export YAML.
+      const trigger = screen.getByTestId("workflow-actions-code_review");
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+      fireEvent.click(await screen.findByRole("menuitem", { name: /export yaml/i }));
+
+      await waitFor(() => {
+        expect(mockExportWorkflow).toHaveBeenCalledWith("code_review");
+        expect(mockTriggerBlobDownload).toHaveBeenCalledWith(
+          exportBlob,
+          "code_review.yaml",
+        );
+      });
+
+      // Open overflow menu and click Delete -> requires typing workflow name.
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+      fireEvent.click(await screen.findByRole("menuitem", { name: /delete/i }));
+
+      expect(screen.getByTestId("delete-workflow-dialog")).toBeInTheDocument();
+      const confirmDeleteBtn = screen.getByRole("button", {
+        name: /delete workflow/i,
+      });
+      expect(confirmDeleteBtn).toBeDisabled();
+
+      fireEvent.change(screen.getByLabelText(/type code_review to confirm/i), {
+        target: { value: "code_review" },
+      });
+      expect(confirmDeleteBtn).not.toBeDisabled();
+      fireEvent.click(confirmDeleteBtn);
+
+      await waitFor(() => {
+        expect(deleteMutateAsync).toHaveBeenCalledWith("code_review");
+      });
+
+      // Open overflow menu and click Duplicate -> navigates to duplicated workflow editor.
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+      fireEvent.click(await screen.findByRole("menuitem", { name: /duplicate/i }));
+
+      expect(screen.getByTestId("duplicate-workflow-dialog")).toBeInTheDocument();
+      expect(screen.getByLabelText("New workflow name")).toHaveValue(
+        "code_review_copy",
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: /duplicate workflow/i }),
+      );
+
+      await waitFor(() => {
+        expect(duplicateMutateAsync).toHaveBeenCalledWith({
+          sourceName: "code_review",
+          request: { name: "code_review_copy" },
+        });
+        expect(screen.getByTestId("editor-route")).toBeInTheDocument();
+      });
     });
   });
 });

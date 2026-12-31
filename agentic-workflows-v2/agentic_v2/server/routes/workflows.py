@@ -29,13 +29,21 @@ import threading
 import uuid
 from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+)
 
 from ...contracts import StepStatus
 from ...core.errors import NoProviderConfiguredError
 from ...core.tenant import TenantContext, get_tenant_context, tenant_dataset_dir
 from ...langchain.config import (
     WorkflowConfig,
+    delete_workflow_document,
     get_workflow_path,
     load_workflow_config,
     load_workflow_document,
@@ -66,6 +74,8 @@ from ..models import (
     ListWorkflowTemplatesResponse,
     StepReplayRequest,
     WorkflowCreateRequest,
+    WorkflowDeleteResponse,
+    WorkflowDuplicateRequest,
     WorkflowEditorRequest,
     WorkflowEditorResponse,
     WorkflowRunRequest,
@@ -248,6 +258,11 @@ def _write_new_workflow_document(
         except FileNotFoundError:
             return save_workflow_document(name, document)
     raise FileExistsError(name)
+
+
+def _delete_workflow_document(name: str) -> Path:
+    with _definitions_lock:
+        return delete_workflow_document(name)
 
 
 @router.post(
@@ -444,6 +459,144 @@ async def get_workflow_editor(name: str) -> WorkflowEditorResponse:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get(
+    "/workflows/{name}/export",
+    responses={
+        200: {
+            "content": {"application/x-yaml": {}},
+            "description": "Raw workflow YAML definition",
+        },
+        404: {"description": "Not Found"},
+        422: {"description": "Unprocessable Entity"},
+    },
+)
+async def export_workflow(name: str) -> Response:
+    """Download the raw YAML definition for a workflow."""
+    try:
+        path, _document, yaml_text = await run_blocking_io(
+            _read_workflow_document, name
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return Response(
+        content=yaml_text,
+        media_type="application/x-yaml",
+        headers={
+            "Content-Disposition": f'attachment; filename="{path.stem}.yaml"',
+        },
+    )
+
+
+@router.post(
+    "/workflows/{name}/duplicate",
+    response_model=WorkflowEditorResponse,
+    status_code=201,
+    responses={
+        404: {"description": "Not Found"},
+        409: {"description": "Conflict"},
+        422: {"description": "Unprocessable Entity"},
+        503: {"description": "Service Unavailable"},
+    },
+)
+async def duplicate_workflow(
+    name: str, request: WorkflowDuplicateRequest
+) -> WorkflowEditorResponse:
+    """Duplicate an existing workflow definition under a new unique name."""
+    target_name = request.name.strip()
+    if not target_name:
+        raise HTTPException(status_code=422, detail="Workflow name is required.")
+
+    try:
+        await run_blocking_io(get_workflow_path, target_name, must_exist=False)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    try:
+        _src_path, source_document, _src_yaml = await run_blocking_io(
+            _read_workflow_document, name
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    cloned_document = dict(source_document)
+    cloned_document["name"] = target_name
+    if request.description is not None:
+        trimmed_desc = request.description.strip()
+        if trimmed_desc:
+            cloned_document["description"] = trimmed_desc
+
+    try:
+        path, persisted_document, _config, yaml_text = await run_blocking_io(
+            _write_new_workflow_document, target_name, cloned_document
+        )
+        load_workflow_config.cache_clear()
+        invalidate_compiled_workflow(target_name)
+        return _workflow_editor_response(
+            target_name,
+            str(path),
+            persisted_document,
+            yaml_text,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except FileExistsError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Workflow {target_name!r} already exists.",
+        ) from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Workflow definitions directory is not writable: {exc}",
+        ) from exc
+
+
+@router.delete(
+    "/workflows/{name}",
+    response_model=WorkflowDeleteResponse,
+    responses={
+        404: {"description": "Not Found"},
+        422: {"description": "Unprocessable Entity"},
+        503: {"description": "Service Unavailable"},
+    },
+)
+async def delete_workflow(
+    name: str,
+    http_request: Request,
+    tenant: Annotated[TenantContext | None, Depends(get_tenant_context)] = None,
+) -> WorkflowDeleteResponse:
+    """Delete a workflow definition file from disk while preserving run logs."""
+    tenant_ctx = _resolved_tenant_context(tenant, http_request)
+    try:
+        path = await run_blocking_io(_delete_workflow_document, name)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Workflow definitions directory is not writable: {exc}",
+        ) from exc
+
+    load_workflow_config.cache_clear()
+    invalidate_compiled_workflow(name)
+    await audit_request_event(
+        http_request,
+        "workflow.deleted",
+        outcome="success",
+        target={"workflow": name},
+        tenant_id=tenant_ctx.tenant_id,
+        metadata={"filename": path.name},
+    )
+    return WorkflowDeleteResponse(name=name, deleted=True)
 
 
 @router.put(

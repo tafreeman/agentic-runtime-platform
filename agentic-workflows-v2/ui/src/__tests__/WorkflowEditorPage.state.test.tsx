@@ -14,10 +14,14 @@ const mockHealthCheck = vi.fn();
 
 vi.mock("../hooks/useWorkflows", () => ({
   useWorkflowEditor: (...args: unknown[]) => mockUseWorkflowEditor(...args),
+  useWorkflows: () => ({ data: ["code_review"], isLoading: false }),
+  useDuplicateWorkflow: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 vi.mock("../api/client", () => ({
   healthCheck: () => mockHealthCheck(),
+  exportWorkflow: vi.fn(),
+  triggerBlobDownload: vi.fn(),
   saveWorkflowEditor: (...args: unknown[]) => mockSaveWorkflowEditor(...args),
   saveWorkflowEditorDocument: (...args: unknown[]) =>
     mockSaveWorkflowEditorDocument(...args),

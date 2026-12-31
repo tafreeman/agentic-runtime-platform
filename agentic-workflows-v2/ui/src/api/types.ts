@@ -109,9 +109,10 @@ export interface ListWorkflowTemplatesResponse {
 }
 
 export interface WorkflowCreateRequest {
-  name: string;
+  name?: string;
   description?: string;
-  document: Record<string, unknown>;
+  document?: Record<string, unknown>;
+  yaml_text?: string;
 }
 
 export interface WorkflowCreateResponse {
@@ -120,6 +121,21 @@ export interface WorkflowCreateResponse {
   yaml_text: string;
   document: Record<string, unknown>;
   step_count: number;
+}
+
+export interface WorkflowDuplicateRequest {
+  name: string;
+  description?: string;
+}
+
+export interface WorkflowDeleteResponse {
+  name: string;
+  deleted: boolean;
+}
+
+export interface WorkflowExportResult {
+  blob: Blob;
+  filename: string;
 }
 
 /** Summary of a single run (from GET /api/runs). */

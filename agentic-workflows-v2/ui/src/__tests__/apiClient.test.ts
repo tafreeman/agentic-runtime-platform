@@ -294,4 +294,58 @@ describe("API client", () => {
     );
     expect(res.filename).toBe("run-1-steps.csv");
   });
+
+  it("exportWorkflow, duplicateWorkflow, and deleteWorkflow call expected endpoints", async () => {
+    const { exportWorkflow, duplicateWorkflow, deleteWorkflow } = await import(
+      "../api/client"
+    );
+    const headers = new Headers({
+      "Content-Disposition": 'attachment; filename="code_review.yaml"',
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      headers,
+      blob: () => Promise.resolve(new Blob(["name: code_review\n"], { type: "application/x-yaml" })),
+    } as Response);
+
+    const exported = await exportWorkflow("code_review");
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      "http://localhost:3000/api/workflows/code_review/export",
+    );
+    expect(exported.filename).toBe("code_review.yaml");
+
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          name: "code_review_copy",
+          path: "/tmp/code_review_copy.yaml",
+          yaml_text: "name: code_review_copy\n",
+          document: { name: "code_review_copy", steps: [] },
+          step_count: 1,
+        }),
+    } as Response);
+
+    const duplicated = await duplicateWorkflow("code_review", {
+      name: "code_review_copy",
+    });
+    expect(duplicated.name).toBe("code_review_copy");
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      "http://localhost:3000/api/workflows/code_review/duplicate",
+      expect.objectContaining({ method: "POST" }),
+    );
+
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ name: "code_review_copy", deleted: true }),
+    } as Response);
+
+    const deleted = await deleteWorkflow("code_review_copy");
+    expect(deleted).toEqual({ name: "code_review_copy", deleted: true });
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      "http://localhost:3000/api/workflows/code_review_copy",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
 });

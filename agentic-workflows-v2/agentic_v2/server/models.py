@@ -571,11 +571,34 @@ class WorkflowCreateRequest(BaseModel):
                 raise ValueError(
                     "Workflow creation request must include document or yaml_text."
                 )
-            parsed = yaml.safe_load(self.yaml_text)
+            try:
+                parsed = yaml.safe_load(self.yaml_text)
+            except yaml.YAMLError as exc:
+                raise ValueError(f"Invalid YAML syntax: {exc}") from exc
             if not isinstance(parsed, dict):
                 raise ValueError("Workflow YAML must deserialize to a mapping.")
             self.document = parsed
         return self
+
+
+class WorkflowDuplicateRequest(BaseModel):
+    """Request body for ``POST /api/workflows/{name}/duplicate``."""
+
+    name: str = Field(
+        ...,
+        description="Unique identifier for the duplicated workflow.",
+    )
+    description: str | None = Field(
+        default=None,
+        description="Optional workflow description override for the duplicate.",
+    )
+
+
+class WorkflowDeleteResponse(BaseModel):
+    """Response body for ``DELETE /api/workflows/{name}``."""
+
+    name: str
+    deleted: bool = True
 
 
 class StepReplayRequest(BaseModel):

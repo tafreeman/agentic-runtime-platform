@@ -5,6 +5,8 @@ import {
 } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  useDeleteWorkflow,
+  useDuplicateWorkflow,
   useEvaluationDatasets,
   useWorkflowDAG,
   useWorkflowEditor,
@@ -14,6 +16,8 @@ import { useRunDetail, useRuns, useRunsSummary } from "../hooks/useRuns";
 
 const clientMocks = vi.hoisted(() => ({
   listWorkflows: vi.fn(),
+  duplicateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
   getWorkflowDAG: vi.fn(),
   getWorkflowEditor: vi.fn(),
   listEvaluationDatasets: vi.fn(),
@@ -230,5 +234,44 @@ describe("workflow hooks", () => {
       since: "2026-05-01T00:00:00Z",
       until: undefined,
     });
+  });
+
+  it("useDuplicateWorkflow and useDeleteWorkflow invalidate workflows cache on success", async () => {
+    clientMocks.duplicateWorkflow.mockResolvedValue({
+      name: "review_flow_copy",
+      path: "/tmp/review_flow_copy.yaml",
+      yaml_text: "name: review_flow_copy\n",
+      document: { name: "review_flow_copy", steps: [] },
+      step_count: 1,
+    });
+    clientMocks.deleteWorkflow.mockResolvedValue({
+      name: "review_flow_copy",
+      deleted: true,
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    const wrapper = ({ children }: Readonly<{ children: React.ReactNode }>) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    const dupHook = renderHook(() => useDuplicateWorkflow(), { wrapper });
+    await dupHook.result.current.mutateAsync({
+      sourceName: "review_flow",
+      request: { name: "review_flow_copy" },
+    });
+    expect(clientMocks.duplicateWorkflow).toHaveBeenCalledWith("review_flow", {
+      name: "review_flow_copy",
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["workflows"] });
+
+    invalidateSpy.mockClear();
+
+    const delHook = renderHook(() => useDeleteWorkflow(), { wrapper });
+    await delHook.result.current.mutateAsync("review_flow_copy");
+    expect(clientMocks.deleteWorkflow).toHaveBeenCalledWith("review_flow_copy");
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["workflows"] });
   });
 });
