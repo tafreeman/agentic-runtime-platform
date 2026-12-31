@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  appendLocalDatasetSample,
+  createLocalDataset,
   createWorkflow,
   listWorkflows,
   listWorkflowTemplates,
@@ -7,7 +9,11 @@ import {
   getWorkflowEditor,
   listEvaluationDatasets,
 } from "../api/client";
-import type { WorkflowCreateRequest } from "../api/types";
+import type {
+  CreateLocalDatasetRequest,
+  LocalDatasetSamplePayload,
+  WorkflowCreateRequest,
+} from "../api/types";
 
 export function useWorkflows() {
   return useQuery({
@@ -55,5 +61,34 @@ export function useEvaluationDatasets(enabled = true) {
     queryKey: ["evaluation-datasets"],
     queryFn: () => listEvaluationDatasets(),
     enabled,
+  });
+}
+
+export function useCreateLocalDataset() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: CreateLocalDatasetRequest) =>
+      createLocalDataset(request),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["evaluation-datasets"] });
+      void queryClient.invalidateQueries({ queryKey: ["dataset-samples"] });
+    },
+  });
+}
+
+export function useAppendLocalDatasetSample() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      datasetId,
+      sample,
+    }: {
+      datasetId: string;
+      sample: LocalDatasetSamplePayload;
+    }) => appendLocalDatasetSample(datasetId, sample),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["evaluation-datasets"] });
+      void queryClient.invalidateQueries({ queryKey: ["dataset-samples"] });
+    },
   });
 }

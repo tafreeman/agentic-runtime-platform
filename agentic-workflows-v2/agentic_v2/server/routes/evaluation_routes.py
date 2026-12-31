@@ -29,7 +29,12 @@ from ...install_hints import LANGCHAIN_MISSING_MESSAGE
 from ...workflows.loader import WorkflowLoader
 from ..audit_log import audit_request_event
 from ..evaluation import (
+    DatasetAlreadyExistsError,
+    DatasetNotFoundError,
+    DatasetWriteForbiddenError,
     adapt_sample_to_workflow_inputs,
+    append_local_dataset_sample,
+    create_local_dataset,
     list_eval_sets,
     list_local_datasets,
     list_repository_datasets,
@@ -40,12 +45,16 @@ from ..evaluation import (
     match_workflow_dataset,
 )
 from ..models import (
+    AppendLocalDatasetSampleRequest,
+    CreateLocalDatasetRequest,
     DatasetSampleDetailResponse,
     DatasetSampleListResponse,
     DatasetSampleSummary,
+    EvaluationDatasetOption,
     EvaluationRubricOption,
     ListEvaluationDatasetsResponse,
     ListEvaluationRubricsResponse,
+    LocalDatasetMutationResponse,
 )
 from ..result_normalization import _call_with_supported_kwargs
 
@@ -706,4 +715,123 @@ async def get_dataset_sample_detail_path_based(
         sample=sample,
         dataset_meta=meta,
         workflow_preview=workflow_preview,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Tenant-scoped local dataset mutation endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/eval/datasets/local",
+    response_model=LocalDatasetMutationResponse,
+    status_code=201,
+    responses={
+        400: {"description": "Bad Request — invalid dataset name or payload"},
+        403: {"description": "Forbidden — write outside tenant dataset root"},
+        409: {"description": "Conflict — local dataset already exists"},
+    },
+)
+async def create_local_evaluation_dataset(
+    request: Request,
+    body: CreateLocalDatasetRequest,
+    *,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> LocalDatasetMutationResponse:
+    """Create a tenant-scoped local JSON dataset under ``tenant_dataset_dir``."""
+    initial_sample = body.sample.model_dump() if body.sample is not None else None
+    try:
+        dataset_dict, sample_index, stored_sample = await asyncio.to_thread(
+            create_local_dataset,
+            name=body.name,
+            description=body.description,
+            tenant_id=tenant.tenant_id,
+            initial_sample=initial_sample,
+        )
+    except DatasetWriteForbiddenError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except DatasetAlreadyExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    await audit_request_event(
+        request,
+        "evaluation.dataset_created",
+        outcome="success",
+        target={"type": "dataset.local", "dataset_id": dataset_dict["id"]},
+        tenant_id=tenant.tenant_id,
+        metadata={
+            "dataset_name": dataset_dict["name"],
+            "sample_count": dataset_dict["sample_count"],
+            "has_initial_sample": stored_sample is not None,
+            "source_run_id": body.sample.source_run_id if body.sample else None,
+            "workflow_name": body.sample.workflow_name if body.sample else None,
+            "tenant_source": tenant.source,
+        },
+    )
+
+    return LocalDatasetMutationResponse(
+        dataset=EvaluationDatasetOption(**dataset_dict),
+        sample_index=sample_index,
+        sample=stored_sample,
+    )
+
+
+@router.post(
+    "/eval/datasets/local/{dataset_id:path}/samples",
+    response_model=LocalDatasetMutationResponse,
+    status_code=201,
+    responses={
+        400: {"description": "Bad Request — invalid dataset or sample payload"},
+        403: {"description": "Forbidden — write outside tenant dataset root"},
+        404: {"description": "Not Found — local dataset does not exist"},
+    },
+)
+async def append_local_evaluation_dataset_sample(
+    request: Request,
+    dataset_id: str,
+    body: AppendLocalDatasetSampleRequest,
+    *,
+    tenant: Annotated[TenantContext, Depends(get_tenant_context)],
+) -> LocalDatasetMutationResponse:
+    """Validate and atomically append a curated sample to a local dataset."""
+    try:
+        dataset_dict, sample_index, stored_sample = await asyncio.to_thread(
+            append_local_dataset_sample,
+            dataset_id,
+            inputs=body.inputs,
+            expected_output=body.expected_output,
+            source_run_id=body.source_run_id,
+            workflow_name=body.workflow_name,
+            metadata=body.metadata,
+            tenant_id=tenant.tenant_id,
+        )
+    except DatasetWriteForbiddenError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except DatasetNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    await audit_request_event(
+        request,
+        "evaluation.dataset_sample_appended",
+        outcome="success",
+        target={"type": "dataset.local", "dataset_id": dataset_dict["id"]},
+        tenant_id=tenant.tenant_id,
+        metadata={
+            "sample_index": sample_index,
+            "sample_count": dataset_dict["sample_count"],
+            "source_run_id": body.source_run_id,
+            "workflow_name": body.workflow_name,
+            "tenant_source": tenant.source,
+        },
+    )
+
+    return LocalDatasetMutationResponse(
+        dataset=EvaluationDatasetOption(**dataset_dict),
+        sample_index=sample_index,
+        sample=stored_sample,
     )

@@ -7,6 +7,7 @@ import type {
   ApprovalListResponse,
   ChatRequest,
   ChatStreamEvent,
+  CreateLocalDatasetRequest,
   DAGResponse,
   DAGEdge,
   DAGNode,
@@ -21,6 +22,8 @@ import type {
   ListPersonasResponse,
   ListToolsResponse,
   LmStudioLoadResponse,
+  LocalDatasetMutationResponse,
+  LocalDatasetSamplePayload,
   ModelPack,
   ModelPackCreateRequest,
   ModelPackDependenciesResponse,
@@ -701,6 +704,33 @@ export function bulkDeleteRuns(
 /** List repository and local datasets for evaluation mode. */
 export function listEvaluationDatasets(): Promise<EvaluationDatasetsResponse> {
   return fetchJSON(`${BASE}/eval/datasets`);
+}
+
+/** Create a tenant-scoped local JSON dataset (with an optional initial sample). */
+export function createLocalDataset(
+  request: CreateLocalDatasetRequest
+): Promise<LocalDatasetMutationResponse> {
+  return fetchJSON(`${BASE}/eval/datasets/local`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+}
+
+/** Append a curated sample to an existing tenant-scoped local dataset. */
+export function appendLocalDatasetSample(
+  datasetId: string,
+  sample: LocalDatasetSamplePayload
+): Promise<LocalDatasetMutationResponse> {
+  const encodedDatasetId = datasetId
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  return fetchJSON(`${BASE}/eval/datasets/local/${encodedDatasetId}/samples`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(sample),
+  });
 }
 
 /** List registered rubric identifiers from workflow definitions. */
