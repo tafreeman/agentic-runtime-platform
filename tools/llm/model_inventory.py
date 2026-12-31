@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 from collections.abc import Callable
 
+from tools.core import load_dotenv_file
 from tools.llm._redact import redact_inventory
 
 logger = logging.getLogger(__name__)
@@ -42,26 +43,6 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def _apply_dotenv_line(raw_line: str) -> None:
-    """Parse a single .env line and set the env var if not already present."""
-    line = raw_line.strip()
-    if not line or line.startswith("#"):
-        return
-    if "=" not in line:
-        return
-    k, v = line.split("=", 1)
-    key = k.strip()
-    value = v.strip()
-    if not key or key in os.environ:
-        return
-    # Strip optional quotes.
-    if (value.startswith('"') and value.endswith('"')) or (
-        value.startswith("'") and value.endswith("'")
-    ):
-        value = value[1:-1]
-    os.environ[key] = value
-
-
 def _load_dotenv(dotenv_path: Path) -> None:
     """Best-effort .env loader (no external dependency).
 
@@ -69,16 +50,12 @@ def _load_dotenv(dotenv_path: Path) -> None:
     - Supports KEY=VALUE and quoted values
     - Does not overwrite existing environment variables
     """
-    if not dotenv_path.exists() or not dotenv_path.is_file():
-        return
-
-    try:
-        text = dotenv_path.read_text(encoding="utf-8")
-    except Exception:
-        return
-
-    for raw_line in text.splitlines():
-        _apply_dotenv_line(raw_line)
+    load_dotenv_file(
+        dotenv_path,
+        allow_export=False,
+        ignore_read_errors=True,
+        encoding_errors="strict",
+    )
 
 
 def _bool_env_present(*names: str) -> bool:
