@@ -648,24 +648,54 @@ export function deleteRun(filename: string): Promise<RunDeleteResponse> {
   });
 }
 
-/** Cooperatively cancel multiple active workflow runs (max 200 per request). */
-export function bulkCancelRuns(runIds: string[]): Promise<BulkRunActionResponse> {
-  return fetchJSON(`${BASE}/runs/bulk-cancel`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ run_ids: runIds }),
-  });
+/** The server refuses a bulk request with more ids than this. */
+const BULK_RUN_LIMIT = 200;
+
+/**
+ * Send a bulk run action in batches the server accepts and add up the results.
+ * "Select all" covers every loaded page, so a selection can pass the limit.
+ */
+async function postBulkRunAction(
+  path: string,
+  field: "run_ids" | "filenames",
+  ids: string[]
+): Promise<BulkRunActionResponse> {
+  const combined: BulkRunActionResponse = {
+    succeeded: [],
+    skipped: [],
+    failed: [],
+    total: 0,
+    succeeded_count: 0,
+    skipped_count: 0,
+    failed_count: 0,
+  };
+  for (let start = 0; start < ids.length; start += BULK_RUN_LIMIT) {
+    const batch = await fetchJSON<BulkRunActionResponse>(`${BASE}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ [field]: ids.slice(start, start + BULK_RUN_LIMIT) }),
+    });
+    combined.succeeded.push(...batch.succeeded);
+    combined.skipped.push(...batch.skipped);
+    combined.failed.push(...batch.failed);
+    combined.total += batch.total;
+    combined.succeeded_count += batch.succeeded_count;
+    combined.skipped_count += batch.skipped_count;
+    combined.failed_count += batch.failed_count;
+  }
+  return combined;
 }
 
-/** Delete multiple persisted non-active run files (max 200 per request). */
+/** Ask the server to stop each active run. */
+export function bulkCancelRuns(runIds: string[]): Promise<BulkRunActionResponse> {
+  return postBulkRunAction("/runs/bulk-cancel", "run_ids", runIds);
+}
+
+/** Delete the saved file of each finished run. */
 export function bulkDeleteRuns(
   filenames: string[]
 ): Promise<BulkRunActionResponse> {
-  return fetchJSON(`${BASE}/runs/bulk-delete`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ filenames }),
-  });
+  return postBulkRunAction("/runs/bulk-delete", "filenames", filenames);
 }
 
 /** List repository and local datasets for evaluation mode. */

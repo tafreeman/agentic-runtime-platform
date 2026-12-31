@@ -404,7 +404,9 @@ export default function RunsPage() {
 
   async function handleConfirmBulkDelete(): Promise<void> {
     if (deletableSelectedRuns.length === 0 || apiDown || isBulkMutating) return;
-    const targetFilenames = selectedRuns.map((run) => run.filename);
+    // Send only what the dialog said would go. An active run can finish between
+    // the click and the request, and the server would then delete it too.
+    const targetFilenames = deletableSelectedRuns.map((run) => run.filename);
     setDeleteDialogOpen(false);
     try {
       const result = await bulkDeleteMutation.mutateAsync(targetFilenames);

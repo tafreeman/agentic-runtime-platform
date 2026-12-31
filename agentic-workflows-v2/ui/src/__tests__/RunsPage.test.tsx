@@ -1555,11 +1555,11 @@ describe("RunsPage", () => {
     it("opens AlertDialog confirmation before bulk delete, notes active runs skipped, and retains failed items on partial failure", async () => {
       const mutateDelete = vi.fn().mockResolvedValue({
         succeeded: [{ id: "r2.json", status: "succeeded" }],
-        skipped: [{ id: "r1.json", status: "skipped", reason: "Run is currently active; cancel it before deleting" }],
+        skipped: [],
         failed: [{ id: "r4.json", status: "failed", reason: "Run not found" }],
-        total: 3,
+        total: 2,
         succeeded_count: 1,
-        skipped_count: 1,
+        skipped_count: 0,
         failed_count: 1,
       });
       mockUseBulkDeleteRuns.mockReturnValue({
@@ -1588,9 +1588,9 @@ describe("RunsPage", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Delete 2 runs" }));
 
       await waitFor(() => {
-        expect(mutateDelete).toHaveBeenCalledWith(["r1.json", "r2.json", "r4.json"]);
+        expect(mutateDelete).toHaveBeenCalledWith(["r2.json", "r4.json"]);
       });
-      expect(warningSpy).toHaveBeenCalledWith("Deleted 1 run, 1 skipped, 1 failed.");
+      expect(warningSpy).toHaveBeenCalledWith("Deleted 1 run, 1 failed.");
 
       // Only the failed item (run_4) remains selected.
       await waitFor(() => {

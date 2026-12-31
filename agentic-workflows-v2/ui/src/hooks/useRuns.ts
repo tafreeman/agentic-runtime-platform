@@ -196,7 +196,8 @@ export function useBulkCancelRuns() {
   const queryClient = useQueryClient();
   return useMutation<BulkRunActionResponse, Error, string[]>({
     mutationFn: (runIds) => bulkCancelRuns(runIds),
-    onSuccess: async () => {
+    // Settled, not success: a failed later batch still leaves earlier ones applied.
+    onSettled: async () => {
       runsTotalCacheEpoch += 1;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["runs"] }),
@@ -210,7 +211,8 @@ export function useBulkDeleteRuns() {
   const queryClient = useQueryClient();
   return useMutation<BulkRunActionResponse, Error, string[]>({
     mutationFn: (filenames) => bulkDeleteRuns(filenames),
-    onSuccess: async () => {
+    // Settled, not success: a failed later batch still leaves earlier ones applied.
+    onSettled: async () => {
       runsTotalCacheEpoch += 1;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["runs"] }),

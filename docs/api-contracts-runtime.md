@@ -101,6 +101,9 @@ and the settings API never returns secret values.
 | `GET` | `/api/runs/{run_id}/resume-plan` | Say whether a failed run can resume, and which steps would run again |
 | `POST` | `/api/runs/{run_id}/resume` | Resume a failed run from the step that failed, as a new run |
 | `POST` | `/api/runs/{run_id}/cancel` | Stop an active run (`202`; `409` when it has already finished) |
+| `DELETE` | `/api/runs/{filename}` | Delete one saved run for good (`409` while it is active) |
+| `POST` | `/api/runs/bulk-cancel` | Stop up to 200 active runs, with a result for each |
+| `POST` | `/api/runs/bulk-delete` | Delete up to 200 saved runs for good, skipping active ones, with a result for each |
 | `GET` | `/api/runs/{run_id}/approvals` | List the run's tool calls that wait for approval, with secrets masked |
 | `POST` | `/api/runs/{run_id}/approvals/{approval_id}` | Approve or deny one waiting call (`409` when it is already decided or timed out) |
 | `POST` | `/api/eval/compare` | Compare evaluation results |
