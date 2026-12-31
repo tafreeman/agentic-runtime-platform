@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LivePage from "../pages/LivePage";
 
@@ -63,11 +63,18 @@ vi.mock("../components/live/TokenCounter", () => ({
   default: () => <div>Token count</div>,
 }));
 
+function EvaluationsProbe() {
+  const location = useLocation();
+  return <div data-testid="evaluations-probe">{`${location.pathname}${location.search}`}</div>;
+}
+
 function renderPage(initialEntry = "/live/review_flow-1234abcd") {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/live/:runId" element={<LivePage />} />
+        <Route path="/runs" element={<div>runs page stub</div>} />
+        <Route path="/evaluations" element={<EvaluationsProbe />} />
         <Route path="/workflows" element={<div>workflows page stub</div>} />
       </Routes>
     </MemoryRouter>
@@ -1044,5 +1051,79 @@ describe("LivePage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Mock DAG" }));
     expect(logPanel).toHaveAttribute("data-selected-step", "review");
+  });
+
+  it("navigates back to /runs when opened in a fresh tab with no history", () => {
+    window.history.replaceState(null, "");
+    mockUseWorkflowStream.mockReturnValue({
+      stepStates: new Map(),
+      events: [],
+      workflowStatus: "running",
+      evaluation: null,
+      error: null,
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /go back/i }));
+    expect(screen.getByText("runs page stub")).toBeInTheDocument();
+  });
+
+  it("passes permanentRun filename in ?run= when clicking Open scorecard", () => {
+    mockUseRuns.mockReturnValue({
+      data: [
+        {
+          run_id: "review_flow-1234abcd",
+          filename: "20260714_review_flow-1234abcd_success.json",
+          status: "success",
+        },
+      ],
+      isLoading: false,
+    });
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "completed",
+      error: null,
+      stepStates: new Map(),
+      events: [],
+      evaluation: {
+        weighted_score: 90,
+        grade: "A",
+        passed: true,
+        criteria: [],
+      },
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /open scorecard/i }));
+    expect(screen.getByTestId("evaluations-probe")).toHaveTextContent(
+      "/evaluations?run=20260714_review_flow-1234abcd_success.json",
+    );
+  });
+
+  it("falls back to runId in ?run= when permanentRun is not yet recorded", () => {
+    mockUseRuns.mockReturnValue({ data: [], isLoading: false });
+    mockUseWorkflowStream.mockReturnValue({
+      workflowStatus: "completed",
+      error: null,
+      stepStates: new Map(),
+      events: [],
+      evaluation: {
+        weighted_score: 90,
+        grade: "A",
+        passed: true,
+        criteria: [],
+      },
+    });
+    mockUseWorkflowDAG.mockReturnValue({ data: undefined });
+
+    renderPage("/live/review_flow-1234abcd");
+
+    fireEvent.click(screen.getByRole("button", { name: /open scorecard/i }));
+    expect(screen.getByTestId("evaluations-probe")).toHaveTextContent(
+      "/evaluations?run=review_flow-1234abcd",
+    );
   });
 });

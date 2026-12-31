@@ -176,7 +176,11 @@ export default function DashboardPage() {
   //  - otherwise, and only when the workspace is genuinely empty (runs loaded
   //    and there are none), the getting-started guide.
   const loadError =
-    runsQuery.error ?? summaryQuery.error ?? workflowsQuery.error ?? null;
+    runsQuery.error ??
+    summaryQuery.error ??
+    workflowsQuery.error ??
+    agentsQuery.error ??
+    null;
   const showLoadError = !apiDown && loadError != null;
   const showGettingStarted =
     !apiDown && loadError == null && runs !== undefined && runs.length === 0;
@@ -266,6 +270,7 @@ export default function DashboardPage() {
                 void runsQuery.refetch();
                 void summaryQuery.refetch();
                 void workflowsQuery.refetch();
+                void agentsQuery.refetch();
               }}
             />
           ) : null}
@@ -376,8 +381,19 @@ export default function DashboardPage() {
                       Loading models…
                     </div>
                   ) : agentsQuery.isError ? (
-                    <div className="border-t border-el-divider-soft py-6 text-center text-xs text-el-muted">
-                      models unavailable
+                    <div className="flex items-center justify-between gap-3 border-t border-el-divider-soft py-4">
+                      <span className="text-xs text-el-muted">
+                        Couldn&apos;t load models.
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Retry loading models"
+                        disabled={agentsQuery.isFetching}
+                        onClick={() => void agentsQuery.refetch()}
+                        className="focus-ring inline-flex min-h-8 flex-none items-center rounded-md border border-el-control-border bg-el-surface px-2.5 py-1 text-xs font-medium text-el-ink transition-colors hover:bg-el-subtle disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        {agentsQuery.isFetching ? "Retrying…" : "Retry"}
+                      </button>
                     </div>
                   ) : modelRows.length === 0 ? (
                     <div className="border-t border-el-divider-soft py-6 text-center text-xs text-el-muted">
@@ -405,25 +421,46 @@ export default function DashboardPage() {
               {/* Workflows quick list */}
               {workflows && (
                 <section aria-labelledby="dash-workflows">
-                  <h2 id="dash-workflows" className={`mb-2 ${SECTION_HEADING_CLASS}`}>
-                    Workflows
-                  </h2>
+                  <div className="mb-2 flex items-center justify-between">
+                    <h2 id="dash-workflows" className={SECTION_HEADING_CLASS}>
+                      Workflows
+                    </h2>
+                    <Link to="/workflows" className={SECTION_LINK_CLASS}>
+                      View all workflows →
+                    </Link>
+                  </div>
                   {workflows.length === 0 ? (
                     <div className="border-y border-el-divider-soft py-6 text-center text-xs text-el-muted">
                       no workflows yet
                     </div>
                   ) : (
-                    <div className="divide-y divide-el-divider-soft border-y border-el-divider-soft">
-                      {workflows.slice(0, 9).map((name) => (
-                        <Link
-                          key={name}
-                          to={`/workflows/${name}`}
-                          className="focus-ring-inset flex min-h-10 items-center gap-2 px-1 font-mono text-xs text-el-secondary transition-colors hover:bg-el-hover hover:text-el-ink"
-                        >
-                          <span className="truncate">{name}</span>
-                        </Link>
-                      ))}
-                    </div>
+                    <>
+                      <div className="divide-y divide-el-divider-soft border-y border-el-divider-soft">
+                        {workflows.slice(0, 9).map((name) => (
+                          <Link
+                            key={name}
+                            to={`/workflows/${name}`}
+                            className="focus-ring-inset flex min-h-10 items-center gap-2 px-1 font-mono text-xs text-el-secondary transition-colors hover:bg-el-hover hover:text-el-ink"
+                          >
+                            <span className="truncate">{name}</span>
+                          </Link>
+                        ))}
+                      </div>
+                      {workflows.length > 9 && (
+                        <div className="pt-2.5">
+                          <Link
+                            to="/workflows"
+                            className="focus-ring inline-flex items-center rounded-sm font-mono text-xs text-el-secondary underline-offset-2 transition-colors hover:text-el-ink hover:underline"
+                          >
+                            +{workflows.length - 9} more{" "}
+                            {workflows.length - 9 === 1
+                              ? "workflow"
+                              : "workflows"}{" "}
+                            →
+                          </Link>
+                        </div>
+                      )}
+                    </>
                   )}
                 </section>
               )}

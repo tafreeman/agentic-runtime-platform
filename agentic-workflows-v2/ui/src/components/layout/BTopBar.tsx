@@ -1,6 +1,16 @@
 import { useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Check, Copy } from "lucide-react";
 import { useCli } from "../../hooks/useCli";
+
+const ANCESTOR_ROUTES: Readonly<Record<string, string>> = {
+  runs: "/runs",
+  workflows: "/workflows",
+  live: "/live",
+  evaluations: "/evaluations",
+  models: "/models",
+  datasets: "/datasets",
+};
 
 interface BTopBarProps {
   path: string; // e.g. "dashboard" or "workflows/codebase_migration"
@@ -35,20 +45,46 @@ export default function BTopBar({
     <div className="flex min-h-10 flex-none min-w-0 items-center gap-2 border-b border-el-divider bg-el-surface px-4 text-xs">
       {/* Long paths (run filenames) truncate on one line instead of wrapping
           out of the 36px bar; the full path stays available as a tooltip. */}
-      <span className="min-w-0 truncate text-el-muted" title={path}>
-        {segments.map((segment, i) => (
-          <span key={`${i}-${segment}`}>
-            {i > 0 ? (
-              <span aria-hidden="true" className="px-1.5 text-el-faint">
-                /
-              </span>
-            ) : null}
-            <span className={i === segments.length - 1 ? "text-el-secondary" : undefined}>
-              {segment}
+      <nav
+        aria-label="Breadcrumb"
+        className="min-w-0 truncate text-el-muted"
+        title={path}
+      >
+        {segments.map((segment, i) => {
+          const isLast = i === segments.length - 1;
+          const ancestorHref =
+            !isLast &&
+            i === 0 &&
+            Object.prototype.hasOwnProperty.call(ANCESTOR_ROUTES, segment)
+              ? ANCESTOR_ROUTES[segment]
+              : undefined;
+
+          return (
+            <span key={`${i}-${segment}`}>
+              {i > 0 ? (
+                <span aria-hidden="true" className="px-1.5 text-el-faint">
+                  /
+                </span>
+              ) : null}
+              {ancestorHref ? (
+                <Link
+                  to={ancestorHref}
+                  className="focus-ring rounded-sm text-el-muted underline-offset-2 transition-colors hover:text-el-ink hover:underline"
+                >
+                  {segment}
+                </Link>
+              ) : (
+                <span
+                  aria-current={isLast ? "page" : undefined}
+                  className={isLast ? "text-el-secondary" : undefined}
+                >
+                  {segment}
+                </span>
+              )}
             </span>
-          </span>
-        ))}
-      </span>
+          );
+        })}
+      </nav>
       <div className="ml-auto flex flex-none items-center gap-2">
         {showCliCopy && cli ? (
           <>

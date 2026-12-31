@@ -1,17 +1,19 @@
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import EvaluationsPage from "../pages/EvaluationsPage";
 
 const mockUseRuns = vi.fn();
+const mockUseRunEvaluationDetail = vi.fn();
 const mockEvaluateRun = vi.fn();
 const mockCompareRuns = vi.fn();
 const mockListEvaluationRubrics = vi.fn();
 
 vi.mock("../hooks/useRuns", () => ({
   useRuns: () => mockUseRuns(),
+  useRunEvaluationDetail: (...args: unknown[]) => mockUseRunEvaluationDetail(...args),
 }));
 
 vi.mock("../api/client", () => ({
@@ -28,13 +30,21 @@ vi.mock("../hooks/useApiAvailability", () => ({
   useApiAvailability: () => availability.current,
 }));
 
-function renderPage(): ReturnType<typeof render> {
+function SearchProbe() {
+  const location = useLocation();
+  return <div data-testid="search-probe">{location.search}</div>;
+}
+
+function renderPage(initialEntry = "/evaluations"): ReturnType<typeof render> {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   const wrap = (ui: ReactNode) => (
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>{ui}</MemoryRouter>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <SearchProbe />
+        {ui}
+      </MemoryRouter>
     </QueryClientProvider>
   );
   const view = render(wrap(<EvaluationsPage />));
@@ -70,6 +80,11 @@ describe("EvaluationsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     availability.current = { apiDown: false, checking: false, reason: undefined };
+    mockUseRunEvaluationDetail.mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: { evaluation: null },
+    });
     mockListEvaluationRubrics.mockResolvedValue({
       rubrics: [
         {
@@ -731,5 +746,46 @@ describe("EvaluationsPage", () => {
     expect(compareHeaderBtn.className).toContain("bg-el-surface");
     expect(compareHeaderBtn.className).toContain("border-el-control-border");
     expect(compareHeaderBtn.className).not.toContain("bg-el-action");
+  });
+
+  it("jumps to the matching history page and expands the rubric when ?run= matches a run_id", () => {
+    const scoredRuns = Array.from({ length: 14 }, (_, idx) => ({
+      ...SCORED_RUN,
+      filename: `eval-${idx}.json`,
+      run_id: `eval-${idx}`,
+      workflow_name: `workflow_${idx}`,
+    }));
+    mockUseRuns.mockReturnValue({ isLoading: false, data: scoredRuns });
+
+    renderPage("/evaluations?run=eval-12");
+
+    const recent = screen.getByRole("region", { name: "recent evaluations" });
+    expect(within(recent).getByText("Showing 11–14 of 14")).toBeInTheDocument();
+    const rubricButton = within(recent).getByRole("button", {
+      name: "Rubric for workflow_12",
+    });
+    expect(rubricButton).toHaveAttribute("aria-expanded", "true");
+    expect(mockUseRunEvaluationDetail).toHaveBeenCalledWith("eval-12.json");
+  });
+
+  it("syncs ?run= in the URL when rows are expanded and collapsed", () => {
+    mockUseRuns.mockReturnValue({ isLoading: false, data: [SCORED_RUN] });
+
+    renderPage("/evaluations");
+
+    const recent = screen.getByRole("region", { name: "recent evaluations" });
+    const rubricButton = within(recent).getByRole("button", {
+      name: "Rubric for review_flow",
+    });
+    expect(rubricButton).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("search-probe")).toHaveTextContent("");
+
+    fireEvent.click(rubricButton);
+    expect(rubricButton).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("search-probe")).toHaveTextContent("?run=run-1.json");
+
+    fireEvent.click(rubricButton);
+    expect(rubricButton).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("search-probe")).toHaveTextContent("");
   });
 });
