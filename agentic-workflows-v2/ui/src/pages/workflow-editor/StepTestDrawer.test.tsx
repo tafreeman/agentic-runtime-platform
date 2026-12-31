@@ -871,6 +871,360 @@ describe("StepTestDrawer", () => {
     });
   });
 
+  it("shows Loading recent runs... while listRuns is pending and only shows No prior runs after empty resolution", async () => {
+    let resolveRuns: ((runs: RunSummary[]) => void) | null = null;
+    vi.mocked(apiClient.listRuns).mockImplementation(
+      () =>
+        new Promise<RunSummary[]>((resolve) => {
+          resolveRuns = resolve;
+        })
+    );
+
+    renderWithQuery(
+      <StepTestDrawer
+        workflowName="code_review"
+        draftDocument={DRAFT_DOC}
+        draftSource=""
+        mode="visual"
+        selectedStep={STYLE_CHECK_STEP}
+        apiDown={false}
+        pinnedOutputs={{}}
+        lastStepTestResults={{}}
+        onPinOutput={vi.fn()}
+        onUnpinOutput={vi.fn()}
+        onClearAllPins={vi.fn()}
+        onRecordResult={vi.fn()}
+      />
+    );
+
+    const runSelect = screen.getByLabelText("Select baseline run");
+    expect(runSelect).toBeDisabled();
+    expect(runSelect).toHaveTextContent("Loading recent runs...");
+    expect(runSelect).not.toHaveTextContent(/No prior runs/i);
+
+    await act(async () => {
+      resolveRuns!([]);
+    });
+
+    await waitFor(() => {
+      expect(runSelect).toHaveTextContent("No prior runs for code_review");
+    });
+    expect(runSelect).not.toHaveTextContent("Loading recent runs...");
+    expect(runSelect).toBeDisabled();
+  });
+
+  it("shows a subtle loading indicator in the Seed source pane while runDetailQuery is loading in from_run mode", async () => {
+    let resolveDetail: ((detail: RunDetail) => void) | null = null;
+    vi.mocked(apiClient.getRunDetail).mockImplementation(
+      () =>
+        new Promise<RunDetail>((resolve) => {
+          resolveDetail = resolve;
+        })
+    );
+
+    renderWithQuery(
+      <StepTestDrawer
+        workflowName="code_review"
+        draftDocument={DRAFT_DOC}
+        draftSource=""
+        mode="visual"
+        selectedStep={STYLE_CHECK_STEP}
+        apiDown={false}
+        pinnedOutputs={{}}
+        lastStepTestResults={{}}
+        onPinOutput={vi.fn()}
+        onUnpinOutput={vi.fn()}
+        onClearAllPins={vi.fn()}
+        onRecordResult={vi.fn()}
+      />
+    );
+
+    expect(
+      await screen.findByTestId("step-test-run-detail-loading")
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      resolveDetail!(SAMPLE_RUN_DETAIL);
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("step-test-run-detail-loading")
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("shows Edited cue and Reset to baseline button in from_run mode, restores baseline on click, and hides it in manual_json mode", async () => {
+    renderWithQuery(
+      <StepTestDrawer
+        workflowName="code_review"
+        draftDocument={DRAFT_DOC}
+        draftSource=""
+        mode="visual"
+        selectedStep={STYLE_CHECK_STEP}
+        apiDown={false}
+        pinnedOutputs={{}}
+        lastStepTestResults={{}}
+        onPinOutput={vi.fn()}
+        onUnpinOutput={vi.fn()}
+        onClearAllPins={vi.fn()}
+        onRecordResult={vi.fn()}
+      />
+    );
+
+    const seedTextarea = (await screen.findByLabelText(
+      "Seed JSON payload"
+    )) as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(seedTextarea.value).toContain("process_batch");
+    });
+
+    const baselineValue = seedTextarea.value;
+    expect(screen.queryByTestId("seed-edited-bar")).not.toBeInTheDocument();
+
+    // Editing seed JSON shows the inline Edited bar with Reset to baseline
+    fireEvent.change(seedTextarea, {
+      target: { value: '{"parse_code": {"code": "edited()"}}' },
+    });
+    expect(screen.getByTestId("seed-edited-bar")).toHaveTextContent("Edited");
+    const resetBtn = screen.getByRole("button", { name: "Reset to baseline" });
+    expect(resetBtn).toBeInTheDocument();
+
+    // Switching to Manual JSON hides Reset to baseline
+    fireEvent.click(screen.getByRole("button", { name: "Manual JSON" }));
+    expect(screen.queryByTestId("seed-edited-bar")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reset to baseline" })
+    ).not.toBeInTheDocument();
+
+    // Switching back to From run clears manual edit and rehydrates; edit again and click Reset to baseline
+    fireEvent.click(screen.getByRole("button", { name: "From run" }));
+    await waitFor(() => {
+      expect(seedTextarea.value).toBe(baselineValue);
+    });
+
+    fireEvent.change(seedTextarea, {
+      target: { value: '{"parse_code": {"code": "another_edit()"}}' },
+    });
+    expect(screen.getByTestId("seed-edited-bar")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset to baseline" }));
+
+    await waitFor(() => {
+      expect(seedTextarea.value).toBe(baselineValue);
+    });
+    expect(screen.queryByTestId("seed-edited-bar")).not.toBeInTheDocument();
+  });
+
+  it("renders terminal status pill and duration in the header when collapsed and expanded for success, failed, and skipped", () => {
+    const cases: Array<{
+      status: "success" | "failed" | "skipped";
+      durationMs: number;
+      expectedDuration: string;
+      expectedClass: string;
+    }> = [
+      {
+        status: "success",
+        durationMs: 1420,
+        expectedDuration: "1.42s",
+        expectedClass: "bg-el-success-soft text-el-success",
+      },
+      {
+        status: "failed",
+        durationMs: 210,
+        expectedDuration: "0.21s",
+        expectedClass: "bg-el-danger-soft text-el-danger",
+      },
+      {
+        status: "skipped",
+        durationMs: 12,
+        expectedDuration: "0.01s",
+        expectedClass: "bg-el-warning-soft text-el-warning",
+      },
+    ];
+
+    for (const c of cases) {
+      const result: StepTestResult = {
+        step_name: "style_check",
+        status: c.status,
+        outputs: {},
+        resolved_inputs: {},
+        contract_diagnostics: [],
+        duration_ms: c.durationMs,
+      };
+
+      const { unmount } = renderWithQuery(
+        <StepTestDrawer
+          workflowName="code_review"
+          draftDocument={DRAFT_DOC}
+          draftSource=""
+          mode="visual"
+          selectedStep={STYLE_CHECK_STEP}
+          isCollapsed={true}
+          apiDown={false}
+          pinnedOutputs={{}}
+          lastStepTestResults={{ style_check: result }}
+          onPinOutput={vi.fn()}
+          onUnpinOutput={vi.fn()}
+          onClearAllPins={vi.fn()}
+          onRecordResult={vi.fn()}
+        />
+      );
+
+      expect(
+        screen.queryByTestId("step-test-drawer-body")
+      ).not.toBeInTheDocument();
+      const headerPill = screen.getByTestId("step-test-header-status");
+      expect(headerPill).toHaveTextContent(c.status);
+      expect(headerPill).toHaveTextContent(c.expectedDuration);
+      expect(headerPill.className).toContain(c.expectedClass);
+
+      unmount();
+    }
+  });
+
+  it("replaces animated Loader2 on info log rows with a static icon when settled and uses green tokens for success logs and added diff lines", async () => {
+    let emitEvent:
+      | ((ev: import("../../api/types").StepReplayStreamEvent) => void)
+      | null = null;
+    let resolveStream: (() => void) | null = null;
+
+    vi.mocked(apiClient.replayWorkflowStep).mockResolvedValue({
+      run_id: "steptest-code_review-style_check-tokens",
+      status: "pending",
+    });
+    vi.mocked(apiClient.streamRunEvents).mockImplementation(
+      async (_runId, onEvent) => {
+        emitEvent = onEvent;
+        await new Promise<void>((resolve) => {
+          resolveStream = resolve;
+        });
+      }
+    );
+
+    const newResult: StepTestResult = {
+      step_name: "style_check",
+      status: "success",
+      outputs: {
+        style_issues: [
+          { line: 2, rule: "E501", severity: "info" },
+          { line: 2, rule: "ANN001", msg: "missing type" },
+        ],
+      },
+      resolved_inputs: {},
+      model_used: "gpt-4o-mini",
+      contract_diagnostics: [],
+      duration_ms: 1420,
+    };
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const makeDrawer = (lastStepTestResults: Record<string, StepTestResult>) => (
+      <QueryClientProvider client={queryClient}>
+        <StepTestDrawer
+          workflowName="code_review"
+          draftDocument={DRAFT_DOC}
+          draftSource=""
+          mode="visual"
+          selectedStep={STYLE_CHECK_STEP}
+          apiDown={false}
+          pinnedOutputs={{}}
+          lastStepTestResults={lastStepTestResults}
+          onPinOutput={vi.fn()}
+          onUnpinOutput={vi.fn()}
+          onClearAllPins={vi.fn()}
+          onRecordResult={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+
+    const { rerender } = render(makeDrawer({}));
+
+    await waitFor(() => {
+      expect(
+        (screen.getByLabelText("Seed JSON payload") as HTMLTextAreaElement).value
+      ).toContain("process_batch");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /run step/i }));
+    await waitFor(() => {
+      expect(emitEvent).not.toBeNull();
+    });
+
+    // While running with step_start as the latest info entry, spinner is shown and header terminal pill is hidden
+    act(() => {
+      emitEvent!({
+        type: "step_start",
+        step: "style_check",
+        input: { code: "..." },
+      });
+    });
+
+    expect(screen.getByTestId("stream-log-spinner")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("stream-log-settled-icon")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("step-test-header-status")
+    ).not.toBeInTheDocument();
+
+    // Once a newer log entry arrives (step_end), the info row settles to a static neutral icon
+    act(() => {
+      emitEvent!({
+        type: "step_end",
+        step: "style_check",
+        status: "success",
+        duration_ms: 1420,
+        model_used: "gpt-4o-mini",
+        contract_diagnostics: [],
+      });
+    });
+
+    expect(screen.queryByTestId("stream-log-spinner")).not.toBeInTheDocument();
+    expect(screen.getByTestId("stream-log-settled-icon")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveStream!();
+    });
+
+    // After stream finishes, no spinner icon exists in the stream log and success icons use text-el-success
+    const streamLog = screen.getByTestId("step-test-stream-log");
+    expect(
+      streamLog.querySelector('[data-testid="stream-log-spinner"]')
+    ).not.toBeInTheDocument();
+    const successIcons = streamLog.querySelectorAll("svg.text-el-success");
+    expect(successIcons.length).toBeGreaterThanOrEqual(2);
+    expect(streamLog.querySelectorAll("svg.text-el-info")).toHaveLength(0);
+
+    // Header pill appears once execution is no longer running
+    const headerPill = screen.getByTestId("step-test-header-status");
+    expect(headerPill).toHaveTextContent("success");
+    expect(headerPill).toHaveTextContent("1.42s");
+
+    // Diff viewer uses green tokens for added lines and red for removed lines
+    rerender(makeDrawer({ style_check: newResult }));
+    const diffView = await screen.findByTestId("step-test-diff-view");
+    const addedLines = Array.from(diffView.children).filter((el) =>
+      el.textContent?.startsWith("+ ")
+    );
+    const removedLines = Array.from(diffView.children).filter((el) =>
+      el.textContent?.startsWith("- ")
+    );
+    expect(addedLines.length).toBeGreaterThan(0);
+    expect(removedLines.length).toBeGreaterThan(0);
+    for (const el of addedLines) {
+      expect(el.className).toContain("bg-el-success-soft");
+      expect(el.className).toContain("text-el-success");
+      expect(el.className).not.toContain("bg-el-info-soft");
+    }
+    for (const el of removedLines) {
+      expect(el.className).toContain("bg-el-danger-soft");
+      expect(el.className).toContain("text-el-danger");
+    }
+  });
+
   it("clamps clock skew to 'just now' and omits parenthesized age for missing or invalid start_time", async () => {
     vi.mocked(apiClient.listRuns).mockResolvedValue([
       {
