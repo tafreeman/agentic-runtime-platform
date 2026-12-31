@@ -131,12 +131,15 @@ export default function AddToDatasetSheet({
     [datasetsQuery.data]
   );
 
+  // A failed refresh keeps the last list, so only a load with no list blocks.
+  const catalogFailed = datasetsQuery.isLoadingError;
+
   const [modeOverride, setModeOverride] = useState<DatasetTargetMode | null>(
     null
   );
   const mode: DatasetTargetMode =
     modeOverride ??
-    (datasetsQuery.isSuccess && writableDatasets.length === 0
+    (datasetsQuery.data !== undefined && writableDatasets.length === 0
       ? "create"
       : "existing");
 
@@ -179,7 +182,7 @@ export default function AddToDatasetSheet({
     submittedOnce &&
     mode === "existing" &&
     !effectiveDatasetId &&
-    !datasetsQuery.isError
+    !catalogFailed
       ? "Select a local dataset or switch to Create new dataset."
       : null;
   const nameError =
@@ -365,11 +368,11 @@ export default function AddToDatasetSheet({
                   Target dataset
                 </label>
                 {datasetsQuery.isLoading ||
-                (datasetsQuery.isError && datasetsQuery.isFetching) ? (
+                (catalogFailed && datasetsQuery.isFetching) ? (
                   <p className="text-xs text-el-muted">
                     Loading local datasets…
                   </p>
-                ) : datasetsQuery.isError ? (
+                ) : catalogFailed ? (
                   <InlineError
                     message="Could not load local datasets."
                     error={datasetsQuery.error}
@@ -412,7 +415,7 @@ export default function AddToDatasetSheet({
               </div>
             ) : (
               <div className="space-y-3">
-                {datasetsQuery.isError ? (
+                {catalogFailed ? (
                   <div
                     role="status"
                     className="flex items-start gap-2 rounded-md border border-el-warning/40 bg-el-warning-soft px-3 py-2 text-xs leading-5 text-el-ink"

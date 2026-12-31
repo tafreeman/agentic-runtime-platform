@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -496,5 +496,22 @@ describe("AddToDatasetSheet", () => {
     await waitFor(() => {
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
+  });
+
+  it("keeps the loaded datasets selectable when a later refresh fails", async () => {
+    const { queryClient } = renderSheet();
+    const select = await screen.findByLabelText(/Target dataset/i);
+
+    mockListEvaluationDatasets.mockRejectedValue(new Error("API 500: offline"));
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: ["evaluation-datasets"] })
+    );
+
+    expect(mockListEvaluationDatasets).toHaveBeenCalledTimes(2);
+    expect(select).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Could not load local datasets/i)
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save example" })).toBeEnabled();
   });
 });
