@@ -262,6 +262,59 @@ def test_post_workflows_accepts_yaml_text_and_rejects_invalid_yaml(
     assert no_steps_res.status_code == 422
 
 
+def test_post_workflows_clears_yaml_description_on_empty_string_and_preserves_on_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_definitions_dir(monkeypatch, tmp_path)
+    client = TestClient(make_configured_app())
+
+    yaml_with_desc = (
+        "name: base_flow\n"
+        "description: Embedded YAML description\n"
+        "steps:\n"
+        "  - name: step1\n"
+        "    agent: tier0_process\n"
+    )
+
+    # Empty string clears the embedded YAML description.
+    cleared_res = client.post(
+        "/api/workflows",
+        json={
+            "name": "cleared_desc_flow",
+            "description": "",
+            "yaml_text": yaml_with_desc,
+        },
+    )
+    assert cleared_res.status_code == 201
+    cleared_payload = cleared_res.json()
+    assert "description" not in cleared_payload["document"]
+    assert "Embedded YAML description" not in cleared_payload["yaml_text"]
+
+    # Whitespace-only string also clears the embedded YAML description.
+    whitespace_res = client.post(
+        "/api/workflows",
+        json={
+            "name": "whitespace_desc_flow",
+            "description": "   ",
+            "yaml_text": yaml_with_desc,
+        },
+    )
+    assert whitespace_res.status_code == 201
+    assert "description" not in whitespace_res.json()["document"]
+
+    # Omitting description (None) preserves the embedded YAML description.
+    preserved_res = client.post(
+        "/api/workflows",
+        json={
+            "name": "preserved_desc_flow",
+            "yaml_text": yaml_with_desc,
+        },
+    )
+    assert preserved_res.status_code == 201
+    preserved_payload = preserved_res.json()
+    assert preserved_payload["document"]["description"] == "Embedded YAML description"
+
+
 def test_export_workflow_returns_raw_yaml_and_enforces_path_safety(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -293,6 +293,8 @@ async def create_workflow(request: WorkflowCreateRequest) -> WorkflowEditorRespo
         trimmed_desc = request.description.strip()
         if trimmed_desc:
             document["description"] = trimmed_desc
+        else:
+            document.pop("description", None)
 
     try:
         # Validate path-safety and identifier rules first.

@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CreateWorkflowDialog, {
+  syncImportYamlMetadata,
   computeAvailableWorkflowName,
   validateWorkflowName,
   type CreateWorkflowDialogCloseReason,
@@ -552,5 +553,204 @@ describe("CreateWorkflowDialog", () => {
     );
     expect(screen.getByLabelText("Workflow name")).toHaveValue("uploaded_flow");
     expect(screen.getByLabelText("Description")).toHaveValue("From disk");
+  });
+
+  it("deduplicates colliding imported names on paste and file upload and keeps YAML synced", async () => {
+    renderDialog({
+      existingNames: ["code_review"],
+    });
+    await screen.findByText("Deterministic Starter");
+    fireEvent.click(screen.getByTestId("create-mode-import"));
+
+    const yamlInput = screen.getByTestId("import-yaml-textarea");
+    const collidingYaml = [
+      "name: code_review",
+      "description: Automated PR review pipeline",
+      "steps:",
+      "  - name: plan",
+      "    agent: tier2_planner",
+    ].join("\n");
+
+    fireEvent.change(yamlInput, { target: { value: collidingYaml } });
+
+    expect(screen.getByLabelText("Workflow name")).toHaveValue("code_review_2");
+    expect(yamlInput).toHaveValue(
+      [
+        "name: code_review_2",
+        "description: Automated PR review pipeline",
+        "steps:",
+        "  - name: plan",
+        "    agent: tier2_planner",
+      ].join("\n"),
+    );
+    expect(screen.getByTestId("import-yaml-valid-status")).toHaveTextContent(
+      "Valid YAML · 1 step · name available",
+    );
+
+    // Uploading a file whose derived filename collides should also deduplicate.
+    const noNameContent = "steps:\n  - name: lint\n    agent: tier0_process\n";
+    const file = new File([noNameContent], "code_review.yaml", {
+      type: "application/x-yaml",
+    });
+    Object.defineProperty(file, "text", {
+      value: () => Promise.resolve(noNameContent),
+    });
+
+    fireEvent.change(screen.getByTestId("yaml-file-input"), {
+      target: { files: [file] },
+    });
+
+    expect(await screen.findByTestId("uploaded-yaml-pill")).toHaveTextContent(
+      "code_review.yaml",
+    );
+    expect(screen.getByLabelText("Workflow name")).toHaveValue("code_review_2");
+    expect(yamlInput).toHaveValue(
+      "name: code_review_2\nsteps:\n  - name: lint\n    agent: tier0_process\n",
+    );
+  });
+
+  it("syncs name and description edits into yamlSource, removes multiline descriptions when cleared, and clears uploaded file pill", async () => {
+    mockCreateWorkflow.mockResolvedValue({
+      name: "renamed_flow",
+      path: "/tmp/renamed_flow.yaml",
+      yaml_text: "name: renamed_flow\n",
+      document: { name: "renamed_flow", steps: [] },
+      step_count: 1,
+    });
+
+    renderDialog();
+    await screen.findByText("Deterministic Starter");
+    fireEvent.click(screen.getByTestId("create-mode-import"));
+
+    const fileContent = [
+      "name: uploaded_flow",
+      "description: |",
+      "  First line of summary",
+      "  Second line of summary",
+      "steps:",
+      "  - name: step1",
+      "    agent: tier0_process",
+    ].join("\n");
+    const file = new File([fileContent], "uploaded_flow.yaml", {
+      type: "application/x-yaml",
+    });
+    Object.defineProperty(file, "text", {
+      value: () => Promise.resolve(fileContent),
+    });
+
+    fireEvent.change(screen.getByTestId("yaml-file-input"), {
+      target: { files: [file] },
+    });
+    expect(await screen.findByTestId("uploaded-yaml-pill")).toBeInTheDocument();
+
+    // Editing Workflow name updates yamlSource and clears the file pill.
+    fireEvent.change(screen.getByLabelText("Workflow name"), {
+      target: { value: "renamed_flow" },
+    });
+    expect(screen.queryByTestId("uploaded-yaml-pill")).not.toBeInTheDocument();
+    expect(screen.getByTestId("import-yaml-textarea")).toHaveValue(
+      [
+        "name: renamed_flow",
+        "description: |",
+        "  First line of summary",
+        "  Second line of summary",
+        "steps:",
+        "  - name: step1",
+        "    agent: tier0_process",
+      ].join("\n"),
+    );
+
+    // Clearing Description removes the entire multiline description block.
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "" },
+    });
+    const expectedYaml = [
+      "name: renamed_flow",
+      "steps:",
+      "  - name: step1",
+      "    agent: tier0_process",
+    ].join("\n");
+    expect(screen.getByTestId("import-yaml-textarea")).toHaveValue(expectedYaml);
+
+    fireEvent.click(screen.getByRole("button", { name: /import workflow/i }));
+
+    await waitFor(() => {
+      expect(mockCreateWorkflow).toHaveBeenCalledWith({
+        name: "renamed_flow",
+        description: "",
+        yaml_text: expectedYaml,
+      });
+    });
+  });
+
+  it("clears uploaded file pill on manual textarea edits and leaves invalid YAML intact during form edits", async () => {
+    renderDialog();
+    await screen.findByText("Deterministic Starter");
+    fireEvent.click(screen.getByTestId("create-mode-import"));
+
+    const fileContent =
+      "name: uploaded_flow\ndescription: Original\nsteps:\n  - name: step1\n    agent: tier0_process\n";
+    const file = new File([fileContent], "uploaded_flow.yaml", {
+      type: "application/x-yaml",
+    });
+    Object.defineProperty(file, "text", {
+      value: () => Promise.resolve(fileContent),
+    });
+
+    fireEvent.change(screen.getByTestId("yaml-file-input"), {
+      target: { files: [file] },
+    });
+    expect(await screen.findByTestId("uploaded-yaml-pill")).toBeInTheDocument();
+
+    // Manually editing textarea clears the uploaded file pill and resyncs metadata.
+    const yamlInput = screen.getByTestId("import-yaml-textarea");
+    const pastedYaml =
+      "name: pasted_flow\ndescription: Pasted desc\nsteps:\n  - name: s1\n    agent: tier0_process\n";
+    fireEvent.change(yamlInput, { target: { value: pastedYaml } });
+    expect(screen.queryByTestId("uploaded-yaml-pill")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Workflow name")).toHaveValue("pasted_flow");
+    expect(screen.getByLabelText("Description")).toHaveValue("Pasted desc");
+
+    // Invalid YAML syntax is left untouched when form inputs are edited.
+    const brokenYaml = "name: broken\nsteps: [unclosed";
+    fireEvent.change(yamlInput, { target: { value: brokenYaml } });
+    expect(screen.getByTestId("import-yaml-parse-error")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Workflow name"), {
+      target: { value: "still_broken" },
+    });
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "New summary" },
+    });
+    expect(yamlInput).toHaveValue(brokenYaml);
+  });
+
+  it("leaves the YAML as typed when a half-typed name collides", async () => {
+    renderDialog({ existingNames: ["code_review"] });
+    await screen.findByText("Deterministic Starter");
+    fireEvent.click(screen.getByTestId("create-mode-import"));
+
+    const yamlInput = screen.getByTestId("import-yaml-textarea");
+    fireEvent.input(yamlInput, {
+      target: { value: "name: code_review" },
+      inputType: "insertText",
+    });
+
+    expect(yamlInput).toHaveValue("name: code_review");
+    expect(screen.getByLabelText("Workflow name")).toHaveValue("code_review_2");
+  });
+
+  it("syncs only YAML it can edit safely", () => {
+    const quotedKey = '"name": old\nsteps: []\n';
+    const flow = "{name: old, steps: []}\n";
+    expect(syncImportYamlMetadata(quotedKey, { name: "new" })).toBe(quotedKey);
+    expect(syncImportYamlMetadata(flow, { description: "" })).toBe(flow);
+    expect(syncImportYamlMetadata(flow, { name: "new" })).toBe(flow);
+    expect(
+      syncImportYamlMetadata("# header\nname: old\nsteps: []\n", {
+        name: "new",
+        description: "What: it does",
+      }),
+    ).toBe('# header\nname: new\ndescription: "What: it does"\nsteps: []\n');
   });
 });
