@@ -1267,3 +1267,72 @@ class TestRunLoggerMetadataCache:
         assert warm_page.total_matched == 20
         # No updates on warm hit: 1 scan + 1 snapshot = 2.
         assert acquisitions <= 3
+
+    def test_resolve_run_paths_batch_uses_cache_and_single_scan_for_missing_ids(
+        self, tmp_path, monkeypatch
+    ):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+
+        p1 = rl.log(_result(workflow_id="batch-id-1", status=StepStatus.SUCCESS))
+        p2 = rl.log(_result(workflow_id="batch-id-2", status=StepStatus.FAILED))
+
+        # Legacy filename omitting run_id on disk (not yet in _METADATA_CACHE).
+        legacy_path = tmp_path / "20260501T000000Z_legacy_wf_success.json"
+        legacy_path.write_text(
+            json.dumps(
+                {
+                    "run_id": "legacy-run-99",
+                    "workflow_name": "legacy_wf",
+                    "status": "cancelled",
+                    "steps": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        scan_calls = 0
+        real_scan = RunLogger._scan_dir_json_entries
+
+        def spy_scan(self_rl, directory, **kwargs):
+            nonlocal scan_calls
+            scan_calls += 1
+            return real_scan(self_rl, directory, **kwargs)
+
+        monkeypatch.setattr(RunLogger, "_scan_dir_json_entries", spy_scan)
+
+        # Warm lookup by exact filename + _RUN_ID_INDEX should not scan at all or call load_run.
+        def _forbid_load_run(self_rl, path):
+            raise AssertionError(f"load_run should not be called on warm hit: {path}")
+
+        monkeypatch.setattr(RunLogger, "load_run", _forbid_load_run)
+        warm_res = rl.resolve_run_paths_batch([p1.name, "batch-id-2", "../escape.json"])
+        assert scan_calls == 0
+        assert warm_res[p1.name] is not None
+        assert warm_res[p1.name][0] == p1
+        assert warm_res[p1.name][1] is not None
+        assert warm_res[p1.name][1].run_id == "batch-id-1"
+        assert warm_res[p1.name][1].status == "success"
+        assert warm_res["batch-id-2"] is not None
+        assert warm_res["batch-id-2"][0] == p2
+        assert warm_res["batch-id-2"][1] is not None
+        assert warm_res["batch-id-2"][1].status == "failed"
+        assert warm_res["../escape.json"] is None
+
+        # Restore load_run for the uncached legacy file, then resolve 50 missing IDs + legacy ID.
+        monkeypatch.undo()
+        monkeypatch.setattr(RunLogger, "_scan_dir_json_entries", spy_scan)
+        scan_calls = 0
+
+        missing_ids = [f"missing-{i:03d}" for i in range(50)]
+        mixed = rl.resolve_run_paths_batch([p1.name, "legacy-run-99", *missing_ids])
+        assert scan_calls == 1
+        assert mixed[p1.name] is not None
+        assert mixed[p1.name][0] == p1
+        assert mixed["legacy-run-99"] is not None
+        assert mixed["legacy-run-99"][0] == legacy_path
+        assert mixed["legacy-run-99"][1] is not None
+        assert mixed["legacy-run-99"][1].status == "cancelled"
+        assert all(mixed[mid] is None for mid in missing_ids)
