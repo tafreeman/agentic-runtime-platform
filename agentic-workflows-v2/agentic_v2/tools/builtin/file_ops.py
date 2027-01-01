@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +46,83 @@ def _validate_path(path: str) -> Path:
     return resolved
 
 
+def _file_transfer_parameters() -> dict[str, Any]:
+    """Return a fresh parameter schema shared by file transfer tools."""
+    return {
+        "source": {
+            "type": "string",
+            "description": "Source file path",
+            "required": True,
+        },
+        "destination": {
+            "type": "string",
+            "description": "Destination file path",
+            "required": True,
+        },
+        "overwrite": {
+            "type": "boolean",
+            "description": "Whether to overwrite if destination exists",
+            "required": False,
+            "default": False,
+        },
+    }
+
+
+def _execute_file_transfer(
+    source: str,
+    destination: str,
+    overwrite: bool,
+    *,
+    action: str,
+    guard_source: bool,
+    transfer_fn: Callable[[str, str], Any],
+    include_bytes_copied: bool,
+) -> ToolResult:
+    """Validate, guard, and execute a file copy or move transfer."""
+    try:
+        try:
+            src_path = _validate_path(source)
+            dst_path = _validate_path(destination)
+        except ValueError as e:
+            return ToolResult(success=False, error=str(e))
+        base_dir = get_settings().agentic_file_base_dir
+        blocked = (
+            check_test_file_write_blocked(source, base_dir=base_dir)
+            if guard_source
+            else None
+        ) or check_test_file_write_blocked(destination, base_dir=base_dir)
+        if blocked:
+            return ToolResult(success=False, error=blocked)
+
+        if not src_path.exists():
+            return ToolResult(
+                success=False, error=f"Source file does not exist: {source}"
+            )
+
+        if dst_path.exists() and not overwrite:
+            return ToolResult(
+                success=False,
+                error=f"Destination file already exists: {destination}",
+            )
+
+        # Create parent directories if needed
+        dst_path.parent.mkdir(parents=True, exist_ok=True)
+
+        # Perform file transfer
+        transfer_fn(str(src_path), str(dst_path))
+
+        metadata = (
+            {"bytes_copied": dst_path.stat().st_size} if include_bytes_copied else {}
+        )
+        return ToolResult(
+            success=True,
+            data={"source": source, "destination": destination},
+            metadata=metadata,
+        )
+    except Exception as e:
+        return ToolResult(success=False, error=f"Failed to {action} file: {e!s}")
+
+
 class FileCopyTool(BaseTool):
     """Copy a file from source to destination."""
 
@@ -72,65 +150,21 @@ class FileCopyTool(BaseTool):
 
     @property
     def parameters(self) -> dict[str, Any]:
-        return {
-            "source": {
-                "type": "string",
-                "description": "Source file path",
-                "required": True,
-            },
-            "destination": {
-                "type": "string",
-                "description": "Destination file path",
-                "required": True,
-            },
-            "overwrite": {
-                "type": "boolean",
-                "description": "Whether to overwrite if destination exists",
-                "required": False,
-                "default": False,
-            },
-        }
+        return _file_transfer_parameters()
 
     async def execute(
         self, source: str, destination: str, overwrite: bool = False
     ) -> ToolResult:
         """Execute file copy."""
-        try:
-            try:
-                src_path = _validate_path(source)
-                dst_path = _validate_path(destination)
-            except ValueError as e:
-                return ToolResult(success=False, error=str(e))
-            blocked = check_test_file_write_blocked(
-                destination, base_dir=get_settings().agentic_file_base_dir
-            )
-            if blocked:
-                return ToolResult(success=False, error=blocked)
-
-            if not src_path.exists():
-                return ToolResult(
-                    success=False, error=f"Source file does not exist: {source}"
-                )
-
-            if dst_path.exists() and not overwrite:
-                return ToolResult(
-                    success=False,
-                    error=f"Destination file already exists: {destination}",
-                )
-
-            # Create parent directories if needed
-            dst_path.parent.mkdir(parents=True, exist_ok=True)
-
-            # Copy file
-            shutil.copy2(str(src_path), str(dst_path))
-
-            return ToolResult(
-                success=True,
-                data={"source": source, "destination": destination},
-                metadata={"bytes_copied": dst_path.stat().st_size},
-            )
-        except Exception as e:
-            return ToolResult(success=False, error=f"Failed to copy file: {e!s}")
+        return _execute_file_transfer(
+            source,
+            destination,
+            overwrite,
+            action="copy",
+            guard_source=False,
+            transfer_fn=shutil.copy2,
+            include_bytes_copied=True,
+        )
 
 
 class FileMoveTool(BaseTool):
@@ -159,64 +193,21 @@ class FileMoveTool(BaseTool):
 
     @property
     def parameters(self) -> dict[str, Any]:
-        return {
-            "source": {
-                "type": "string",
-                "description": "Source file path",
-                "required": True,
-            },
-            "destination": {
-                "type": "string",
-                "description": "Destination file path",
-                "required": True,
-            },
-            "overwrite": {
-                "type": "boolean",
-                "description": "Whether to overwrite if destination exists",
-                "required": False,
-                "default": False,
-            },
-        }
+        return _file_transfer_parameters()
 
     async def execute(
         self, source: str, destination: str, overwrite: bool = False
     ) -> ToolResult:
         """Execute file move."""
-        try:
-            try:
-                src_path = _validate_path(source)
-                dst_path = _validate_path(destination)
-            except ValueError as e:
-                return ToolResult(success=False, error=str(e))
-            base_dir = get_settings().agentic_file_base_dir
-            blocked = check_test_file_write_blocked(
-                source, base_dir=base_dir
-            ) or check_test_file_write_blocked(destination, base_dir=base_dir)
-            if blocked:
-                return ToolResult(success=False, error=blocked)
-
-            if not src_path.exists():
-                return ToolResult(
-                    success=False, error=f"Source file does not exist: {source}"
-                )
-
-            if dst_path.exists() and not overwrite:
-                return ToolResult(
-                    success=False,
-                    error=f"Destination file already exists: {destination}",
-                )
-
-            # Create parent directories if needed
-            dst_path.parent.mkdir(parents=True, exist_ok=True)
-
-            # Move file
-            shutil.move(str(src_path), str(dst_path))
-
-            return ToolResult(
-                success=True, data={"source": source, "destination": destination}
-            )
-        except Exception as e:
-            return ToolResult(success=False, error=f"Failed to move file: {e!s}")
+        return _execute_file_transfer(
+            source,
+            destination,
+            overwrite,
+            action="move",
+            guard_source=True,
+            transfer_fn=shutil.move,
+            include_bytes_copied=False,
+        )
 
 
 class FileDeleteTool(BaseTool):
