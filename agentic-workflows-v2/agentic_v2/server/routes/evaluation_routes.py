@@ -200,34 +200,6 @@ def _require_langchain() -> None:
         )
 
 
-def _filter_datasets_for_workflow(
-    datasets: list[dict[str, Any]],
-    workflow_def: Any,
-    load_first_sample: Any,
-) -> list[dict[str, Any]]:
-    """Keep only datasets whose first sample is compatible with the workflow.
-
-    ``load_first_sample`` is a callable taking the dataset id and returning a
-    ``(sample, meta)`` tuple. Datasets that fail to load are skipped.
-    """
-    filtered: list[dict[str, Any]] = []
-    for dataset in datasets:
-        try:
-            sample, _ = load_first_sample(dataset["id"])
-        except (OSError, ValueError) as exc:
-            logger.debug(
-                "Skipping dataset %r (load failed): %s", dataset.get("id"), exc
-            )
-            continue
-        except Exception:
-            logger.exception("Skipping dataset %r (load failed)", dataset.get("id"))
-            continue
-        compatible, _ = match_workflow_dataset(workflow_def, sample)
-        if compatible:
-            filtered.append(dataset)
-    return filtered
-
-
 async def _filter_datasets_for_workflow_async(
     datasets: list[dict[str, Any]],
     workflow_def: Any,
