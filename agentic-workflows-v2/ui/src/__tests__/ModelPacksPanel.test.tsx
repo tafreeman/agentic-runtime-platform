@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import ModelPacksPanel from "../components/models/ModelPacksPanel";
+import ModelPacksPanel, {
+  type ModelPacksPanelProps,
+} from "../components/models/ModelPacksPanel";
 import type {
   ModelPack,
   ModelPackListResponse,
@@ -108,13 +110,13 @@ const OTHER_PACK: ModelPack = {
   judge_model: null,
 };
 
-function renderPanel() {
+function renderPanel(props: ModelPacksPanelProps = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   const result = render(
     <QueryClientProvider client={queryClient}>
-      <ModelPacksPanel />
+      <ModelPacksPanel {...props} />
     </QueryClientProvider>,
   );
   return { ...result, queryClient };
@@ -734,18 +736,92 @@ describe("ModelPacksPanel", () => {
     expect(api.probeModels).toHaveBeenCalledTimes(1);
   });
 
-  it("locks the builder for an archived pack", async () => {
+  it("locks metadata inputs and builder for an archived pack without entering dirty state", async () => {
+    const archivedPack: ModelPack = { ...PACK, archived: true };
     api.listModelPacks.mockResolvedValue({
       ...RESPONSE,
-      packs: [{ ...PACK, archived: true }],
+      active: null,
+      packs: [archivedPack, OTHER_PACK],
     });
-    renderPanel();
+    const onDirtyChange = vi.fn();
+    renderPanel({ onDirtyChange });
     await screen.findByText("Review stable");
+
+    const nameInput = screen.getByLabelText("Pack name");
+    const descriptionInput = screen.getByLabelText("Pack description");
+    expect(nameInput).toBeDisabled();
+    expect(descriptionInput).toBeDisabled();
+
+    const archivedNoticeId = nameInput.getAttribute("aria-describedby");
+    expect(archivedNoticeId).toBeTruthy();
+    expect(descriptionInput).toHaveAttribute("aria-describedby", archivedNoticeId);
+    expect(document.getElementById(archivedNoticeId ?? "")).toHaveTextContent(
+      "This version is archived, so it is read-only.",
+    );
 
     expect(
       screen.getByRole("button", { name: "Remove openai:gpt-4o from tier 2" }),
     ).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Save as version 3" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Duplicate" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Export" })).toBeEnabled();
+
+    const saveButton = screen.getByRole("button", { name: "Save as version 3" });
+    expect(saveButton).toBeDisabled();
+    const saveHintId = saveButton.getAttribute("aria-describedby");
+    expect(saveHintId).toBeTruthy();
+    expect(document.getElementById(saveHintId ?? "")).toHaveTextContent(
+      "This version is archived and cannot be saved. Duplicate it to make changes.",
+    );
+
+    // Even if change events are dispatched programmatically, archived packs never become dirty.
+    fireEvent.change(nameInput, { target: { value: "Edited archived name" } });
+    fireEvent.change(descriptionInput, { target: { value: "Edited archived desc" } });
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true);
+
+    // Switching packs proceeds directly without opening UnsavedChangesDialog.
+    fireEvent.click(screen.getByRole("button", { name: /Fast local/ }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Pack name")).toHaveValue("Fast local"),
+    );
+  });
+
+  it("clears dirty state immediately when archiving a pack with unsaved edits", async () => {
+    const archivedPack: ModelPack = { ...PACK, archived: true };
+    api.listModelPacks
+      .mockResolvedValueOnce({ ...RESPONSE, active: null, packs: [PACK, OTHER_PACK] })
+      .mockResolvedValue({ ...RESPONSE, active: null, packs: [archivedPack, OTHER_PACK] });
+    api.getModelPackDependencies.mockResolvedValue({
+      globally_active: false,
+      workflows: [],
+    });
+    api.archiveModelPack.mockResolvedValue(archivedPack);
+
+    const onDirtyChange = vi.fn();
+    renderPanel({ onDirtyChange });
+    await screen.findByText("Review stable");
+
+    fireEvent.change(screen.getByLabelText("Pack description"), {
+      target: { value: "Unsaved edit before archive" },
+    });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm archive" }));
+
+    await waitFor(() => expect(screen.getByLabelText("Pack name")).toBeDisabled());
+    expect(screen.getByLabelText("Pack description")).toBeDisabled();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+
+    // Switching packs after archiving does not prompt to discard unsaved changes.
+    fireEvent.click(screen.getByRole("button", { name: /Fast local/ }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Pack name")).toHaveValue("Fast local"),
+    );
   });
 
   it("loads an imported pack into the editor", async () => {
