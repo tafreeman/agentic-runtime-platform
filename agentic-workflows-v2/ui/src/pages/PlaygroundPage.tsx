@@ -1,12 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { SlidersHorizontal } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
 import ChatPlaygroundPanel from "../components/models/ChatPlaygroundPanel";
-import { Button } from "../components/ui/button";
+import ModelContextRescanButton from "../components/models/ModelContextRescanButton";
 import {
-  invalidateModelContext,
-  useIsModelContextFetching,
+  useModelContextRescan,
   useModelProbeQuery,
 } from "../hooks/useModelProbeQuery";
 
@@ -15,7 +12,6 @@ import {
  * Mounts {@link ChatPlaygroundPanel} with the shared `["model-probe"]` query.
  */
 export default function PlaygroundPage() {
-  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const initialModel = searchParams.get("model") ?? "";
 
@@ -25,32 +21,16 @@ export default function PlaygroundPage() {
     error: probeError,
   } = useModelProbeQuery();
 
-  const contextFetching = useIsModelContextFetching();
-  const busy = probing || contextFetching;
-
-  const rescan = () => {
-    void invalidateModelContext(queryClient);
-  };
+  const { busy, rescan } = useModelContextRescan(probing);
 
   return (
     <div className="flex h-full flex-col">
       <BTopBar path="playground">
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={rescan}
-          disabled={busy}
-          aria-busy={busy}
-          aria-label="Rescan providers"
-          className="text-xs font-normal text-el-secondary"
-        >
-          <SlidersHorizontal
-            aria-hidden="true"
-            className={busy ? "animate-spin" : ""}
-          />
-          rescan
-        </Button>
+        <ModelContextRescanButton
+          busy={busy}
+          onRescan={rescan}
+          ariaLabel="Rescan providers"
+        />
       </BTopBar>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-8 lg:p-10">
