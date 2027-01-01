@@ -4,6 +4,7 @@ import type {
   ModelPackRef,
   ProbedModel,
 } from "../../../api/types";
+import InlineError from "../../states/InlineError";
 import {
   CARD_CLASS,
   CONTROL_CLASS,
@@ -17,9 +18,17 @@ interface ModelSelectionSectionProps {
   onModelPackKeyChange: (key: string) => void;
   modelPacks: ModelPack[];
   activeModelPack?: ModelPackRef | null;
+  modelPacksLoading: boolean;
+  modelPacksIsError: boolean;
+  modelPacksError: unknown;
+  onRetryModelPacks: () => void;
   modelOverride: string;
   onModelOverrideChange: (override: string) => void;
   modelOptions: ProbedModel[];
+  modelsLoading: boolean;
+  modelsIsError: boolean;
+  modelsError: unknown;
+  onRetryModels: () => void;
   runtime: ExecutionProfileRequest["runtime"];
   onRuntimeChange: (runtime: ExecutionProfileRequest["runtime"]) => void;
   rubricId: string;
@@ -32,9 +41,17 @@ export function ModelSelectionSection({
   onModelPackKeyChange,
   modelPacks,
   activeModelPack,
+  modelPacksLoading,
+  modelPacksIsError,
+  modelPacksError,
+  onRetryModelPacks,
   modelOverride,
   onModelOverrideChange,
   modelOptions,
+  modelsLoading,
+  modelsIsError,
+  modelsError,
+  onRetryModels,
   runtime,
   onRuntimeChange,
   rubricId,
@@ -53,9 +70,14 @@ export function ModelSelectionSection({
             data-testid="model-pack-select"
             value={modelPackKey}
             onChange={(event) => onModelPackKeyChange(event.target.value)}
-            className="focus-ring mt-2 w-full rounded-md border border-el-control-border bg-el-raised px-3 py-2 text-[13px] font-normal text-el-ink"
+            disabled={modelPacksLoading}
+            className="focus-ring mt-2 w-full rounded-md border border-el-control-border bg-el-raised px-3 py-2 text-[13px] font-normal text-el-ink disabled:opacity-60"
           >
-            <option value="">Automatic · run → workflow → global → defaults</option>
+            <option value="">
+              {modelPacksLoading
+                ? "Loading model packs..."
+                : "Automatic · run → workflow → global → defaults"}
+            </option>
             {modelPacks
               .filter((pack) => !pack.archived)
               .map((pack) => {
@@ -79,6 +101,14 @@ export function ModelSelectionSection({
           Selects an immutable routing policy for this run. A direct model
           override below has higher precedence and is recorded separately.
         </p>
+        {modelPacksIsError ? (
+          <InlineError
+            className="mt-2"
+            message="Couldn't load model packs."
+            error={modelPacksError}
+            onRetry={onRetryModelPacks}
+          />
+        ) : null}
       </div>
 
       <div
@@ -92,9 +122,14 @@ export function ModelSelectionSection({
             data-testid="model-override-select"
             value={modelOverride}
             onChange={(event) => onModelOverrideChange(event.target.value)}
+            disabled={modelsLoading}
             className={`mt-1 w-full normal-case tracking-normal ${CONTROL_CLASS}`}
           >
-            <option value="">tier default (no override)</option>
+            <option value="">
+              {modelsLoading
+                ? "loading models..."
+                : "tier default (no override)"}
+            </option>
             {modelOptions.map((model) => (
               <option key={model.id} value={model.id}>
                 {probedModelLabel(model)}
@@ -102,6 +137,14 @@ export function ModelSelectionSection({
             ))}
           </select>
         </label>
+        {modelsIsError ? (
+          <InlineError
+            className="mt-2"
+            message="Couldn't load models."
+            error={modelsError}
+            onRetry={onRetryModels}
+          />
+        ) : null}
       </div>
 
       <div className="grid grid-cols-2 gap-2">

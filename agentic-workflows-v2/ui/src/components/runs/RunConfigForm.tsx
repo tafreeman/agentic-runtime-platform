@@ -296,9 +296,17 @@ export default function RunConfigForm({
             onModelPackKeyChange={setModelPackKey}
             modelPacks={modelPacksQuery.data?.packs ?? []}
             activeModelPack={modelPacksQuery.data?.active}
+            modelPacksLoading={modelPacksQuery.isLoading}
+            modelPacksIsError={modelPacksQuery.isError}
+            modelPacksError={modelPacksQuery.error}
+            onRetryModelPacks={() => void modelPacksQuery.refetch()}
             modelOverride={modelOverride}
             onModelOverrideChange={setModelOverride}
             modelOptions={modelOptions}
+            modelsLoading={modelProbeQuery.isLoading}
+            modelsIsError={modelProbeQuery.isError}
+            modelsError={modelProbeQuery.error}
+            onRetryModels={() => void modelProbeQuery.refetch()}
             runtime={runtime}
             onRuntimeChange={setRuntime}
             rubricId={rubricId}
