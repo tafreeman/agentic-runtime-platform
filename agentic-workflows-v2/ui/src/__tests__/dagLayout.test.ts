@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { layoutDAG } from "../components/dag/dagLayout";
-import type { DAGNode, DAGEdge } from "../api/types";
+import type { DAGNodeModel, DAGEdgeModel } from "../api/types";
 
 describe("layoutDAG", () => {
   it("returns empty array for empty input", () => {
@@ -8,7 +8,7 @@ describe("layoutDAG", () => {
   });
 
   it("positions a single node at origin", () => {
-    const nodes: DAGNode[] = [
+    const nodes: DAGNodeModel[] = [
       { id: "a", agent: null, description: "", depends_on: [], tier: null },
     ];
     const result = layoutDAG(nodes, []);
@@ -18,12 +18,12 @@ describe("layoutDAG", () => {
   });
 
   it("assigns sequential levels for a chain A -> B -> C", () => {
-    const nodes: DAGNode[] = [
+    const nodes: DAGNodeModel[] = [
       { id: "a", agent: null, description: "", depends_on: [], tier: null },
       { id: "b", agent: null, description: "", depends_on: ["a"], tier: null },
       { id: "c", agent: null, description: "", depends_on: ["b"], tier: null },
     ];
-    const edges: DAGEdge[] = [
+    const edges: DAGEdgeModel[] = [
       { source: "a", target: "b" },
       { source: "b", target: "c" },
     ];
@@ -36,12 +36,12 @@ describe("layoutDAG", () => {
   });
 
   it("places parallel nodes at the same level with different x", () => {
-    const nodes: DAGNode[] = [
+    const nodes: DAGNodeModel[] = [
       { id: "root", agent: null, description: "", depends_on: [], tier: null },
       { id: "b1", agent: null, description: "", depends_on: ["root"], tier: null },
       { id: "b2", agent: null, description: "", depends_on: ["root"], tier: null },
     ];
-    const edges: DAGEdge[] = [
+    const edges: DAGEdgeModel[] = [
       { source: "root", target: "b1" },
       { source: "root", target: "b2" },
     ];

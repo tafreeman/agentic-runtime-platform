@@ -2,7 +2,7 @@ import type {
   DatasetSampleSummary,
   ModelPackRef,
   ProbedModel,
-  WorkflowInputSchema,
+  WorkflowInputSchemaItem,
 } from "../../../api/types";
 
 export type DatasetSource = "none" | "repository" | "local" | "eval_set";
@@ -44,7 +44,7 @@ export const EMPTY_FILE_FIELD: FileFieldState = {
   resets: 0,
 };
 
-export function defaultValue(input: WorkflowInputSchema): string {
+export function defaultValue(input: WorkflowInputSchemaItem): string {
   if (input.default == null) return "";
   if (typeof input.default === "string") return input.default;
   if (typeof input.default === "number" || typeof input.default === "boolean") {
@@ -53,7 +53,7 @@ export function defaultValue(input: WorkflowInputSchema): string {
   return JSON.stringify(input.default, null, 2);
 }
 
-export function buildInitialValues(inputs: WorkflowInputSchema[]) {
+export function buildInitialValues(inputs: WorkflowInputSchemaItem[]) {
   return Object.fromEntries(
     inputs.map((input) => [input.name, defaultValue(input)])
   );
