@@ -15,6 +15,7 @@ const mockHealthCheck = vi.fn();
 vi.mock("../hooks/useWorkflows", () => ({
   useWorkflowEditor: (...args: unknown[]) => mockUseWorkflowEditor(...args),
   useWorkflows: () => ({ data: ["code_review"], isLoading: false }),
+  useCreateWorkflow: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDuplicateWorkflow: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 

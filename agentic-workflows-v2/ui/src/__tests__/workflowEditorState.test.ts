@@ -274,6 +274,28 @@ describe("editorReducer", () => {
     expect(adopted.hasRemoteUpdate).toBe(false);
   });
 
+  it("loaded replaces a dirty draft when another workflow opens, even without a document name", () => {
+    let s = editorReducer(initialEditorState, {
+      type: "loaded",
+      data: workflow({ document: { steps: [{ name: "a" }] } }),
+    });
+    s = editorReducer(s, {
+      type: "editDocument",
+      document: { description: "unsaved", steps: [{ name: "a" }] },
+    });
+    expect(isEditorDirty(s)).toBe(true);
+
+    const copy = workflow({
+      name: "wf_copy",
+      document: { name: "wf_copy", steps: [{ name: "a" }] },
+    });
+    s = editorReducer(s, { type: "loaded", data: copy });
+
+    expect(isEditorDirty(s)).toBe(false);
+    expect(s.draftDocument).toEqual(copy.document);
+    expect(s.hasRemoteUpdate).toBe(false);
+  });
+
   it("loaded preserves dirty YAML drafts on refetch and flags remote changes", () => {
     const initial = editorReducer(initialEditorState, {
       type: "loaded",

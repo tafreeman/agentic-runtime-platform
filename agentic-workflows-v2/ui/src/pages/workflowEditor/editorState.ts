@@ -81,6 +81,8 @@ export type Selection =
 export interface EditorState {
   mode: EditorMode;
   selection: Selection;
+  /** Server name of the loaded workflow; `name` is optional in the document. */
+  workflowName: string | null;
   draftDocument: RawDocument | null;
   savedDocument: RawDocument | null;
   draftSource: string;
@@ -149,6 +151,7 @@ export type EditorAction =
 export const initialEditorState: EditorState = {
   mode: "visual",
   selection: null,
+  workflowName: null,
   draftDocument: null,
   savedDocument: null,
   draftSource: "",
@@ -183,6 +186,7 @@ function adoptWorkflow(
   const document = workflow.document ?? null;
   return {
     ...state,
+    workflowName: workflow.name,
     draftDocument: document ? cloneDocument(document) : null,
     savedDocument: document ? cloneDocument(document) : null,
     draftSource: workflow.source ?? "",
@@ -256,7 +260,11 @@ export function editorReducer(
 ): EditorState {
   switch (action.type) {
     case "loaded": {
-      if (isEditorDirty(state)) {
+      const isDifferentWorkflow =
+        state.workflowName !== null &&
+        action.data.name !== state.workflowName;
+
+      if (!isDifferentWorkflow && isEditorDirty(state)) {
         const nextSavedDocument = action.data.document
           ? cloneDocument(action.data.document)
           : null;
@@ -272,8 +280,9 @@ export function editorReducer(
           hasRemoteUpdate: state.hasRemoteUpdate || remoteChanged,
         };
       }
+      const baseState = isDifferentWorkflow ? initialEditorState : state;
       const next = adoptWorkflow(
-        state,
+        baseState,
         action.data,
         action.data.updated_at ?? null
       );

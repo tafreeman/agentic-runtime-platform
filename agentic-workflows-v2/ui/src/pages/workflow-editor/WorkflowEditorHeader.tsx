@@ -5,11 +5,18 @@ import {
   Copy,
   Download,
   Loader2,
+  MoreHorizontal,
   Play,
   Save,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../components/ui/dropdown-menu";
 import type { EditorMode } from "../workflowEditor/editorState";
 import type { ValidationBadge } from "./styles";
 
@@ -54,6 +61,7 @@ export interface WorkflowEditorHeaderProps {
   isStepTestRunning?: boolean;
   onToggleTestDrawer?: () => void;
   testStepButtonRef?: RefObject<HTMLButtonElement | null>;
+  moreActionsButtonRef?: RefObject<HTMLButtonElement | null>;
   onModeSwitch: (next: EditorMode) => void;
   onValidate: () => void;
   onSave: () => void;
@@ -81,6 +89,7 @@ export default function WorkflowEditorHeader({
   isStepTestRunning = false,
   onToggleTestDrawer,
   testStepButtonRef,
+  moreActionsButtonRef,
   onModeSwitch,
   onValidate,
   onSave,
@@ -258,44 +267,82 @@ export default function WorkflowEditorHeader({
               )}
             </Button>
           )}
-          {onExportYaml && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onExportYaml}
-              disabled={apiDown || isExporting || !name}
-              aria-busy={isExporting}
-              className="h-9"
-              {...apiActionProps}
-            >
-              {isExporting ? (
-                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-              ) : (
-                <Download aria-hidden="true" className="size-3.5" />
-              )}
-              Export YAML
-            </Button>
-          )}
-          {onDuplicate && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onDuplicate}
-              disabled={apiDown || !name}
-              className="h-9"
-              {...apiActionProps}
-            >
-              <Copy aria-hidden="true" className="size-3.5" />
-              Duplicate
-            </Button>
-          )}
           <Button asChild variant="outline" size="sm" className="h-9">
             <Link to={detailPath} onClick={handleLeaveClick}>
               run config →
             </Link>
           </Button>
+          {(onExportYaml || onDuplicate) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  ref={moreActionsButtonRef}
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  disabled={!name}
+                  aria-label="More workflow actions"
+                  data-testid="workflow-editor-more-actions"
+                  className="size-9"
+                  {...apiActionProps}
+                >
+                  <MoreHorizontal aria-hidden="true" className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className={isDirty ? "w-60" : "w-44"}
+              >
+                {onExportYaml && (
+                  <DropdownMenuItem
+                    disabled={(!isDirty && apiDown) || isExporting || !name}
+                    onSelect={() => onExportYaml()}
+                    className={isDirty ? "items-start py-2" : undefined}
+                  >
+                    {isExporting ? (
+                      <Loader2
+                        aria-hidden="true"
+                        className="mt-0.5 size-3.5 animate-spin"
+                      />
+                    ) : (
+                      <Download
+                        aria-hidden="true"
+                        className={isDirty ? "mt-0.5 size-3.5" : "size-3.5"}
+                      />
+                    )}
+                    <span className="flex flex-col">
+                      <span>Export YAML</span>
+                      {isDirty && (
+                        <span className="text-xs text-el-muted">
+                          Includes unsaved edits
+                        </span>
+                      )}
+                    </span>
+                  </DropdownMenuItem>
+                )}
+                {onDuplicate && (
+                  <DropdownMenuItem
+                    disabled={apiDown || !name}
+                    onSelect={() => onDuplicate()}
+                    className={isDirty ? "items-start py-2" : undefined}
+                  >
+                    <Copy
+                      aria-hidden="true"
+                      className={isDirty ? "mt-0.5 size-3.5" : "size-3.5"}
+                    />
+                    <span className="flex flex-col">
+                      <span>Duplicate</span>
+                      {isDirty && (
+                        <span className="text-xs text-el-muted">
+                          Copy draft or saved version
+                        </span>
+                      )}
+                    </span>
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
         {apiDown && (
           <p

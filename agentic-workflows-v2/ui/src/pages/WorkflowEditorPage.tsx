@@ -11,6 +11,7 @@ import {
   getStep,
   type RawStep,
 } from "../components/editor/documentModel";
+import { serializeWorkflowDocument } from "../components/editor/yamlSync";
 import {
   exportWorkflow,
   listObservers,
@@ -150,6 +151,7 @@ export default function WorkflowEditorPage() {
     null
   );
   const testStepButtonRef = useRef<HTMLButtonElement | null>(null);
+  const moreActionsButtonRef = useRef<HTMLButtonElement | null>(null);
   const validationRef = useRef<HTMLDivElement | null>(null);
   const allowLeaveRef = useRef(false);
   const [pendingNavigation, setPendingNavigation] =
@@ -396,6 +398,19 @@ export default function WorkflowEditorPage() {
     if (!name) return;
     setIsExporting(true);
     try {
+      if (isDirty) {
+        const yamlText =
+          mode === "visual" && draftDocument != null
+            ? serializeWorkflowDocument(draftDocument)
+            : draftSource;
+        const filename = `${name}.yaml`;
+        const blob = new Blob([yamlText], {
+          type: "application/x-yaml;charset=utf-8",
+        });
+        triggerBlobDownload(blob, filename);
+        toast.success(`Exported ${filename} (includes unsaved edits)`);
+        return;
+      }
       const { blob, filename } = await exportWorkflow(name);
       triggerBlobDownload(blob, filename);
       toast.success(`Exported ${filename}`);
@@ -404,7 +419,7 @@ export default function WorkflowEditorPage() {
     } finally {
       setIsExporting(false);
     }
-  }, [name]);
+  }, [name, isDirty, mode, draftDocument, draftSource]);
 
   const showNotice = isLoading || isError || !data;
 
@@ -428,6 +443,7 @@ export default function WorkflowEditorPage() {
         isStepTestRunning={hasRunningStepTests}
         onToggleTestDrawer={() => setIsTestDrawerOpen((open) => !open)}
         testStepButtonRef={testStepButtonRef}
+        moreActionsButtonRef={moreActionsButtonRef}
         onModeSwitch={actions.handleModeSwitch}
         onValidate={() => validateMutation.mutate()}
         onSave={() => saveMutation.mutate()}
@@ -601,10 +617,32 @@ export default function WorkflowEditorPage() {
           sourceName={name}
           onClose={() => setDuplicateOpen(false)}
           existingNames={workflowNames}
-          onDuplicated={(newName) => {
-            // The copy is of the saved file, so edits not saved here aren't in
-            // it. Leave the route guard on, and it asks before they're lost.
-            navigate(`/workflows/${encodeURIComponent(newName)}/edit`);
+          isDirty={isDirty}
+          draft={{ mode, draftDocument, draftSource }}
+          returnFocusRef={moreActionsButtonRef}
+          onDuplicated={(newName, source) => {
+            const targetPath = `/workflows/${encodeURIComponent(newName)}/edit`;
+            if (source === "draft") {
+              stepTestRunner.abortAll();
+              allowLeaveRef.current = true;
+              navigate(targetPath);
+              toast.success(`Created "${newName}" from current draft`, {
+                description: `Original "${name}" was left unchanged.`,
+              });
+              return;
+            }
+            if (isDirty) {
+              toast.success(`Created "${newName}" from last saved version`, {
+                description: "Your unsaved edits remain open here.",
+                action: {
+                  label: "Open copy",
+                  onClick: () => navigate(targetPath),
+                },
+              });
+              return;
+            }
+            navigate(targetPath);
+            toast.success(`Duplicated as "${newName}"`);
           }}
         />
       )}

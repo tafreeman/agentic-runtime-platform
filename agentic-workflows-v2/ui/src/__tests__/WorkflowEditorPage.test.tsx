@@ -14,6 +14,7 @@ import { expectLabelInName } from "./a11yLabelInName";
 
 const mockUseWorkflowEditor = vi.fn();
 const mockUseWorkflows = vi.fn(() => ({ data: ["code_review"], isLoading: false }));
+const mockCreateMutateAsync = vi.fn();
 const mockDuplicateMutateAsync = vi.fn();
 const mockExportWorkflow = vi.fn();
 const mockTriggerBlobDownload = vi.fn();
@@ -41,6 +42,10 @@ vi.mock("sonner", () => ({
 vi.mock("../hooks/useWorkflows", () => ({
   useWorkflowEditor: (...args: unknown[]) => mockUseWorkflowEditor(...args),
   useWorkflows: () => mockUseWorkflows(),
+  useCreateWorkflow: () => ({
+    mutateAsync: (...args: unknown[]) => mockCreateMutateAsync(...args),
+    isPending: false,
+  }),
   useDuplicateWorkflow: () => ({
     mutateAsync: (...args: unknown[]) => mockDuplicateMutateAsync(...args),
     isPending: false,
@@ -1319,7 +1324,7 @@ describe("WorkflowEditorPage", () => {
     }
   });
 
-  it("exports YAML and duplicates the workflow from the editor header", async () => {
+  it("exports YAML and duplicates a clean workflow from the header overflow menu", async () => {
     const yamlBlob = new Blob(["name: review\n"], {
       type: "application/x-yaml",
     });
@@ -1335,19 +1340,35 @@ describe("WorkflowEditorPage", () => {
       step_count: 2,
     });
 
-    renderPage();
+    const { router } = renderPage();
 
-    fireEvent.click(screen.getByRole("button", { name: /export yaml/i }));
+    // Primary header buttons remain top-level; Export YAML & Duplicate live in the overflow menu.
+    expect(screen.getByRole("button", { name: /^validate$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^save$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /test step/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /run config/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /export yaml/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^duplicate$/i })).not.toBeInTheDocument();
+
+    const moreActions = screen.getByTestId("workflow-editor-more-actions");
+    fireEvent.pointerDown(moreActions, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /export yaml/i }));
+
     await waitFor(() => {
       expect(mockExportWorkflow).toHaveBeenCalledWith("review");
       expect(mockTriggerBlobDownload).toHaveBeenCalledWith(
         yamlBlob,
         "review.yaml",
       );
+      expect(mockToastSuccess).toHaveBeenCalledWith("Exported review.yaml");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /^duplicate$/i }));
+    fireEvent.pointerDown(moreActions, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /duplicate/i }));
     expect(screen.getByTestId("duplicate-workflow-dialog")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/version to copy/i),
+    ).not.toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: /duplicate workflow/i }),
     );
@@ -1357,10 +1378,134 @@ describe("WorkflowEditorPage", () => {
         sourceName: "review",
         request: { name: "review_copy" },
       });
+      expect(router.state.location.pathname).toBe("/workflows/review_copy/edit");
     });
   });
 
-  it("asks before leaving unsaved edits behind for the copy", async () => {
+  it("exports current draft YAML client-side in visual and YAML modes when dirty", async () => {
+    renderPage();
+
+    // Make a visual edit so editor becomes dirty.
+    fireEvent.change(screen.getByLabelText("Temperature"), {
+      target: { value: "0.9" },
+    });
+
+    const moreActions = screen.getByTestId("workflow-editor-more-actions");
+    fireEvent.pointerDown(moreActions, { button: 0, ctrlKey: false });
+    const exportItem = await screen.findByRole("menuitem", {
+      name: /export yaml/i,
+    });
+    expect(exportItem).toHaveTextContent(/includes unsaved edits/i);
+    expect(
+      screen.getByRole("menuitem", { name: /duplicate/i }),
+    ).toHaveTextContent(/copy draft or saved version/i);
+
+    fireEvent.click(exportItem);
+
+    await waitFor(() => {
+      expect(mockExportWorkflow).not.toHaveBeenCalled();
+      expect(mockTriggerBlobDownload).toHaveBeenCalledTimes(1);
+    });
+    const [visualBlob, visualFilename] = mockTriggerBlobDownload.mock.calls[0] as [
+      Blob,
+      string,
+    ];
+    expect(visualFilename).toBe("review.yaml");
+    const visualText = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(visualBlob);
+    });
+    expect(visualText).toContain("temperature: 0.9");
+    expect(mockToastSuccess).toHaveBeenCalledWith(
+      expect.stringMatching(/includes unsaved edits/i),
+    );
+
+    // Switch to YAML mode, make a YAML edit, and export draftSource directly.
+    fireEvent.click(screen.getByRole("button", { name: "yaml" }));
+    const yamlEditor = screen.getByLabelText("Workflow source");
+    const editedYaml = "name: review\ndescription: Edited in YAML mode\nsteps: []\n";
+    fireEvent.change(yamlEditor, { target: { value: editedYaml } });
+
+    mockTriggerBlobDownload.mockClear();
+    mockToastSuccess.mockClear();
+
+    fireEvent.pointerDown(moreActions, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /export yaml/i }));
+
+    await waitFor(() => {
+      expect(mockExportWorkflow).not.toHaveBeenCalled();
+      expect(mockTriggerBlobDownload).toHaveBeenCalledTimes(1);
+    });
+    const [yamlBlob, yamlFilename] = mockTriggerBlobDownload.mock.calls[0] as [
+      Blob,
+      string,
+    ];
+    expect(yamlFilename).toBe("review.yaml");
+    const yamlText = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(yamlBlob);
+    });
+    expect(yamlText).toBe(editedYaml);
+    expect(mockToastSuccess).toHaveBeenCalledWith(
+      expect.stringMatching(/includes unsaved edits/i),
+    );
+  });
+
+  it("duplicates the current draft via createWorkflow and navigates without RouteLeaveGuard", async () => {
+    mockCreateMutateAsync.mockResolvedValue({
+      name: "review_copy",
+      path: "/tmp/review_copy.yaml",
+      yaml_text: "name: review_copy\n",
+      document: { name: "review_copy", steps: [] },
+      step_count: 2,
+    });
+
+    const { router } = renderPage();
+    fireEvent.change(screen.getByLabelText("Temperature"), {
+      target: { value: "0.9" },
+    });
+
+    const moreActions = screen.getByTestId("workflow-editor-more-actions");
+    fireEvent.pointerDown(moreActions, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /duplicate/i }));
+
+    expect(
+      screen.getByLabelText(/current draft \(includes unsaved edits\)/i),
+    ).toBeChecked();
+    expect(
+      screen.getByLabelText(/last saved version on disk/i),
+    ).not.toBeChecked();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /create copy from draft/i }),
+    );
+
+    await waitFor(() => {
+      expect(mockCreateMutateAsync).toHaveBeenCalledTimes(1);
+      expect(mockDuplicateMutateAsync).not.toHaveBeenCalled();
+      expect(router.state.location.pathname).toBe("/workflows/review_copy/edit");
+    });
+    const [createReq] = mockCreateMutateAsync.mock.calls[0] as [
+      { name: string; document?: Record<string, unknown> },
+    ];
+    expect(createReq.name).toBe("review_copy");
+    expect(JSON.stringify(createReq.document)).toContain('"temperature":0.9');
+    expect(
+      screen.queryByRole("button", { name: "Keep editing" }),
+    ).not.toBeInTheDocument();
+    expect(mockToastSuccess).toHaveBeenCalledWith(
+      'Created "review_copy" from current draft',
+      expect.objectContaining({
+        description: expect.stringMatching(/review.*unchanged/i),
+      }),
+    );
+  });
+
+  it("duplicates the last saved version while dirty and stays on the current editor with an Open copy toast action", async () => {
     mockDuplicateMutateAsync.mockResolvedValue({
       name: "review_copy",
       path: "/tmp/review_copy.yaml",
@@ -1368,19 +1513,95 @@ describe("WorkflowEditorPage", () => {
       document: { name: "review_copy", steps: [] },
       step_count: 2,
     });
+
     const { router } = renderPage();
     fireEvent.change(screen.getByLabelText("Temperature"), {
       target: { value: "0.9" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /^duplicate$/i }));
+    const moreActions = screen.getByTestId("workflow-editor-more-actions");
+    fireEvent.pointerDown(moreActions, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /duplicate/i }));
+
+    fireEvent.click(screen.getByLabelText(/last saved version on disk/i));
     fireEvent.click(
-      screen.getByRole("button", { name: /duplicate workflow/i }),
+      screen.getByRole("button", { name: /create copy from saved/i }),
     );
 
+    await waitFor(() => {
+      expect(mockDuplicateMutateAsync).toHaveBeenCalledWith({
+        sourceName: "review",
+        request: { name: "review_copy" },
+      });
+      expect(mockCreateMutateAsync).not.toHaveBeenCalled();
+    });
+
+    // User stays on the current editor with unsaved edits intact.
+    expect(router.state.location.pathname).toBe("/workflows/review/edit");
+    expect(screen.getByLabelText("Temperature")).toHaveValue(0.9);
+    expect(mockToastSuccess).toHaveBeenCalledWith(
+      'Created "review_copy" from last saved version',
+      expect.objectContaining({
+        action: expect.objectContaining({
+          label: "Open copy",
+          onClick: expect.any(Function),
+        }),
+      }),
+    );
+
+    // Clicking the toast action navigates and respects RouteLeaveGuard if still dirty.
+    const toastOptions = mockToastSuccess.mock.calls.at(-1)?.[1] as {
+      action: { onClick: () => void };
+    };
+    act(() => {
+      toastOptions.action.onClick();
+    });
     fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
     expect(screen.getByLabelText("Temperature")).toHaveValue(0.9);
     expect(router.state.location.pathname).toBe("/workflows/review/edit");
+  });
+
+  it("surfaces YAML parse and server validation errors inline in DuplicateWorkflowDialog without closing", async () => {
+    renderPage();
+
+    // Switch to YAML mode and enter invalid YAML syntax.
+    fireEvent.click(screen.getByRole("button", { name: "yaml" }));
+    const yamlEditor = screen.getByLabelText("Workflow source");
+    fireEvent.change(yamlEditor, {
+      target: { value: "name: review\nsteps: [unclosed\n" },
+    });
+
+    const moreActions = screen.getByTestId("workflow-editor-more-actions");
+    fireEvent.pointerDown(moreActions, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /duplicate/i }));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /create copy from draft/i }),
+    );
+
+    expect(await screen.findByText(/invalid yaml syntax/i)).toBeInTheDocument();
+    expect(screen.getByTestId("duplicate-workflow-dialog")).toBeInTheDocument();
+    expect(mockCreateMutateAsync).not.toHaveBeenCalled();
+
+    // Close dialog, fix YAML syntax, and verify server validation errors also stay inline.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.change(yamlEditor, {
+      target: { value: "name: review\nsteps: []\n" },
+    });
+    mockCreateMutateAsync.mockRejectedValueOnce(
+      new Error('API 422: {"detail":"Workflow must define at least one step."}'),
+    );
+
+    fireEvent.pointerDown(moreActions, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /duplicate/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /create copy from draft/i }),
+    );
+
+    expect(
+      await screen.findByText(/workflow must define at least one step/i),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("duplicate-workflow-dialog")).toBeInTheDocument();
   });
 
   it("tracks clean pass, consistent error/warning counts, stale-on-edit, and revalidation", async () => {
