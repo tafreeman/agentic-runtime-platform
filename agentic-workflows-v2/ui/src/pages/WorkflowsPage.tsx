@@ -156,7 +156,7 @@ export default function WorkflowsPage({
               </h1>
               <p className="mt-2 text-xs text-el-muted">
                 <span className="tabular-nums">{definitionCount ?? <NoData />}</span>{" "}
-                definitions · open one to preview its graph and run it
+                {definitionCount === 1 ? "definition" : "definitions"} · open one to preview its graph and run it
                 {filterHint && (
                   <>
                     {" "}· filter with{" "}
@@ -199,7 +199,7 @@ export default function WorkflowsPage({
             />
             {query && (
               <span className="text-micro tabular-nums text-el-muted" aria-live="polite">
-                {filtered.length} match
+                {filtered.length} {filtered.length === 1 ? "match" : "matches"}
               </span>
             )}
           </div>
@@ -264,11 +264,25 @@ export default function WorkflowsPage({
           {/* List — hairline-ruled rows, a quiet hover tint */}
           {!showLoadError && definitionCount != null && definitionCount > 0 && (
             <div>
-              <div className="flex items-center gap-3 px-3 pb-2 text-micro font-semibold uppercase tracking-[0.8px] text-el-muted">
-                <span className="flex-1">Workflow</span>
-                <span>Last run</span>
-                {workflowBuilderEnabled && <span aria-hidden="true" className="w-[62px]" />}
-                <span aria-hidden="true" className="w-[34px]" />
+              <div
+                data-testid="workflows-column-header"
+                className="flex items-center pb-2 text-micro font-semibold uppercase tracking-[0.8px] text-el-muted"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-3 px-3">
+                  <span className="flex-1">Workflow</span>
+                  <span>Last run</span>
+                  <span aria-hidden="true" className="w-4 shrink-0" />
+                </div>
+                {workflowBuilderEnabled && (
+                  <span
+                    aria-hidden="true"
+                    className="w-[74px] shrink-0 border-l border-transparent"
+                  />
+                )}
+                <span
+                  aria-hidden="true"
+                  className="w-11 shrink-0 border-l border-transparent"
+                />
               </div>
               {/* Hairline-ruled ledger rows (no card per row). */}
               <ul className="divide-y divide-el-divider-soft border-y border-el-divider">
@@ -358,10 +372,25 @@ export default function WorkflowsPage({
               </ul>
 
               {filtered.length === 0 && !isLoading && (
-                <div className="mt-3 rounded-lg border border-dashed border-el-divider py-12 text-center text-xs text-el-muted">
-                  no workflows match "
-                  <span className="text-el-ink">{query}</span>" — clear the
-                  filter to see all {definitionCount}
+                <div className="mt-3 rounded-lg border border-dashed border-el-divider px-6 py-12 text-center">
+                  <p className="text-xs text-el-muted">
+                    No workflows match &ldquo;
+                    <span className="text-el-ink">{query}</span>&rdquo; — clear
+                    the filter to see all {definitionCount}.
+                  </p>
+                  <div className="mt-4 flex items-center justify-center">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setQuery("");
+                        inputRef.current?.focus();
+                      }}
+                    >
+                      Clear filter
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>

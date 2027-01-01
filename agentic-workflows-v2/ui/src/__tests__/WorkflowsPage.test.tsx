@@ -479,7 +479,7 @@ describe("WorkflowsPage", () => {
     expect(screen.getByText("triage_workflow")).toBeInTheDocument();
   });
 
-  it("shows the empty search state", () => {
+  it("shows the empty search state with capitalized copy and a Clear filter button", () => {
     mockUseWorkflows.mockReturnValue({
       data: ["code_review"],
       isLoading: false,
@@ -491,13 +491,59 @@ describe("WorkflowsPage", () => {
       </MemoryRouter>
     );
 
-    fireEvent.change(screen.getByPlaceholderText("Filter by name…"), {
+    const filterInput = screen.getByPlaceholderText("Filter by name…");
+    fireEvent.change(filterInput, {
       target: { value: "missing" },
     });
 
-    // The empty state renders: no workflows match "<span>missing</span>"
-    expect(screen.getByText(/no workflows match/i)).toBeInTheDocument();
+    expect(screen.getByText("0 matches")).toBeInTheDocument();
+    expect(screen.getByText(/No workflows match/)).toBeInTheDocument();
     expect(screen.getByText("missing")).toBeInTheDocument();
+
+    const clearButton = screen.getByRole("button", { name: "Clear filter" });
+    fireEvent.click(clearButton);
+
+    expect(filterInput).toHaveValue("");
+    expect(filterInput).toHaveFocus();
+    expect(screen.getByText("code_review")).toBeInTheDocument();
+  });
+
+  it("pluralizes definition and search match counts and aligns column header spacers", () => {
+    mockUseWorkflows.mockReturnValue({
+      data: ["code_review"],
+      isLoading: false,
+    });
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <WorkflowsPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/definition ·/)).toHaveTextContent(/^1 definition ·/);
+
+    const filterInput = screen.getByPlaceholderText("Filter by name…");
+    fireEvent.change(filterInput, { target: { value: "code" } });
+    expect(screen.getByText("1 match")).toBeInTheDocument();
+
+    const header = screen.getByTestId("workflows-column-header");
+    expect(header.querySelector(".w-4")).toBeInTheDocument();
+    expect(header.querySelector(".w-\\[74px\\]")).toBeInTheDocument();
+    expect(header.querySelector(".w-11")).toBeInTheDocument();
+
+    // Multiple workflows: plural definition count and plural match count.
+    mockUseWorkflows.mockReturnValue({
+      data: ["code_review", "code_audit"],
+      isLoading: false,
+    });
+    rerender(
+      <MemoryRouter>
+        <WorkflowsPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/definitions ·/)).toHaveTextContent(/^2 definitions ·/);
+    expect(screen.getByText("2 matches")).toBeInTheDocument();
   });
 
   it("links each workflow to its detail and editor routes", () => {
