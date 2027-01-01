@@ -134,6 +134,8 @@ class _RunFileMetadata:
     total_tokens: int = 0
     start_time_utc: datetime | None = None
     is_ephemeral: bool = False
+    routing_pack_id: str | None = None
+    routing_pack_version: int | None = None
 
     def to_summary_dict(self) -> dict[str, Any]:
         """Return a ``RunSummaryModel``-compatible dictionary."""
@@ -218,6 +220,15 @@ def _build_metadata_from_record(
         )
 
     run_id = _as_optional_str(record.get("run_id"))
+    extra = record.get("extra")
+    extra_dict = extra if isinstance(extra, dict) else {}
+    routing = extra_dict.get("routing")
+    routing_dict = routing if isinstance(routing, dict) else {}
+    pack = routing_dict.get("pack")
+    pack_dict = pack if isinstance(pack, dict) else {}
+    routing_pack_id = _as_optional_str(pack_dict.get("id"))
+    routing_pack_version = _as_optional_int(pack_dict.get("version"))
+
     status = _as_optional_str(record.get("status"))
     workflow_name = _as_optional_str(record.get("workflow_name"))
     if status is None or workflow_name is None:
@@ -227,10 +238,10 @@ def _build_metadata_from_record(
             is_valid_run=False,
             filename=filename,
             run_id=run_id,
+            routing_pack_id=routing_pack_id,
+            routing_pack_version=routing_pack_version,
         )
 
-    extra = record.get("extra")
-    extra_dict = extra if isinstance(extra, dict) else {}
     evaluation = extra_dict.get("evaluation")
     eval_dict = evaluation if isinstance(evaluation, dict) else {}
     record_metadata = record.get("metadata")
@@ -271,6 +282,8 @@ def _build_metadata_from_record(
         total_tokens=total_tokens,
         start_time_utc=_parse_start_time_utc(start_time),
         is_ephemeral=is_ephemeral,
+        routing_pack_id=routing_pack_id,
+        routing_pack_version=routing_pack_version,
     )
 
 
@@ -889,6 +902,60 @@ class RunLogger:
             # recorded name rather than trusting the filename segment.
             matched = [p for p in matched if self._recorded_name(p) == workflow_name]
         return matched
+
+    def recent_pack_run_ids(
+        self,
+        pack_id: str,
+        version: int,
+        *,
+        scan_limit: int = 50,
+        limit: int = 10,
+    ) -> list[str]:
+        """Return up to *limit* recent run IDs that used ``(pack_id, version)``.
+
+        Scans at most the *scan_limit* most recent run files (ordered identically
+        to ``list_runs()``) via the process-wide metadata cache so warm lookups
+        avoid re-parsing unchanged run JSON files.  Matching run IDs are returned
+        in ascending order (oldest to newest), falling back to ``path.stem`` when
+        ``run_id`` is missing.
+        """
+        if scan_limit <= 0 or limit <= 0:
+            return []
+
+        candidates: list[tuple[Path, str, str, os.DirEntry[str]]] = []
+        seen_keys: set[str] = set()
+        for directory in self._search_dirs():
+            dir_key, entries = self._scan_dir_json_entries(directory)
+            for path, path_key, entry in entries:
+                if path_key in seen_keys:
+                    continue
+                seen_keys.add(path_key)
+                candidates.append((path, dir_key, path_key, entry))
+
+        candidates.sort(key=lambda item: item[0])
+        recent_candidates = candidates[-scan_limit:]
+
+        run_ids: list[str] = []
+        for path, dir_key, path_key, entry in recent_candidates:
+            try:
+                st = entry.stat()
+            except FileNotFoundError:
+                with _METADATA_CACHE_LOCK:
+                    _cache_evict_locked(dir_key, path_key)
+                continue
+            except OSError:
+                continue
+            meta = self._get_or_load_metadata(
+                path,
+                dir_key=dir_key,
+                path_key=path_key,
+                stat_result=st,
+            )
+            if meta is None:
+                continue
+            if meta.routing_pack_id == pack_id and meta.routing_pack_version == version:
+                run_ids.append(meta.run_id or path.stem)
+        return run_ids[-limit:]
 
     @overload
     def list_run_summaries(

@@ -41,6 +41,7 @@ from ...ui_settings import (
     save_ui_settings,
 )
 from ...workflows.run_logger import RunLogger
+from ..io_pool import run_blocking_io
 from ..models_settings import (
     ModelPackCreateRequest,
     ModelPackDependenciesResponse,
@@ -84,7 +85,7 @@ def _env_configured_providers() -> list[str]:
 @router.get("/settings/providers", response_model=ProviderSettingsResponse)
 async def get_provider_settings() -> ProviderSettingsResponse:
     """Return user-configured provider endpoints and known provider types."""
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     return ProviderSettingsResponse(
         providers=settings.providers,
         provider_types=list(get_args(ProviderType)),
@@ -117,7 +118,7 @@ async def put_provider_settings(
         binding_error = api_key_env_binding_error(provider)
         if binding_error is not None:
             raise HTTPException(status_code=422, detail=binding_error)
-    current = load_ui_settings()
+    current = await run_blocking_io(load_ui_settings)
     try:
         updated = UiSettings(
             version=current.version,
@@ -130,7 +131,7 @@ async def put_provider_settings(
         )
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    _save_or_503(updated)
+    await run_blocking_io(_save_or_503, updated)
     return ProviderSettingsResponse(
         providers=updated.providers,
         provider_types=list(get_args(ProviderType)),
@@ -214,7 +215,7 @@ def _probe_builtin_provider(provider_type: str) -> tuple[bool, int]:
 )
 async def probe_provider(provider_id: str) -> ProviderProbeResponse:
     """Test one saved provider without accepting or returning a raw secret."""
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     provider = next(
         (item for item in settings.providers if item.id == provider_id), None
     )
@@ -412,7 +413,8 @@ def _tier_settings_response(settings: UiSettings) -> TierSettingsResponse:
 @router.get("/settings/tiers", response_model=TierSettingsResponse)
 async def get_tier_settings() -> TierSettingsResponse:
     """Return tier rankings, model capability tags, and override state."""
-    return _tier_settings_response(load_ui_settings())
+    settings = await run_blocking_io(load_ui_settings)
+    return _tier_settings_response(settings)
 
 
 @router.put(
@@ -429,7 +431,7 @@ async def put_tier_settings(request: TierSettingsUpdateRequest) -> TierSettingsR
     Semantics are merge-per-key: only tiers/models present in the request
     change; an empty list clears that tier's or model's override.
     """
-    current = load_ui_settings()
+    current = await run_blocking_io(load_ui_settings)
     tier_overrides = dict(current.tier_overrides)
     for tier, chain in request.tier_overrides.items():
         cleaned = [m.strip() for m in chain if m.strip()]
@@ -468,7 +470,7 @@ async def put_tier_settings(request: TierSettingsUpdateRequest) -> TierSettingsR
         )
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    _save_or_503(updated)
+    await run_blocking_io(_save_or_503, updated)
     return _tier_settings_response(updated)
 
 
@@ -524,7 +526,8 @@ def _validate_pack(
 @router.get("/settings/model-packs", response_model=ModelPackListResponse)
 async def list_model_packs() -> ModelPackListResponse:
     """List every immutable model-pack version and current bindings."""
-    return _pack_list_response(load_ui_settings())
+    settings = await run_blocking_io(load_ui_settings)
+    return _pack_list_response(settings)
 
 
 @router.post(
@@ -535,7 +538,7 @@ async def list_model_packs() -> ModelPackListResponse:
 )
 async def create_model_pack(request: ModelPackCreateRequest) -> ModelPack:
     """Create a pack from explicit chains, effective routing, or defaults."""
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     if latest_model_pack(request.id, settings) is not None:
         raise HTTPException(status_code=409, detail="Model pack ID already exists")
     chains = request.tier_chains or _derived_tier_chains(request.source, settings)
@@ -563,7 +566,7 @@ async def create_model_pack(request: ModelPackCreateRequest) -> ModelPack:
         updated = _updated(settings, model_packs=[*settings.model_packs, pack])
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    _save_or_503(updated)
+    await run_blocking_io(_save_or_503, updated)
     return pack
 
 
@@ -576,7 +579,7 @@ async def version_model_pack(
     pack_id: str, request: ModelPackUpdateRequest
 ) -> ModelPack:
     """Append a new immutable version, inheriting omitted values."""
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     previous = latest_model_pack(pack_id, settings)
     if previous is None:
         raise HTTPException(status_code=404, detail="Model pack not found")
@@ -596,7 +599,7 @@ async def version_model_pack(
         updated = _updated(settings, model_packs=[*settings.model_packs, pack])
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    _save_or_503(updated)
+    await run_blocking_io(_save_or_503, updated)
     return pack
 
 
@@ -608,7 +611,7 @@ async def version_model_pack(
 async def duplicate_model_pack(
     pack_id: str, request: ModelPackDuplicateRequest
 ) -> ModelPack:
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     if request.source.id != pack_id:
         raise HTTPException(
             status_code=422, detail="Source pack ID does not match path"
@@ -631,7 +634,7 @@ async def duplicate_model_pack(
         }
     )
     updated = _updated(settings, model_packs=[*settings.model_packs, duplicate])
-    _save_or_503(updated)
+    await run_blocking_io(_save_or_503, updated)
     return duplicate
 
 
@@ -642,7 +645,7 @@ async def duplicate_model_pack(
 async def validate_model_pack(
     pack_id: str, version: int = Query(..., ge=1)
 ) -> ModelPackValidationResponse:
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     pack = _require_pack(ModelPackRef(id=pack_id, version=version), settings)
     return _validate_pack(pack, settings)
 
@@ -654,7 +657,7 @@ async def validate_model_pack(
 async def activate_model_pack(
     pack_id: str, version: int = Query(..., ge=1)
 ) -> ModelPackListResponse:
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     ref = ModelPackRef(id=pack_id, version=version)
     pack = _require_pack(ref, settings)
     validation = _validate_pack(pack, settings)
@@ -663,7 +666,7 @@ async def activate_model_pack(
             status_code=409, detail="Only a valid, active pack can be activated"
         )
     updated = _updated(settings, active_model_pack=ref.model_dump())
-    _save_or_503(updated)
+    await run_blocking_io(_save_or_503, updated)
     return _pack_list_response(updated)
 
 
@@ -680,9 +683,9 @@ async def deactivate_model_pack() -> ModelPackListResponse:
     succeeds with no change when nothing is active. Workflow bindings are
     untouched; clear those via the bindings routes.
     """
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     updated = _updated(settings, active_model_pack=None)
-    _save_or_503(updated)
+    await run_blocking_io(_save_or_503, updated)
     return _pack_list_response(updated)
 
 
@@ -693,7 +696,7 @@ async def deactivate_model_pack() -> ModelPackListResponse:
 async def bind_model_pack(
     pack_id: str, workflow_name: str, version: int = Query(..., ge=1)
 ) -> ModelPackListResponse:
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     ref = ModelPackRef(id=pack_id, version=version)
     pack = _require_pack(ref, settings)
     if pack.archived:
@@ -705,11 +708,11 @@ async def bind_model_pack(
         )
     from ...langchain.config import list_workflows
 
-    if workflow_name not in list_workflows():
+    if workflow_name not in await run_blocking_io(list_workflows):
         raise HTTPException(status_code=404, detail="Workflow not found")
     bindings = {**settings.workflow_model_packs, workflow_name: ref}
     updated = _updated(settings, workflow_model_packs=bindings)
-    _save_or_503(updated)
+    await run_blocking_io(_save_or_503, updated)
     return _pack_list_response(updated)
 
 
@@ -718,35 +721,23 @@ async def bind_model_pack(
     response_model=ModelPackListResponse,
 )
 async def clear_model_pack_binding(workflow_name: str) -> ModelPackListResponse:
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     bindings = dict(settings.workflow_model_packs)
     bindings.pop(workflow_name, None)
     updated = _updated(settings, workflow_model_packs=bindings)
-    _save_or_503(updated)
+    await run_blocking_io(_save_or_503, updated)
     return _pack_list_response(updated)
 
 
-def _dict_at(source: dict[str, Any], key: str) -> dict[str, Any]:
-    """Return ``source[key]`` when it is a dict, else an empty one."""
-    value = source.get(key)
-    return value if isinstance(value, dict) else {}
-
-
 def _recent_pack_run_ids(ref: ModelPackRef) -> list[str]:
-    run_ids: list[str] = []
-    for path in run_logger.list_runs()[-50:]:
-        try:
-            record = run_logger.load_run(path)
-        except (OSError, ValueError):
-            continue
-        pack = _dict_at(_dict_at(_dict_at(record, "extra"), "routing"), "pack")
-        if pack.get("id") == ref.id and pack.get("version") == ref.version:
-            run_ids.append(str(record.get("run_id") or path.stem))
-    return run_ids[-10:]
+    return run_logger.recent_pack_run_ids(ref.id, ref.version)
 
 
 def _pack_dependencies(
-    ref: ModelPackRef, settings: UiSettings
+    ref: ModelPackRef,
+    settings: UiSettings,
+    *,
+    recent_run_ids: list[str] | None = None,
 ) -> ModelPackDependenciesResponse:
     return ModelPackDependenciesResponse(
         ref=ref,
@@ -756,7 +747,9 @@ def _pack_dependencies(
             for name, binding in settings.workflow_model_packs.items()
             if binding == ref
         ),
-        recent_run_ids=_recent_pack_run_ids(ref),
+        recent_run_ids=(
+            recent_run_ids if recent_run_ids is not None else _recent_pack_run_ids(ref)
+        ),
     )
 
 
@@ -767,10 +760,13 @@ def _pack_dependencies(
 async def model_pack_dependencies(
     pack_id: str, version: int = Query(..., ge=1)
 ) -> ModelPackDependenciesResponse:
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     ref = ModelPackRef(id=pack_id, version=version)
     _require_pack(ref, settings)
-    return _pack_dependencies(ref, settings)
+    recent_run_ids = await run_blocking_io(
+        run_logger.recent_pack_run_ids, ref.id, ref.version
+    )
+    return _pack_dependencies(ref, settings, recent_run_ids=recent_run_ids)
 
 
 @router.post(
@@ -780,11 +776,12 @@ async def model_pack_dependencies(
 async def archive_model_pack(
     pack_id: str, version: int = Query(..., ge=1)
 ) -> ModelPack:
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     ref = ModelPackRef(id=pack_id, version=version)
     pack = _require_pack(ref, settings)
-    dependencies = _pack_dependencies(ref, settings)
-    if dependencies.globally_active or dependencies.workflows:
+    if settings.active_model_pack == ref or any(
+        binding == ref for binding in settings.workflow_model_packs.values()
+    ):
         raise HTTPException(
             status_code=409,
             detail="Remove global activation and workflow bindings before archiving.",
@@ -797,7 +794,7 @@ async def archive_model_pack(
         for item in settings.model_packs
     ]
     updated = _updated(settings, model_packs=packs)
-    _save_or_503(updated)
+    await run_blocking_io(_save_or_503, updated)
     return archived
 
 
@@ -808,7 +805,7 @@ async def archive_model_pack(
 async def export_model_pack(
     pack_id: str, version: int = Query(..., ge=1)
 ) -> ModelPackExportResponse:
-    settings = load_ui_settings()
+    settings = await run_blocking_io(load_ui_settings)
     pack = _require_pack(ModelPackRef(id=pack_id, version=version), settings)
     return ModelPackExportResponse(pack=pack)
 
