@@ -144,6 +144,7 @@ export default function ModelPacksPanel({
   );
   const dirty =
     selected !== null &&
+    !selected.archived &&
     (isDraftDirty(draft, baseline) ||
       editor.name.trim() !== selected.name ||
       editor.description.trim() !== selected.description);

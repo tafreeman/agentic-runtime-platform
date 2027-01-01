@@ -427,4 +427,129 @@ describe("HardwareOverrideForm", () => {
     expect(screen.queryByTestId("clear-specs-confirm")).not.toBeInTheDocument();
     expect(mockDeleteHardwareOverride).not.toHaveBeenCalled();
   });
+
+  it("blocks saving and shows an inline alert when accelerator details are entered without a name", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <HardwareOverrideForm />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByTestId("hardware-override-form");
+    const kindSelect = screen.getByTestId("spec-accel-kind");
+    const nameInput = screen.getByTestId("spec-accel-name");
+    const memoryInput = screen.getByTestId("spec-accel-memory");
+    const topsInput = screen.getByTestId("spec-accel-tops");
+    const saveBtn = screen.getByTestId("save-specs");
+    const cancelBtn = screen.getByRole("button", {
+      name: "Cancel editing hardware specs",
+    });
+
+    // Initially valid with no alert.
+    expect(nameInput).not.toHaveAttribute("aria-invalid");
+    expect(nameInput).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByTestId("accel-name-error")).not.toBeInTheDocument();
+
+    // Entering memory and TOPS without a name triggers inline validation and disables Save.
+    fireEvent.change(memoryInput, { target: { value: "24" } });
+    fireEvent.change(topsInput, { target: { value: "650" } });
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveAttribute("data-testid", "accel-name-error");
+    expect(alert).toHaveTextContent(
+      "Enter an accelerator name to save accelerator kind, memory, or TOPS.",
+    );
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(nameInput).toHaveAttribute("aria-describedby", alert.id);
+    expect(saveBtn).toBeDisabled();
+    expect(cancelBtn).not.toBeDisabled();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expectLabelInName(container);
+
+    // Clicking disabled Save does not call putHardwareOverride.
+    fireEvent.click(saveBtn);
+    expect(mockPutHardwareOverride).not.toHaveBeenCalled();
+
+    // Whitespace-only name remains invalid.
+    fireEvent.change(nameInput, { target: { value: "   " } });
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(saveBtn).toBeDisabled();
+
+    // Entering a valid accelerator name clears the alert and enables Save.
+    fireEvent.change(nameInput, { target: { value: "RTX 4090" } });
+    expect(screen.queryByTestId("accel-name-error")).not.toBeInTheDocument();
+    expect(nameInput).not.toHaveAttribute("aria-invalid");
+    expect(nameInput).not.toHaveAttribute("aria-describedby");
+    expect(saveBtn).not.toBeDisabled();
+
+    const savedOverride = {
+      accelerators: [{ kind: "gpu", name: "RTX 4090", memory_gb: 24, tops: 650 }],
+    };
+    mockGetHardwareOverride.mockResolvedValue({ override: savedOverride });
+    mockPutHardwareOverride.mockResolvedValueOnce({ override: savedOverride });
+    fireEvent.click(saveBtn);
+    await waitFor(() =>
+      expect(mockPutHardwareOverride).toHaveBeenCalledWith(savedOverride),
+    );
+    await waitFor(() => expect(saveBtn).toBeDisabled());
+
+    // Clearing partial fields or reverting kind back to "gpu" clears the alert automatically.
+    fireEvent.change(nameInput, { target: { value: "" } });
+    expect(screen.getByTestId("accel-name-error")).toBeInTheDocument();
+    expect(saveBtn).toBeDisabled();
+
+    fireEvent.change(memoryInput, { target: { value: "" } });
+    fireEvent.change(topsInput, { target: { value: "" } });
+    expect(screen.queryByTestId("accel-name-error")).not.toBeInTheDocument();
+    expect(saveBtn).not.toBeDisabled();
+
+    // Changing kind to "npu" with blank name triggers the error; switching back to "gpu" clears it.
+    fireEvent.change(kindSelect, { target: { value: "npu" } });
+    expect(screen.getByTestId("accel-name-error")).toBeInTheDocument();
+    expect(saveBtn).toBeDisabled();
+
+    fireEvent.change(kindSelect, { target: { value: "gpu" } });
+    expect(screen.queryByTestId("accel-name-error")).not.toBeInTheDocument();
+    expect(saveBtn).not.toBeDisabled();
+  });
+
+  it("blocks saving when clearing Accelerator name on an existing override while memory or TOPS remain filled", async () => {
+    mockGetHardwareOverride.mockResolvedValue({
+      override: {
+        accelerators: [{ kind: "gpu", name: "RTX 4090", memory_gb: 24, tops: 650 }],
+      },
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <HardwareOverrideForm />
+      </QueryClientProvider>,
+    );
+
+    const nameInput = await screen.findByTestId("spec-accel-name");
+    const memoryInput = screen.getByTestId("spec-accel-memory");
+    const topsInput = screen.getByTestId("spec-accel-tops");
+    const saveBtn = screen.getByTestId("save-specs");
+
+    // Clear the name while memory & TOPS stay filled -> inline error & disabled Save.
+    fireEvent.change(nameInput, { target: { value: "" } });
+    expect(screen.getByTestId("accel-name-error")).toBeInTheDocument();
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(saveBtn).toBeDisabled();
+    expect(mockPutHardwareOverride).not.toHaveBeenCalled();
+
+    // Clearing memory and TOPS resolves the error and re-enables Save to remove the accelerator.
+    fireEvent.change(memoryInput, { target: { value: "" } });
+    fireEvent.change(topsInput, { target: { value: "" } });
+    expect(screen.queryByTestId("accel-name-error")).not.toBeInTheDocument();
+    expect(nameInput).not.toHaveAttribute("aria-invalid");
+    expect(saveBtn).not.toBeDisabled();
+  });
 });
