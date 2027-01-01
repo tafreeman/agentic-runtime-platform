@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import type { ReactElement } from "react";
@@ -615,6 +615,127 @@ describe("RunConfigForm", () => {
     await waitFor(() =>
       expect(clientMocks.listEvaluationDatasets).toHaveBeenCalledTimes(1)
     );
+  });
+
+  it("disables model selects with loading placeholders while queries are pending", async () => {
+    let resolvePacks!: (value: {
+      packs: never[];
+      active: null;
+      workflow_bindings: Record<string, never>;
+    }) => void;
+    let resolveProbe!: (value: {
+      available_providers: string[];
+      unavailable_providers: string[];
+      tier_defaults: Record<string, string>;
+      models: never[];
+      no_llm_mode: boolean;
+    }) => void;
+
+    clientMocks.listModelPacks.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePacks = resolve;
+        })
+    );
+    clientMocks.probeModels.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveProbe = resolve;
+        })
+    );
+
+    renderForm(<RunConfigForm inputs={[]} workflowName="test" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("advanced-toggle"));
+
+    const packSelect = screen.getByTestId(
+      "model-pack-select"
+    ) as HTMLSelectElement;
+    const overrideSelect = screen.getByTestId(
+      "model-override-select"
+    ) as HTMLSelectElement;
+
+    expect(packSelect).toBeDisabled();
+    expect(packSelect.options[0]?.textContent).toBe("Loading model packs...");
+    expect(overrideSelect).toBeDisabled();
+    expect(overrideSelect.options[0]?.textContent).toBe("loading models...");
+
+    resolvePacks({ packs: [], active: null, workflow_bindings: {} });
+    resolveProbe({
+      available_providers: [],
+      unavailable_providers: [],
+      tier_defaults: {},
+      models: [],
+      no_llm_mode: false,
+    });
+
+    await waitFor(() => {
+      expect(packSelect).not.toBeDisabled();
+      expect(packSelect.options[0]?.textContent).toBe(
+        "Automatic · run → workflow → global → defaults"
+      );
+      expect(overrideSelect).not.toBeDisabled();
+      expect(overrideSelect.options[0]?.textContent).toBe(
+        "tier default (no override)"
+      );
+    });
+  });
+
+  it("explains a model-packs failure with a retry without affecting model override", async () => {
+    clientMocks.listModelPacks.mockRejectedValueOnce(
+      new Error("API 500: model pack store unavailable")
+    );
+
+    renderForm(<RunConfigForm inputs={[]} workflowName="test" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("advanced-toggle"));
+
+    const packCard = screen.getByTestId("model-pack-config");
+    const overrideCard = screen.getByTestId("model-override-config");
+
+    const alert = await within(packCard).findByRole("alert");
+    expect(alert).toHaveTextContent(/couldn't load model packs/i);
+    expect(alert).toHaveTextContent("model pack store unavailable");
+    expect(alert).toHaveTextContent(/check the api server log/i);
+    expect(screen.getByTestId("model-pack-select")).not.toBeDisabled();
+    expect(within(overrideCard).queryByRole("alert")).not.toBeInTheDocument();
+
+    clientMocks.listModelPacks.mockClear();
+    clientMocks.probeModels.mockClear();
+    fireEvent.click(within(packCard).getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(clientMocks.listModelPacks).toHaveBeenCalledTimes(1);
+      expect(within(packCard).queryByRole("alert")).not.toBeInTheDocument();
+    });
+    expect(clientMocks.probeModels).not.toHaveBeenCalled();
+  });
+
+  it("explains a model-probe failure with a retry without affecting model packs", async () => {
+    clientMocks.probeModels.mockRejectedValueOnce(
+      new Error("API 500: provider probe crashed")
+    );
+
+    renderForm(<RunConfigForm inputs={[]} workflowName="test" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("advanced-toggle"));
+
+    const packCard = screen.getByTestId("model-pack-config");
+    const overrideCard = screen.getByTestId("model-override-config");
+
+    const alert = await within(overrideCard).findByRole("alert");
+    expect(alert).toHaveTextContent(/couldn't load models/i);
+    expect(alert).toHaveTextContent("provider probe crashed");
+    expect(alert).toHaveTextContent(/check the api server log/i);
+    expect(screen.getByTestId("model-override-select")).not.toBeDisabled();
+    expect(within(packCard).queryByRole("alert")).not.toBeInTheDocument();
+
+    clientMocks.probeModels.mockClear();
+    clientMocks.listModelPacks.mockClear();
+    fireEvent.click(within(overrideCard).getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => {
+      expect(clientMocks.probeModels).toHaveBeenCalledTimes(1);
+      expect(within(overrideCard).queryByRole("alert")).not.toBeInTheDocument();
+    });
+    expect(clientMocks.listModelPacks).not.toHaveBeenCalled();
   });
 
   it("exposes the advanced disclosure state", () => {

@@ -5,6 +5,7 @@ import {
   CircleOff,
   Copy,
   Download,
+  Info,
   ShieldCheck,
 } from "lucide-react";
 import type {
@@ -83,6 +84,7 @@ export function PackEditor({
   onSaveNewVersion,
 }: PackEditorProps) {
   const validateHintId = useId();
+  const archivedNoticeId = useId();
   const validateDescribedBy =
     [describedBy, dirty ? validateHintId : undefined]
       .filter(Boolean)
@@ -232,12 +234,24 @@ export function PackEditor({
         </div>
       )}
 
+      {selected.archived && (
+        <div
+          id={archivedNoticeId}
+          className="flex items-center gap-2.5 border-l-2 border-el-divider bg-el-surface px-4 py-2.5 text-xs text-el-muted"
+        >
+          <Info aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <p>This version is archived, so it is read-only.</p>
+        </div>
+      )}
+
       <div className="grid gap-5 md:grid-cols-2">
         <label className="space-y-2 text-xs font-semibold text-el-secondary">
           Name
           <Input
             aria-label="Pack name"
             value={editor.name}
+            disabled={selected.archived}
+            aria-describedby={selected.archived ? archivedNoticeId : undefined}
             onChange={(event) =>
               onEditorChange((value) => ({ ...value, name: event.target.value }))
             }
@@ -248,6 +262,8 @@ export function PackEditor({
           <Input
             aria-label="Pack description"
             value={editor.description}
+            disabled={selected.archived}
+            aria-describedby={selected.archived ? archivedNoticeId : undefined}
             onChange={(event) =>
               onEditorChange((value) => ({
                 ...value,
@@ -258,11 +274,6 @@ export function PackEditor({
         </label>
       </div>
 
-      {selected.archived && (
-        <p className="text-micro text-el-muted">
-          This version is archived, so it is read-only.
-        </p>
-      )}
       {tierSettingsError && (
         <p className="text-micro text-el-muted">
           Tier settings are unavailable, so the model list may be incomplete.
@@ -290,7 +301,9 @@ export function PackEditor({
         <Button
           onClick={onSaveNewVersion}
           disabled={versionPending || selected.archived || apiDown || !dirty}
-          aria-describedby={apiDown || !dirty ? saveHintId : undefined}
+          aria-describedby={
+            apiDown || selected.archived || !dirty ? saveHintId : undefined
+          }
         >
           Save as version {selected.version + 1}
         </Button>
@@ -302,9 +315,11 @@ export function PackEditor({
         <span id={saveHintId} className="text-xs text-el-muted">
           {apiDown
             ? `Saving is unavailable: ${apiDownReason ?? "the API server is unreachable."}`
-            : !dirty
-              ? "No unsaved changes. Existing versions remain immutable."
-              : "Existing versions remain immutable."}
+            : selected.archived
+              ? "This version is archived and cannot be saved. Duplicate it to make changes."
+              : !dirty
+                ? "No unsaved changes. Existing versions remain immutable."
+                : "Existing versions remain immutable."}
         </span>
       </div>
     </>

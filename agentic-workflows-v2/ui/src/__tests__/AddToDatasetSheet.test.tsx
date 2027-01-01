@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -317,5 +317,201 @@ describe("AddToDatasetSheet", () => {
         expect.objectContaining({ expected_output: review })
       );
     });
+  });
+
+  it("stays in Existing local dataset mode with InlineError and Retry on catalog load failure, and preserves edits across retry", async () => {
+    mockListEvaluationDatasets
+      .mockRejectedValueOnce(new Error("API 500: dataset store unavailable"))
+      .mockResolvedValueOnce(SAMPLE_DATASETS);
+    mockAppendLocalDatasetSample.mockResolvedValue({
+      dataset: SAMPLE_DATASETS.local[0],
+      sample_index: 12,
+      sample: { id: "run-run_8f3a2c-1" },
+    });
+
+    renderSheet();
+
+    // Remains in Existing local dataset mode instead of auto-switching to create.
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Could not load local datasets\./i);
+    expect(alert).toHaveTextContent(/dataset store unavailable/i);
+    expect(
+      screen.getByRole("button", { name: "Existing local dataset" })
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: "Create new dataset" })
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(
+      screen.queryByText(/No writable local datasets yet/i)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Save example" })
+    ).toBeDisabled();
+
+    // Run inputs and expected output remain editable during catalog error.
+    const inputsField = screen.getByLabelText(
+      /Run inputs/i
+    ) as HTMLTextAreaElement;
+    const outputField = screen.getByLabelText(
+      /Expected output/i
+    ) as HTMLTextAreaElement;
+    fireEvent.change(inputsField, {
+      target: { value: '{"task": "Edited task"}' },
+    });
+    fireEvent.change(outputField, {
+      target: { value: "Edited expected output" },
+    });
+
+    // Clicking Retry refetches the catalog without losing edited values.
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    const select = await screen.findByLabelText(/Target dataset/i);
+    expect(select).toHaveValue("datasets/default/code_review_regressions.json");
+    expect(mockListEvaluationDatasets).toHaveBeenCalledTimes(2);
+    expect(inputsField.value).toBe('{"task": "Edited task"}');
+    expect(outputField.value).toBe("Edited expected output");
+
+    // Save sends the preserved edits.
+    fireEvent.click(screen.getByRole("button", { name: "Save example" }));
+    await waitFor(() => {
+      expect(mockAppendLocalDatasetSample).toHaveBeenCalledWith(
+        "datasets/default/code_review_regressions.json",
+        expect.objectContaining({
+          inputs: { task: "Edited task" },
+          expected_output: "Edited expected output",
+        })
+      );
+    });
+  });
+
+  it("still defaults to Create new dataset when catalog succeeds with zero writable datasets", async () => {
+    mockListEvaluationDatasets.mockResolvedValue({
+      repository: SAMPLE_DATASETS.repository,
+      local: [SAMPLE_DATASETS.local[2]!], // writable: false only
+      eval_sets: [],
+    });
+
+    renderSheet();
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Create new dataset" })
+      ).toHaveAttribute("aria-pressed", "true");
+    });
+    expect(screen.getByLabelText(/Dataset name/i)).toBeInTheDocument();
+  });
+
+  it("shows a non-blocking warning when manually switching to Create new dataset during a catalog error", async () => {
+    mockListEvaluationDatasets.mockRejectedValue(
+      new Error("API 500: catalog offline")
+    );
+    mockCreateLocalDataset.mockResolvedValue({
+      dataset: {
+        id: "datasets/default/outage_dataset.json",
+        name: "outage_dataset",
+        source: "local",
+        description: "",
+        sample_count: 1,
+        writable: true,
+      },
+      sample_index: 0,
+      sample: { id: "run-run_8f3a2c-1" },
+    });
+
+    const { onOpenChange } = renderSheet();
+
+    await screen.findByRole("alert");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Create new dataset" })
+    );
+
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent(
+      /existing dataset names could not be verified/i
+    );
+
+    fireEvent.change(screen.getByLabelText(/Dataset name/i), {
+      target: { value: "outage_dataset" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save example" }));
+
+    await waitFor(() => {
+      expect(mockCreateLocalDataset).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "outage_dataset" })
+      );
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("blocks dismissal and disables close, cancel, and mode toggle buttons while saving", async () => {
+    let resolveSave!: (value: unknown) => void;
+    mockAppendLocalDatasetSample.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        })
+    );
+
+    const { onOpenChange } = renderSheet();
+    await screen.findByLabelText(/Target dataset/i);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save example" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Saving/i })).toBeDisabled();
+    });
+
+    const closeButton = screen.getByRole("button", { name: "Close" });
+    const cancelButton = screen.getByRole("button", { name: "Cancel" });
+    const existingModeButton = screen.getByRole("button", {
+      name: "Existing local dataset",
+    });
+    const createModeButton = screen.getByRole("button", {
+      name: "Create new dataset",
+    });
+
+    expect(closeButton).toBeDisabled();
+    expect(cancelButton).toBeDisabled();
+    expect(existingModeButton).toBeDisabled();
+    expect(createModeButton).toBeDisabled();
+
+    // Attempt dismissal via header close button, Escape key, and backdrop click.
+    fireEvent.click(closeButton);
+    fireEvent.keyDown(document, { key: "Escape", code: "Escape" });
+    const overlay = document.querySelector('[data-slot="sheet-overlay"]');
+    expect(overlay).not.toBeNull();
+    fireEvent.pointerDown(overlay!);
+    fireEvent.click(overlay!);
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // Resolving the save closes the sheet cleanly.
+    resolveSave({
+      dataset: SAMPLE_DATASETS.local[0],
+      sample_index: 12,
+      sample: { id: "run-run_8f3a2c-1" },
+    });
+
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+  });
+
+  it("keeps the loaded datasets selectable when a later refresh fails", async () => {
+    const { queryClient } = renderSheet();
+    const select = await screen.findByLabelText(/Target dataset/i);
+
+    mockListEvaluationDatasets.mockRejectedValue(new Error("API 500: offline"));
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: ["evaluation-datasets"] })
+    );
+
+    expect(mockListEvaluationDatasets).toHaveBeenCalledTimes(2);
+    expect(select).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Could not load local datasets/i)
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save example" })).toBeEnabled();
   });
 });

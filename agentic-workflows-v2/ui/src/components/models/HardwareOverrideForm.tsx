@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import {
   deleteHardwareOverride,
@@ -16,6 +17,7 @@ import { formatApiError } from "../../lib/apiErrors";
 import { Button } from "../ui/button";
 import { RouteLeaveGuard } from "../common/RouteLeaveGuard";
 import { toastFailure } from "../common/toastError";
+import { FieldError, useFieldError } from "../el/FieldError";
 import InlineError from "../states/InlineError";
 
 // Inline "[edit specs]" form for the SYSTEM PROFILE section — lets the user
@@ -25,8 +27,10 @@ import InlineError from "../states/InlineError";
 
 const CARD_CLASS = "rounded-lg border border-el-divider bg-el-surface p-4";
 const FIELD_CLASS =
-  "h-10 w-full rounded-md border border-el-control-border bg-el-raised px-3 text-[13px] text-el-ink placeholder:text-el-faint focus-ring focus-visible:border-el-focus";
+  "h-10 w-full rounded-md border border-el-control-border bg-el-raised px-3 text-[13px] text-el-ink placeholder:text-el-faint focus-ring focus-visible:border-el-focus aria-invalid:border-el-danger aria-invalid:focus-visible:border-el-danger";
 const CAPTION_LABEL = "mb-1 block text-xs font-medium text-el-secondary";
+const ACCEL_NAME_REQUIRED_MESSAGE =
+  "Enter an accelerator name to save accelerator kind, memory, or TOPS.";
 
 /** Parse a numeric field: empty → null, non-numeric → null (field ignored). */
 function toNumberOrNull(raw: string): number | null {
@@ -97,15 +101,25 @@ function HardwareOverrideFields({
   const [accelTops, setAccelTops] = useState(numToField(initialAccelerator?.tops));
   const [pendingClear, setPendingClear] = useState(false);
 
+  const initialAccelKind = initialAccelerator?.kind ?? "gpu";
   const isDirty =
     ramGb !== numToField(initial?.ram_gb) ||
     cpuCores !== numToField(initial?.cpu_cores_logical) ||
     cpuName !== (initial?.cpu_name ?? "") ||
     systemTops !== numToField(initial?.system_tops) ||
-    accelKind !== (initialAccelerator?.kind ?? "gpu") ||
+    accelKind !== initialAccelKind ||
     accelName !== (initialAccelerator?.name ?? "") ||
     accelMemory !== numToField(initialAccelerator?.memory_gb) ||
     accelTops !== numToField(initialAccelerator?.tops);
+
+  const hasPartialAccelerator =
+    accelName.trim() === "" &&
+    (accelMemory.trim() !== "" ||
+      accelTops.trim() !== "" ||
+      (accelKind !== "gpu" && accelKind !== initialAccelKind));
+  const accelNameFieldError = useFieldError(
+    hasPartialAccelerator ? ACCEL_NAME_REQUIRED_MESSAGE : null,
+  );
 
   const hasActiveOverride = hasActiveHardwareOverride(initial);
 
@@ -197,6 +211,7 @@ function HardwareOverrideFields({
   const mutationsDisabled = busy || apiDown;
 
   const handleSave = () => {
+    if (hasPartialAccelerator) return;
     const cores = toIntOrNull(cpuCores);
     const ram = toNumberOrNull(ramGb);
     const tops = toNumberOrNull(systemTops);
@@ -276,52 +291,71 @@ function HardwareOverrideFields({
           />
         </label>
       </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="block">
-          <span className={CAPTION_LABEL}>Accelerator kind</span>
-          <select
-            data-testid="spec-accel-kind"
-            value={accelKind}
-            onChange={(event) =>
-              setAccelKind(event.target.value === "npu" ? "npu" : "gpu")
-            }
-            className={FIELD_CLASS}
-          >
-            <option value="gpu">gpu</option>
-            <option value="npu">npu</option>
-          </select>
-        </label>
-        <label className="block">
-          <span className={CAPTION_LABEL}>Accelerator name</span>
-          <input
-            type="text"
-            data-testid="spec-accel-name"
-            value={accelName}
-            onChange={(event) => setAccelName(event.target.value)}
-            placeholder="leave empty for none"
-            className={FIELD_CLASS}
-          />
-        </label>
-        <label className="block">
-          <span className={CAPTION_LABEL}>Accelerator memory (GB)</span>
-          <input
-            type="number" min="0" step="1"
-            data-testid="spec-accel-memory"
-            value={accelMemory}
-            onChange={(event) => setAccelMemory(event.target.value)}
-            className={FIELD_CLASS}
-          />
-        </label>
-        <label className="block">
-          <span className={CAPTION_LABEL}>Accelerator TOPS</span>
-          <input
-            type="number" min="0" step="0.1"
-            data-testid="spec-accel-tops"
-            value={accelTops}
-            onChange={(event) => setAccelTops(event.target.value)}
-            className={FIELD_CLASS}
-          />
-        </label>
+      <div className="mt-3 border-t border-el-divider pt-3">
+        <p className="mb-2 text-xs text-el-muted">
+          Accelerator override. Enter a name to save kind, memory, or TOPS.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="block">
+            <span className={CAPTION_LABEL}>Accelerator kind</span>
+            <select
+              data-testid="spec-accel-kind"
+              value={accelKind}
+              onChange={(event) =>
+                setAccelKind(event.target.value === "npu" ? "npu" : "gpu")
+              }
+              className={FIELD_CLASS}
+            >
+              <option value="gpu">gpu</option>
+              <option value="npu">npu</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className={CAPTION_LABEL}>Accelerator name</span>
+            <input
+              type="text"
+              data-testid="spec-accel-name"
+              value={accelName}
+              onChange={(event) => setAccelName(event.target.value)}
+              placeholder="leave empty for none"
+              className={FIELD_CLASS}
+              {...accelNameFieldError.controlProps}
+            />
+          </label>
+          <label className="block">
+            <span className={CAPTION_LABEL}>Accelerator memory (GB)</span>
+            <input
+              type="number" min="0" step="1"
+              data-testid="spec-accel-memory"
+              value={accelMemory}
+              onChange={(event) => setAccelMemory(event.target.value)}
+              className={FIELD_CLASS}
+            />
+          </label>
+          <label className="block">
+            <span className={CAPTION_LABEL}>Accelerator TOPS</span>
+            <input
+              type="number" min="0" step="0.1"
+              data-testid="spec-accel-tops"
+              value={accelTops}
+              onChange={(event) => setAccelTops(event.target.value)}
+              className={FIELD_CLASS}
+            />
+          </label>
+        </div>
+        <FieldError
+          id={accelNameFieldError.errorId}
+          as="div"
+          data-testid="accel-name-error"
+          className="mt-2 flex items-center gap-1.5 text-xs text-el-danger"
+        >
+          {hasPartialAccelerator ? (
+            <>
+              <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>{ACCEL_NAME_REQUIRED_MESSAGE}</span>
+            </>
+          ) : null}
+        </FieldError>
       </div>
 
       {mutationError && (
@@ -339,7 +373,7 @@ function HardwareOverrideFields({
           aria-busy={saveMutation.isPending || undefined}
           aria-describedby={apiDown ? apiDownHintId : undefined}
           onClick={handleSave}
-          disabled={mutationsDisabled || !isDirty}
+          disabled={mutationsDisabled || !isDirty || hasPartialAccelerator}
         >
           {saveMutation.isPending ? "Saving..." : "Save"}
         </Button>
