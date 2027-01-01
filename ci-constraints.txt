@@ -40,7 +40,7 @@ anyio==4.15.1
     #   sse-starlette
     #   starlette
     #   watchfiles
-ast-serialize==0.13.0
+ast-serialize==0.13.1
     # via mypy
 async-timeout==5.0.1 ; python_full_version < '3.11.3'
     # via redis
@@ -251,7 +251,7 @@ langsmith==0.14.11
     # via
     #   agentic-workflows-v2
     #   langchain-core
-librt==0.16.0 ; platform_python_implementation != 'PyPy'
+librt==0.17.0 ; platform_python_implementation != 'PyPy'
     # via mypy
 limits==5.8.0
     # via slowapi
@@ -276,6 +276,7 @@ mypy==2.5.0
 mypy-extensions==1.2.0
     # via
     #   black
+    #   librt
     #   mypy
 nodeenv==1.11.0
     # via pre-commit
@@ -544,8 +545,6 @@ tiktoken==0.12.0
     # via langchain-openai
 tokenizers==0.23.3
     # via langchain-mistralai
-tomli==2.4.1 ; python_full_version <= '3.11'
-    # via coverage
 tqdm==4.70.1
     # via huggingface-hub
 truststore==0.10.5 ; sys_platform != 'emscripten'
