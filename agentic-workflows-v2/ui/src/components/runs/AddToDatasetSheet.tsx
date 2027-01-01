@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type FormEvent } from "react";
-import { Loader2, X } from "lucide-react";
+import { AlertTriangle, Loader2, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import type {
@@ -131,12 +131,15 @@ export default function AddToDatasetSheet({
     [datasetsQuery.data]
   );
 
+  // A failed refresh keeps the last list, so only a load with no list blocks.
+  const catalogFailed = datasetsQuery.isLoadingError;
+
   const [modeOverride, setModeOverride] = useState<DatasetTargetMode | null>(
     null
   );
   const mode: DatasetTargetMode =
     modeOverride ??
-    (!datasetsQuery.isLoading && writableDatasets.length === 0
+    (datasetsQuery.data !== undefined && writableDatasets.length === 0
       ? "create"
       : "existing");
 
@@ -176,7 +179,10 @@ export default function AddToDatasetSheet({
   );
 
   const targetError =
-    submittedOnce && mode === "existing" && !effectiveDatasetId
+    submittedOnce &&
+    mode === "existing" &&
+    !effectiveDatasetId &&
+    !catalogFailed
       ? "Select a local dataset or switch to Create new dataset."
       : null;
   const nameError =
@@ -206,9 +212,15 @@ export default function AddToDatasetSheet({
   );
 
   function handleModeChange(nextMode: DatasetTargetMode) {
+    if (isSubmitting) return;
     setModeOverride(nextMode);
     createDataset.reset();
     appendSample.reset();
+  }
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen && isSubmitting) return;
+    onOpenChange(nextOpen);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -267,10 +279,19 @@ export default function AddToDatasetSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent
         side="right"
         showCloseButton={false}
+        onEscapeKeyDown={(event) => {
+          if (isSubmitting) event.preventDefault();
+        }}
+        onPointerDownOutside={(event) => {
+          if (isSubmitting) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          if (isSubmitting) event.preventDefault();
+        }}
         className="gap-0 bg-el-raised p-0 sm:data-[side=right]:max-w-[440px]"
       >
         <form
@@ -294,7 +315,8 @@ export default function AddToDatasetSheet({
               variant="ghost"
               size="icon-sm"
               aria-label="Close"
-              onClick={() => onOpenChange(false)}
+              disabled={isSubmitting}
+              onClick={() => handleOpenChange(false)}
               className="flex-none text-el-muted hover:text-el-ink"
             >
               <X aria-hidden="true" />
@@ -312,8 +334,9 @@ export default function AddToDatasetSheet({
               <button
                 type="button"
                 aria-pressed={mode === "existing"}
+                disabled={isSubmitting}
                 onClick={() => handleModeChange("existing")}
-                className={`focus-ring rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`focus-ring rounded px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                   mode === "existing"
                     ? "border border-el-control-border bg-el-raised text-el-ink shadow-xs"
                     : "border border-transparent text-el-muted hover:text-el-ink"
@@ -324,8 +347,9 @@ export default function AddToDatasetSheet({
               <button
                 type="button"
                 aria-pressed={mode === "create"}
+                disabled={isSubmitting}
                 onClick={() => handleModeChange("create")}
-                className={`focus-ring rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`focus-ring rounded px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                   mode === "create"
                     ? "border border-el-control-border bg-el-raised text-el-ink shadow-xs"
                     : "border border-transparent text-el-muted hover:text-el-ink"
@@ -343,15 +367,25 @@ export default function AddToDatasetSheet({
                 >
                   Target dataset
                 </label>
-                {datasetsQuery.isLoading ? (
+                {datasetsQuery.isLoading ||
+                (catalogFailed && datasetsQuery.isFetching) ? (
                   <p className="text-xs text-el-muted">
                     Loading local datasets…
                   </p>
+                ) : catalogFailed ? (
+                  <InlineError
+                    message="Could not load local datasets."
+                    error={datasetsQuery.error}
+                    onRetry={() => {
+                      void datasetsQuery.refetch();
+                    }}
+                  />
                 ) : writableDatasets.length === 0 ? (
                   <div className="rounded-md border border-el-divider bg-el-subtle px-3 py-2 text-xs text-el-muted">
                     No writable local datasets yet. Switch to{" "}
                     <button
                       type="button"
+                      disabled={isSubmitting}
                       onClick={() => handleModeChange("create")}
                       className="font-medium text-el-accent underline underline-offset-2"
                     >
@@ -381,6 +415,22 @@ export default function AddToDatasetSheet({
               </div>
             ) : (
               <div className="space-y-3">
+                {catalogFailed ? (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2 rounded-md border border-el-warning/40 bg-el-warning-soft px-3 py-2 text-xs leading-5 text-el-ink"
+                  >
+                    <AlertTriangle
+                      aria-hidden="true"
+                      className="mt-0.5 size-4 flex-none text-el-warning"
+                    />
+                    <span>
+                      Could not load existing local datasets, so existing
+                      dataset names could not be verified. You can still create
+                      a new dataset.
+                    </span>
+                  </div>
+                ) : null}
                 <div className="space-y-1.5">
                   <label
                     htmlFor={nameInputId}
@@ -486,7 +536,7 @@ export default function AddToDatasetSheet({
               variant="outline"
               size="sm"
               disabled={isSubmitting}
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
               className="h-9"
             >
               Cancel
