@@ -9,7 +9,6 @@ import pytest
 from agentic_v2.langchain.models import (
     _dedupe_keep_order,
     _is_provider_available,
-    _max_cost_lane_ceiling,
     _provider_prefix,
     _resolve_model_override,
     enumerate_known_models,
@@ -20,6 +19,7 @@ from agentic_v2.models.model_registry import (
     CostLaneCeilingExceededError,
     cost_lane_for,
     load_registry,
+    max_cost_lane_ceiling,
 )
 from agentic_v2.models.ollama_discovery import OllamaModelInfo
 
@@ -305,14 +305,14 @@ class TestCostLaneCeiling:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.delenv("AGENTIC_MAX_COST_LANE", raising=False)
-        assert _max_cost_lane_ceiling() == "paid"
+        assert max_cost_lane_ceiling() == "paid"
 
     def test_invalid_env_value_falls_back_to_paid_and_warns(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         monkeypatch.setenv("AGENTIC_MAX_COST_LANE", "bogus-lane")
         with caplog.at_level(logging.WARNING):
-            assert _max_cost_lane_ceiling() == "paid"
+            assert max_cost_lane_ceiling() == "paid"
         assert any("not recognised" in r.message for r in caplog.records)
 
     def test_default_ceiling_does_not_filter(self) -> None:

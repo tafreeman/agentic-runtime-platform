@@ -473,12 +473,6 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
-def _extract_token(request: Request) -> str | None:
-    """Backward-compatible token extraction helper for tests."""
-    token = extract_http_token(request)
-    return token.value if token is not None else None
-
-
 def _extract_token_from_headers(headers: Mapping[str, str]) -> AuthToken | None:
     """Extract API key from Authorization or X-API-Key header."""
     # Try Authorization: Bearer <key>

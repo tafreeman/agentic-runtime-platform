@@ -8,8 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from ...settings import get_settings
-from ...utils.path_safety import ensure_within_base
+from ...utils.path_safety import ensure_within_base, validate_sandbox_path
 from ..base import BaseTool, ToolResult
 from ..subprocess_utils import minimal_subprocess_env
 
@@ -506,14 +505,13 @@ def _validate_cwd(cwd: str) -> tuple[Path, str]:
         ValueError: If ``AGENTIC_FILE_BASE_DIR`` is unset/empty, or ``cwd``
             escapes the configured base directory.
     """
-    file_base_dir = get_settings().agentic_file_base_dir
-    if not file_base_dir:
-        raise ValueError(
+    return validate_sandbox_path(
+        cwd,
+        empty_base_error=(
             "AGENTIC_FILE_BASE_DIR must be set to use git tools. "
             "Set it to the directory agents are allowed to read and write."
-        )
-    resolved: Path = ensure_within_base(cwd, file_base_dir)
-    return resolved, file_base_dir
+        ),
+    )
 
 
 async def _run_git_command(

@@ -36,21 +36,6 @@ export type { StepModelParams, WorkflowEditorStep };
 // RunsSummaryResponse (aggregate run statistics)
 export type { RunsSummaryResponse } from "./runs_summary.generated";
 
-// ---------------------------------------------------------------------------
-// Compatibility aliases — legacy names kept so existing consumers compile
-// without changes. These thin aliases re-expose the generated types under
-// the names that were previously hand-defined in this file.
-// ---------------------------------------------------------------------------
-
-// DAGNode / DAGEdge were the old hand-written names for DAGNodeModel / DAGEdgeModel.
-export type { DAGNodeModel as DAGNode, DAGEdgeModel as DAGEdge } from "./dag_response.generated";
-
-// WorkflowInputSchema was the old hand-written name for WorkflowInputSchemaItem.
-export type { WorkflowInputSchemaItem as WorkflowInputSchema } from "./dag_response.generated";
-
-// RunsSummary was the old hand-written name for RunsSummaryResponse.
-export type { RunsSummaryResponse as RunsSummary } from "./runs_summary.generated";
-
 /** Mirrors server StepStatus enum. */
 export type StepStatus =
   | "pending"
