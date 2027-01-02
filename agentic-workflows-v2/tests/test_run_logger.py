@@ -1268,6 +1268,129 @@ class TestRunLoggerMetadataCache:
         # No updates on warm hit: 1 scan + 1 snapshot = 2.
         assert acquisitions <= 3
 
+    def test_recent_pack_run_ids_scans_last_50_orders_ascending_and_falls_back_to_stem(
+        self, tmp_path
+    ):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+
+        # Write 55 runs: indices 0..4 are outside the 50 most recent files and
+        # must not be returned even though they match the target pack.
+        for idx in range(55):
+            ts = f"20260501T{idx // 60:02d}{idx % 60:02d}00Z"
+            matches = idx < 5 or (idx >= 40 and idx % 2 == 0) or idx == 53
+            pack_meta = (
+                {"id": "prod-pack", "version": 2}
+                if matches
+                else {"id": "prod-pack", "version": 1}
+            )
+            payload: dict[str, Any] = {
+                "workflow_name": "code_review",
+                "status": "success",
+                "extra": {"routing": {"pack": pack_meta}},
+                "steps": [],
+            }
+            # Omit run_id on idx == 53 to verify fallback to path.stem.
+            if idx != 53:
+                payload["run_id"] = f"run-{idx:02d}"
+            fname = f"{ts}_code_review_{idx:02d}.json"
+            (tmp_path / fname).write_text(json.dumps(payload), encoding="utf-8")
+
+        # Also include a corrupt JSON file among the recent 50; must be skipped.
+        (tmp_path / "20260501T235959Z_corrupt.json").write_text(
+            "{not-json", encoding="utf-8"
+        )
+
+        # Files in the last 50 are idx 6..54 plus the corrupt file (50 files total).
+        # Matching indices in 6..54: 40, 42, 44, 46, 48, 50, 52, 53, 54 (9 matches).
+        matched = rl.recent_pack_run_ids("prod-pack", 2)
+        assert matched == [
+            "run-40",
+            "run-42",
+            "run-44",
+            "run-46",
+            "run-48",
+            "run-50",
+            "run-52",
+            "20260501T005300Z_code_review_53",
+            "run-54",
+        ]
+
+        # Respect custom limit (returns the most recent matches in ascending order).
+        assert rl.recent_pack_run_ids("prod-pack", 2, limit=3) == [
+            "run-52",
+            "20260501T005300Z_code_review_53",
+            "run-54",
+        ]
+        assert rl.recent_pack_run_ids("prod-pack", 2, limit=0) == []
+        assert rl.recent_pack_run_ids("prod-pack", 2, scan_limit=0) == []
+
+    def test_recent_pack_run_ids_uses_metadata_cache_and_invalidates_on_modify_and_delete(
+        self, tmp_path, monkeypatch
+    ):
+        from agentic_v2.workflows import run_logger as rl_mod
+
+        rl_mod.clear_metadata_cache()
+        rl = RunLogger(runs_dir=tmp_path)
+
+        paths: list[Path] = []
+        for idx in range(12):
+            ts = f"20260501T00{idx:02d}00Z"
+            payload = {
+                "run_id": f"pack-run-{idx:02d}",
+                "workflow_name": "code_review",
+                "status": "success",
+                "extra": {"routing": {"pack": {"id": "alpha", "version": 1}}},
+                "steps": [],
+            }
+            path = tmp_path / f"{ts}_code_review_{idx:02d}.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            paths.append(path)
+
+        load_calls = 0
+        real_load_run = rl.load_run
+
+        def _counting_load_run(path: Path) -> dict[str, Any]:
+            nonlocal load_calls
+            load_calls += 1
+            return real_load_run(path)
+
+        monkeypatch.setattr(rl, "load_run", _counting_load_run)
+
+        # Cold lookup parses each file once and returns the last 10 in ascending order.
+        first = rl.recent_pack_run_ids("alpha", 1)
+        assert first == [f"pack-run-{idx:02d}" for idx in range(2, 12)]
+        assert load_calls == 12
+
+        # Warm lookup against unchanged files performs zero load_run / json.loads calls.
+        load_calls = 0
+        second = rl.recent_pack_run_ids("alpha", 1)
+        assert second == first
+        assert load_calls == 0
+
+        # Modifying one file invalidates only that file's cache entry.
+        edited_payload = {
+            "run_id": "pack-run-11",
+            "workflow_name": "code_review",
+            "status": "success",
+            "extra": {"routing": {"pack": {"id": "alpha", "version": 2}}},
+            "steps": [{"name": "extra-bytes-to-change-size"}],
+        }
+        paths[11].write_text(json.dumps(edited_payload), encoding="utf-8")
+        third = rl.recent_pack_run_ids("alpha", 1)
+        assert third == [f"pack-run-{idx:02d}" for idx in range(1, 11)]
+        assert load_calls == 1
+        assert rl.recent_pack_run_ids("alpha", 2) == ["pack-run-11"]
+        assert load_calls == 1
+
+        # Deleting a run via delete_run evicts it from the cache immediately.
+        assert rl.delete_run(paths[10]) is True
+        fourth = rl.recent_pack_run_ids("alpha", 1)
+        assert fourth == [f"pack-run-{idx:02d}" for idx in range(0, 10)]
+        assert load_calls == 1
+
     def test_resolve_run_paths_batch_uses_cache_and_single_scan_for_missing_ids(
         self, tmp_path, monkeypatch
     ):

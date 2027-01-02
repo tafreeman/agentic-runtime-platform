@@ -1175,3 +1175,462 @@ class TestTargetedBuiltinProviderProbe:
         assert payload["status"] == "available"
         assert payload["discovered_model_count"] == 1
         assert payload["error_category"] is None
+
+
+class TestSettingsRoutesIoOffloadAndPackCache:
+    """Regression coverage for ADR-067 I/O offloading, archive scan skip, and pack cache."""
+
+    async def test_all_settings_handlers_offload_disk_io_to_dedicated_pool(
+        self, monkeypatch, tmp_path
+    ):
+        import threading
+
+        from agentic_v2.server.routes import settings_routes
+        from agentic_v2.workflows import run_logger as rl_mod
+        from agentic_v2.workflows.run_logger import RunLogger
+        from tests._server_test_helpers import make_configured_app
+
+        rl_mod.clear_metadata_cache()
+        test_logger = RunLogger(runs_dir=tmp_path / "runs")
+        (tmp_path / "runs").mkdir(parents=True, exist_ok=True)
+        monkeypatch.setattr(settings_routes, "run_logger", test_logger)
+
+        observed: list[tuple[str, str]] = []
+        orig_load = settings_routes.load_ui_settings
+        orig_save = settings_routes.save_ui_settings
+        orig_recent = test_logger.recent_pack_run_ids
+
+        def _spy_load():
+            observed.append(("load_ui_settings", threading.current_thread().name))
+            return orig_load()
+
+        def _spy_save(settings):
+            observed.append(("save_ui_settings", threading.current_thread().name))
+            return orig_save(settings)
+
+        def _spy_list_workflows():
+            observed.append(("list_workflows", threading.current_thread().name))
+            return ["wf-demo"]
+
+        def _spy_recent(pack_id: str, version: int, **kwargs):
+            observed.append(("recent_pack_run_ids", threading.current_thread().name))
+            return orig_recent(pack_id, version, **kwargs)
+
+        monkeypatch.setattr(settings_routes, "load_ui_settings", _spy_load)
+        monkeypatch.setattr(settings_routes, "save_ui_settings", _spy_save)
+        monkeypatch.setattr(
+            "agentic_v2.langchain.config.list_workflows", _spy_list_workflows
+        )
+        monkeypatch.setattr(test_logger, "recent_pack_run_ids", _spy_recent)
+
+        app = make_configured_app()
+        transport = httpx.ASGITransport(app=app)
+        event_loop_thread = threading.current_thread().name
+
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as async_client:
+            # 1-2: GET/PUT providers
+            assert (
+                await async_client.get("/api/settings/providers")
+            ).status_code == 200
+            assert (
+                await async_client.put(
+                    "/api/settings/providers",
+                    json={"providers": [{"id": "p1", "type": "ollama"}]},
+                )
+            ).status_code == 200
+            # 3: POST provider probe (404 path still reads settings off-loop)
+            assert (
+                await async_client.post("/api/settings/providers/missing/probe")
+            ).status_code == 404
+            # 4-5: GET/PUT tiers
+            assert (await async_client.get("/api/settings/tiers")).status_code == 200
+            assert (
+                await async_client.put(
+                    "/api/settings/tiers",
+                    json={"tier_overrides": {"2": ["ollama:qwen3:8b"]}},
+                )
+            ).status_code == 200
+            # 6-7: GET/POST model-packs
+            assert (
+                await async_client.get("/api/settings/model-packs")
+            ).status_code == 200
+            created = await async_client.post(
+                "/api/settings/model-packs",
+                json={
+                    "id": "pack-a",
+                    "name": "Pack A",
+                    "source": "explicit",
+                    "tier_chains": {"2": ["ollama:qwen3:8b"]},
+                },
+            )
+            assert created.status_code == 201
+            # 8: PUT version model-pack
+            assert (
+                await async_client.put(
+                    "/api/settings/model-packs/pack-a",
+                    json={"description": "v2"},
+                )
+            ).status_code == 200
+            # 9: POST duplicate model-pack
+            assert (
+                await async_client.post(
+                    "/api/settings/model-packs/pack-a/duplicate",
+                    json={
+                        "source": {"id": "pack-a", "version": 1},
+                        "new_id": "pack-b",
+                        "name": "Pack B",
+                    },
+                )
+            ).status_code == 201
+            # 10: POST validate model-pack
+            assert (
+                await async_client.post(
+                    "/api/settings/model-packs/pack-a/validate?version=1"
+                )
+            ).status_code == 200
+            # 11-12: POST activate / DELETE active
+            assert (
+                await async_client.post(
+                    "/api/settings/model-packs/pack-a/activate?version=1"
+                )
+            ).status_code == 200
+            assert (
+                await async_client.delete("/api/settings/model-packs/active")
+            ).status_code == 200
+            # 13-14: PUT/DELETE workflow binding
+            assert (
+                await async_client.put(
+                    "/api/settings/model-packs/pack-a/bindings/wf-demo?version=1"
+                )
+            ).status_code == 200
+            assert (
+                await async_client.delete("/api/settings/model-packs/bindings/wf-demo")
+            ).status_code == 200
+            # 15: GET dependencies
+            assert (
+                await async_client.get(
+                    "/api/settings/model-packs/pack-a/dependencies?version=1"
+                )
+            ).status_code == 200
+            # 16: POST archive
+            assert (
+                await async_client.post(
+                    "/api/settings/model-packs/pack-a/archive?version=1"
+                )
+            ).status_code == 200
+            # 17: GET export
+            assert (
+                await async_client.get(
+                    "/api/settings/model-packs/pack-a/export?version=1"
+                )
+            ).status_code == 200
+            # 18: POST import (delegates to create_model_pack)
+            assert (
+                await async_client.post(
+                    "/api/settings/model-packs/import",
+                    json={
+                        "schema_version": 1,
+                        "pack": {
+                            "id": "pack-c",
+                            "name": "Pack C",
+                            "tier_chains": {"2": ["ollama:qwen3:8b"]},
+                            "allowed_providers": ["ollama"],
+                        },
+                    },
+                )
+            ).status_code == 201
+
+        assert observed
+        ops_seen = {op for op, _ in observed}
+        assert ops_seen == {
+            "load_ui_settings",
+            "save_ui_settings",
+            "list_workflows",
+            "recent_pack_run_ids",
+        }
+        for op_name, thread_name in observed:
+            assert thread_name != event_loop_thread, f"{op_name} ran on event loop"
+            assert thread_name.startswith(
+                "agentic-io"
+            ), f"{op_name} ran on {thread_name!r}, expected agentic-io worker"
+
+    def test_archive_model_pack_skips_run_logger_scan_and_reads(
+        self, client, monkeypatch, tmp_path
+    ):
+        from agentic_v2.server.routes import settings_routes
+        from agentic_v2.workflows.run_logger import RunLogger
+
+        runs_dir = tmp_path / "runs"
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        test_logger = RunLogger(runs_dir=runs_dir)
+
+        def _forbid(*args, **kwargs):
+            raise AssertionError("archive_model_pack must not scan or read run logs")
+
+        monkeypatch.setattr(settings_routes, "run_logger", test_logger)
+        monkeypatch.setattr(settings_routes, "_recent_pack_run_ids", _forbid)
+        monkeypatch.setattr(test_logger, "list_runs", _forbid)
+        monkeypatch.setattr(test_logger, "load_run", _forbid)
+        monkeypatch.setattr(test_logger, "recent_pack_run_ids", _forbid)
+        monkeypatch.setattr(
+            "agentic_v2.langchain.config.list_workflows", lambda: ["wf-archive"]
+        )
+
+        created = client.post(
+            "/api/settings/model-packs",
+            json={
+                "id": "arch-pack",
+                "name": "Archive pack",
+                "source": "explicit",
+                "tier_chains": {"2": ["ollama:qwen3:8b"]},
+            },
+        )
+        assert created.status_code == 201
+
+        # Blocked when globally active — still zero RunLogger calls.
+        assert (
+            client.post(
+                "/api/settings/model-packs/arch-pack/activate?version=1"
+            ).status_code
+            == 200
+        )
+        blocked_active = client.post(
+            "/api/settings/model-packs/arch-pack/archive?version=1"
+        )
+        assert blocked_active.status_code == 409
+        assert "Remove global activation" in blocked_active.json()["detail"]
+
+        assert client.delete("/api/settings/model-packs/active").status_code == 200
+
+        # Blocked when workflow-bound — still zero RunLogger calls.
+        assert (
+            client.put(
+                "/api/settings/model-packs/arch-pack/bindings/wf-archive?version=1"
+            ).status_code
+            == 200
+        )
+        blocked_bound = client.post(
+            "/api/settings/model-packs/arch-pack/archive?version=1"
+        )
+        assert blocked_bound.status_code == 409
+
+        assert (
+            client.delete("/api/settings/model-packs/bindings/wf-archive").status_code
+            == 200
+        )
+
+        # Unblocked archive succeeds with zero RunLogger calls.
+        archived = client.post("/api/settings/model-packs/arch-pack/archive?version=1")
+        assert archived.status_code == 200
+        assert archived.json()["archived"] is True
+
+    def test_model_pack_dependencies_warm_cache_zero_load_run_and_preserves_order(
+        self, client, monkeypatch, tmp_path
+    ):
+        from agentic_v2.server.routes import settings_routes
+        from agentic_v2.workflows import run_logger as rl_mod
+        from agentic_v2.workflows.run_logger import RunLogger
+
+        rl_mod.clear_metadata_cache()
+        runs_dir = tmp_path / "runs"
+        runs_dir.mkdir(parents=True, exist_ok=True)
+
+        for idx in range(15):
+            ts = f"20260501T00{idx:02d}00Z"
+            payload: dict[str, object] = {
+                "workflow_name": "code_review",
+                "status": "success",
+                "extra": {"routing": {"pack": {"id": "dep-pack", "version": 1}}},
+                "steps": [],
+            }
+            if idx != 14:
+                payload["run_id"] = f"dep-run-{idx:02d}"
+            (runs_dir / f"{ts}_code_review_{idx:02d}.json").write_text(
+                json.dumps(payload), encoding="utf-8"
+            )
+
+        test_logger = RunLogger(runs_dir=runs_dir)
+        load_calls = 0
+        real_load = test_logger.load_run
+
+        def _counting_load(path):
+            nonlocal load_calls
+            load_calls += 1
+            return real_load(path)
+
+        monkeypatch.setattr(test_logger, "load_run", _counting_load)
+        monkeypatch.setattr(settings_routes, "run_logger", test_logger)
+
+        assert (
+            client.post(
+                "/api/settings/model-packs",
+                json={
+                    "id": "dep-pack",
+                    "name": "Dep pack",
+                    "source": "explicit",
+                    "tier_chains": {"2": ["ollama:qwen3:8b"]},
+                },
+            ).status_code
+            == 201
+        )
+
+        # Warmup call parses the 15 run files once.
+        first = client.get("/api/settings/model-packs/dep-pack/dependencies?version=1")
+        assert first.status_code == 200
+        expected_ids = [
+            *[f"dep-run-{idx:02d}" for idx in range(5, 14)],
+            "20260501T001400Z_code_review_14",
+        ]
+        assert first.json()["recent_run_ids"] == expected_ids
+        assert load_calls == 15
+
+        # Subsequent calls hit _METADATA_CACHE and invoke load_run zero times.
+        load_calls = 0
+        for _ in range(3):
+            warm = client.get(
+                "/api/settings/model-packs/dep-pack/dependencies?version=1"
+            )
+            assert warm.status_code == 200
+            assert warm.json()["recent_run_ids"] == expected_ids
+        assert load_calls == 0
+
+    async def test_heartbeat_probe_stays_responsive_during_pack_dependencies_and_archive(
+        self, monkeypatch, tmp_path
+    ):
+        import asyncio
+        import time
+
+        from agentic_v2.server.routes import settings_routes
+        from agentic_v2.workflows import run_logger as rl_mod
+        from agentic_v2.workflows.run_logger import RunLogger
+        from tests._server_test_helpers import make_configured_app
+
+        rl_mod.clear_metadata_cache()
+        runs_dir = tmp_path / "runs"
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        padding = "x" * 60_000
+        for idx in range(50):
+            ts = f"20260501T00{idx:02d}00Z"
+            payload = {
+                "run_id": f"hb-run-{idx:02d}",
+                "workflow_name": "code_review",
+                "status": "success",
+                "extra": {
+                    "routing": {"pack": {"id": "hb-pack", "version": 1}},
+                    "padding": padding,
+                },
+                "steps": [],
+            }
+            (runs_dir / f"{ts}_code_review_{idx:02d}.json").write_text(
+                json.dumps(payload), encoding="utf-8"
+            )
+
+        monkeypatch.setattr(settings_routes, "run_logger", RunLogger(runs_dir=runs_dir))
+
+        app = make_configured_app()
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as async_client:
+            created = await async_client.post(
+                "/api/settings/model-packs",
+                json={
+                    "id": "hb-pack",
+                    "name": "Heartbeat pack",
+                    "source": "explicit",
+                    "tier_chains": {"2": ["ollama:qwen3:8b"]},
+                },
+            )
+            assert created.status_code == 201
+
+            stop = asyncio.Event()
+            max_gap_ms = 0.0
+
+            async def _heartbeat() -> None:
+                nonlocal max_gap_ms
+                interval = 0.002
+                prev = time.perf_counter()
+                while not stop.is_set():
+                    await asyncio.sleep(interval)
+                    now = time.perf_counter()
+                    gap_ms = (now - prev) * 1000.0
+                    if gap_ms > max_gap_ms:
+                        max_gap_ms = gap_ms
+                    prev = now
+
+            hb_task = asyncio.create_task(_heartbeat())
+            try:
+                # Cold + warm dependency checks and archive must not block the loop.
+                cold_resp = await async_client.get(
+                    "/api/settings/model-packs/hb-pack/dependencies?version=1"
+                )
+                assert cold_resp.status_code == 200
+                assert len(cold_resp.json()["recent_run_ids"]) == 10
+
+                warm_resp = await async_client.get(
+                    "/api/settings/model-packs/hb-pack/dependencies?version=1"
+                )
+                assert warm_resp.status_code == 200
+                assert (
+                    warm_resp.json()["recent_run_ids"]
+                    == cold_resp.json()["recent_run_ids"]
+                )
+
+                archive_resp = await async_client.post(
+                    "/api/settings/model-packs/hb-pack/archive?version=1"
+                )
+                assert archive_resp.status_code == 200
+                assert archive_resp.json()["archived"] is True
+            finally:
+                stop.set()
+                await hb_task
+
+            # Generous upper bound for CI jitter, well below a synchronous 50-file stall.
+            assert (
+                max_gap_ms < 50.0
+            ), f"Event loop stalled: max heartbeat gap {max_gap_ms:.2f} ms"
+
+    async def test_simultaneous_settings_changes_are_all_kept(self, monkeypatch):
+        """Two changes sent together must not overwrite each other."""
+        import asyncio
+
+        from agentic_v2.server.routes import settings_routes
+        from tests._server_test_helpers import make_configured_app
+
+        monkeypatch.setattr(settings_routes, "_settings_write_lock", asyncio.Lock())
+        transport = httpx.ASGITransport(app=make_configured_app())
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as async_client:
+            responses = await asyncio.gather(
+                async_client.put(
+                    "/api/settings/providers",
+                    json={"providers": [{"id": "p1", "type": "ollama"}]},
+                ),
+                async_client.put(
+                    "/api/settings/tiers",
+                    json={"tier_overrides": {"2": ["ollama:qwen3:8b"]}},
+                ),
+                *(
+                    async_client.post(
+                        "/api/settings/model-packs",
+                        json={
+                            "id": f"pack-{i}",
+                            "name": f"Pack {i}",
+                            "source": "explicit",
+                            "tier_chains": {"2": ["ollama:qwen3:8b"]},
+                        },
+                    )
+                    for i in range(4)
+                ),
+            )
+        assert all(r.is_success for r in responses)
+
+        saved = settings_routes.load_ui_settings()
+        assert [p.id for p in saved.providers] == ["p1"]
+        assert saved.tier_overrides
+        assert {pack.id for pack in saved.model_packs} >= {
+            f"pack-{i}" for i in range(4)
+        }
