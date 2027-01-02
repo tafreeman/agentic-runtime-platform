@@ -9,8 +9,8 @@ import type {
   ChatStreamEvent,
   CreateLocalDatasetRequest,
   DAGResponse,
-  DAGEdge,
-  DAGNode,
+  DAGEdgeModel,
+  DAGNodeModel,
   DatasetSampleDetailResponse,
   DatasetSampleListResponse,
   EvalComparisonRequest,
@@ -47,7 +47,7 @@ import type {
   RunResumeRequest,
   RunResumeResponse,
   RunSummary,
-  RunsSummary,
+  RunsSummaryResponse,
   StepModelParams,
   StepReplayRequest,
   StepReplayStreamEvent,
@@ -156,7 +156,7 @@ function toWorkflowEditorDocument(
       )
     : [];
 
-  const nodes: DAGNode[] = rawSteps.map((step) => ({
+  const nodes: DAGNodeModel[] = rawSteps.map((step) => ({
     id: toDisplayString(step.name),
     agent: typeof step.agent === "string" ? step.agent : null,
     description: typeof step.description === "string" ? step.description : "",
@@ -166,7 +166,7 @@ function toWorkflowEditorDocument(
     tier: typeof step.tier === "string" ? step.tier : null,
   }));
 
-  const edges: DAGEdge[] = nodes.flatMap((node) =>
+  const edges: DAGEdgeModel[] = nodes.flatMap((node) =>
     node.depends_on.map((source) => ({ source, target: node.id }))
   );
 
@@ -600,7 +600,7 @@ export interface GetRunsSummaryOptions {
 /** Get aggregate run stats, optionally scoped by workflow, search query, and date bounds. */
 export function getRunsSummary(
   workflowOrOptions?: string | GetRunsSummaryOptions
-): Promise<RunsSummary> {
+): Promise<RunsSummaryResponse> {
   const options: GetRunsSummaryOptions =
     typeof workflowOrOptions === "string"
       ? { workflow: workflowOrOptions }

@@ -8,7 +8,6 @@ Covers:
 - resolve_agent() with various StepDefinition configurations
 - Error handling for missing agent names
 - _parse_code_step deterministic implementation
-- _noop_step fallback
 - Edge cases: empty metadata, pre-assigned func, None inputs
 """
 
@@ -24,7 +23,6 @@ from agentic_v2.engine.agent_resolver import (
     TIER0_REGISTRY,
     _infer_tier,
     _make_llm_step,
-    _noop_step,
     _parse_code_step,
     resolve_agent,
 )
@@ -211,21 +209,6 @@ class TestParseCodeStep:
         result = await _parse_code_step(ctx)
 
         assert result["code_metrics"]["lines"] == 1
-
-
-# ---------------------------------------------------------------------------
-# _noop_step
-# ---------------------------------------------------------------------------
-
-
-class TestNoopStep:
-    """Tests for the no-op fallback step."""
-
-    async def test_returns_empty_dict(self):
-        """_noop_step always returns an empty dict."""
-        ctx = ExecutionContext()
-        result = await _noop_step(ctx)
-        assert result == {}
 
 
 # ---------------------------------------------------------------------------
