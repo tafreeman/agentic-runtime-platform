@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any
 
 import pytest
@@ -150,3 +151,49 @@ class TestCompareRuns:
         )
         on_disk = json.loads((tmp_path / _FILE_A).read_text(encoding="utf-8"))
         assert on_disk["extra"]["evaluation"] is None
+
+    def test_scores_candidates_concurrently_with_isolated_judges(
+        self, compare_client, monkeypatch
+    ):
+        barrier = threading.Barrier(2, timeout=2.0)
+        lock = threading.Lock()
+        judges_by_run: dict[str, object] = {}
+        scores = {"run-a": _scored(84.5, 90.0), "run-b": _scored(72.0, 60.0)}
+
+        def _concurrent_score(result, **kwargs):
+            # Both candidates must arrive at the barrier together; sequential
+            # execution would time out and raise BrokenBarrierError.
+            barrier.wait()
+            with lock:
+                judges_by_run[result.workflow_id] = kwargs["judge"]
+            return dict(scores[result.workflow_id])
+
+        monkeypatch.setattr(
+            "agentic_v2.server.evaluation.score_workflow_result", _concurrent_score
+        )
+
+        response = compare_client.post(
+            "/api/eval/compare", json={"run_a": _FILE_A, "run_b": _FILE_B}
+        )
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["candidate_a"]["run_id"] == "run-a"
+        assert payload["candidate_b"]["run_id"] == "run-b"
+        assert payload["winner"] == "a"
+        assert set(judges_by_run) == {"run-a", "run-b"}
+        assert judges_by_run["run-a"] is not judges_by_run["run-b"]
+
+    def test_identical_run_comparison_uses_isolated_judges(self, compare_client):
+        response = compare_client.post(
+            "/api/eval/compare", json={"run_a": _FILE_A, "run_b": _FILE_A}
+        )
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["winner"] == "tie"
+        assert payload["weighted_score_delta"] == pytest.approx(0.0)
+        assert len(compare_client.fake_score.calls) == 2
+        judge_a = compare_client.fake_score.calls[0]["kwargs"]["judge"]
+        judge_b = compare_client.fake_score.calls[1]["kwargs"]["judge"]
+        assert judge_a is not judge_b
