@@ -18,6 +18,7 @@ import shutil
 import stat
 import threading
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -1241,6 +1242,227 @@ class RunLogger:
             return direct
 
         return self._resolve_by_run_id(requested_name, identifier)
+
+    def resolve_run_paths_batch(
+        self,
+        identifiers: Sequence[str],
+    ) -> dict[str, tuple[Path, _RunFileMetadata | None] | None]:
+        """Resolve multiple run identifiers in a single batched pass.
+
+        Returns a mapping from each requested identifier to
+        ``(resolved_path, cached_metadata)`` when found, or ``None`` when
+        unresolved or invalid.
+
+        Resolution order:
+        1. Exact (or ``.json``-suffixed) filenames across ``_search_dirs()``.
+        2. Process-wide ``_RUN_ID_INDEX`` fast path under a single cache lock.
+        3. At most one ``_scan_dir_json_entries`` pass per search directory for
+           any remaining unresolved identifiers.
+        """
+        if not identifiers:
+            return {}
+
+        results: dict[str, tuple[Path, _RunFileMetadata | None] | None] = {}
+        pending: list[str] = []
+        for identifier in identifiers:
+            if identifier in results:
+                continue
+            requested_name = Path(identifier).name
+            if (
+                not requested_name
+                or requested_name in {".", ".."}
+                or requested_name != identifier
+            ):
+                results[identifier] = None
+                continue
+            pending.append(identifier)
+
+        if not pending:
+            return results
+
+        search_dirs = self._search_dirs()
+        resolved_search_dirs: list[tuple[Path, str]] = []
+        for directory in search_dirs:
+            try:
+                resolved_search_dirs.append((directory, str(directory.resolve())))
+            except OSError:
+                continue
+
+        unresolved_after_filename: list[str] = []
+        direct_hits: list[tuple[str, Path, str, str, os.stat_result]] = []
+
+        # 1. Exact filename fast path (single lstat per candidate).
+        for identifier in pending:
+            candidate_names = [identifier]
+            if not identifier.endswith(_JSON_SUFFIX):
+                candidate_names.append(f"{identifier}{_JSON_SUFFIX}")
+
+            hit: tuple[Path, str, str, os.stat_result] | None = None
+            for candidate_name in candidate_names:
+                for directory, dir_key in resolved_search_dirs:
+                    candidate_path = directory / candidate_name
+                    try:
+                        lst = os.lstat(candidate_path)
+                    except OSError:
+                        continue
+                    if stat.S_ISLNK(lst.st_mode):
+                        try:
+                            resolved_p = candidate_path.resolve()
+                            st = resolved_p.stat()
+                        except OSError:
+                            continue
+                        if not stat.S_ISREG(st.st_mode):
+                            continue
+                        hit = (
+                            candidate_path,
+                            str(resolved_p.parent),
+                            str(resolved_p),
+                            st,
+                        )
+                        break
+                    if stat.S_ISREG(lst.st_mode):
+                        hit = (
+                            candidate_path,
+                            dir_key,
+                            f"{dir_key}{os.sep}{candidate_name}",
+                            lst,
+                        )
+                        break
+                if hit is not None:
+                    break
+
+            if hit is not None:
+                direct_hits.append((identifier, *hit))
+            else:
+                unresolved_after_filename.append(identifier)
+
+        if direct_hits:
+            with _METADATA_CACHE_LOCK:
+                cached_direct = {
+                    path_key: _METADATA_CACHE.get(path_key)
+                    for _, _, _, path_key, _ in direct_hits
+                }
+            for identifier, candidate_path, dir_key, path_key, st in direct_hits:
+                cached = cached_direct.get(path_key)
+                if (
+                    cached is not None
+                    and cached.mtime_ns == st.st_mtime_ns
+                    and cached.file_size == st.st_size
+                ):
+                    results[identifier] = (candidate_path, cached)
+                    continue
+                meta = self._get_or_load_metadata(
+                    candidate_path,
+                    dir_key=dir_key,
+                    path_key=path_key,
+                    stat_result=st,
+                )
+                if meta is not None:
+                    results[identifier] = (candidate_path, meta)
+                else:
+                    unresolved_after_filename.append(identifier)
+
+        if not unresolved_after_filename:
+            return results
+
+        # 2. Cached _RUN_ID_INDEX fast path under a single lock acquisition.
+        candidates_by_ident: dict[str, set[str]] = {}
+        for identifier in unresolved_after_filename:
+            cands = {identifier}
+            if identifier.endswith(_JSON_SUFFIX):
+                cands.add(identifier[: -len(_JSON_SUFFIX)])
+            candidates_by_ident[identifier] = cands
+
+        cached_by_ident: dict[str, list[tuple[Path, str, str]]] = {}
+        with _METADATA_CACHE_LOCK:
+            for _directory, dir_key in resolved_search_dirs:
+                dir_index = _RUN_ID_INDEX.get(dir_key)
+                if not dir_index:
+                    continue
+                for identifier in unresolved_after_filename:
+                    for cand in candidates_by_ident[identifier]:
+                        path_keys = dir_index.get(cand)
+                        if path_keys:
+                            bucket = cached_by_ident.setdefault(identifier, [])
+                            for path_key in path_keys:
+                                bucket.append((Path(path_key), dir_key, path_key))
+
+        checked_keys: set[str] = set()
+        meta_by_path_key: dict[str, _RunFileMetadata | None] = {}
+        remaining: list[str] = []
+
+        for identifier in unresolved_after_filename:
+            cached_candidates = cached_by_ident.get(identifier)
+            if not cached_candidates:
+                remaining.append(identifier)
+                continue
+            cached_candidates.sort(key=lambda item: item[0], reverse=True)
+            run_id_candidates = candidates_by_ident[identifier]
+            seen_for_ident: set[str] = set()
+            matched: tuple[Path, _RunFileMetadata] | None = None
+            for path, dir_key, path_key in cached_candidates:
+                if path_key in seen_for_ident:
+                    continue
+                seen_for_ident.add(path_key)
+                if path_key in meta_by_path_key:
+                    meta = meta_by_path_key[path_key]
+                else:
+                    checked_keys.add(path_key)
+                    meta = self._get_or_load_metadata(
+                        path, dir_key=dir_key, path_key=path_key
+                    )
+                    meta_by_path_key[path_key] = meta
+                if meta is not None and meta.run_id in run_id_candidates:
+                    matched = (path, meta)
+                    break
+            if matched is not None:
+                results[identifier] = matched
+            else:
+                remaining.append(identifier)
+
+        if not remaining:
+            return results
+
+        # 3. Single directory scan pass per search directory for all remaining IDs.
+        wanted_by_run_id: dict[str, list[str]] = {}
+        for identifier in remaining:
+            results[identifier] = None
+            for cand in candidates_by_ident[identifier]:
+                wanted_by_run_id.setdefault(cand, []).append(identifier)
+
+        still_wanted = set(remaining)
+        scan_entries: list[tuple[Path, str, str, os.DirEntry[str]]] = []
+        for directory in search_dirs:
+            dir_key, entries = self._scan_dir_json_entries(directory)
+            for path, path_key, entry in entries:
+                if path_key in checked_keys:
+                    continue
+                scan_entries.append((path, dir_key, path_key, entry))
+
+        scan_entries.sort(key=lambda item: item[0], reverse=True)
+        for path, dir_key, path_key, entry in scan_entries:
+            if not still_wanted:
+                break
+            if path_key in checked_keys:
+                continue
+            checked_keys.add(path_key)
+            try:
+                st = entry.stat()
+            except OSError:
+                continue
+            meta = self._get_or_load_metadata(
+                path,
+                dir_key=dir_key,
+                path_key=path_key,
+                stat_result=st,
+            )
+            if meta is not None and meta.run_id and meta.run_id in wanted_by_run_id:
+                for identifier in wanted_by_run_id[meta.run_id]:
+                    if identifier in still_wanted:
+                        results[identifier] = (path, meta)
+                        still_wanted.remove(identifier)
+
+        return results
 
     def _resolve_by_filename(self, requested_name: str) -> Path | None:
         """Find a run file by exact (or .json-suffixed) filename in search dirs."""
