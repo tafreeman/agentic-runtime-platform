@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { computeEffectiveStepStates } from "../components/dag/WorkflowDAG";
-import type { DAGNode, StepStatus } from "../api/types";
+import type { DAGNodeModel, StepStatus } from "../api/types";
 
-const NODES: DAGNode[] = [
+const NODES: DAGNodeModel[] = [
   { id: "plan", agent: "planner", description: "", depends_on: [], tier: null },
   {
     id: "review",
