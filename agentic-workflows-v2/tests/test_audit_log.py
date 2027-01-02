@@ -375,3 +375,292 @@ async def test_batched_summary_append_faster_than_50_sequential_file_appends(
     assert verify_audit_chain(seq_records) is True
     assert verify_audit_chain(batch_records) is True
     assert batched_elapsed < sequential_elapsed
+
+
+@pytest.mark.asyncio
+async def test_file_audit_store_append_batch_single_open_write_fsync_and_valid_chain(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FileAuditStore.append_batch writes 200 records with 1 open, 1 write, 1 fsync."""
+    import os
+
+    audit_path = tmp_path / "batch_200.jsonl"
+    store = FileAuditStore(audit_path)
+    logger = AuditLogger(store, enabled=True)
+
+    counts = {"open": 0, "write": 0, "fsync": 0}
+    real_open = os.open
+    real_write = os.write
+    real_fsync = os.fsync
+
+    def spy_open(path: Any, flags: int, mode: int = 0o777) -> int:
+        if Path(path) == audit_path:
+            counts["open"] += 1
+        return real_open(path, flags, mode)
+
+    def spy_write(fd: int, data: Any) -> int:
+        counts["write"] += 1
+        return real_write(fd, data)
+
+    def spy_fsync(fd: int) -> None:
+        counts["fsync"] += 1
+        real_fsync(fd)
+
+    monkeypatch.setattr(audit_module.os, "open", spy_open)
+    monkeypatch.setattr(audit_module.os, "write", spy_write)
+    monkeypatch.setattr(audit_module.os, "fsync", spy_fsync)
+
+    events = [
+        {
+            "event_type": "workflow.run_deleted",
+            "outcome": "success",
+            "run_id": f"run-{i:03d}",
+            "tenant_id": "tenant-a",
+            "target": {"type": "run", "run_id": f"run-{i:03d}"},
+            "metadata": {"bulk": True},
+        }
+        for i in range(200)
+    ]
+
+    returned = await logger.audit_batch(events)
+    assert len(returned) == 200
+    assert counts == {"open": 1, "write": 1, "fsync": 1}
+
+    records = _read_jsonl(audit_path)
+    assert len(records) == 200
+    assert records == returned
+    assert records[0]["prev_hash"] == _GENESIS_HASH
+    assert verify_audit_chain(records) is True
+    assert logger._last_hash == records[-1]["hash"]
+
+
+@pytest.mark.asyncio
+async def test_audit_batch_last_hash_not_advanced_when_append_batch_fails() -> None:
+    """AuditLogger.audit_batch must not advance _last_hash when store.append_batch raises."""
+
+    class _FlakyBatchStore(_FlakyAuditStore):
+        async def append_batch(self, records: list[dict[str, Any]]) -> list[str]:
+            if self.fail_next:
+                raise OSError("disk full")
+            self.records.extend(records)
+            return [str(i) for i in range(len(records))]
+
+    store = _FlakyBatchStore()
+    logger = AuditLogger(store)
+
+    first = await logger.audit("auth.succeeded", outcome="success")
+    hash_before_failure = logger._last_hash
+    assert hash_before_failure == first["hash"]
+
+    store.fail_next = True
+    with pytest.raises(OSError, match="disk full"):
+        await logger.audit_batch(
+            [
+                {"event_type": "workflow.run_deleted", "outcome": "success"},
+                {"event_type": "workflow.run_deleted", "outcome": "success"},
+            ]
+        )
+
+    assert logger._last_hash == hash_before_failure
+    assert len(store.records) == 1
+
+    store.fail_next = False
+    persisted = await logger.audit_batch(
+        [
+            {
+                "event_type": "workflow.run_deleted",
+                "outcome": "success",
+                "run_id": "r1",
+            },
+            {
+                "event_type": "workflow.run_deleted",
+                "outcome": "success",
+                "run_id": "r2",
+            },
+        ]
+    )
+    assert len(persisted) == 2
+    assert persisted[0]["prev_hash"] == hash_before_failure
+    assert persisted[1]["prev_hash"] == persisted[0]["hash"]
+    assert logger._last_hash == persisted[-1]["hash"]
+    assert verify_audit_chain(store.records) is True
+
+
+@pytest.mark.asyncio
+async def test_audit_batch_short_circuits_when_disabled_and_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """audit_batch skips lock/store/hashing when disabled and returns [] on empty input."""
+
+    class _ForbiddenStore:
+        async def append(self, record: dict[str, Any]) -> str:
+            raise AssertionError("append must not be called")
+
+        async def append_batch(self, records: list[dict[str, Any]]) -> list[str]:
+            raise AssertionError("append_batch must not be called")
+
+        async def get_last_hash(self) -> str | None:
+            raise AssertionError("get_last_hash must not be called")
+
+        async def close(self) -> None:
+            return None
+
+    class _ForbiddenLock:
+        async def __aenter__(self) -> None:
+            raise AssertionError("_lock must not be acquired")
+
+        async def __aexit__(self, *args: Any) -> None:
+            return None
+
+    def _forbidden_hash(record: dict[str, Any]) -> str:
+        raise AssertionError("compute_audit_hash must not be called")
+
+    monkeypatch.setattr(audit_module, "compute_audit_hash", _forbidden_hash)
+
+    disabled_logger = AuditLogger(_ForbiddenStore(), enabled=False)
+    disabled_logger._lock = _ForbiddenLock()
+    res = await disabled_logger.audit_batch(
+        [{"event_type": "workflow.run_cancelled", "outcome": "success"}]
+    )
+    assert res == [
+        {
+            "event_type": "workflow.run_cancelled",
+            "outcome": "success",
+            "prev_hash": _GENESIS_HASH,
+        }
+    ]
+
+    enabled_logger = AuditLogger(_ForbiddenStore(), enabled=True)
+    enabled_logger._lock = _ForbiddenLock()
+    assert await enabled_logger.audit_batch([]) == []
+
+
+@pytest.mark.asyncio
+async def test_redis_audit_store_append_batch_pipelines_xadd_with_fakeredis() -> None:
+    fakeredis = pytest.importorskip("fakeredis")
+
+    class SpyPipe:
+        def __init__(self, inner: Any, tracker: dict[str, Any]) -> None:
+            self._inner = inner
+            self._tracker = tracker
+
+        async def __aenter__(self) -> SpyPipe:
+            await self._inner.__aenter__()
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            await self._inner.__aexit__(*args)
+
+        def xadd(self, *args: Any, **kwargs: Any) -> Any:
+            self._tracker["xadd_count"] += 1
+            return self._inner.xadd(*args, **kwargs)
+
+        async def execute(self) -> list[Any]:
+            self._tracker["execute_count"] += 1
+            return await self._inner.execute()
+
+    class SpyRedis:
+        def __init__(self) -> None:
+            self.client = fakeredis.FakeAsyncRedis(decode_responses=True)
+            self.tracker = {"pipeline_count": 0, "xadd_count": 0, "execute_count": 0}
+
+        def pipeline(self, *, transaction: bool = False) -> SpyPipe:
+            self.tracker["pipeline_count"] += 1
+            return SpyPipe(
+                self.client.pipeline(transaction=transaction),
+                self.tracker,
+            )
+
+        async def xrevrange(self, *args: Any, **kwargs: Any) -> Any:
+            return await self.client.xrevrange(*args, **kwargs)
+
+        async def xrange(self, *args: Any, **kwargs: Any) -> Any:
+            return await self.client.xrange(*args, **kwargs)
+
+        async def aclose(self) -> None:
+            await self.client.aclose()
+
+    spy = SpyRedis()
+    store = RedisAuditStore(
+        redis_url="redis://fake",
+        stream_name="audit:batch-test",
+        max_events=50,
+    )
+    store._client = spy
+    store._connected = True
+    logger = AuditLogger(store)
+
+    events = [
+        {"event_type": "workflow.run_deleted", "outcome": "success", "run_id": f"r-{i}"}
+        for i in range(5)
+    ]
+    records = await logger.audit_batch(events)
+
+    assert len(records) == 5
+    assert spy.tracker == {"pipeline_count": 1, "xadd_count": 5, "execute_count": 1}
+    entries = await spy.xrange("audit:batch-test")
+    assert len(entries) == 5
+    stored = [json.loads(fields["record"]) for _eid, fields in entries]
+    assert verify_audit_chain(stored) is True
+    assert await store.get_last_hash() == stored[-1]["hash"]
+    await store.close()
+
+
+@pytest.mark.asyncio
+async def test_audit_request_events_batch_persists_and_short_circuits_disabled(
+    tmp_path: Path,
+) -> None:
+    """audit_request_events_batch writes batched events with client_ip/request_id and skips when disabled."""
+    audit_path = tmp_path / "req_batch.jsonl"
+    enabled_logger = AuditLogger(FileAuditStore(audit_path), enabled=True)
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(audit_logger=enabled_logger)),
+        client=SimpleNamespace(host="127.0.0.1"),
+        headers={"x-request-id": "req-batch-1"},
+    )
+
+    await audit_module.audit_request_events_batch(
+        request,
+        [
+            {
+                "event_type": "workflow.run_cancelled",
+                "outcome": "success",
+                "run_id": "r1",
+                "tenant_id": "t1",
+                "metadata": {"bulk": True},
+            },
+            {
+                "event_type": "workflow.run_cancelled",
+                "outcome": "success",
+                "run_id": "r2",
+                "tenant_id": "t1",
+                "metadata": {"bulk": True},
+            },
+        ],
+    )
+
+    records = _read_jsonl(audit_path)
+    assert len(records) == 2
+    assert verify_audit_chain(records) is True
+    assert all(r["request_id"] == "req-batch-1" for r in records)
+    assert all(r["metadata"]["client_ip"] == "127.0.0.1" for r in records)
+    assert all(r["metadata"]["bulk"] is True for r in records)
+
+    class _ExplodingRequest:
+        def __init__(self, audit_logger: Any) -> None:
+            self.app = SimpleNamespace(state=SimpleNamespace(audit_logger=audit_logger))
+
+        @property
+        def headers(self) -> Any:
+            raise AssertionError("request.headers must not be read when disabled")
+
+        @property
+        def client(self) -> Any:
+            raise AssertionError("request.client must not be read when disabled")
+
+    disabled_logger = AuditLogger(NullAuditStore(), enabled=False)
+    await audit_module.audit_request_events_batch(
+        _ExplodingRequest(disabled_logger),
+        [{"event_type": "workflow.run_deleted", "outcome": "success"}],
+    )

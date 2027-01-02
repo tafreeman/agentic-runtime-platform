@@ -429,3 +429,232 @@ def test_bulk_delete_runs_outcomes_active_protection_tenant_isolation_and_cap(
     deleted_audits = [e for e in audit_events if e[0] == "workflow.run_deleted"]
     assert len(deleted_audits) == 2
     assert all(e[1]["metadata"].get("bulk") is True for e in deleted_audits)
+
+
+def test_bulk_cancel_and_delete_single_fsync_and_single_scan_for_50_missing_ids(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """bulk_cancel_runs and bulk_delete_runs fsync <=1 time and scan <=1 time for 50 missing IDs."""
+    import json
+    import os
+
+    from agentic_v2.server import audit_log as audit_log_mod
+    from agentic_v2.server.audit_log import (
+        AuditLogger,
+        FileAuditStore,
+        verify_audit_chain,
+    )
+
+    monkeypatch.setenv("AGENTIC_API_KEY", "")
+    monkeypatch.setenv("AGENTIC_DEV_MODE", "true")
+    clear_metadata_cache()
+
+    tenant_dir = tmp_path / "tenant-a"
+    monkeypatch.setattr(
+        runs_routes,
+        "_tenant_run_logger",
+        lambda _tenant: RunLogger(runs_dir=tenant_dir),
+    )
+
+    # Persist 20 runs on disk.
+    persisted_paths = [
+        _persist_run(tenant_dir, run_id=f"persisted-{i:03d}", status=StepStatus.FAILED)
+        for i in range(20)
+    ]
+
+    audit_path = tmp_path / "bulk_audit.jsonl"
+    app = create_app()
+    app.dependency_overrides[get_tenant_context] = lambda: TenantContext(
+        tenant_id="tenant-a", source="test"
+    )
+
+    fsync_calls = 0
+    real_fsync = os.fsync
+
+    def spy_fsync(fd: int) -> None:
+        nonlocal fsync_calls
+        fsync_calls += 1
+        real_fsync(fd)
+
+    scan_calls = 0
+    real_scan = RunLogger._scan_dir_json_entries
+
+    def spy_scan(self_rl: RunLogger, directory: Path, **kwargs: Any) -> Any:
+        nonlocal scan_calls
+        scan_calls += 1
+        return real_scan(self_rl, directory, **kwargs)
+
+    monkeypatch.setattr(audit_log_mod.os, "fsync", spy_fsync)
+    monkeypatch.setattr(RunLogger, "_scan_dir_json_entries", spy_scan)
+
+    missing_ids = [f"missing-{i:03d}" for i in range(50)]
+    active_ids = [f"active-{i:02d}" for i in range(10)]
+
+    with TestClient(app) as client:
+        app.state.audit_logger = AuditLogger(FileAuditStore(audit_path), enabled=True)
+        for rid in active_ids:
+            run_registry._active[rid] = ActiveRunEntry(
+                run_id=rid,
+                tenant_id="tenant-a",
+                task=_DummyTask(),  # type: ignore[arg-type]
+            )
+        try:
+            fsync_calls = 0
+            scan_calls = 0
+            cancel_resp = client.post(
+                "/api/runs/bulk-cancel",
+                json={
+                    "run_ids": [
+                        *active_ids,
+                        *[f"persisted-{i:03d}" for i in range(10)],
+                        *missing_ids,
+                    ]
+                },
+            )
+            assert cancel_resp.status_code == 200
+            cancel_data = cancel_resp.json()
+            assert cancel_data["succeeded_count"] == 10
+            assert cancel_data["skipped_count"] == 10
+            assert cancel_data["failed_count"] == 50
+            assert fsync_calls == 1
+            assert scan_calls == 1
+
+            fsync_calls = 0
+            scan_calls = 0
+            delete_resp = client.post(
+                "/api/runs/bulk-delete",
+                json={
+                    "filenames": [
+                        *[p.name for p in persisted_paths[:10]],
+                        *missing_ids,
+                    ]
+                },
+            )
+            assert delete_resp.status_code == 200
+            delete_data = delete_resp.json()
+            assert delete_data["succeeded_count"] == 10
+            assert delete_data["failed_count"] == 50
+            assert fsync_calls == 1
+            assert scan_calls == 1
+        finally:
+            for rid in active_ids:
+                run_registry._active.pop(rid, None)
+
+    records = [
+        json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(records) == 20
+    assert verify_audit_chain(records) is True
+    assert sum(1 for r in records if r["event_type"] == "workflow.run_cancelled") == 10
+    assert sum(1 for r in records if r["event_type"] == "workflow.run_deleted") == 10
+    assert all(r["metadata"].get("bulk") is True for r in records)
+
+
+def test_bulk_cancel_and_delete_do_not_call_load_run_when_metadata_cache_warm(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Warm _METADATA_CACHE avoids RunLogger.load_run in bulk_cancel_runs and bulk_delete_runs."""
+    app, tenant_dirs, _active_tenant, _audit_events = _setup_app(monkeypatch, tmp_path)
+
+    p_done = _persist_run(
+        tenant_dirs["tenant-a"], run_id="warm-done-1", status=StepStatus.SUCCESS
+    )
+    p_cancelled = _persist_run(
+        tenant_dirs["tenant-a"], run_id="warm-cancelled-1", status=StepStatus.CANCELLED
+    )
+    p_failed = _persist_run(
+        tenant_dirs["tenant-a"], run_id="warm-failed-1", status=StepStatus.FAILED
+    )
+
+    with TestClient(app) as client:
+        # Warm _METADATA_CACHE and _RUN_ID_INDEX.
+        assert len(client.get("/api/runs").json()) == 3
+
+        def _forbid_load_run(_self: RunLogger, path: Path) -> dict[str, Any]:
+            raise AssertionError(
+                f"RunLogger.load_run must not be called when cache is warm: {path}"
+            )
+
+        monkeypatch.setattr(RunLogger, "load_run", _forbid_load_run)
+
+        cancel_resp = client.post(
+            "/api/runs/bulk-cancel",
+            json={"run_ids": ["warm-done-1", p_cancelled.name]},
+        )
+        assert cancel_resp.status_code == 200
+        cancel_data = cancel_resp.json()
+        assert cancel_data["skipped_count"] == 2
+        assert cancel_data["failed_count"] == 0
+
+        delete_resp = client.post(
+            "/api/runs/bulk-delete",
+            json={"filenames": [p_done.name, "warm-failed-1"]},
+        )
+        assert delete_resp.status_code == 200
+        delete_data = delete_resp.json()
+        assert delete_data["succeeded_count"] == 2
+        assert delete_data["failed_count"] == 0
+        assert not p_done.exists()
+        assert not p_failed.exists()
+
+
+def test_bulk_cancel_audits_accepted_runs_when_disk_scan_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """An accepted cancellation is audited even if resolving the other IDs fails."""
+    app, _tenant_dirs, _active_tenant, audit_events = _setup_app(monkeypatch, tmp_path)
+
+    def _fail_scan(_self: RunLogger, _ids: Any) -> Any:
+        raise OSError("disk unavailable")
+
+    monkeypatch.setattr(RunLogger, "resolve_run_paths_batch", _fail_scan)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        run_registry._active["live-1"] = ActiveRunEntry(
+            run_id="live-1",
+            tenant_id="tenant-a",
+            task=_DummyTask(),  # type: ignore[arg-type]
+        )
+        try:
+            resp = client.post(
+                "/api/runs/bulk-cancel", json={"run_ids": ["live-1", "other"]}
+            )
+        finally:
+            run_registry._active.pop("live-1", None)
+
+    assert resp.status_code == 500
+    assert [e[0] for e in audit_events] == ["workflow.run_cancelled"]
+
+
+def test_bulk_delete_audits_finished_deletes_when_a_later_one_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Deletes that finished are audited even if a later file cannot be removed."""
+    app, tenant_dirs, _active_tenant, audit_events = _setup_app(monkeypatch, tmp_path)
+    first = _persist_run(
+        tenant_dirs["tenant-a"], run_id="gone-1", status=StepStatus.FAILED
+    )
+    locked = _persist_run(
+        tenant_dirs["tenant-a"], run_id="locked-1", status=StepStatus.FAILED
+    )
+    real_delete = RunLogger.delete_run
+
+    def _delete_or_fail(self_rl: RunLogger, path: Path) -> bool:
+        if path.name == locked.name:
+            raise PermissionError("file is locked")
+        return real_delete(self_rl, path)
+
+    monkeypatch.setattr(RunLogger, "delete_run", _delete_or_fail)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        resp = client.post(
+            "/api/runs/bulk-delete",
+            json={"filenames": [first.name, locked.name]},
+        )
+
+    assert resp.status_code == 500
+    assert not first.exists()
+    assert locked.exists()
+    assert [e[1]["run_id"] for e in audit_events] == ["gone-1"]
