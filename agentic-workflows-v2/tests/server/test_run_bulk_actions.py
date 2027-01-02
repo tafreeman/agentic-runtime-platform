@@ -598,3 +598,63 @@ def test_bulk_cancel_and_delete_do_not_call_load_run_when_metadata_cache_warm(
         assert delete_data["failed_count"] == 0
         assert not p_done.exists()
         assert not p_failed.exists()
+
+
+def test_bulk_cancel_audits_accepted_runs_when_disk_scan_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """An accepted cancellation is audited even if resolving the other IDs fails."""
+    app, _tenant_dirs, _active_tenant, audit_events = _setup_app(monkeypatch, tmp_path)
+
+    def _fail_scan(_self: RunLogger, _ids: Any) -> Any:
+        raise OSError("disk unavailable")
+
+    monkeypatch.setattr(RunLogger, "resolve_run_paths_batch", _fail_scan)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        run_registry._active["live-1"] = ActiveRunEntry(
+            run_id="live-1",
+            tenant_id="tenant-a",
+            task=_DummyTask(),  # type: ignore[arg-type]
+        )
+        try:
+            resp = client.post(
+                "/api/runs/bulk-cancel", json={"run_ids": ["live-1", "other"]}
+            )
+        finally:
+            run_registry._active.pop("live-1", None)
+
+    assert resp.status_code == 500
+    assert [e[0] for e in audit_events] == ["workflow.run_cancelled"]
+
+
+def test_bulk_delete_audits_finished_deletes_when_a_later_one_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Deletes that finished are audited even if a later file cannot be removed."""
+    app, tenant_dirs, _active_tenant, audit_events = _setup_app(monkeypatch, tmp_path)
+    first = _persist_run(
+        tenant_dirs["tenant-a"], run_id="gone-1", status=StepStatus.FAILED
+    )
+    locked = _persist_run(
+        tenant_dirs["tenant-a"], run_id="locked-1", status=StepStatus.FAILED
+    )
+    real_delete = RunLogger.delete_run
+
+    def _delete_or_fail(self_rl: RunLogger, path: Path) -> bool:
+        if path.name == locked.name:
+            raise PermissionError("file is locked")
+        return real_delete(self_rl, path)
+
+    monkeypatch.setattr(RunLogger, "delete_run", _delete_or_fail)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        resp = client.post(
+            "/api/runs/bulk-delete",
+            json={"filenames": [first.name, locked.name]},
+        )
+
+    assert resp.status_code == 500
+    assert not first.exists()
+    assert locked.exists()
+    assert [e[1]["run_id"] for e in audit_events] == ["gone-1"]

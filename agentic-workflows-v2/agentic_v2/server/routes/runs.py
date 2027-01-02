@@ -497,6 +497,10 @@ async def bulk_cancel_runs(
 
         persisted_candidates.append(run_id)
 
+    # Record accepted cancellations before the disk scan, which can still fail.
+    if audit_events:
+        await audit_request_events_batch(request, audit_events)
+
     if persisted_candidates:
         # Not currently active: batch-inspect persisted run metadata for this tenant.
         def _resolve_persisted_statuses() -> dict[str, str | None]:
@@ -538,9 +542,6 @@ async def bulk_cancel_runs(
                     status="skipped",
                     reason=f"Run already finished with status '{persisted_status}'",
                 )
-
-    if audit_events:
-        await audit_request_events_batch(request, audit_events)
 
     succeeded: list[BulkRunItemResult] = []
     skipped: list[BulkRunItemResult] = []
@@ -652,15 +653,22 @@ async def bulk_delete_runs(
             to_delete.append((identifier, resolved_path, run_id))
 
     audit_events: list[dict[str, Any]] = []
+    delete_error: Exception | None = None
     if to_delete:
 
-        def _delete_batch() -> list[tuple[str, Path, str | None, bool]]:
-            return [
-                (ident, path, rid, tenant_logger.delete_run(path))
-                for ident, path, rid in to_delete
-            ]
+        delete_outcomes: list[tuple[str, Path, str | None, bool]] = []
 
-        delete_outcomes = await run_blocking_io(_delete_batch)
+        def _delete_batch() -> Exception | None:
+            # Keep finished deletes so they are audited even when a later one fails.
+            for ident, path, rid in to_delete:
+                try:
+                    deleted = tenant_logger.delete_run(path)
+                except Exception as exc:
+                    return exc
+                delete_outcomes.append((ident, path, rid, deleted))
+            return None
+
+        delete_error = await run_blocking_io(_delete_batch)
         for identifier, resolved_path, run_id, deleted in delete_outcomes:
             if not deleted:
                 results_by_id[identifier] = BulkRunItemResult(
@@ -695,6 +703,9 @@ async def bulk_delete_runs(
 
     if audit_events:
         await audit_request_events_batch(request, audit_events)
+
+    if delete_error is not None:
+        raise delete_error
 
     succeeded: list[BulkRunItemResult] = []
     skipped: list[BulkRunItemResult] = []
