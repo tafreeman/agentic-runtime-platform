@@ -2,7 +2,7 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import type { ReactElement } from "react";
-import type { WorkflowInputSchema } from "../api/types";
+import type { WorkflowInputSchemaItem } from "../api/types";
 
 const clientMocks = vi.hoisted(() => ({
   listEvaluationDatasets: vi.fn(),
@@ -32,8 +32,8 @@ function renderForm(ui: ReactElement) {
 
 /** Helper to build a minimal input schema. */
 function makeInput(
-  overrides: Partial<WorkflowInputSchema> & { name: string }
-): WorkflowInputSchema {
+  overrides: Partial<WorkflowInputSchemaItem> & { name: string }
+): WorkflowInputSchemaItem {
   return {
     type: "string",
     description: "",
@@ -174,7 +174,7 @@ describe("RunConfigForm", () => {
   });
 
   it("renders the correct number of input fields from schema", () => {
-    const inputs: WorkflowInputSchema[] = [
+    const inputs: WorkflowInputSchemaItem[] = [
       makeInput({ name: "repo_url", description: "GitHub repository URL" }),
       makeInput({ name: "issue_text", description: "Issue description" }),
     ];
@@ -191,7 +191,7 @@ describe("RunConfigForm", () => {
   });
 
   it("renders a select dropdown for enum inputs", () => {
-    const inputs: WorkflowInputSchema[] = [
+    const inputs: WorkflowInputSchemaItem[] = [
       makeInput({
         name: "language",
         enum: ["python", "typescript", "go"],
@@ -214,7 +214,7 @@ describe("RunConfigForm", () => {
   });
 
   it("does not mark optional fields as required", () => {
-    const inputs: WorkflowInputSchema[] = [
+    const inputs: WorkflowInputSchemaItem[] = [
       makeInput({ name: "optional_field", required: false }),
       makeInput({ name: "required_field", required: true }),
     ];
@@ -234,7 +234,7 @@ describe("RunConfigForm", () => {
   });
 
   it("populates default values from schema", () => {
-    const inputs: WorkflowInputSchema[] = [
+    const inputs: WorkflowInputSchemaItem[] = [
       makeInput({ name: "model", default: "gpt-4o" }),
     ];
     const onChange = vi.fn();
@@ -246,7 +246,7 @@ describe("RunConfigForm", () => {
   });
 
   it("shows advanced config panel with rubric and runtime options when toggled", () => {
-    const inputs: WorkflowInputSchema[] = [
+    const inputs: WorkflowInputSchemaItem[] = [
       makeInput({ name: "task" }),
     ];
     const onChange = vi.fn();
@@ -266,7 +266,7 @@ describe("RunConfigForm", () => {
   });
 
   it("calls onChange with execution profile and rubric values", async () => {
-    const inputs: WorkflowInputSchema[] = [
+    const inputs: WorkflowInputSchemaItem[] = [
       makeInput({ name: "prompt", default: "hello" }),
     ];
     const onChange = vi.fn();
@@ -284,7 +284,7 @@ describe("RunConfigForm", () => {
   });
 
   it("renders textarea for object-type inputs", () => {
-    const inputs: WorkflowInputSchema[] = [
+    const inputs: WorkflowInputSchemaItem[] = [
       makeInput({ name: "config", type: "object", description: "JSON config" }),
     ];
     const onChange = vi.fn();
@@ -306,7 +306,7 @@ describe("RunConfigForm", () => {
   });
 
   it("renders a file picker for image inputs and stores a data URL", async () => {
-    const inputs: WorkflowInputSchema[] = [
+    const inputs: WorkflowInputSchemaItem[] = [
       makeInput({ name: "photo", type: "image", required: false }),
     ];
     const onChange = vi.fn();
@@ -349,7 +349,7 @@ describe("RunConfigForm", () => {
   });
 
   it("renders an audio-accepting file picker for audio inputs", () => {
-    const inputs: WorkflowInputSchema[] = [
+    const inputs: WorkflowInputSchemaItem[] = [
       makeInput({ name: "clip", type: "audio", required: false }),
     ];
     const onChange = vi.fn();
@@ -364,7 +364,7 @@ describe("RunConfigForm", () => {
   });
 
   it("surfaces a FileReader failure inline", async () => {
-    const inputs: WorkflowInputSchema[] = [
+    const inputs: WorkflowInputSchemaItem[] = [
       makeInput({ name: "photo", type: "image", required: false }),
     ];
     const onChange = vi.fn();
@@ -777,7 +777,7 @@ describe("RunConfigForm", () => {
   });
 
   it("links per-field validation errors via aria-invalid and aria-describedby", () => {
-    const inputs: WorkflowInputSchema[] = [
+    const inputs: WorkflowInputSchemaItem[] = [
       makeInput({ name: "prompt", type: "string", required: true }),
       makeInput({ name: "mode", enum: ["fast", "deep"], required: true }),
       makeInput({ name: "payload", type: "object", required: true }),

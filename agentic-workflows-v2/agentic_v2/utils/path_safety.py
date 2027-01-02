@@ -83,3 +83,53 @@ def resolve_prompt_path(candidate: str, base_dir: Path) -> Path:
             f"Prompt path must reference a file inside prompts directory: {candidate!r}"
         )
     return resolved
+
+
+class _UnsetType:
+    """Sentinel distinguishing an omitted ``base_dir`` from an explicit ``None``."""
+
+
+_UNSET = _UnsetType()
+
+
+def validate_sandbox_path(
+    path: str | Path,
+    *,
+    base_dir: str | _UnsetType | None = _UNSET,
+    empty_base_error: str = (
+        "AGENTIC_FILE_BASE_DIR must be set. "
+        "Set it to the directory agents are allowed to access."
+    ),
+) -> tuple[Path, str]:
+    """Validate that *path* resolves inside the configured sandbox root.
+
+    When *base_dir* is omitted, the sandbox root (``AGENTIC_FILE_BASE_DIR``)
+    is read at call time from :func:`agentic_v2.settings.get_settings` so
+    dynamic configuration changes and test monkeypatches take effect without
+    reloading modules. When *base_dir* is provided explicitly (including
+    ``None`` or ``""``), that value is used directly without re-reading
+    settings.
+
+    Fails closed by raising ``ValueError(empty_base_error)`` when the active
+    base directory is unset or empty, and delegates containment checking to
+    :func:`ensure_within_base`.
+
+    Returns:
+        Tuple of ``(resolved_path, active_base_dir)``.
+
+    Raises:
+        ValueError: If the active base directory is unset/empty, or *path*
+            escapes the base directory.
+    """
+    if isinstance(base_dir, _UnsetType):
+        from ..settings import get_settings
+
+        resolved_base_dir: str | None = get_settings().agentic_file_base_dir
+    else:
+        resolved_base_dir = base_dir
+
+    if not resolved_base_dir:
+        raise ValueError(empty_base_error)
+
+    resolved: Path = ensure_within_base(path, resolved_base_dir)
+    return resolved, resolved_base_dir
