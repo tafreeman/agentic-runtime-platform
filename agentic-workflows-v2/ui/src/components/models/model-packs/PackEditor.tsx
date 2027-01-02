@@ -83,10 +83,10 @@ export function PackEditor({
   onDuplicate,
   onSaveNewVersion,
 }: PackEditorProps) {
-  const validateHintId = useId();
+  const dirtyHintId = useId();
   const archivedNoticeId = useId();
-  const validateDescribedBy =
-    [describedBy, dirty ? validateHintId : undefined]
+  const dirtyActionDescribedBy =
+    [describedBy, dirty ? dirtyHintId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
 
@@ -110,7 +110,7 @@ export function PackEditor({
               size="sm"
               onClick={() => onAction("validate")}
               disabled={apiDown || dirty}
-              aria-describedby={validateDescribedBy}
+              aria-describedby={dirtyActionDescribedBy}
             >
               <ShieldCheck aria-hidden="true" /> Validate
             </Button>
@@ -119,8 +119,8 @@ export function PackEditor({
               variant="outline"
               size="sm"
               onClick={() => onAction("activate")}
-              disabled={selected.archived || selectedIsActive || apiDown}
-              aria-describedby={describedBy}
+              disabled={selected.archived || selectedIsActive || apiDown || dirty}
+              aria-describedby={dirtyActionDescribedBy}
             >
               <CheckCircle2 aria-hidden="true" />{" "}
               {selectedIsActive ? "Active" : "Activate"}
@@ -140,8 +140,8 @@ export function PackEditor({
               variant="outline"
               size="sm"
               onClick={onDuplicate}
-              disabled={apiDown}
-              aria-describedby={describedBy}
+              disabled={apiDown || dirty}
+              aria-describedby={dirtyActionDescribedBy}
             >
               <Copy aria-hidden="true" /> Duplicate
             </Button>
@@ -150,8 +150,8 @@ export function PackEditor({
               variant="outline"
               size="sm"
               onClick={() => onAction("export")}
-              disabled={apiDown}
-              aria-describedby={describedBy}
+              disabled={apiDown || dirty}
+              aria-describedby={dirtyActionDescribedBy}
             >
               <Download aria-hidden="true" /> Export
             </Button>
@@ -168,10 +168,11 @@ export function PackEditor({
           </div>
           {dirty && (
             <p
-              id={validateHintId}
+              id={dirtyHintId}
               className="text-xs text-el-muted"
             >
-              Save as version {selected.version + 1} to validate unsaved edits.
+              Save as version {selected.version + 1} to validate, activate,
+              duplicate, or export unsaved edits.
             </p>
           )}
         </div>
@@ -189,6 +190,14 @@ export function PackEditor({
             </strong>
             ? Existing run provenance remains available, but this version can no
             longer be selected.
+            {dirty && (
+              <>
+                {" "}
+                <strong className="text-el-ink">
+                  Unsaved edits in the editor will be discarded.
+                </strong>
+              </>
+            )}
           </p>
           <div className="flex gap-2">
             <Button

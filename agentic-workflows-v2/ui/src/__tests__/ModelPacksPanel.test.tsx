@@ -1005,8 +1005,236 @@ describe("ModelPacksPanel", () => {
     const validateHintId = validateButton.getAttribute("aria-describedby");
     expect(validateHintId).toBeTruthy();
     expect(document.getElementById(validateHintId ?? "")).toHaveTextContent(
-      "Save as version 3 to validate unsaved edits.",
+      "Save as version 3 to validate, activate, duplicate, or export unsaved edits.",
     );
+  });
+
+  it("disables Activate, Duplicate, Export, and Bind with save-first hints while dirty, keeping Deactivate, Archive, and Remove enabled", async () => {
+    api.listModelPacks.mockResolvedValue({
+      ...RESPONSE,
+      packs: [PACK, OTHER_PACK],
+    });
+    renderPanel();
+    await screen.findByText("Review stable");
+
+    // Select a workflow before editing so Bind is enabled while clean.
+    const trigger = await screen.findByRole("combobox", { name: "Workflow name" });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "code-review" }));
+
+    const bindButton = screen.getByRole("button", { name: "Bind" });
+    expect(bindButton).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Duplicate" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Export" })).toBeEnabled();
+
+    // Edit the active pack: Validate, Active, Duplicate, Export, and Bind are disabled with hints.
+    fireEvent.change(screen.getByLabelText("Pack description"), {
+      target: { value: "Unsaved active pack edit" },
+    });
+
+    const validateButton = screen.getByTestId("validate-pack");
+    const activeButton = screen.getByRole("button", { name: "Active" });
+    const duplicateButton = screen.getByRole("button", { name: "Duplicate" });
+    const exportButton = screen.getByRole("button", { name: "Export" });
+
+    expect(validateButton).toBeDisabled();
+    expect(activeButton).toBeDisabled();
+    expect(duplicateButton).toBeDisabled();
+    expect(exportButton).toBeDisabled();
+    expect(bindButton).toBeDisabled();
+
+    const toolbarHintId = validateButton.getAttribute("aria-describedby");
+    expect(toolbarHintId).toBeTruthy();
+    expect(activeButton).toHaveAttribute("aria-describedby", toolbarHintId);
+    expect(duplicateButton).toHaveAttribute("aria-describedby", toolbarHintId);
+    expect(exportButton).toHaveAttribute("aria-describedby", toolbarHintId);
+    expect(document.getElementById(toolbarHintId ?? "")).toHaveTextContent(
+      "Save as version 3 to validate, activate, duplicate, or export unsaved edits.",
+    );
+
+    const bindHintId = bindButton.getAttribute("aria-describedby");
+    expect(bindHintId).toBeTruthy();
+    expect(document.getElementById(bindHintId ?? "")).toHaveTextContent(
+      "Save as version 3 before binding unsaved edits to a workflow.",
+    );
+
+    // Deactivate, Archive, and Remove binding stay enabled.
+    expect(screen.getByRole("button", { name: "Deactivate" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Archive" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remove review binding" })).toBeEnabled();
+
+    // Switch to an inactive pack and verify Activate also disables with the save-first hint when dirty.
+    fireEvent.click(screen.getByRole("button", { name: /Fast local/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard and switch" }));
+    const activateButton = await screen.findByRole("button", { name: "Activate" });
+    expect(activateButton).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText("Pack description"), {
+      target: { value: "Unsaved inactive pack edit" },
+    });
+    expect(activateButton).toBeDisabled();
+    const inactiveHintId = activateButton.getAttribute("aria-describedby");
+    expect(inactiveHintId).toBeTruthy();
+    expect(document.getElementById(inactiveHintId ?? "")).toHaveTextContent(
+      "Save as version 2 to validate, activate, duplicate, or export unsaved edits.",
+    );
+  });
+
+  it("warns in the archive confirmation banner only when the pack has unsaved edits", async () => {
+    renderPanel();
+    await screen.findByText("Review stable");
+
+    // Clean state: archive banner omits the unsaved-edits warning.
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    const cleanAlert = screen
+      .getByText(/Existing run provenance remains available/)
+      .closest('[role="alert"]');
+    expect(cleanAlert).toBeTruthy();
+    expect(cleanAlert).toHaveTextContent(/Archive Review stable v2\?/);
+    expect(cleanAlert).not.toHaveTextContent(/Unsaved edits in the editor will be discarded\./);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Dirty state: archive banner includes the unsaved-edits warning.
+    fireEvent.change(screen.getByLabelText("Pack description"), {
+      target: { value: "Edited before archiving" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    const dirtyAlert = screen
+      .getByText(/Existing run provenance remains available/)
+      .closest('[role="alert"]');
+    expect(dirtyAlert).toBeTruthy();
+    expect(dirtyAlert).toHaveTextContent(/Unsaved edits in the editor will be discarded\./);
+  });
+
+  it("guards creating a new pack with UnsavedChangesDialog when the open pack is dirty", async () => {
+    const created: ModelPack = {
+      ...OTHER_PACK,
+      id: "fresh-pack",
+      name: "Fresh pack",
+      version: 1,
+    };
+    api.createModelPack.mockResolvedValue(created);
+    api.listModelPacks
+      .mockResolvedValueOnce(RESPONSE)
+      .mockResolvedValue({ ...RESPONSE, packs: [PACK, created] });
+
+    renderPanel();
+    await screen.findByText("Review stable");
+
+    // Edge case: open CreatePackForm while clean, then edit the open pack before submitting.
+    fireEvent.click(screen.getByRole("button", { name: "New pack" }));
+    const stableIdInput = screen.getByLabelText("Stable ID");
+    const createForm = stableIdInput.closest("form");
+    expect(createForm).toBeTruthy();
+    fireEvent.change(stableIdInput, {
+      target: { value: "fresh-pack" },
+    });
+    fireEvent.change(within(createForm!).getByLabelText("Name"), {
+      target: { value: "Fresh pack" },
+    });
+
+    fireEvent.change(screen.getByLabelText("Pack description"), {
+      target: { value: "Unsaved edit before create" },
+    });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    // Submitting prompts to discard; canceling preserves edits and skips creation.
+    fireEvent.click(screen.getByRole("button", { name: "Create version 1" }));
+    const cancelDialog = await screen.findByRole("alertdialog");
+    expect(cancelDialog).toHaveTextContent(
+      "You have unsaved changes to this model pack. Creating a new pack will discard them.",
+    );
+    fireEvent.click(within(cancelDialog).getByRole("button", { name: "Keep editing" }));
+    expect(api.createModelPack).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Pack description")).toHaveValue("Unsaved edit before create");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    // Confirming creates the new pack and switches cleanly into it.
+    fireEvent.click(screen.getByRole("button", { name: "Create version 1" }));
+    const confirmDialog = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      within(confirmDialog).getByRole("button", { name: "Discard and create" }),
+    );
+
+    await waitFor(() => expect(api.createModelPack).toHaveBeenCalledTimes(1));
+    expect(api.createModelPack.mock.calls[0]?.[0]).toEqual({
+      id: "fresh-pack",
+      name: "Fresh pack",
+      description: "",
+      source: "effective",
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Pack name")).toHaveValue("Fresh pack"),
+    );
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  });
+
+  it("guards importing a pack with UnsavedChangesDialog and resets the file input on cancel", async () => {
+    const imported: ModelPack = {
+      ...OTHER_PACK,
+      id: "imported-guarded",
+      name: "Imported guarded",
+      source: "imported",
+    };
+    api.importModelPack.mockResolvedValue(imported);
+    api.listModelPacks
+      .mockResolvedValueOnce(RESPONSE)
+      .mockResolvedValue({ ...RESPONSE, packs: [PACK, imported] });
+
+    renderPanel();
+    await screen.findByText("Review stable");
+
+    fireEvent.change(screen.getByLabelText("Pack description"), {
+      target: { value: "Unsaved edit before import" },
+    });
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    const fileInput = screen.getByLabelText("Import model pack") as HTMLInputElement;
+
+    // Canceling the file picker (empty file list) neither prompts nor discards edits.
+    fireEvent.change(fileInput, { target: { files: [] } });
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(api.importModelPack).not.toHaveBeenCalled();
+
+    const file = new File(
+      [
+        JSON.stringify({
+          schema_version: 1,
+          pack: { id: "imported-guarded", name: "Imported guarded" },
+        }),
+      ],
+      "imported-guarded.model-pack.json",
+      { type: "application/json" },
+    );
+
+    // Selecting a file while dirty opens UnsavedChangesDialog; canceling keeps edits and resets input value.
+    const valueSetter = vi.spyOn(fileInput, "value", "set");
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    const cancelDialog = await screen.findByRole("alertdialog");
+    expect(cancelDialog).toHaveTextContent(
+      "You have unsaved changes to this model pack. Importing a pack will discard them.",
+    );
+    fireEvent.click(within(cancelDialog).getByRole("button", { name: "Keep editing" }));
+
+    expect(api.importModelPack).not.toHaveBeenCalled();
+    expect(valueSetter).toHaveBeenCalledWith("");
+    expect(screen.getByLabelText("Pack description")).toHaveValue("Unsaved edit before import");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    valueSetter.mockRestore();
+
+    // Selecting the file again and confirming runs import and loads the imported pack.
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    const confirmDialog = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      within(confirmDialog).getByRole("button", { name: "Discard and import" }),
+    );
+
+    await waitFor(() => expect(api.importModelPack).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Pack name")).toHaveValue("Imported guarded"),
+    );
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   });
 
   it("disables Activate and displays Active for an already-active pack while keeping Deactivate enabled", async () => {
