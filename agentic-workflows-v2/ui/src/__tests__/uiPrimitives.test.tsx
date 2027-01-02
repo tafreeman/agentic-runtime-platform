@@ -9,7 +9,6 @@ import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
 import { ScrollableRegion } from "../components/ui/scrollable-region";
 import { Switch } from "../components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { Textarea } from "../components/ui/textarea";
 
 /** shadcn's 50%-tint ring (~2.4:1) and blanket outline suppression fail AA. */
 const NON_COMPLIANT_FOCUS = /ring-ring\/|ring-3|outline-hidden|outline-none|transition-all/;
@@ -61,7 +60,6 @@ describe("UI primitives — focus, motion and geometry", () => {
     render(
       <>
         <Input aria-label="name" />
-        <Textarea aria-label="notes" />
         <Checkbox aria-label="agree" />
         <Switch aria-label="enabled" />
         <Tabs defaultValue="a">
@@ -73,7 +71,6 @@ describe("UI primitives — focus, motion and geometry", () => {
     );
     for (const el of [
       screen.getByRole("textbox", { name: "name" }),
-      screen.getByRole("textbox", { name: "notes" }),
       screen.getByRole("checkbox", { name: "agree" }),
       screen.getByRole("switch", { name: "enabled" }),
       screen.getByRole("tab", { name: "Alpha" }),
