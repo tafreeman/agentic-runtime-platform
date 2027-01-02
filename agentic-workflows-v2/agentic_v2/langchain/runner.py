@@ -1349,6 +1349,7 @@ class WorkflowRunner:
         """
         final: dict[str, Any] = dict(state)
         active_tasks: dict[str, dict[str, Any]] = {}
+        reported_failures: set[str] = set()
         try:
             async with aclosing(
                 graph.astream(
@@ -1367,6 +1368,8 @@ class WorkflowRunner:
                             await on_update(_task_progress_update(payload, run_id))
                         except Exception as error:
                             raise _ProgressCallbackError(error) from error
+                        if payload.get("error") is not None:
+                            reported_failures.add(payload["id"])
         except _ProgressCallbackError:
             raise
         except Exception as error:
@@ -1375,6 +1378,15 @@ class WorkflowRunner:
             # when that identity matches an observed start; reducer/scheduler
             # errors (or changed upstream notes) stay workflow-level failures.
             notes = getattr(error, "__notes__", ())
+            # LangGraph 1.3+ does drain that result event before raising, so the
+            # failure was already sent as a step_error. Sending it again would
+            # show one failure twice.
+            if any(
+                f"id '{task_id}'" in note
+                for task_id in reported_failures
+                for note in notes
+            ):
+                raise
             failed_task = next(
                 (
                     task
