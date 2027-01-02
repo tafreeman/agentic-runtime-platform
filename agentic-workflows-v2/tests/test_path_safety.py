@@ -6,11 +6,18 @@ from pathlib import Path
 
 import pytest
 
-from agentic_v2.utils import resolve_prompt_path as exported_resolve_prompt_path
+from agentic_v2.settings import get_settings
+from agentic_v2.utils import (
+    resolve_prompt_path as exported_resolve_prompt_path,
+)
+from agentic_v2.utils import (
+    validate_sandbox_path as exported_validate_sandbox_path,
+)
 from agentic_v2.utils.path_safety import (
     ensure_within_base,
     is_within_base,
     resolve_prompt_path,
+    validate_sandbox_path,
 )
 
 
@@ -225,3 +232,78 @@ class TestResolvePromptPath:
 
         resolved_future = resolve_prompt_path("judges/future_prompt.md", tmp_path)
         assert resolved_future == (tmp_path / "judges" / "future_prompt.md").resolve()
+
+
+class TestValidateSandboxPath:
+    """Tests for validate_sandbox_path."""
+
+    def test_reexported_from_utils_package(self) -> None:
+        """validate_sandbox_path is re-exported from agentic_v2.utils."""
+        assert exported_validate_sandbox_path is validate_sandbox_path
+
+    def test_valid_path_with_explicit_base_dir(self, tmp_path: Path) -> None:
+        """Valid path inside explicit base_dir returns (resolved_path, base_dir)."""
+        target = tmp_path / "nested" / "file.txt"
+        target.parent.mkdir(parents=True)
+        target.write_text("ok", encoding="utf-8")
+
+        resolved, active_base = validate_sandbox_path(target, base_dir=str(tmp_path))
+        assert resolved == target.resolve()
+        assert active_base == str(tmp_path)
+
+    def test_escaping_path_with_explicit_base_dir_raises(self, tmp_path: Path) -> None:
+        """Escaping path raises ValueError from ensure_within_base."""
+        outside = tmp_path / ".." / "escape.txt"
+        with pytest.raises(ValueError, match="Path escapes base directory"):
+            validate_sandbox_path(outside, base_dir=str(tmp_path))
+
+    @pytest.mark.parametrize("empty_base", [None, ""])
+    def test_explicit_empty_base_fails_closed_even_when_settings_set(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        empty_base: str | None,
+    ) -> None:
+        """Explicit None/'' base_dir fails closed without falling back to settings."""
+        monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(tmp_path))
+        get_settings.cache_clear()
+        try:
+            with pytest.raises(ValueError, match="custom empty root error"):
+                validate_sandbox_path(
+                    tmp_path / "file.txt",
+                    base_dir=empty_base,
+                    empty_base_error="custom empty root error",
+                )
+        finally:
+            get_settings.cache_clear()
+
+    def test_omitted_base_dir_reads_settings_at_call_time(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """When base_dir is omitted, AGENTIC_FILE_BASE_DIR is read from settings."""
+        monkeypatch.setenv("AGENTIC_FILE_BASE_DIR", str(tmp_path))
+        get_settings.cache_clear()
+        try:
+            target = tmp_path / "inside.txt"
+            resolved, active_base = validate_sandbox_path(str(target))
+            assert resolved == target.resolve()
+            assert active_base == str(tmp_path)
+        finally:
+            get_settings.cache_clear()
+
+    def test_omitted_base_dir_fails_closed_when_settings_unset(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """When base_dir is omitted and settings are unset, raises empty_base_error."""
+        monkeypatch.delenv("AGENTIC_FILE_BASE_DIR", raising=False)
+        get_settings.cache_clear()
+        try:
+            with pytest.raises(ValueError, match="AGENTIC_FILE_BASE_DIR must be set"):
+                validate_sandbox_path(tmp_path / "inside.txt")
+            with pytest.raises(ValueError, match="tools require sandbox root"):
+                validate_sandbox_path(
+                    tmp_path / "inside.txt",
+                    empty_base_error="tools require sandbox root",
+                )
+        finally:
+            get_settings.cache_clear()

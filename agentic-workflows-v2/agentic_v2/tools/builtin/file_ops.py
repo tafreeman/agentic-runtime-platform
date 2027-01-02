@@ -11,7 +11,7 @@ import aiofiles
 
 from ...security.test_write_guard import check_test_file_write_blocked
 from ...settings import get_settings
-from ...utils.path_safety import ensure_within_base
+from ...utils.path_safety import validate_sandbox_path
 from ..base import BaseTool, ToolResult
 
 # Largest file ``file_read`` will load into memory (10 MiB).
@@ -36,13 +36,13 @@ def _validate_path(path: str) -> Path:
         ValueError: If ``AGENTIC_FILE_BASE_DIR`` is unset/empty, or the path
             escapes the configured base directory.
     """
-    file_base_dir = get_settings().agentic_file_base_dir
-    if not file_base_dir:
-        raise ValueError(
+    resolved, _ = validate_sandbox_path(
+        path,
+        empty_base_error=(
             "AGENTIC_FILE_BASE_DIR must be set to use file tools. "
             "Set it to the directory agents are allowed to read and write."
-        )
-    resolved: Path = ensure_within_base(path, file_base_dir)
+        ),
+    )
     return resolved
 
 

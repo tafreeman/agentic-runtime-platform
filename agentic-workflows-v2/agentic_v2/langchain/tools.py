@@ -35,7 +35,7 @@ from ..tools.builtin.shell_ops import (
 )
 from ..tools.subprocess_utils import minimal_subprocess_env
 from ..tools.tool_payloads import is_mcp_tool_name, truncate_tool_result
-from ..utils.path_safety import ensure_within_base
+from ..utils.path_safety import ensure_within_base, validate_sandbox_path
 from ..utils.sync_bridge import run_sync
 from .tool_output_sanitization import check_tool_output, withheld_error
 
@@ -311,12 +311,14 @@ def _file_base_dir() -> str | None:
 
 def _outside_file_base(path: str) -> str | None:
     """Return an ERROR string when ``AGENTIC_FILE_BASE_DIR`` excludes *path*."""
-    base_dir = _file_base_dir()
-    if not base_dir:
-        # Fail closed, matching tools/builtin/file_ops.py ``_validate_path``.
-        return "ERROR: AGENTIC_FILE_BASE_DIR is not set; file access is disabled"
     try:
-        ensure_within_base(path, base_dir)
+        validate_sandbox_path(
+            path,
+            base_dir=_file_base_dir(),
+            empty_base_error=(
+                "AGENTIC_FILE_BASE_DIR is not set; file access is disabled"
+            ),
+        )
     except ValueError as e:
         return f"ERROR: {e}"
     return None
