@@ -1424,15 +1424,17 @@ async def compare_runs(
     from ..execution import _resolve_judge_model
 
     judge_model = body.judge_model or _resolve_judge_model()
-    judge = LLMJudge(model=judge_model) if judge_model else LLMJudge()
+    judge_a = LLMJudge(model=judge_model) if judge_model else LLMJudge()
+    judge_b = LLMJudge(model=judge_model) if judge_model else LLMJudge()
 
-    # Judge scoring is synchronous and may call an LLM — keep it off the
-    # event loop.
-    run_data_a, scored_a, filename_a = await asyncio.to_thread(
-        _score_run_candidate, "A", body.run_a, tenant, body, judge
-    )
-    run_data_b, scored_b, filename_b = await asyncio.to_thread(
-        _score_run_candidate, "B", body.run_b, tenant, body, judge
+    # Judge scoring is synchronous and may call an LLM — keep both candidates
+    # off the event loop and score them concurrently with isolated judges.
+    (
+        (run_data_a, scored_a, filename_a),
+        (run_data_b, scored_b, filename_b),
+    ) = await asyncio.gather(
+        asyncio.to_thread(_score_run_candidate, "A", body.run_a, tenant, body, judge_a),
+        asyncio.to_thread(_score_run_candidate, "B", body.run_b, tenant, body, judge_b),
     )
 
     candidate_a = _candidate_summary(run_data_a, scored_a, filename_a)
