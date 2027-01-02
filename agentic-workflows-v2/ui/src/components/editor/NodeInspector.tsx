@@ -14,6 +14,7 @@ import type {
   ToolInfo,
 } from "../../api/types";
 import { FieldError, useFieldError } from "../el/FieldError";
+import InlineError from "../states/InlineError";
 import { Button } from "../ui/button";
 import type { RawStep } from "./documentModel";
 
@@ -36,13 +37,37 @@ function chipClass(active: boolean): string {
   }`;
 }
 
+export interface CatalogQueryState<T> {
+  items: T[];
+  isLoading: boolean;
+  isFetching: boolean;
+  isError: boolean;
+  error: unknown;
+  refetch: () => unknown;
+}
+
+export interface EditorCatalogs {
+  personas: CatalogQueryState<PersonaInfo>;
+  tools: CatalogQueryState<ToolInfo>;
+  observers: CatalogQueryState<ObserverInfo>;
+  models: CatalogQueryState<ProbedModel>;
+}
+
+function formatCatalogList(names: string[]): string {
+  if (names.length === 0) return "";
+  if (names.length === 1) return `the ${names[0]} catalog`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} catalogs`;
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]} catalogs`;
+}
+
+function isCatalogPending<T>(catalog: CatalogQueryState<T>): boolean {
+  return catalog.isLoading || (catalog.isFetching && catalog.items.length === 0);
+}
+
 export interface NodeInspectorProps {
   step: RawStep;
   stepNames: string[];
-  personas: PersonaInfo[];
-  tools: ToolInfo[];
-  observers: ObserverInfo[];
-  models: ProbedModel[];
+  catalogs: EditorCatalogs;
   readOnly: boolean;
   onPatch: (patch: RawStep) => void;
   onRenameStep: (newName: string) => void;
@@ -398,10 +423,7 @@ function modelParamsOf(step: RawStep): Record<string, unknown> {
 export default function NodeInspector({
   step,
   stepNames,
-  personas,
-  tools,
-  observers,
-  models,
+  catalogs,
   readOnly,
   onPatch,
   onRenameStep,
@@ -431,6 +453,43 @@ export default function NodeInspector({
     inPlaceRenameRef.current = null;
   }, [name]);
 
+  const personas = catalogs.personas.items;
+  const tools = catalogs.tools.items;
+  const observers = catalogs.observers.items;
+  const models = catalogs.models.items;
+
+  const personasPending = isCatalogPending(catalogs.personas);
+  const toolsPending = isCatalogPending(catalogs.tools);
+  const observersPending = isCatalogPending(catalogs.observers);
+  const modelsPending = isCatalogPending(catalogs.models);
+
+  const toolsUnavailable = toolsPending || catalogs.tools.isError;
+  const observersUnavailable = observersPending || catalogs.observers.isError;
+
+  const failedCatalogs = useMemo(() => {
+    const entries: Array<{
+      label: string;
+      query: CatalogQueryState<unknown>;
+    }> = [
+      { label: "personas", query: catalogs.personas },
+      { label: "tools", query: catalogs.tools },
+      { label: "observers", query: catalogs.observers },
+      { label: "models", query: catalogs.models },
+    ];
+    return entries.filter((entry) => entry.query.isError);
+  }, [
+    catalogs.personas,
+    catalogs.tools,
+    catalogs.observers,
+    catalogs.models,
+  ]);
+
+  const handleRetryFailedCatalogs = () => {
+    for (const entry of failedCatalogs) {
+      void entry.query.refetch();
+    }
+  };
+
   const dependsOn = useMemo(() => asStringArray(step.depends_on) ?? [], [step]);
   const inputEntries = useMemo(() => mappingEntriesOf(step.inputs), [step]);
   const outputEntries = useMemo(() => mappingEntriesOf(step.outputs), [step]);
@@ -439,6 +498,24 @@ export default function NodeInspector({
   const params = modelParamsOf(step);
   const persona = asString(step.persona);
   const selectedPersona = personas.find((p) => p.id === persona) ?? null;
+  const hasMissingSavedPersona = Boolean(persona) && !selectedPersona;
+
+  const extraSavedTools = useMemo(() => {
+    if (!explicitTools || toolsPending) return [];
+    const known = new Set(tools.map((tool) => tool.name));
+    return explicitTools.filter((id) => !known.has(id));
+  }, [explicitTools, tools, toolsPending]);
+
+  const extraSavedObservers = useMemo(() => {
+    if (!explicitObservers || observersPending) return [];
+    const known = new Set(observers.map((observer) => observer.id));
+    return explicitObservers.filter((id) => !known.has(id));
+  }, [explicitObservers, observers, observersPending]);
+
+  const disableToolsCustomize =
+    readOnly || (explicitTools === null && toolsUnavailable);
+  const disableObserversCustomize =
+    readOnly || (explicitObservers === null && observersUnavailable);
 
   const availableDeps = stepNames.filter(
     (candidate) => candidate !== name && !dependsOn.includes(candidate)
@@ -570,6 +647,18 @@ export default function NodeInspector({
         </div>
       </div>
 
+      {failedCatalogs.length > 0 && (
+        <InlineError
+          data-testid="catalog-load-error"
+          message={`Couldn't load ${formatCatalogList(
+            failedCatalogs.map((entry) => entry.label)
+          )}.`}
+          error={failedCatalogs[0]!.query.error}
+          onRetry={handleRetryFailedCatalogs}
+          className="mt-4"
+        />
+      )}
+
       <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3.5">
         {/* agent + model */}
         <div>
@@ -609,6 +698,15 @@ export default function NodeInspector({
               <option key={model.id} value={model.id} />
             ))}
           </datalist>
+          {modelsPending ? (
+            <p className="mt-1 text-xs text-el-muted">
+              Loading model suggestions…
+            </p>
+          ) : catalogs.models.isError ? (
+            <p className="mt-1 text-xs text-el-muted">
+              Model suggestions unavailable
+            </p>
+          ) : null}
         </div>
 
         {/* persona */}
@@ -626,17 +724,38 @@ export default function NodeInspector({
             className={INPUT_CLASS}
           >
             <option value="">role default (from agent name)</option>
+            {hasMissingSavedPersona && (
+              <option value={persona}>
+                {personasPending
+                  ? `${persona} (saved, loading catalog…)`
+                  : catalogs.personas.isError
+                    ? `${persona} (saved, catalog unavailable)`
+                    : `${persona} (saved, not in catalog)`}
+              </option>
+            )}
             {personas.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} — {p.role}
               </option>
             ))}
           </select>
-          {selectedPersona && (
+          {selectedPersona ? (
             <p className="mt-1.5 font-mono text-micro leading-relaxed text-el-muted">
               {selectedPersona.description}
             </p>
-          )}
+          ) : personasPending ? (
+            <p className="mt-1.5 text-xs text-el-muted">
+              {hasMissingSavedPersona
+                ? "Loading personas catalog… Saved selection preserved."
+                : "Loading personas…"}
+            </p>
+          ) : catalogs.personas.isError ? (
+            <p className="mt-1.5 text-xs text-el-muted">
+              {hasMissingSavedPersona
+                ? "Saved selection preserved while persona catalog is unavailable."
+                : "Persona catalog unavailable."}
+            </p>
+          ) : null}
         </div>
 
         {/* sampling params */}
@@ -697,19 +816,33 @@ export default function NodeInspector({
         <div className="col-span-2">
           <div className="flex items-center justify-between">
             <span className={FIELD_LABEL_CLASS}>Tools</span>
-            <label className="flex min-h-9 items-center gap-1.5 text-xs text-el-muted">
+            <label
+              className={`flex min-h-9 items-center gap-1.5 text-xs text-el-muted ${
+                disableToolsCustomize ? "cursor-not-allowed opacity-60" : ""
+              }`}
+            >
               <input
                 type="checkbox"
                 checked={explicitTools !== null}
-                onChange={(event) =>
-                  onPatch({ tools: event.target.checked ? [] : undefined })
-                }
-                disabled={readOnly}
+                onChange={(event) => {
+                  if (event.target.checked && toolsUnavailable) return;
+                  onPatch({ tools: event.target.checked ? [] : undefined });
+                }}
+                disabled={disableToolsCustomize}
               />
               customize (off = tier defaults){" "}
               <span className="sr-only">for tools</span>
             </label>
           </div>
+          {toolsPending ? (
+            <p className="mt-1 text-xs text-el-muted">Loading tools…</p>
+          ) : catalogs.tools.isError ? (
+            <p className="mt-1 text-xs text-el-muted">
+              {explicitTools === null
+                ? "Unavailable until tools catalog loads."
+                : "Tools catalog unavailable. Saved selections are shown below."}
+            </p>
+          ) : null}
           {explicitTools !== null && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {tools.map((tool) => {
@@ -728,6 +861,19 @@ export default function NodeInspector({
                   </button>
                 );
               })}
+              {extraSavedTools.map((toolId) => (
+                <button
+                  key={toolId}
+                  type="button"
+                  onClick={() => toggleListEntry("tools", explicitTools, toolId)}
+                  disabled={readOnly}
+                  aria-pressed={true}
+                  title="Saved tool (not in loaded catalog)"
+                  className={chipClass(true)}
+                >
+                  {toolId}
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -736,23 +882,37 @@ export default function NodeInspector({
         <div className="col-span-2">
           <div className="flex items-center justify-between">
             <span className={FIELD_LABEL_CLASS}>Observers</span>
-            <label className="flex min-h-9 items-center gap-1.5 text-xs text-el-muted">
+            <label
+              className={`flex min-h-9 items-center gap-1.5 text-xs text-el-muted ${
+                disableObserversCustomize ? "cursor-not-allowed opacity-60" : ""
+              }`}
+            >
               <input
                 type="checkbox"
                 checked={explicitObservers !== null}
-                onChange={(event) =>
+                onChange={(event) => {
+                  if (event.target.checked && observersUnavailable) return;
                   onPatch({
                     observers: event.target.checked
                       ? observers.map((o) => o.id)
                       : undefined,
-                  })
-                }
-                disabled={readOnly}
+                  });
+                }}
+                disabled={disableObserversCustomize}
               />
               customize (off = all channels){" "}
               <span className="sr-only">for observers</span>
             </label>
           </div>
+          {observersPending ? (
+            <p className="mt-1 text-xs text-el-muted">Loading observers…</p>
+          ) : catalogs.observers.isError ? (
+            <p className="mt-1 text-xs text-el-muted">
+              {explicitObservers === null
+                ? "Unavailable until observers catalog loads."
+                : "Observers catalog unavailable. Saved selections are shown below."}
+            </p>
+          ) : null}
           {explicitObservers !== null && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {observers.map((observer) => {
@@ -773,6 +933,21 @@ export default function NodeInspector({
                   </button>
                 );
               })}
+              {extraSavedObservers.map((observerId) => (
+                <button
+                  key={observerId}
+                  type="button"
+                  onClick={() =>
+                    toggleListEntry("observers", explicitObservers, observerId)
+                  }
+                  disabled={readOnly}
+                  aria-pressed={true}
+                  title="Saved observer (not in loaded catalog)"
+                  className={chipClass(true)}
+                >
+                  {observerId}
+                </button>
+              ))}
             </div>
           )}
         </div>
