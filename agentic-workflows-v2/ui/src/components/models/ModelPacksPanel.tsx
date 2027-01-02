@@ -11,7 +11,11 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Upload } from "lucide-react";
 import { getTierSettings, listModelPacks } from "../../api/client";
-import type { ModelPack, ModelPackValidationResponse } from "../../api/types";
+import type {
+  ModelPack,
+  ModelPackCreateRequest,
+  ModelPackValidationResponse,
+} from "../../api/types";
 import { useApiAvailability } from "../../hooks/useApiAvailability";
 import { useModelProbeQuery } from "../../hooks/useModelProbeQuery";
 import { RouteLeaveGuard } from "../common/RouteLeaveGuard";
@@ -55,6 +59,32 @@ const INITIAL_CREATE_DRAFT: CreatePackDraft = {
   source: "effective",
 };
 
+type PendingDiscardAction =
+  | { kind: "switch"; pack: ModelPack }
+  | { kind: "create"; request: ModelPackCreateRequest }
+  | { kind: "import"; file: File };
+
+const PENDING_DISCARD_COPY: Record<
+  PendingDiscardAction["kind"],
+  { description: string; confirmLabel: string }
+> = {
+  switch: {
+    description:
+      "You have unsaved changes to this model pack. Switching to another pack will discard them.",
+    confirmLabel: "Discard and switch",
+  },
+  create: {
+    description:
+      "You have unsaved changes to this model pack. Creating a new pack will discard them.",
+    confirmLabel: "Discard and create",
+  },
+  import: {
+    description:
+      "You have unsaved changes to this model pack. Importing a pack will discard them.",
+    confirmLabel: "Discard and import",
+  },
+};
+
 export interface ModelPacksPanelProps {
   onDirtyChange?: (dirty: boolean) => void;
   /**
@@ -93,7 +123,8 @@ export default function ModelPacksPanel({
   const [validation, setValidation] = useState<ModelPackValidationResponse | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [archiveConfirm, setArchiveConfirm] = useState(false);
-  const [pendingPack, setPendingPack] = useState<ModelPack | null>(null);
+  const [pendingDiscard, setPendingDiscard] =
+    useState<PendingDiscardAction | null>(null);
 
   // Loading a pack replaces both the metadata fields and the builder draft.
   const loadPack = useCallback((pack: ModelPack) => {
@@ -250,11 +281,53 @@ export default function ModelPacksPanel({
   const handleSelectFromList = (pack: ModelPack) => {
     if (refKey(pack) === selectedKey) return;
     if (dirty) {
-      setPendingPack(pack);
+      setPendingDiscard({ kind: "switch", pack });
       return;
     }
     commitSelectPack(pack);
   };
+
+  const handleCreateSubmit = (request: ModelPackCreateRequest) => {
+    if (dirty) {
+      setPendingDiscard({ kind: "create", request });
+      return;
+    }
+    actions.createMutation.mutate(request);
+  };
+
+  const handleImportFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (dirty) {
+      setPendingDiscard({ kind: "import", file });
+      return;
+    }
+    void actions.handleImport(file);
+  };
+
+  const cancelPendingDiscard = () => {
+    if (pendingDiscard?.kind === "import" && importRef.current) {
+      importRef.current.value = "";
+    }
+    setPendingDiscard(null);
+  };
+
+  const confirmPendingDiscard = () => {
+    if (!pendingDiscard) return;
+    const action = pendingDiscard;
+    setPendingDiscard(null);
+    if (action.kind === "switch") {
+      commitSelectPack(action.pack);
+    } else if (action.kind === "create") {
+      actions.createMutation.mutate(action.request);
+    } else {
+      void actions.handleImport(action.file);
+    }
+  };
+
+  const pendingCopy = pendingDiscard
+    ? PENDING_DISCARD_COPY[pendingDiscard.kind]
+    : PENDING_DISCARD_COPY.switch;
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-8">
@@ -279,7 +352,7 @@ export default function ModelPacksPanel({
             tabIndex={-1}
             aria-hidden="true"
             aria-label="Import model pack"
-            onChange={(event) => void actions.handleImport(event.target.files?.[0])}
+            onChange={handleImportFileChange}
           />
           <Button
             variant="outline"
@@ -305,7 +378,7 @@ export default function ModelPacksPanel({
         <CreatePackForm
           draft={createDraft}
           onChange={setCreateDraft}
-          onSubmit={(request) => actions.createMutation.mutate(request)}
+          onSubmit={handleCreateSubmit}
           onCancel={() => setCreateOpen(false)}
           isPending={actions.createMutation.isPending}
           apiDown={apiDown}
@@ -372,6 +445,8 @@ export default function ModelPacksPanel({
                 onWorkflowChange={setWorkflow}
                 bindings={packsQuery.data?.workflow_bindings}
                 selectedArchived={selected.archived}
+                dirty={dirty}
+                nextVersion={selected.version + 1}
                 apiDown={apiDown}
                 describedBy={describedBy}
                 clearPending={actions.clearBindingMutation.isPending}
@@ -473,18 +548,13 @@ export default function ModelPacksPanel({
       />
 
       <UnsavedChangesDialog
-        open={pendingPack !== null}
+        open={pendingDiscard !== null}
         onOpenChange={(open) => {
-          if (!open) setPendingPack(null);
+          if (!open) cancelPendingDiscard();
         }}
-        description="You have unsaved changes to this model pack. Switching to another pack will discard them."
-        confirmLabel="Discard and switch"
-        onConfirm={() => {
-          if (pendingPack) {
-            commitSelectPack(pendingPack);
-            setPendingPack(null);
-          }
-        }}
+        description={pendingCopy.description}
+        confirmLabel={pendingCopy.confirmLabel}
+        onConfirm={confirmPendingDiscard}
       />
     </div>
   );

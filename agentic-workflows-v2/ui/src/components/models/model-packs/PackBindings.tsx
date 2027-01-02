@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { GitBranch } from "lucide-react";
 import type { ModelPackRef } from "../../../api/types";
 import { useWorkflows } from "../../../hooks/useWorkflows";
@@ -15,6 +16,8 @@ interface PackBindingsProps {
   onWorkflowChange: (value: string) => void;
   bindings: Record<string, ModelPackRef> | undefined;
   selectedArchived: boolean;
+  dirty: boolean;
+  nextVersion: number;
   apiDown: boolean;
   describedBy?: string;
   clearPending: boolean;
@@ -27,12 +30,18 @@ export function PackBindings({
   onWorkflowChange,
   bindings,
   selectedArchived,
+  dirty,
+  nextVersion,
   apiDown,
   describedBy,
   clearPending,
   onBind,
   onClearBinding,
 }: PackBindingsProps) {
+  const dirtyHintId = useId();
+  const bindDescribedBy =
+    [describedBy, dirty ? dirtyHintId : undefined].filter(Boolean).join(" ") ||
+    undefined;
   const workflowsQuery = useWorkflows();
   const workflows = workflowsQuery.data ?? [];
   const isLoading = workflowsQuery.isLoading;
@@ -95,15 +104,22 @@ export function PackBindings({
           disabled={
             !hasValidSelection ||
             selectedArchived ||
+            dirty ||
             apiDown ||
             isLoading ||
             isUnavailable
           }
-          aria-describedby={describedBy}
+          aria-describedby={bindDescribedBy}
         >
           Bind
         </Button>
       </div>
+      {dirty && (
+        <p id={dirtyHintId} className="mt-2 text-xs text-el-muted">
+          Save as version {nextVersion} before binding unsaved edits to a
+          workflow.
+        </p>
+      )}
       {isLoading && (
         <p className="mt-2 text-xs text-el-muted" role="status">
           Loading workflow catalog…
