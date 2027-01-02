@@ -38,6 +38,12 @@ vi.mock("../hooks/useWorkflows", () => ({
 
 vi.mock("../hooks/useRuns", () => ({
   useRuns: (...args: unknown[]) => mockUseRuns(...args),
+  useRunDetail: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    error: null,
+  }),
 }));
 
 vi.mock("../hooks/useApiAvailability", () => ({
