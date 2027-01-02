@@ -1,9 +1,10 @@
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowUpRight, ChevronDown, ChevronRight, Search, X } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronRight, Link2, Search, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { evaluateRun } from "../api/client";
-import { useRuns } from "../hooks/useRuns";
+import type { RunDetail, RunSummary } from "../api/types";
+import { useRunDetail, useRuns } from "../hooks/useRuns";
 import { useApiAvailability } from "../hooks/useApiAvailability";
 import { describeApiError, formatApiError } from "../lib/apiErrors";
 import BTopBar from "../components/layout/BTopBar";
@@ -62,6 +63,30 @@ function rateBarColor(ratio: number): BarColor {
   return "danger";
 }
 
+/** Convert a full RunDetail payload into a RunSummary row when it has an evaluation score. */
+function runDetailToSummary(
+  detail: RunDetail,
+  fallbackFilename: string,
+): RunSummary | null {
+  const evalData = detail.extra?.evaluation;
+  const score = evalData?.weighted_score ?? evalData?.overall_score ?? null;
+  if (score == null) return null;
+  return {
+    filename: fallbackFilename,
+    run_id: detail.run_id ?? null,
+    workflow_name: detail.workflow_name ?? null,
+    status: detail.status ?? null,
+    success_rate: detail.success_rate ?? null,
+    total_duration_ms: detail.total_duration_ms ?? null,
+    step_count: detail.step_count ?? null,
+    failed_step_count: detail.failed_step_count ?? null,
+    start_time: detail.start_time ?? null,
+    end_time: detail.end_time ?? null,
+    evaluation_score: score,
+    evaluation_grade: evalData?.grade ?? null,
+  };
+}
+
 type ActionDrawer = "evaluate" | "compare";
 
 const HEADER_BTN_BASE =
@@ -78,10 +103,23 @@ const HEADER_BTN_SECONDARY_ACTIVE =
   `${HEADER_BTN_SECONDARY_BASE} border-el-accent-strong hover:bg-el-accent-soft`;
 
 export default function EvaluationsPage() {
-  const { data: runs, isLoading, isError, error, refetch } = useRuns();
+  const {
+    data: runs,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    hasNextPage = false,
+    fetchNextPage,
+    isFetchingNextPage = false,
+    totalMatched,
+  } = useRuns();
   const [searchParams, setSearchParams] = useSearchParams();
   const runParam = searchParams.get("run");
   const [expandedFilename, setExpandedFilename] = useState<string | null>(null);
+  const [dismissedBannerRun, setDismissedBannerRun] = useState<string | null>(
+    null,
+  );
   const [selectedRunFilename, setSelectedRunFilename] = useState<string | null>(
     null,
   );
@@ -102,6 +140,42 @@ export default function EvaluationsPage() {
     [runs],
   );
 
+  const loadedRunMatch = useMemo(
+    () =>
+      runParam
+        ? ((runs ?? []).find(
+            (r) => r.filename === runParam || r.run_id === runParam,
+          ) ?? null)
+        : null,
+    [runs, runParam],
+  );
+
+  const shouldFetchDeepLink = Boolean(
+    runParam && !isLoading && runs !== undefined && !loadedRunMatch,
+  );
+
+  const deepLinkQuery = useRunDetail(
+    shouldFetchDeepLink ? (runParam ?? undefined) : undefined,
+  );
+
+  const deepLinkedRun = useMemo(() => {
+    if (!shouldFetchDeepLink || !runParam || !deepLinkQuery.data) return null;
+    const summary = runDetailToSummary(deepLinkQuery.data, runParam);
+    if (!summary) return null;
+    // Deduplicate if a loaded run already matches the resolved run_id or filename.
+    const alreadyLoaded = (runs ?? []).some(
+      (r) =>
+        r.filename === summary.filename ||
+        (summary.run_id != null && r.run_id === summary.run_id),
+    );
+    return alreadyLoaded ? null : summary;
+  }, [shouldFetchDeepLink, runParam, deepLinkQuery.data, runs]);
+
+  const tableEvaluatedRuns = useMemo(
+    () => (deepLinkedRun ? [deepLinkedRun, ...evaluatedRuns] : evaluatedRuns),
+    [deepLinkedRun, evaluatedRuns],
+  );
+
   useEffect(() => {
     if (!runParam) {
       if (lastSyncedRunRef.current !== null) {
@@ -110,16 +184,43 @@ export default function EvaluationsPage() {
       }
       return;
     }
-    if (lastSyncedRunRef.current === runParam) return;
-    const matchIndex = evaluatedRuns.findIndex(
+    const matchIndex = tableEvaluatedRuns.findIndex(
       (r) => r.filename === runParam || r.run_id === runParam,
     );
     if (matchIndex === -1) return;
-    const matchedRun = evaluatedRuns[matchIndex]!;
+    const matchedRun = tableEvaluatedRuns[matchIndex]!;
+    if (lastSyncedRunRef.current === runParam) {
+      // Keep the accordion open if a later page replaces the fallback filename
+      // with the canonical filename from the paginated list.
+      if (expandedFilename === runParam && matchedRun.filename !== runParam) {
+        setExpandedFilename(matchedRun.filename);
+      }
+      return;
+    }
     lastSyncedRunRef.current = runParam;
     setExpandedFilename(matchedRun.filename);
     setHistoryPage(Math.floor(matchIndex / HISTORY_PAGE_SIZE) + 1);
-  }, [runParam, evaluatedRuns]);
+  }, [runParam, tableEvaluatedRuns, expandedFilename]);
+
+  const clearRunParam = () => {
+    lastSyncedRunRef.current = null;
+    setExpandedFilename(null);
+    setDismissedBannerRun(null);
+    setSearchParams(
+      (prev) => {
+        const updated = new URLSearchParams(prev);
+        updated.delete("run");
+        return updated;
+      },
+      { replace: true },
+    );
+  };
+
+  const handleLoadMoreRuns = () => {
+    if (typeof fetchNextPage === "function") {
+      void fetchNextPage();
+    }
+  };
 
   const toggleExpandedRun = (filename: string) => {
     const next = expandedFilename === filename ? null : filename;
@@ -140,8 +241,8 @@ export default function EvaluationsPage() {
   };
 
   const filteredEvaluatedRuns = useMemo(
-    () => filterRunsByQuery(evaluatedRuns, historyQuery),
-    [evaluatedRuns, historyQuery],
+    () => filterRunsByQuery(tableEvaluatedRuns, historyQuery),
+    [tableEvaluatedRuns, historyQuery],
   );
 
   const totalHistoryPages = Math.max(
@@ -267,6 +368,169 @@ export default function EvaluationsPage() {
     return { pct, grade: gradeLetter(null, pct) ?? "—" };
   }, [evaluatedRuns]);
 
+  const loadedRunCount = runs?.length ?? 0;
+  const scopeCountText =
+    totalMatched != null
+      ? `${evaluatedRuns.length} graded in latest ${loadedRunCount} of ${totalMatched} runs`
+      : `${evaluatedRuns.length} graded in latest ${loadedRunCount} runs`;
+
+  let deepLinkBanner: ReactNode = null;
+  if (runParam && !isLoading && runs !== undefined) {
+    if (shouldFetchDeepLink && deepLinkQuery.isLoading) {
+      deepLinkBanner = (
+        <div
+          role="status"
+          aria-label="Linked run status"
+          className="flex flex-col gap-3 rounded-lg border border-el-divider border-l-4 border-l-el-ink bg-el-surface px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-center gap-2.5 text-el-ink">
+            <Link2 aria-hidden="true" className="size-4 flex-none text-el-muted" />
+            <span>
+              Loading linked run{" "}
+              <span className="font-mono font-medium">{runParam}</span>…
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={clearRunParam}
+            className="focus-ring self-start rounded text-xs font-medium text-el-muted hover:text-el-ink sm:self-auto"
+          >
+            Dismiss
+          </button>
+        </div>
+      );
+    } else if (deepLinkedRun && dismissedBannerRun !== runParam) {
+      const displayId = deepLinkedRun.run_id ?? runParam;
+      deepLinkBanner = (
+        <div
+          role="status"
+          aria-label="Linked run status"
+          className="flex flex-col gap-3 rounded-lg border border-el-divider border-l-4 border-l-el-ink bg-el-surface px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-center gap-2.5 text-el-ink">
+            <Link2 aria-hidden="true" className="size-4 flex-none text-el-muted" />
+            <span>
+              Linked run{" "}
+              <span className="font-mono font-medium">{displayId}</span> is older
+              than the latest{" "}
+              <span className="tabular-nums">{loadedRunCount}</span> runs — loaded
+              directly from history.
+            </span>
+          </div>
+          <div className="flex items-center gap-4 flex-none">
+            <Link
+              to={`/runs/${encodeURIComponent(deepLinkedRun.filename)}`}
+              className="focus-ring rounded font-medium text-el-ink hover:underline"
+            >
+              Open run
+            </Link>
+            <button
+              type="button"
+              onClick={() => setDismissedBannerRun(runParam)}
+              className="focus-ring rounded font-medium text-el-muted hover:text-el-ink"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      );
+    } else if (
+      (loadedRunMatch && loadedRunMatch.evaluation_score == null) ||
+      (shouldFetchDeepLink && deepLinkQuery.data && !deepLinkedRun)
+    ) {
+      const targetFilename = loadedRunMatch?.filename ?? runParam;
+      const displayId =
+        loadedRunMatch?.run_id ?? deepLinkQuery.data?.run_id ?? runParam;
+      deepLinkBanner = (
+        <div
+          role="status"
+          aria-label="Linked run status"
+          className="flex flex-col gap-3 rounded-lg border border-el-divider border-l-4 border-l-el-warning bg-el-surface px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-center gap-2.5 text-el-ink">
+            <Link2 aria-hidden="true" className="size-4 flex-none text-el-muted" />
+            <span>
+              Linked run{" "}
+              <span className="font-mono font-medium">{displayId}</span> has not
+              been evaluated yet.
+            </span>
+          </div>
+          <div className="flex items-center gap-4 flex-none">
+            <Link
+              to={`/runs/${encodeURIComponent(targetFilename)}`}
+              className="focus-ring rounded font-medium text-el-ink hover:underline"
+            >
+              Open run
+            </Link>
+            <button
+              type="button"
+              onClick={clearRunParam}
+              className="focus-ring rounded font-medium text-el-muted hover:text-el-ink"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      );
+    } else if (shouldFetchDeepLink && deepLinkQuery.isError) {
+      const errInfo = describeApiError(deepLinkQuery.error);
+      const isNotFound =
+        /404|not found/i.test(String(deepLinkQuery.error)) ||
+        /not found/i.test(errInfo.summary);
+      deepLinkBanner = (
+        <div
+          role="status"
+          aria-label="Linked run status"
+          className="flex flex-col gap-3 rounded-lg border border-el-divider border-l-4 border-l-el-danger bg-el-surface px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-center gap-2.5 text-el-ink">
+            <Link2 aria-hidden="true" className="size-4 flex-none text-el-muted" />
+            <span>
+              {isNotFound ? (
+                <>
+                  Linked run{" "}
+                  <span className="font-mono font-medium">{runParam}</span> was
+                  not found — it may have been deleted or the link is invalid.
+                </>
+              ) : (
+                <>
+                  Could not load linked run{" "}
+                  <span className="font-mono font-medium">{runParam}</span>:{" "}
+                  {errInfo.summary}.
+                </>
+              )}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 flex-none">
+            <Link
+              to={`/runs/${encodeURIComponent(runParam)}`}
+              className="focus-ring rounded font-medium text-el-ink hover:underline"
+            >
+              Open run
+            </Link>
+            {hasNextPage && (
+              <button
+                type="button"
+                disabled={isFetchingNextPage}
+                onClick={handleLoadMoreRuns}
+                className="focus-ring rounded-md border border-el-control-border bg-el-surface px-2.5 py-1 text-xs font-medium text-el-ink transition-colors hover:bg-el-subtle disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {isFetchingNextPage ? "Loading…" : "Load more runs"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={clearRunParam}
+              className="focus-ring rounded font-medium text-el-muted hover:text-el-ink"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      );
+    }
+  }
+
   let pickerEmptyText = "runs unavailable";
   if (isLoading) pickerEmptyText = "loading runs…";
   else if (runs) pickerEmptyText = "no runs yet — run a workflow, then score it here";
@@ -291,17 +555,29 @@ export default function EvaluationsPage() {
         onRetry={() => refetch()}
       />
     );
-  } else if (evaluatedRuns.length === 0) {
+  } else if (tableEvaluatedRuns.length === 0) {
     mainContent = (
       <EmptyState
         entity="evaluated runs"
         action={
-          <Link
-            to="/workflows"
-            className="focus-ring inline-flex min-h-9 items-center text-xs font-medium text-el-ink underline underline-offset-2 hover:text-el-accent-strong"
-          >
-            Run a workflow with evaluation →
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {hasNextPage && (
+              <button
+                type="button"
+                disabled={isFetchingNextPage}
+                onClick={handleLoadMoreRuns}
+                className="focus-ring rounded-md border border-el-control-border bg-el-surface px-3 py-1.5 text-xs font-medium text-el-ink transition-colors hover:bg-el-subtle disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {isFetchingNextPage ? "Loading…" : "Load more runs"}
+              </button>
+            )}
+            <Link
+              to="/workflows"
+              className="focus-ring inline-flex min-h-9 items-center text-xs font-medium text-el-ink underline underline-offset-2 hover:text-el-accent-strong"
+            >
+              Run a workflow with evaluation →
+            </Link>
+          </div>
         }
       />
     );
@@ -316,7 +592,9 @@ export default function EvaluationsPage() {
             <div className="flex items-baseline justify-between gap-3 p-[20px] pb-0">
               <h2 className="m-0 font-sans text-[15px] font-semibold text-el-ink">Scorecard</h2>
               <span className="text-xs tabular-nums text-el-muted">
-                {evaluatedRuns.length} runs scored · automated grading
+                {hasNextPage
+                  ? scopeCountText
+                  : `${evaluatedRuns.length} runs scored · automated grading`}
               </span>
             </div>
 
@@ -336,7 +614,9 @@ export default function EvaluationsPage() {
                   Multidimensional score
                 </div>
                 <p className="mt-1.5 text-micro leading-relaxed text-el-muted">
-                  Average score across all graded runs. Grades S, A, and B pass.
+                  {hasNextPage
+                    ? "Average score across loaded graded runs. Grades S, A, and B pass."
+                    : "Average score across all graded runs. Grades S, A, and B pass."}
                 </p>
                 <div aria-label="Grade tiers" className="mt-3 flex gap-1.5">
                   {TIER_SCALE.map((letter) => (
@@ -508,15 +788,28 @@ export default function EvaluationsPage() {
                     const grade = run.evaluation_grade;
                     const passStatus = passStatusFor(grade, pct);
                     const isExpanded = expandedFilename === run.filename;
+                    const isDeepLinkedRow =
+                      deepLinkedRun != null &&
+                      run.filename === deepLinkedRun.filename;
 
                     return (
                       <Fragment key={run.filename}>
                         <tr
-                          className="cursor-pointer border-b border-el-divider-soft transition-colors hover:bg-el-subtle"
+                          className={`cursor-pointer border-b border-el-divider-soft transition-colors hover:bg-el-subtle ${
+                            isDeepLinkedRow ? "bg-el-subtle/70" : ""
+                          }`}
                           onClick={() => toggleExpandedRun(run.filename)}
                         >
                           <td className="truncate px-3 py-2 font-mono text-el-ink">
-                            {run.workflow_name}
+                            <span className="inline-flex items-center gap-2">
+                              {isDeepLinkedRow && (
+                                <span
+                                  aria-hidden="true"
+                                  className="h-1.5 w-1.5 flex-none rounded-full bg-el-ink"
+                                />
+                              )}
+                              <span>{run.workflow_name}</span>
+                            </span>
                           </td>
                           <td className="px-3 py-2 text-right tabular-nums text-el-ink">
                             {pct.toFixed(1)}
@@ -598,14 +891,21 @@ export default function EvaluationsPage() {
               </tbody>
             </table>
           </div>
-          <div className="flex items-center justify-between border-t border-el-divider-soft bg-el-subtle/40 px-[18px] py-3 text-xs text-el-muted">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-el-divider-soft bg-el-subtle/40 px-[18px] py-3 text-xs text-el-muted">
             <span className="tabular-nums">
               {filteredEvaluatedRuns.length === 0
-                ? "Showing 0 of 0"
-                : `Showing ${historyStartIndex + 1}–${Math.min(
-                    historyStartIndex + HISTORY_PAGE_SIZE,
-                    filteredEvaluatedRuns.length,
-                  )} of ${filteredEvaluatedRuns.length}`}
+                ? hasNextPage
+                  ? `Showing 0 of 0 loaded · ${loadedRunCount}${totalMatched != null ? ` of ${totalMatched}` : ""} runs fetched`
+                  : "Showing 0 of 0"
+                : hasNextPage
+                  ? `Showing ${historyStartIndex + 1}–${Math.min(
+                      historyStartIndex + HISTORY_PAGE_SIZE,
+                      filteredEvaluatedRuns.length,
+                    )} of ${filteredEvaluatedRuns.length} loaded · ${loadedRunCount}${totalMatched != null ? ` of ${totalMatched}` : ""} runs fetched`
+                  : `Showing ${historyStartIndex + 1}–${Math.min(
+                      historyStartIndex + HISTORY_PAGE_SIZE,
+                      filteredEvaluatedRuns.length,
+                    )} of ${filteredEvaluatedRuns.length}`}
             </span>
             <div className="flex items-center gap-1.5">
               <button
@@ -626,6 +926,16 @@ export default function EvaluationsPage() {
               >
                 Next
               </button>
+              {hasNextPage && (
+                <button
+                  type="button"
+                  disabled={isFetchingNextPage}
+                  onClick={handleLoadMoreRuns}
+                  className="focus-ring ml-1 rounded-md border border-el-control-border bg-el-surface px-2.5 py-1 text-xs font-medium text-el-ink transition-colors hover:bg-el-subtle disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  {isFetchingNextPage ? "Loading…" : "Load more runs"}
+                </button>
+              )}
             </div>
           </div>
         </section>
@@ -675,10 +985,19 @@ export default function EvaluationsPage() {
                 Evaluations
               </h1>
               <p className="mt-1 text-xs text-el-muted">
-                <span className="tabular-nums">
-                  {runs ? evaluatedRuns.length : <NoData />}
-                </span>{" "}
-                runs scored · automated grading across workflows
+                {runs && hasNextPage ? (
+                  <>
+                    <span className="tabular-nums">{scopeCountText}</span> ·
+                    automated grading across workflows
+                  </>
+                ) : (
+                  <>
+                    <span className="tabular-nums">
+                      {runs ? evaluatedRuns.length : <NoData />}
+                    </span>{" "}
+                    runs scored · automated grading across workflows
+                  </>
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2.5">
@@ -765,6 +1084,10 @@ export default function EvaluationsPage() {
                   selectedFilename={selectedRunFilename}
                   emptyText={pickerEmptyText}
                   onSelect={handleSelectRun}
+                  hasNextPage={hasNextPage}
+                  isFetchingNextPage={isFetchingNextPage}
+                  onLoadMore={handleLoadMoreRuns}
+                  enableServerSearch
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-el-divider-soft bg-el-subtle/30 px-5 py-3">
@@ -830,9 +1153,15 @@ export default function EvaluationsPage() {
               <RunComparePanel
                 runs={runs ?? []}
                 isOpen={activeDrawer === "compare"}
+                hasNextPage={hasNextPage}
+                isFetchingNextPage={isFetchingNextPage}
+                onLoadMore={handleLoadMoreRuns}
+                enableServerSearch
               />
             </div>
           </section>
+
+          {deepLinkBanner}
 
           {loadFailure && runs && (
             <p className="text-xs text-el-muted" role="status">

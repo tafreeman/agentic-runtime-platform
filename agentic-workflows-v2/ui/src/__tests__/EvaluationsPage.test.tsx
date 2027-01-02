@@ -6,13 +6,15 @@ import type { ReactNode } from "react";
 import EvaluationsPage from "../pages/EvaluationsPage";
 
 const mockUseRuns = vi.fn();
+const mockUseRunDetail = vi.fn();
 const mockUseRunEvaluationDetail = vi.fn();
 const mockEvaluateRun = vi.fn();
 const mockCompareRuns = vi.fn();
 const mockListEvaluationRubrics = vi.fn();
 
 vi.mock("../hooks/useRuns", () => ({
-  useRuns: () => mockUseRuns(),
+  useRuns: (...args: unknown[]) => mockUseRuns(...args),
+  useRunDetail: (...args: unknown[]) => mockUseRunDetail(...args),
   useRunEvaluationDetail: (...args: unknown[]) => mockUseRunEvaluationDetail(...args),
 }));
 
@@ -80,6 +82,12 @@ describe("EvaluationsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     availability.current = { apiDown: false, checking: false, reason: undefined };
+    mockUseRunDetail.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
     mockUseRunEvaluationDetail.mockReturnValue({
       isLoading: false,
       isError: false,
@@ -787,5 +795,283 @@ describe("EvaluationsPage", () => {
     fireEvent.click(rubricButton);
     expect(rubricButton).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByTestId("search-probe")).toHaveTextContent("");
+  });
+
+  it("shows loaded-scope copy and Load more runs pagination when hasNextPage is true", () => {
+    const fetchNextPage = vi.fn();
+    mockUseRuns.mockReturnValue({
+      isLoading: false,
+      data: [SCORED_RUN, UNSCORED_RUN],
+      hasNextPage: true,
+      isFetchingNextPage: false,
+      fetchNextPage,
+      totalMatched: 142,
+    });
+
+    const { rerender } = renderPage();
+
+    expect(
+      screen.getByText(/automated grading across workflows/i),
+    ).toHaveTextContent(
+      /1 graded in latest 2 of 142 runs · automated grading across workflows/i,
+    );
+
+    const scorecard = screen.getByRole("region", { name: "scorecard" });
+    expect(
+      within(scorecard).getByText("1 graded in latest 2 of 142 runs"),
+    ).toBeInTheDocument();
+    expect(
+      within(scorecard).getByText(
+        "Average score across loaded graded runs. Grades S, A, and B pass.",
+      ),
+    ).toBeInTheDocument();
+
+    const recent = screen.getByRole("region", { name: "recent evaluations" });
+    expect(
+      within(recent).getByText("Showing 1–1 of 1 loaded · 2 of 142 runs fetched"),
+    ).toBeInTheDocument();
+
+    const loadMoreBtn = within(recent).getByRole("button", {
+      name: "Load more runs",
+    });
+    expect(loadMoreBtn).toBeEnabled();
+    fireEvent.click(loadMoreBtn);
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+
+    // While fetching the next page, the button reflects loading state and is disabled.
+    mockUseRuns.mockReturnValue({
+      isLoading: false,
+      data: [SCORED_RUN, UNSCORED_RUN],
+      hasNextPage: true,
+      isFetchingNextPage: true,
+      fetchNextPage,
+      totalMatched: 142,
+    });
+    rerender(<EvaluationsPage />);
+    expect(
+      within(recent).getByRole("button", { name: "Loading…" }),
+    ).toBeDisabled();
+  });
+
+  it("exposes Load more runs in Evaluate and Compare pickers and falls back to server search", async () => {
+    const fetchNextPage = vi.fn();
+    const olderRun = {
+      filename: "legacy-412.json",
+      run_id: "run-0412",
+      workflow_name: "legacy_audit",
+      status: "success",
+      evaluation_score: 88.5,
+      evaluation_grade: "A",
+      step_count: 4,
+      start_time: "2026-03-01T12:00:00Z",
+    };
+
+    mockUseRuns.mockImplementation((_workflow?: string, options?: { q?: string }) => {
+      if (options?.q === "legacy_audit") {
+        return {
+          isLoading: false,
+          isFetching: false,
+          data: [olderRun],
+          hasNextPage: false,
+          isFetchingNextPage: false,
+          fetchNextPage,
+          totalMatched: 1,
+        };
+      }
+      return {
+        isLoading: false,
+        isFetching: false,
+        data: [SCORED_RUN, UNSCORED_RUN],
+        hasNextPage: true,
+        isFetchingNextPage: false,
+        fetchNextPage,
+        totalMatched: 142,
+      };
+    });
+
+    renderPage();
+
+    // Evaluate drawer picker shows Load more runs and triggers fetchNextPage.
+    fireEvent.click(screen.getByRole("button", { name: "Evaluate run" }));
+    const drawer = screen.getByRole("region", { name: "evaluation actions" });
+    const evalLoadMore = within(drawer).getByRole("button", {
+      name: "Load more runs",
+    });
+    fireEvent.click(evalLoadMore);
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+
+    // Searching for a run absent from loaded pages triggers debounced server search.
+    const evalSearch = within(drawer).getByLabelText(
+      "Search runs by workflow or ID",
+    );
+    fireEvent.change(evalSearch, { target: { value: "legacy_audit" } });
+
+    const serverMatchedButton = await within(drawer).findByRole("button", {
+      name: /legacy_audit/i,
+    });
+    expect(serverMatchedButton).toBeInTheDocument();
+    expect(mockUseRuns).toHaveBeenCalledWith(undefined, {
+      q: "legacy_audit",
+      live: false,
+    });
+
+    // Compare drawer pickers also expose Load more runs controls.
+    fireEvent.click(screen.getByRole("button", { name: "Compare runs" }));
+    const compareLoadMoreButtons = within(drawer).getAllByRole("button", {
+      name: "Load more runs",
+    });
+    expect(compareLoadMoreButtons).toHaveLength(2);
+    fireEvent.click(compareLoadMoreButtons[0]!);
+    expect(fetchNextPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("resolves an older scored ?run= deep link via useRunDetail, prepends & expands it, and deduplicates once loaded", () => {
+    const olderRunDetail = {
+      run_id: "run-0412",
+      workflow_name: "code_review",
+      status: "success",
+      success_rate: 1,
+      total_duration_ms: 1500,
+      step_count: 5,
+      failed_step_count: 0,
+      start_time: "2026-03-20T12:00:00Z",
+      end_time: "2026-03-20T12:01:00Z",
+      steps: [],
+      extra: {
+        evaluation: {
+          enabled: true,
+          rubric: "default",
+          criteria: [],
+          overall_score: 91.4,
+          weighted_score: 91.4,
+          grade: "A",
+          passed: true,
+          pass_threshold: 75,
+          generated_at: "2026-03-20T12:01:05Z",
+        },
+      },
+    };
+    const olderRunSummary = {
+      filename: "run-0412.json",
+      run_id: "run-0412",
+      workflow_name: "code_review",
+      status: "success",
+      evaluation_score: 91.4,
+      evaluation_grade: "A",
+      step_count: 5,
+      start_time: "2026-03-20T12:00:00Z",
+    };
+
+    mockUseRuns.mockReturnValue({
+      isLoading: false,
+      data: [SCORED_RUN],
+      hasNextPage: true,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+      totalMatched: 142,
+    });
+    mockUseRunDetail.mockReturnValue({
+      data: olderRunDetail,
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+
+    const { rerender } = renderPage("/evaluations?run=run-0412");
+
+    expect(mockUseRunDetail).toHaveBeenCalledWith("run-0412");
+
+    // Inline feedback banner explains the run was loaded directly from history.
+    const banner = screen.getByRole("status", { name: "Linked run status" });
+    expect(banner).toHaveTextContent(
+      /Linked run run-0412 is older than the latest 1 runs — loaded directly from history\./i,
+    );
+    expect(within(banner).getByRole("link", { name: "Open run" })).toHaveAttribute(
+      "href",
+      "/runs/run-0412",
+    );
+
+    // Prepended row is expanded in the table.
+    const recent = screen.getByRole("region", { name: "recent evaluations" });
+    const rubricButton = within(recent).getByRole("button", {
+      name: "Rubric for code_review",
+    });
+    expect(rubricButton).toHaveAttribute("aria-expanded", "true");
+    expect(mockUseRunEvaluationDetail).toHaveBeenCalledWith("run-0412");
+
+    // Once a subsequent page loads the same run, it is deduplicated in the table.
+    mockUseRuns.mockReturnValue({
+      isLoading: false,
+      data: [SCORED_RUN, olderRunSummary],
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+      totalMatched: 2,
+    });
+    rerender(<EvaluationsPage />);
+
+    expect(
+      within(recent).getAllByRole("button", { name: "Rubric for code_review" }),
+    ).toHaveLength(1);
+    expect(
+      within(recent).getByRole("button", { name: "Rubric for code_review" }),
+    ).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("shows a dismissible notice for an unscored linked run and clears ?run= on dismiss", () => {
+    mockUseRuns.mockReturnValue({
+      isLoading: false,
+      data: [SCORED_RUN, UNSCORED_RUN],
+      hasNextPage: false,
+    });
+
+    renderPage("/evaluations?run=run-2");
+
+    const banner = screen.getByRole("status", { name: "Linked run status" });
+    expect(banner).toHaveTextContent(/Linked run run-2 has not been evaluated yet/i);
+    expect(within(banner).getByRole("link", { name: "Open run" })).toHaveAttribute(
+      "href",
+      "/runs/run-2.json",
+    );
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Dismiss" }));
+    expect(screen.getByTestId("search-probe")).toHaveTextContent("");
+    expect(screen.queryByText(/has not been evaluated yet/i)).not.toBeInTheDocument();
+  });
+
+  it("shows a 404 inline notice with Open run, Load more runs, and Dismiss clearing ?run=", () => {
+    const fetchNextPage = vi.fn();
+    mockUseRuns.mockReturnValue({
+      isLoading: false,
+      data: [SCORED_RUN],
+      hasNextPage: true,
+      isFetchingNextPage: false,
+      fetchNextPage,
+      totalMatched: 142,
+    });
+    mockUseRunDetail.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error('API 404: {"detail": "Run not found"}'),
+    });
+
+    renderPage("/evaluations?run=deleted-run-999");
+
+    const banner = screen.getByRole("status", { name: "Linked run status" });
+    expect(banner).toHaveTextContent(
+      /Linked run deleted-run-999 was not found — it may have been deleted or the link is invalid\./i,
+    );
+    expect(within(banner).getByRole("link", { name: "Open run" })).toHaveAttribute(
+      "href",
+      "/runs/deleted-run-999",
+    );
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Load more runs" }));
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Dismiss" }));
+    expect(screen.getByTestId("search-probe")).toHaveTextContent("");
+    expect(screen.queryByText(/was not found/i)).not.toBeInTheDocument();
   });
 });

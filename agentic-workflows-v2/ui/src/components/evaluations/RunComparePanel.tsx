@@ -63,6 +63,10 @@ function RunPickerColumn({
   selected,
   blockedFilename,
   onSelect,
+  hasNextPage,
+  isFetchingNextPage,
+  onLoadMore,
+  enableServerSearch,
 }: Readonly<{
   slot: "A" | "B";
   runs: RunSummary[];
@@ -71,11 +75,19 @@ function RunPickerColumn({
   selected: string | null;
   blockedFilename: string | null;
   onSelect: (filename: string | null) => void;
+  hasNextPage?: boolean;
+  isFetchingNextPage?: boolean;
+  onLoadMore?: () => void;
+  enableServerSearch?: boolean;
 }>) {
-  const selectedRun = useMemo(
-    () => (selected ? (runs.find((r) => r.filename === selected) ?? null) : null),
-    [runs, selected],
-  );
+  const [resolvedRun, setResolvedRun] = useState<RunSummary | null>(null);
+  const selectedRun = useMemo(() => {
+    if (!selected) return null;
+    return (
+      runs.find((r) => r.filename === selected) ??
+      (resolvedRun?.filename === selected ? resolvedRun : null)
+    );
+  }, [runs, selected, resolvedRun]);
 
   const chipStyle =
     slot === "A"
@@ -130,6 +142,11 @@ function RunPickerColumn({
         candidateSlot={slot}
         emptyText="No runs yet"
         onSelect={onSelect}
+        onSelectRun={setResolvedRun}
+        hasNextPage={hasNextPage}
+        isFetchingNextPage={isFetchingNextPage}
+        onLoadMore={onLoadMore}
+        enableServerSearch={enableServerSearch}
       />
     </div>
   );
@@ -268,12 +285,24 @@ export default function RunComparePanel({
   runs,
   query = "",
   isOpen = true,
+  hasNextPage = false,
+  isFetchingNextPage = false,
+  onLoadMore,
+  enableServerSearch = false,
 }: Readonly<{
   runs: RunSummary[];
   /** Optional initial query seed for standalone callers/tests. */
   query?: string;
   /** Whether the compare drawer is currently visible; closing resets stale results. */
   isOpen?: boolean;
+  /** Whether additional older run pages can be loaded from the server. */
+  hasNextPage?: boolean;
+  /** Whether the next page of runs is currently loading. */
+  isFetchingNextPage?: boolean;
+  /** Callback to load the next page of runs. */
+  onLoadMore?: () => void;
+  /** Enable debounced server search fallback when local picker matches are empty. */
+  enableServerSearch?: boolean;
 }>) {
   const [runA, setRunA] = useState<string | null>(null);
   const [runB, setRunB] = useState<string | null>(null);
@@ -394,6 +423,10 @@ export default function RunComparePanel({
           selected={runA}
           blockedFilename={runB}
           onSelect={handleSelectRunA}
+          hasNextPage={hasNextPage}
+          isFetchingNextPage={isFetchingNextPage}
+          onLoadMore={onLoadMore}
+          enableServerSearch={enableServerSearch}
         />
         <RunPickerColumn
           slot="B"
@@ -403,6 +436,10 @@ export default function RunComparePanel({
           selected={runB}
           blockedFilename={runA}
           onSelect={handleSelectRunB}
+          hasNextPage={hasNextPage}
+          isFetchingNextPage={isFetchingNextPage}
+          onLoadMore={onLoadMore}
+          enableServerSearch={enableServerSearch}
         />
 
         <div className="flex flex-col justify-between gap-4 lg:border-l lg:border-el-divider-soft lg:pl-5">
