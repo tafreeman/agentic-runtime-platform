@@ -1591,3 +1591,46 @@ class TestSettingsRoutesIoOffloadAndPackCache:
             assert (
                 max_gap_ms < 50.0
             ), f"Event loop stalled: max heartbeat gap {max_gap_ms:.2f} ms"
+
+    async def test_simultaneous_settings_changes_are_all_kept(self, monkeypatch):
+        """Two changes sent together must not overwrite each other."""
+        import asyncio
+
+        from agentic_v2.server.routes import settings_routes
+        from tests._server_test_helpers import make_configured_app
+
+        monkeypatch.setattr(settings_routes, "_settings_write_lock", asyncio.Lock())
+        transport = httpx.ASGITransport(app=make_configured_app())
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as async_client:
+            responses = await asyncio.gather(
+                async_client.put(
+                    "/api/settings/providers",
+                    json={"providers": [{"id": "p1", "type": "ollama"}]},
+                ),
+                async_client.put(
+                    "/api/settings/tiers",
+                    json={"tier_overrides": {"2": ["ollama:qwen3:8b"]}},
+                ),
+                *(
+                    async_client.post(
+                        "/api/settings/model-packs",
+                        json={
+                            "id": f"pack-{i}",
+                            "name": f"Pack {i}",
+                            "source": "explicit",
+                            "tier_chains": {"2": ["ollama:qwen3:8b"]},
+                        },
+                    )
+                    for i in range(4)
+                ),
+            )
+        assert all(r.is_success for r in responses)
+
+        saved = settings_routes.load_ui_settings()
+        assert [p.id for p in saved.providers] == ["p1"]
+        assert saved.tier_overrides
+        assert {pack.id for pack in saved.model_packs} >= {
+            f"pack-{i}" for i in range(4)
+        }

@@ -17,8 +17,10 @@ import ipaddress
 import logging
 import os
 import time
+from collections.abc import Awaitable, Callable, Coroutine
 from datetime import UTC, datetime
-from typing import Any, get_args
+from functools import wraps
+from typing import Any, ParamSpec, TypeVar, get_args
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -65,6 +67,28 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["settings"])
 run_logger = RunLogger()
 
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+_settings_write_lock = asyncio.Lock()
+
+
+def _one_write_at_a_time(
+    handler: Callable[_P, Awaitable[_R]],
+) -> Callable[_P, Coroutine[Any, Any, _R]]:
+    """Run settings changes one by one.
+
+    Each handler loads the whole store, changes one part and saves it all. Both
+    steps await, so two changes at once would otherwise drop the first one.
+    """
+
+    @wraps(handler)
+    async def locked(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+        async with _settings_write_lock:
+            return await handler(*args, **kwargs)
+
+    return locked
+
+
 #: 422 detail for a credential-shaped ``api_key_env`` (write-side hardening;
 #: reads stay lenient via the load-time sanitizer in ``agentic_v2.ui_settings``).
 _API_KEY_ENV_DETAIL = (
@@ -101,6 +125,7 @@ async def get_provider_settings() -> ProviderSettingsResponse:
         503: {"description": "Settings store is not writable"},
     },
 )
+@_one_write_at_a_time
 async def put_provider_settings(
     request: ProviderSettingsUpdateRequest,
 ) -> ProviderSettingsResponse:
@@ -425,6 +450,7 @@ async def get_tier_settings() -> TierSettingsResponse:
         503: {"description": "Settings store is not writable"},
     },
 )
+@_one_write_at_a_time
 async def put_tier_settings(request: TierSettingsUpdateRequest) -> TierSettingsResponse:
     """Update tier reranking overrides and capability tags.
 
@@ -536,6 +562,7 @@ async def list_model_packs() -> ModelPackListResponse:
     status_code=201,
     responses={409: {"description": "Pack ID already exists"}},
 )
+@_one_write_at_a_time
 async def create_model_pack(request: ModelPackCreateRequest) -> ModelPack:
     """Create a pack from explicit chains, effective routing, or defaults."""
     settings = await run_blocking_io(load_ui_settings)
@@ -575,6 +602,7 @@ async def create_model_pack(request: ModelPackCreateRequest) -> ModelPack:
     response_model=ModelPack,
     responses={404: {"description": "Pack not found"}},
 )
+@_one_write_at_a_time
 async def version_model_pack(
     pack_id: str, request: ModelPackUpdateRequest
 ) -> ModelPack:
@@ -608,6 +636,7 @@ async def version_model_pack(
     response_model=ModelPack,
     status_code=201,
 )
+@_one_write_at_a_time
 async def duplicate_model_pack(
     pack_id: str, request: ModelPackDuplicateRequest
 ) -> ModelPack:
@@ -654,6 +683,7 @@ async def validate_model_pack(
     "/settings/model-packs/{pack_id}/activate",
     response_model=ModelPackListResponse,
 )
+@_one_write_at_a_time
 async def activate_model_pack(
     pack_id: str, version: int = Query(..., ge=1)
 ) -> ModelPackListResponse:
@@ -674,6 +704,7 @@ async def activate_model_pack(
     "/settings/model-packs/active",
     response_model=ModelPackListResponse,
 )
+@_one_write_at_a_time
 async def deactivate_model_pack() -> ModelPackListResponse:
     """Clear the global model-pack activation, restoring default routing.
 
@@ -693,6 +724,7 @@ async def deactivate_model_pack() -> ModelPackListResponse:
     "/settings/model-packs/{pack_id}/bindings/{workflow_name}",
     response_model=ModelPackListResponse,
 )
+@_one_write_at_a_time
 async def bind_model_pack(
     pack_id: str, workflow_name: str, version: int = Query(..., ge=1)
 ) -> ModelPackListResponse:
@@ -720,6 +752,7 @@ async def bind_model_pack(
     "/settings/model-packs/bindings/{workflow_name}",
     response_model=ModelPackListResponse,
 )
+@_one_write_at_a_time
 async def clear_model_pack_binding(workflow_name: str) -> ModelPackListResponse:
     settings = await run_blocking_io(load_ui_settings)
     bindings = dict(settings.workflow_model_packs)
@@ -773,6 +806,7 @@ async def model_pack_dependencies(
     "/settings/model-packs/{pack_id}/archive",
     response_model=ModelPack,
 )
+@_one_write_at_a_time
 async def archive_model_pack(
     pack_id: str, version: int = Query(..., ge=1)
 ) -> ModelPack:
