@@ -24,7 +24,7 @@ import { graphColor } from "./graphTokens";
 import { resolveEdgeAppearance } from "./edgeAppearance";
 import { useAutoPanZoom } from "../../hooks/useAutoPanZoom";
 import { usePrefersReducedMotion } from "../../hooks/usePrefersReducedMotion";
-import type { DAGNode, DAGEdge, StepStatus } from "../../api/types";
+import type { DAGNodeModel, DAGEdgeModel, StepStatus } from "../../api/types";
 
 const nodeTypes: NodeTypes = {
   step: StepNode,
@@ -53,7 +53,7 @@ function areAllStepsDone(stepStates: Map<string, StepLiveState>): boolean {
 
 /** A pending step becomes optimistically "running" once all its deps resolve. */
 function shouldOptimisticallyRun(
-  node: DAGNode,
+  node: DAGNodeModel,
   stepStates: Map<string, StepLiveState>
 ): boolean {
   const currentStatus = stepStates.get(node.id)?.status ?? "pending";
@@ -70,7 +70,7 @@ function shouldOptimisticallyRun(
  */
 export function computeEffectiveStepStates(
   stepStates: Map<string, StepLiveState> | undefined,
-  dagNodes: DAGNode[],
+  dagNodes: DAGNodeModel[],
   workflowTerminal = false
 ): Map<string, StepLiveState> {
   const eff = new Map<string, StepLiveState>();
@@ -103,8 +103,8 @@ export function computeEffectiveStepStates(
 }
 
 interface Props {
-  dagNodes: DAGNode[];
-  dagEdges: DAGEdge[];
+  dagNodes: DAGNodeModel[];
+  dagEdges: DAGEdgeModel[];
   /** Live state overrides per step name. */
   stepStates?: Map<string, StepLiveState>;
   /** Optional traversal counts keyed by "source->target". */

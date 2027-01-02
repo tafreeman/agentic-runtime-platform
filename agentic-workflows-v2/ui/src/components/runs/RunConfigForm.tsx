@@ -8,7 +8,7 @@ import { Button } from "../ui/button";
 import type {
   ExecutionProfileRequest,
   ModelPackRef,
-  WorkflowInputSchema,
+  WorkflowInputSchemaItem,
 } from "../../api/types";
 import { EvaluationConfigSection } from "./run-config/EvaluationConfigSection";
 import { ModelSelectionSection } from "./run-config/ModelSelectionSection";
@@ -52,7 +52,7 @@ export interface InitialEvaluationConfig {
 }
 
 interface RunConfigFormProps {
-  inputs: WorkflowInputSchema[];
+  inputs: WorkflowInputSchemaItem[];
   workflowName: string;
   onChange: (values: RunConfigValues) => void;
   /** When provided, opens the advanced panel and enables evaluation. */

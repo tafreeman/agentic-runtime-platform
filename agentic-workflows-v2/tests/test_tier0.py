@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+
 import pytest
 
 from agentic_v2.settings import get_settings
@@ -110,6 +112,73 @@ class TestFileCopyTool:
 
         assert result.success
         assert dest.read_text() == "new content"
+
+    @pytest.mark.asyncio
+    async def test_copy_file_reports_bytes_copied_metadata(self, tmp_path):
+        """Copy returns bytes_copied in metadata."""
+        source = tmp_path / "source.txt"
+        dest = tmp_path / "dest.txt"
+        payload = "hello world"
+        source.write_text(payload, encoding="utf-8")
+
+        tool = FileCopyTool()
+        result = await tool(source=str(source), destination=str(dest))
+
+        assert result.success
+        assert result.metadata == {"bytes_copied": len(payload.encode("utf-8"))}
+
+    @pytest.mark.asyncio
+    async def test_copy_file_failure_error_prefix(self, tmp_path, monkeypatch):
+        """Copy wraps unexpected transfer errors with a copy-specific prefix."""
+        source = tmp_path / "source.txt"
+        dest = tmp_path / "dest.txt"
+        source.write_text("data", encoding="utf-8")
+
+        def _fail_copy(src: str, dst: str) -> str:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(shutil, "copy2", _fail_copy)
+
+        tool = FileCopyTool()
+        result = await tool(source=str(source), destination=str(dest))
+
+        assert not result.success
+        assert result.error is not None
+        assert result.error.startswith("Failed to copy file:")
+        assert "disk full" in result.error
+
+    @pytest.mark.asyncio
+    async def test_copy_file_write_guard_checks_destination_only(
+        self, tmp_path, monkeypatch
+    ):
+        """Copy blocks writes to test destinations but allows reading test sources."""
+        monkeypatch.setenv("AGENTIC_BLOCK_TEST_FILE_WRITES", "1")
+        test_src = tmp_path / "test_source.py"
+        normal_dst = tmp_path / "output.py"
+        test_src.write_text("def test_ok(): pass", encoding="utf-8")
+
+        tool = FileCopyTool()
+        allowed = await tool(source=str(test_src), destination=str(normal_dst))
+        assert allowed.success
+        assert normal_dst.read_text(encoding="utf-8") == "def test_ok(): pass"
+
+        test_dst = tmp_path / "test_dest.py"
+        blocked = await tool(source=str(normal_dst), destination=str(test_dst))
+        assert not blocked.success
+        assert blocked.error is not None
+        assert "Blocked write to test/protected file" in blocked.error
+        assert not test_dst.exists()
+
+    def test_copy_and_move_parameters_are_identical_fresh_dicts(self):
+        """Parameter schemas match and return fresh dicts to avoid shared mutation."""
+        copy_params = FileCopyTool().parameters
+        move_params = FileMoveTool().parameters
+        assert copy_params == move_params
+        assert copy_params is not move_params
+
+        copy_params["source"]["description"] = "mutated"
+        assert FileCopyTool().parameters["source"]["description"] == "Source file path"
+        assert FileMoveTool().parameters["source"]["description"] == "Source file path"
 
 
 class TestFileWriteReadTools:
@@ -470,6 +539,69 @@ class TestFileMoveTool:
         assert result.success
         assert dest.exists()
         assert dest.read_text() == "nested"
+
+    @pytest.mark.asyncio
+    async def test_move_file_omits_bytes_copied_metadata(self, tmp_path):
+        """Move does not populate bytes_copied metadata."""
+        source = tmp_path / "source.txt"
+        dest = tmp_path / "dest.txt"
+        source.write_text("payload", encoding="utf-8")
+
+        tool = FileMoveTool()
+        result = await tool(source=str(source), destination=str(dest))
+
+        assert result.success
+        assert result.metadata == {}
+        assert "bytes_copied" not in result.metadata
+
+    @pytest.mark.asyncio
+    async def test_move_file_failure_error_prefix(self, tmp_path, monkeypatch):
+        """Move wraps unexpected transfer errors with a move-specific prefix."""
+        source = tmp_path / "source.txt"
+        dest = tmp_path / "dest.txt"
+        source.write_text("data", encoding="utf-8")
+
+        def _fail_move(src: str, dst: str) -> str:
+            raise OSError("permission denied")
+
+        monkeypatch.setattr(shutil, "move", _fail_move)
+
+        tool = FileMoveTool()
+        result = await tool(source=str(source), destination=str(dest))
+
+        assert not result.success
+        assert result.error is not None
+        assert result.error.startswith("Failed to move file:")
+        assert "permission denied" in result.error
+
+    @pytest.mark.asyncio
+    async def test_move_file_write_guard_checks_source_and_destination(
+        self, tmp_path, monkeypatch
+    ):
+        """Move blocks both protected sources and protected destinations."""
+        monkeypatch.setenv("AGENTIC_BLOCK_TEST_FILE_WRITES", "1")
+        test_src = tmp_path / "test_source.py"
+        normal_dst = tmp_path / "output.py"
+        test_src.write_text("def test_ok(): pass", encoding="utf-8")
+
+        tool = FileMoveTool()
+        blocked_src = await tool(source=str(test_src), destination=str(normal_dst))
+        assert not blocked_src.success
+        assert blocked_src.error is not None
+        assert "Blocked write to test/protected file" in blocked_src.error
+        assert test_src.exists()
+        assert not normal_dst.exists()
+
+        normal_src = tmp_path / "module.py"
+        test_dst = tmp_path / "test_dest.py"
+        normal_src.write_text("x = 1", encoding="utf-8")
+
+        blocked_dst = await tool(source=str(normal_src), destination=str(test_dst))
+        assert not blocked_dst.success
+        assert blocked_dst.error is not None
+        assert "Blocked write to test/protected file" in blocked_dst.error
+        assert normal_src.exists()
+        assert not test_dst.exists()
 
 
 class TestFileDeleteTool:

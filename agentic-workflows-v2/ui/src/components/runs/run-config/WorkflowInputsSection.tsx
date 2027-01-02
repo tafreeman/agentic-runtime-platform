@@ -1,5 +1,5 @@
 import { CircleAlert, X } from "lucide-react";
-import type { WorkflowInputSchema } from "../../../api/types";
+import type { WorkflowInputSchemaItem } from "../../../api/types";
 import { FieldError, useFieldError } from "../../el/FieldError";
 import {
   CARD_CLASS,
@@ -14,7 +14,7 @@ import {
 
 interface FileInputFieldProps {
   id: string;
-  input: WorkflowInputSchema;
+  input: WorkflowInputSchemaItem;
   value: string;
   state: FileFieldState;
   fieldError?: string | null;
@@ -97,7 +97,7 @@ function FileInputField({
 
 interface WorkflowInputControlProps {
   id: string;
-  input: WorkflowInputSchema;
+  input: WorkflowInputSchemaItem;
   value: string;
   fileState: FileFieldState;
   fieldError?: string | null;
@@ -206,7 +206,7 @@ function WorkflowInputControl({
 }
 
 interface WorkflowInputsSectionProps {
-  inputs: WorkflowInputSchema[];
+  inputs: WorkflowInputSchemaItem[];
   inputValues: Record<string, string>;
   fileFields: Record<string, FileFieldState>;
   fieldErrors?: Record<string, string>;

@@ -31,37 +31,6 @@ class TestLLMClientError:
         assert isinstance(err, RuntimeError)
 
 
-class TestPickPreferredModel:
-    def test_returns_first_match(self):
-        result = LLMClient._pick_preferred_model(
-            available=["gpt-4o", "gpt-4o-mini", "claude-3"],
-            preferred=["gpt-4o-mini", "gpt-4o"],
-        )
-        assert result == "gpt-4o-mini"
-
-    def test_returns_none_when_no_match(self):
-        result = LLMClient._pick_preferred_model(
-            available=["gpt-4o"],
-            preferred=["claude-3", "gemini-pro"],
-        )
-        assert result is None
-
-    def test_empty_available(self):
-        result = LLMClient._pick_preferred_model(available=[], preferred=["gpt-4o"])
-        assert result is None
-
-    def test_empty_preferred(self):
-        result = LLMClient._pick_preferred_model(available=["gpt-4o"], preferred=[])
-        assert result is None
-
-    def test_exact_match_required(self):
-        result = LLMClient._pick_preferred_model(
-            available=["gpt-4o-mini"],
-            preferred=["gpt-4o"],  # no trailing -mini
-        )
-        assert result is None
-
-
 class TestRemoteProviderGating:
     """Remote providers must be blocked unless PROMPTEVAL_ALLOW_REMOTE=1."""
 

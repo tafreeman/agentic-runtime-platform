@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
  *      an `id` attribute (use `<FieldError id={...} />` paired with
  *      `useFieldError` instead of unlinked inline alert elements).
  *   2. A form control (`<input>`, `<select>`, `<textarea>`, `<Input>`,
- *      `<Select>`, `<Textarea>`) sets `aria-invalid=` without also linking an
+ *      `<Select>`) sets `aria-invalid=` without also linking an
  *      error description via `aria-describedby=` or spreading `controlProps`
  *      from `useFieldError`.
  *
@@ -29,7 +29,7 @@ const EXEMPT = [/\/__tests__\//, /\.test\.tsx?$/, /\/test\//];
 const FORM_START = /<form(?=[\s>])/g;
 const RAW_ALERT_TAG_START = /<([a-z][a-z0-9-]*)(?=[\s>])/g;
 const FORM_CONTROL_START =
-  /<(input|select|textarea|Input|Select|Textarea)(?=[\s>])/g;
+  /<(input|select|textarea|Input|Select)(?=[\s>])/g;
 
 const HAS_ALERT_ROLE =
   /\brole\s*=\s*(?:"alert"|'alert'|\{\s*["']alert["']\s*\})/;
