@@ -1,6 +1,8 @@
+import { useCallback } from "react";
 import {
   useIsFetching,
   useQuery,
+  useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
 import { probeModels } from "../api/client";
@@ -77,4 +79,28 @@ export function useIsModelContextFetching(): boolean {
       },
     }) > 0
   );
+}
+
+export interface ModelContextRescanState {
+  busy: boolean;
+  rescan: () => void;
+}
+
+/**
+ * Combines model-context fetching state, an optional page-local busy flag,
+ * and a stable `rescan` callback that invalidates all model-context queries.
+ */
+export function useModelContextRescan(
+  extraBusy = false,
+): ModelContextRescanState {
+  const queryClient = useQueryClient();
+  const contextFetching = useIsModelContextFetching();
+  const rescan = useCallback(() => {
+    void invalidateModelContext(queryClient);
+  }, [queryClient]);
+
+  return {
+    busy: extraBusy || contextFetching,
+    rescan,
+  };
 }
