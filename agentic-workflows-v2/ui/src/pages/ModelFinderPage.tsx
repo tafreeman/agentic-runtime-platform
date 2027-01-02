@@ -1,20 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Cpu, SlidersHorizontal } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Cpu } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
 import { UnsavedChangesDialog } from "../components/common/UnsavedChangesDialog";
 import InlineError from "../components/states/InlineError";
 import { hasActiveHardwareOverride } from "../components/models/HardwareOverrideForm";
+import ModelContextRescanButton from "../components/models/ModelContextRescanButton";
 import ModelPacksPanel from "../components/models/ModelPacksPanel";
 import TierBoard from "../components/settings/TierBoard";
-import { Button } from "../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { getHardwareOverride, getModelRecommendations } from "../api/client";
-import {
-  invalidateModelContext,
-  useIsModelContextFetching,
-} from "../hooks/useModelProbeQuery";
+import { useModelContextRescan } from "../hooks/useModelProbeQuery";
+import { formatAccelerators } from "../lib/hardwareFormatters";
 import type {
   ModelCandidate,
   ModelSortField,
@@ -108,12 +106,6 @@ type ModelRouterTab = "finder" | "tiers" | "packs";
 
 const MODEL_TABS: readonly ModelRouterTab[] = ["finder", "tiers", "packs"];
 
-const MODEL_TAB_TRIGGER_CLASS =
-  "-mb-px h-auto flex-none px-1 pb-3 pt-4 text-[13px] font-semibold text-el-muted hover:text-el-ink data-[state=active]:border-el-accent-strong data-[state=active]:text-el-ink";
-
-const MODEL_TAB_CONTENT_CLASS =
-  "min-h-0 flex-1 overflow-y-auto p-5 sm:p-8 lg:p-10 focus-ring-inset data-[state=inactive]:hidden";
-
 export default function ModelFinderPage() {
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
@@ -137,7 +129,6 @@ export default function ModelFinderPage() {
 }
 
 function ModelFinderContent() {
-  const queryClient = useQueryClient();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab") as ModelRouterTab | null;
@@ -203,16 +194,7 @@ function ModelFinderContent() {
 
   const acceleratorText = useMemo(() => {
     if (!data?.profile) return null;
-    const accelerators = data.profile.accelerators;
-    if (accelerators.length === 0) return null;
-    return accelerators
-      .map(
-        (item) =>
-          `${item.kind.toUpperCase()} ${item.name}${
-            item.memory_gb ? ` · ${item.memory_gb}GB` : ""
-          }`,
-      )
-      .join(" / ");
+    return formatAccelerators(data.profile.accelerators);
   }, [data]);
 
   const models = useMemo(() => data?.models ?? [], [data]);
@@ -236,34 +218,18 @@ function ModelFinderContent() {
   const allFitWithHeadroom =
     !isLoading && runnableCount > 0 && headroomCount === runnableCount;
 
-  const contextFetching = useIsModelContextFetching();
-  const busy = refreshing || contextFetching;
-
-  const rescan = () => {
-    void invalidateModelContext(queryClient);
-  };
+  const { busy, rescan } = useModelContextRescan(refreshing);
 
   return (
     <div className="flex h-full flex-col">
       <BTopBar path="model router">
         {/* A read, not a mutation: stays available as the retry while the
             API is down. */}
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={rescan}
-          disabled={busy}
-          aria-busy={busy}
-          aria-label="Rescan model recommendations"
-          className="text-xs font-normal text-el-secondary"
-        >
-          <SlidersHorizontal
-            aria-hidden="true"
-            className={busy ? "animate-spin" : ""}
-          />
-          rescan
-        </Button>
+        <ModelContextRescanButton
+          busy={busy}
+          onRescan={rescan}
+          ariaLabel="Rescan model recommendations"
+        />
       </BTopBar>
 
       <Tabs
@@ -271,34 +237,31 @@ function ModelFinderContent() {
         onValueChange={(value) => openTab(value as ModelRouterTab)}
         className="min-h-0 flex-1 gap-0"
       >
-        <TabsList
-          aria-label="Model router sections"
-          className="flex h-auto w-full items-center justify-start gap-6 overflow-x-auto border-b border-el-divider px-5 sm:px-8 lg:px-10"
-        >
-          <TabsTrigger value="finder" className={MODEL_TAB_TRIGGER_CLASS}>
+        <TabsList variant="page" aria-label="Model router sections">
+          <TabsTrigger value="finder" variant="page">
             Models
           </TabsTrigger>
-          <TabsTrigger value="tiers" className={MODEL_TAB_TRIGGER_CLASS}>
+          <TabsTrigger value="tiers" variant="page">
             Tiers
           </TabsTrigger>
-          <TabsTrigger value="packs" className={MODEL_TAB_TRIGGER_CLASS}>
+          <TabsTrigger value="packs" variant="page">
             Packs
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="tiers" className={MODEL_TAB_CONTENT_CLASS}>
+        <TabsContent value="tiers" variant="page">
           <TierBoard
             onDirtyChange={setTiersDirty}
             allowNextNavigationRef={allowTabLeaveRef}
           />
         </TabsContent>
-        <TabsContent value="packs" className={MODEL_TAB_CONTENT_CLASS}>
+        <TabsContent value="packs" variant="page">
           <ModelPacksPanel
             onDirtyChange={setPacksDirty}
             allowNextNavigationRef={allowTabLeaveRef}
           />
         </TabsContent>
-        <TabsContent value="finder" className={MODEL_TAB_CONTENT_CLASS}>
+        <TabsContent value="finder" variant="page">
           <div className="flex flex-col gap-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>

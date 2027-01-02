@@ -6,7 +6,7 @@ import ast
 from pathlib import Path
 from typing import Any
 
-from ...utils.path_safety import ensure_within_base
+from ...utils.path_safety import validate_sandbox_path
 from ..base import BaseTool, ToolResult
 
 
@@ -129,17 +129,13 @@ class CodeAnalysisTool(BaseTool):
             return source, None
 
         file_path = Path(source)
-        from ...settings import get_settings as _gs
-
-        base_dir = _gs().agentic_file_base_dir
-        if not base_dir:
-            # Fail closed, matching file_ops._validate_path.
-            return "", ToolResult(
-                success=False,
-                error="AGENTIC_FILE_BASE_DIR must be set to read source from a file",
-            )
         try:
-            ensure_within_base(file_path, base_dir)
+            validate_sandbox_path(
+                file_path,
+                empty_base_error=(
+                    "AGENTIC_FILE_BASE_DIR must be set to read source from a file"
+                ),
+            )
         except ValueError as e:
             return "", ToolResult(success=False, error=str(e))
         if not file_path.exists():

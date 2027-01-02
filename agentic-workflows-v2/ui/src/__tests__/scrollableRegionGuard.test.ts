@@ -37,7 +37,7 @@ const OPT_OUT_MARKER = /scrollable-region-guard-ignore\b/;
 // Descendants or handlers that indicate an interactive/layout scroller rather
 // than a read-only text/log/code/error container.
 const INTERACTIVE_OR_LAYOUT_DESCENDANT =
-  /<(?:button|a|input|select|textarea|summary|details|form|table|nav)(?=[\s/>])|\b(?:tabIndex|onClick|onKeyDown|onSubmit|href)\s*=|<(?:Button|Link|NavLink|Select|Input|Textarea|Checkbox|Switch|Tabs|TabsContent|Dialog|Sheet|JsonViewer|ScrollableRegion|InlineError|ErrorBanner|WorkflowDAG|Outlet|Routes|Route|[A-Z]\w*(?:Button|Link|Input|Select|Form|Table|List|Grid|Panel|Card|Pane|Browser|Picker|Palette|Drawer|Dialog|Sheet|Modal|Section|Tabs|Nav|Menu|Sidebar|Header|Footer|Toolbar|Viewer|Editor|Builder|Accordion|Page|Banner))\b/;
+  /<(?:button|a|input|select|textarea|summary|details|form|table|nav)(?=[\s/>])|\b(?:tabIndex|onClick|onKeyDown|onSubmit|href)\s*=|<(?:Button|Link|NavLink|Select|Input|Checkbox|Switch|Tabs|TabsContent|Dialog|Sheet|JsonViewer|ScrollableRegion|InlineError|ErrorBanner|WorkflowDAG|Outlet|Routes|Route|[A-Z]\w*(?:Button|Link|Input|Select|Form|Table|List|Grid|Panel|Card|Pane|Browser|Picker|Palette|Drawer|Dialog|Sheet|Modal|Section|Tabs|Nav|Menu|Sidebar|Header|Footer|Toolbar|Viewer|Editor|Builder|Accordion|Page|Banner))\b/;
 
 /**
  * Replace comments with spaces of equal length so character indices stay

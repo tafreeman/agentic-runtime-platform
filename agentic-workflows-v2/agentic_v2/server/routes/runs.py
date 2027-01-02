@@ -434,165 +434,310 @@ class _DeleteRunOutcome:
     run_id: str | None = None
 
 
-async def _cancel_single_run(
-    request: Request,
+def _build_cancel_audit_event(
     run_id: str,
+    tenant: TenantContext,
+    cancel_state: str,
+    *,
+    bulk: bool = False,
+) -> dict[str, Any]:
+    """Build an audit event payload for ``workflow.run_cancelled``."""
+    metadata: dict[str, Any] = {
+        "tenant_source": tenant.source,
+        "cancel_state": cancel_state,
+    }
+    if bulk:
+        metadata["bulk"] = True
+    return {
+        "event_type": "workflow.run_cancelled",
+        "outcome": "success",
+        "target": {"type": "run", "run_id": run_id},
+        "run_id": run_id,
+        "tenant_id": tenant.tenant_id,
+        "metadata": metadata,
+    }
+
+
+def _build_delete_audit_event(
+    filename: str,
+    run_id: str | None,
     tenant: TenantContext,
     *,
     bulk: bool = False,
-    audit_persisted_cancelled: bool = True,
-    approval_queue: ApprovalQueue | None = None,
-    tenant_logger: RunLogger | None = None,
-) -> _CancelRunOutcome:
-    """Attempt cooperative cancellation of one run with tenant isolation and audit logging."""
+) -> dict[str, Any]:
+    """Build an audit event payload for ``workflow.run_deleted``."""
+    metadata: dict[str, Any] = {
+        "tenant_source": tenant.source,
+        "filename": filename,
+    }
+    if bulk:
+        metadata["bulk"] = True
+    return {
+        "event_type": "workflow.run_deleted",
+        "outcome": "success",
+        "target": {
+            "type": "run",
+            "filename": filename,
+            "run_id": run_id,
+        },
+        "run_id": run_id,
+        "tenant_id": tenant.tenant_id,
+        "metadata": metadata,
+    }
+
+
+async def _emit_audit_event(request: Request, event: dict[str, Any]) -> None:
+    """Emit a single audit event using the lazily imported ``audit_request_event``."""
     from ..audit_log import audit_request_event
 
-    def _cancel_metadata(cancel_state: str) -> dict[str, Any]:
-        meta: dict[str, Any] = {
-            "tenant_source": tenant.source,
-            "cancel_state": cancel_state,
-        }
-        if bulk:
-            meta["bulk"] = True
-        return meta
+    await audit_request_event(
+        request,
+        event["event_type"],
+        outcome=event["outcome"],
+        target=event["target"],
+        run_id=event["run_id"],
+        tenant_id=event["tenant_id"],
+        metadata=event["metadata"],
+    )
 
+
+def _try_cancel_active_run(
+    run_id: str,
+    tenant: TenantContext,
+    *,
+    approval_queue: ApprovalQueue | None,
+    bulk: bool = False,
+) -> tuple[_CancelRunOutcome | None, dict[str, Any] | None]:
+    """Attempt cancellation against the active-run registry with fail-closed tenant check.
+
+    Returns ``(None, None)`` when *run_id* is not currently active and callers
+    should inspect persisted run metadata instead.
+    """
     cancel_result = run_registry.cancel(run_id, tenant.tenant_id)
     if cancel_result == "accepted":
         # A waiting LangGraph step holds a worker thread until it gets an answer.
-        queue = (
-            approval_queue
-            if approval_queue is not None
-            else _get_active_approval_queue(request)
+        if approval_queue is not None:
+            approval_queue.deny_run(run_id)
+        return (
+            _CancelRunOutcome(status="accepted"),
+            _build_cancel_audit_event(run_id, tenant, "accepted", bulk=bulk),
         )
-        if queue is not None:
-            queue.deny_run(run_id)
-        await audit_request_event(
-            request,
-            "workflow.run_cancelled",
-            outcome="success",
-            target={"type": "run", "run_id": run_id},
-            run_id=run_id,
-            tenant_id=tenant.tenant_id,
-            metadata=_cancel_metadata("accepted"),
-        )
-        return _CancelRunOutcome(status="accepted")
 
     if cancel_result == "already_cancelled":
-        await audit_request_event(
-            request,
-            "workflow.run_cancelled",
-            outcome="success",
-            target={"type": "run", "run_id": run_id},
-            run_id=run_id,
-            tenant_id=tenant.tenant_id,
-            metadata=_cancel_metadata("already_cancelled"),
+        return (
+            _CancelRunOutcome(status="already_cancelled"),
+            _build_cancel_audit_event(run_id, tenant, "already_cancelled", bulk=bulk),
         )
-        return _CancelRunOutcome(status="already_cancelled")
 
     # Active entry owned by another tenant must fail closed without leaking existence.
     active_entry = run_registry.get(run_id)
     if active_entry is not None and active_entry.tenant_id != tenant.tenant_id:
-        return _CancelRunOutcome(status="not_found")
+        return _CancelRunOutcome(status="not_found"), None
 
-    # Not currently active: inspect persisted run record for this tenant.
-    resolved_logger = (
-        tenant_logger if tenant_logger is not None else _tenant_run_logger(tenant)
-    )
+    return None, None
 
-    def _load_persisted_status() -> str | None:
-        path = _resolve_safe_run_path(run_id, resolved_logger)
-        if path is None:
-            return None
-        try:
-            data = resolved_logger.load_run(path)
-        except (OSError, json.JSONDecodeError, ValueError):
-            return None
-        return str(data.get("status", "")).strip().lower()
 
-    persisted_status = await run_blocking_io(_load_persisted_status)
+def _classify_persisted_cancel_status(
+    persisted_status: str | None,
+) -> _CancelRunOutcome:
+    """Map a persisted run's normalized status string to a ``_CancelRunOutcome``."""
     if persisted_status is None:
         return _CancelRunOutcome(status="not_found")
-
     if persisted_status in {"cancelled", "canceled"}:
-        if audit_persisted_cancelled:
-            await audit_request_event(
-                request,
-                "workflow.run_cancelled",
-                outcome="success",
-                target={"type": "run", "run_id": run_id},
-                run_id=run_id,
-                tenant_id=tenant.tenant_id,
-                metadata=_cancel_metadata("already_cancelled"),
-            )
         return _CancelRunOutcome(status="already_cancelled")
-
     return _CancelRunOutcome(
         status="already_finished",
         persisted_status=persisted_status,
     )
 
 
+def _check_active_run_for_delete(
+    identifier: str,
+    tenant: TenantContext,
+) -> Literal["active", "not_found"] | None:
+    """Check whether *identifier* refers to an active run before deleting.
+
+    Cross-tenant active runs fail closed as ``"not_found"``; same-tenant active
+    runs return ``"active"``; non-active identifiers return ``None``.
+    """
+    active_entry = run_registry.get(identifier)
+    if active_entry is None:
+        return None
+    if active_entry.tenant_id != tenant.tenant_id:
+        return "not_found"
+    return "active"
+
+
+def _resolve_safe_run_entries_batch(
+    identifiers: list[str],
+    tenant_logger: RunLogger,
+) -> dict[str, tuple[Path, Any] | None]:
+    """Batch-resolve identifiers and filter out any paths outside the tenant base dir."""
+    resolved_map = tenant_logger.resolve_run_paths_batch(identifiers)
+    resolved_out: dict[str, tuple[Path, Any] | None] = {}
+    for ident in identifiers:
+        entry = resolved_map.get(ident)
+        if entry is None:
+            resolved_out[ident] = None
+            continue
+        path, meta = entry
+        if not is_within_base(path.resolve(), tenant_logger.base_runs_dir):
+            resolved_out[ident] = None
+            continue
+        resolved_out[ident] = (path, meta)
+    return resolved_out
+
+
+def _cancel_outcome_to_bulk_result(
+    run_id: str,
+    outcome: _CancelRunOutcome,
+) -> BulkRunItemResult:
+    """Convert a ``_CancelRunOutcome`` to a ``BulkRunItemResult``."""
+    if outcome.status == "accepted":
+        return BulkRunItemResult(
+            id=run_id,
+            status="succeeded",
+            reason="Cancellation requested",
+        )
+    if outcome.status == "already_cancelled":
+        return BulkRunItemResult(
+            id=run_id,
+            status="skipped",
+            reason="Run already cancelled",
+        )
+    if outcome.status == "already_finished":
+        return BulkRunItemResult(
+            id=run_id,
+            status="skipped",
+            reason=f"Run already finished with status '{outcome.persisted_status}'",
+        )
+    return BulkRunItemResult(
+        id=run_id,
+        status="failed",
+        reason="Run not found",
+    )
+
+
+def _active_delete_status_to_bulk_result(
+    identifier: str,
+    active_status: Literal["active", "not_found"],
+) -> BulkRunItemResult:
+    """Convert an active-run delete guard result to a ``BulkRunItemResult``."""
+    if active_status == "not_found":
+        return BulkRunItemResult(
+            id=identifier,
+            status="failed",
+            reason="Run not found",
+        )
+    return BulkRunItemResult(
+        id=identifier,
+        status="skipped",
+        reason="Run is currently active; cancel it before deleting",
+    )
+
+
+def _build_bulk_run_action_response(
+    ordered_ids: list[str],
+    results_by_id: dict[str, BulkRunItemResult],
+) -> BulkRunActionResponse:
+    """Partition per-item results in request order into a ``BulkRunActionResponse``."""
+    succeeded: list[BulkRunItemResult] = []
+    skipped: list[BulkRunItemResult] = []
+    failed: list[BulkRunItemResult] = []
+    for identifier in ordered_ids:
+        item = results_by_id[identifier]
+        if item.status == "succeeded":
+            succeeded.append(item)
+        elif item.status == "skipped":
+            skipped.append(item)
+        else:
+            failed.append(item)
+
+    return BulkRunActionResponse(
+        succeeded=succeeded,
+        skipped=skipped,
+        failed=failed,
+        total=len(ordered_ids),
+        succeeded_count=len(succeeded),
+        skipped_count=len(skipped),
+        failed_count=len(failed),
+    )
+
+
+async def _cancel_single_run(
+    request: Request,
+    run_id: str,
+    tenant: TenantContext,
+) -> _CancelRunOutcome:
+    """Attempt cooperative cancellation of one run with tenant isolation and audit logging."""
+    outcome, audit_event = _try_cancel_active_run(
+        run_id,
+        tenant,
+        approval_queue=_get_active_approval_queue(request),
+        bulk=False,
+    )
+    if outcome is not None:
+        if audit_event is not None:
+            await _emit_audit_event(request, audit_event)
+        return outcome
+
+    # Not currently active: inspect persisted run record for this tenant.
+    tenant_logger = _tenant_run_logger(tenant)
+
+    def _load_persisted_status() -> str | None:
+        path = _resolve_safe_run_path(run_id, tenant_logger)
+        if path is None:
+            return None
+        try:
+            data = tenant_logger.load_run(path)
+        except (OSError, json.JSONDecodeError, ValueError):
+            return None
+        return str(data.get("status", "")).strip().lower()
+
+    persisted_status = await run_blocking_io(_load_persisted_status)
+    persisted_outcome = _classify_persisted_cancel_status(persisted_status)
+    if persisted_outcome.status == "already_cancelled":
+        await _emit_audit_event(
+            request,
+            _build_cancel_audit_event(run_id, tenant, "already_cancelled", bulk=False),
+        )
+    return persisted_outcome
+
+
 async def _delete_single_run(
     request: Request,
     identifier: str,
     tenant: TenantContext,
-    *,
-    bulk: bool = False,
-    tenant_logger: RunLogger | None = None,
 ) -> _DeleteRunOutcome:
     """Delete one persisted non-active run file with tenant isolation and audit logging."""
-    from ..audit_log import audit_request_event
+    active_status = _check_active_run_for_delete(identifier, tenant)
+    if active_status is not None:
+        return _DeleteRunOutcome(status=active_status)
 
-    active_entry = run_registry.get(identifier)
-    if active_entry is not None:
-        if active_entry.tenant_id != tenant.tenant_id:
-            return _DeleteRunOutcome(status="not_found")
-        return _DeleteRunOutcome(status="active")
-
-    resolved_logger = (
-        tenant_logger if tenant_logger is not None else _tenant_run_logger(tenant)
-    )
+    tenant_logger = _tenant_run_logger(tenant)
 
     def _resolve_and_check() -> tuple[Path | None, str | None]:
-        path = _resolve_safe_run_path(identifier, resolved_logger)
+        path = _resolve_safe_run_path(identifier, tenant_logger)
         if path is None:
             return None, None
-        return path, _read_run_id_from_file(path, resolved_logger)
+        return path, _read_run_id_from_file(path, tenant_logger)
 
     resolved_path, run_id = await run_blocking_io(_resolve_and_check)
     if resolved_path is None:
         return _DeleteRunOutcome(status="not_found")
 
     if run_id is not None:
-        active_by_id = run_registry.get(run_id)
+        active_by_id = _check_active_run_for_delete(run_id, tenant)
         if active_by_id is not None:
-            if active_by_id.tenant_id != tenant.tenant_id:
-                return _DeleteRunOutcome(status="not_found")
-            return _DeleteRunOutcome(status="active")
+            return _DeleteRunOutcome(status=active_by_id)
 
-    deleted = await run_blocking_io(resolved_logger.delete_run, resolved_path)
+    deleted = await run_blocking_io(tenant_logger.delete_run, resolved_path)
     if not deleted:
         return _DeleteRunOutcome(status="not_found")
 
-    metadata: dict[str, Any] = {
-        "tenant_source": tenant.source,
-        "filename": resolved_path.name,
-    }
-    if bulk:
-        metadata["bulk"] = True
-
-    await audit_request_event(
+    await _emit_audit_event(
         request,
-        "workflow.run_deleted",
-        outcome="success",
-        target={
-            "type": "run",
-            "filename": resolved_path.name,
-            "run_id": run_id,
-        },
-        run_id=run_id,
-        tenant_id=tenant.tenant_id,
-        metadata=metadata,
+        _build_delete_audit_event(resolved_path.name, run_id, tenant, bulk=False),
     )
     return _DeleteRunOutcome(
         status="deleted",
@@ -611,66 +756,63 @@ async def bulk_cancel_runs(
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> BulkRunActionResponse:
     """Cooperatively cancel up to 200 workflow runs owned by the caller's tenant."""
+    from ..audit_log import audit_request_events_batch
+
     run_ids = _dedupe_identifiers(body.run_ids)
     queue = _get_active_approval_queue(request)
     tenant_logger = _tenant_run_logger(tenant)
 
-    succeeded: list[BulkRunItemResult] = []
-    skipped: list[BulkRunItemResult] = []
-    failed: list[BulkRunItemResult] = []
+    results_by_id: dict[str, BulkRunItemResult] = {}
+    persisted_candidates: list[str] = []
+    audit_events: list[dict[str, Any]] = []
 
     for run_id in run_ids:
-        outcome = await _cancel_single_run(
-            request,
+        outcome, audit_event = _try_cancel_active_run(
             run_id,
             tenant,
-            bulk=True,
-            audit_persisted_cancelled=False,
             approval_queue=queue,
-            tenant_logger=tenant_logger,
+            bulk=True,
         )
-        if outcome.status == "accepted":
-            succeeded.append(
-                BulkRunItemResult(
-                    id=run_id,
-                    status="succeeded",
-                    reason="Cancellation requested",
-                )
+        if outcome is not None:
+            if audit_event is not None:
+                audit_events.append(audit_event)
+            results_by_id[run_id] = _cancel_outcome_to_bulk_result(run_id, outcome)
+            continue
+        persisted_candidates.append(run_id)
+
+    # Record accepted cancellations before the disk scan, which can still fail.
+    if audit_events:
+        await audit_request_events_batch(request, audit_events)
+
+    if persisted_candidates:
+        # Not currently active: batch-inspect persisted run metadata for this tenant.
+        def _resolve_persisted_statuses() -> dict[str, str | None]:
+            resolved_entries = _resolve_safe_run_entries_batch(
+                persisted_candidates, tenant_logger
             )
-        elif outcome.status == "already_cancelled":
-            skipped.append(
-                BulkRunItemResult(
-                    id=run_id,
-                    status="skipped",
-                    reason="Run already cancelled",
-                )
+            statuses: dict[str, str | None] = {}
+            for rid in persisted_candidates:
+                entry = resolved_entries.get(rid)
+                if entry is None:
+                    statuses[rid] = None
+                    continue
+                _, meta = entry
+                if meta is None or not meta.is_valid_run:
+                    statuses[rid] = None
+                    continue
+                statuses[rid] = (meta.status or "").strip().lower()
+            return statuses
+
+        persisted_statuses = await run_blocking_io(_resolve_persisted_statuses)
+        for run_id in persisted_candidates:
+            persisted_outcome = _classify_persisted_cancel_status(
+                persisted_statuses.get(run_id)
             )
-        elif outcome.status == "already_finished":
-            skipped.append(
-                BulkRunItemResult(
-                    id=run_id,
-                    status="skipped",
-                    reason=f"Run already finished with status '{outcome.persisted_status}'",
-                )
-            )
-        else:
-            failed.append(
-                BulkRunItemResult(
-                    id=run_id,
-                    status="failed",
-                    reason="Run not found",
-                )
+            results_by_id[run_id] = _cancel_outcome_to_bulk_result(
+                run_id, persisted_outcome
             )
 
-    return BulkRunActionResponse(
-        succeeded=succeeded,
-        skipped=skipped,
-        failed=failed,
-        total=len(run_ids),
-        succeeded_count=len(succeeded),
-        skipped_count=len(skipped),
-        failed_count=len(failed),
-    )
+    return _build_bulk_run_action_response(run_ids, results_by_id)
 
 
 @router.post(
@@ -683,54 +825,104 @@ async def bulk_delete_runs(
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> BulkRunActionResponse:
     """Delete up to 200 persisted non-active run files owned by the caller's tenant."""
+    from ..audit_log import audit_request_events_batch
+
     identifiers = _dedupe_identifiers(body.filenames)
     tenant_logger = _tenant_run_logger(tenant)
 
-    succeeded: list[BulkRunItemResult] = []
-    skipped: list[BulkRunItemResult] = []
-    failed: list[BulkRunItemResult] = []
+    results_by_id: dict[str, BulkRunItemResult] = {}
+    persisted_candidates: list[str] = []
 
     for identifier in identifiers:
-        outcome = await _delete_single_run(
-            request,
-            identifier,
-            tenant,
-            bulk=True,
-            tenant_logger=tenant_logger,
-        )
-        if outcome.status == "deleted":
-            succeeded.append(
-                BulkRunItemResult(
-                    id=identifier,
-                    status="succeeded",
-                )
+        active_status = _check_active_run_for_delete(identifier, tenant)
+        if active_status is not None:
+            results_by_id[identifier] = _active_delete_status_to_bulk_result(
+                identifier, active_status
             )
-        elif outcome.status == "active":
-            skipped.append(
-                BulkRunItemResult(
-                    id=identifier,
-                    status="skipped",
-                    reason="Run is currently active; cancel it before deleting",
-                )
+            continue
+        persisted_candidates.append(identifier)
+
+    to_delete: list[tuple[str, Path, str | None]] = []
+    if persisted_candidates:
+
+        def _resolve_batch() -> dict[str, tuple[Path, str | None] | None]:
+            resolved_entries = _resolve_safe_run_entries_batch(
+                persisted_candidates, tenant_logger
             )
-        else:
-            failed.append(
-                BulkRunItemResult(
+            resolved_out: dict[str, tuple[Path, str | None] | None] = {}
+            for ident in persisted_candidates:
+                entry = resolved_entries.get(ident)
+                if entry is None:
+                    resolved_out[ident] = None
+                    continue
+                path, meta = entry
+                run_id = meta.run_id if meta is not None and meta.run_id else None
+                resolved_out[ident] = (path, run_id)
+            return resolved_out
+
+        resolved_by_ident = await run_blocking_io(_resolve_batch)
+        for identifier in persisted_candidates:
+            resolved_entry = resolved_by_ident.get(identifier)
+            if resolved_entry is None:
+                results_by_id[identifier] = BulkRunItemResult(
                     id=identifier,
                     status="failed",
                     reason="Run not found",
                 )
+                continue
+
+            resolved_path, run_id = resolved_entry
+            if run_id is not None:
+                active_by_id = _check_active_run_for_delete(run_id, tenant)
+                if active_by_id is not None:
+                    results_by_id[identifier] = _active_delete_status_to_bulk_result(
+                        identifier, active_by_id
+                    )
+                    continue
+
+            to_delete.append((identifier, resolved_path, run_id))
+
+    audit_events: list[dict[str, Any]] = []
+    delete_error: Exception | None = None
+    if to_delete:
+
+        delete_outcomes: list[tuple[str, Path, str | None, bool]] = []
+
+        def _delete_batch() -> Exception | None:
+            # Keep finished deletes so they are audited even when a later one fails.
+            for ident, path, rid in to_delete:
+                try:
+                    deleted = tenant_logger.delete_run(path)
+                except Exception as exc:
+                    return exc
+                delete_outcomes.append((ident, path, rid, deleted))
+            return None
+
+        delete_error = await run_blocking_io(_delete_batch)
+        for identifier, resolved_path, run_id, deleted in delete_outcomes:
+            if not deleted:
+                results_by_id[identifier] = BulkRunItemResult(
+                    id=identifier,
+                    status="failed",
+                    reason="Run not found",
+                )
+                continue
+
+            audit_events.append(
+                _build_delete_audit_event(resolved_path.name, run_id, tenant, bulk=True)
+            )
+            results_by_id[identifier] = BulkRunItemResult(
+                id=identifier,
+                status="succeeded",
             )
 
-    return BulkRunActionResponse(
-        succeeded=succeeded,
-        skipped=skipped,
-        failed=failed,
-        total=len(identifiers),
-        succeeded_count=len(succeeded),
-        skipped_count=len(skipped),
-        failed_count=len(failed),
-    )
+    if audit_events:
+        await audit_request_events_batch(request, audit_events)
+
+    if delete_error is not None:
+        raise delete_error
+
+    return _build_bulk_run_action_response(identifiers, results_by_id)
 
 
 def _revalidate_steps(steps: list[Any], filename: str) -> list[Any]:
@@ -880,7 +1072,7 @@ async def delete_run(
     tenant: Annotated[TenantContext, Depends(get_tenant_context)],
 ) -> RunDeleteResponse:
     """Delete a persisted non-active run file owned by the caller's tenant."""
-    outcome = await _delete_single_run(request, filename, tenant, bulk=False)
+    outcome = await _delete_single_run(request, filename, tenant)
     if outcome.status == "active":
         raise HTTPException(
             status_code=409,
@@ -2800,13 +2992,7 @@ async def cancel_run(
         - ``409`` when the run already finished with another terminal status.
         - ``404`` when the run is unknown or owned by a different tenant.
     """
-    outcome = await _cancel_single_run(
-        request,
-        run_id,
-        tenant,
-        bulk=False,
-        audit_persisted_cancelled=True,
-    )
+    outcome = await _cancel_single_run(request, run_id, tenant)
     if outcome.status == "accepted":
         response.status_code = 202
         return RunCancelResponse(

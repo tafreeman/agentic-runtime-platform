@@ -349,21 +349,6 @@ def _get_local_dataset_metadata(path: Path) -> _LocalDatasetCacheEntry:
     return entry
 
 
-def _estimate_sample_count(path: Path) -> int | None:
-    """Estimate the number of samples in a local JSON dataset file.
-
-    Args:
-        path: Path to the JSON file.
-
-    Returns:
-        Sample count, or None if the file cannot be parsed.
-    """
-    try:
-        return _get_local_dataset_metadata(path).sample_count
-    except (OSError, ValueError):
-        return None
-
-
 def _is_under_tenant_dataset_root(path: Path, tenant_id: str | None) -> bool:
     """Return True if ``path`` resolves strictly inside the tenant's dataset dir."""
     if tenant_id is None:

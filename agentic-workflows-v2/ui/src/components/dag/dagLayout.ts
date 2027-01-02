@@ -4,7 +4,7 @@
  * so that nodes at the same level are placed side-by-side.
  */
 
-import type { DAGNode, DAGEdge } from "../../api/types";
+import type { DAGNodeModel, DAGEdgeModel } from "../../api/types";
 
 interface PositionedNode {
   id: string;
@@ -23,7 +23,7 @@ interface Adjacency {
 }
 
 /** Build incoming-edge counts and child lists per node. */
-function buildAdjacency(nodes: DAGNode[], edges: DAGEdge[]): Adjacency {
+function buildAdjacency(nodes: DAGNodeModel[], edges: DAGEdgeModel[]): Adjacency {
   const inDegree = new Map<string, number>();
   const children = new Map<string, string[]>();
   for (const n of nodes) {
@@ -96,8 +96,8 @@ function assignPositions(byLevel: Map<number, string[]>): PositionedNode[] {
 }
 
 export function layoutDAG(
-  nodes: DAGNode[],
-  edges: DAGEdge[]
+  nodes: DAGNodeModel[],
+  edges: DAGEdgeModel[]
 ): PositionedNode[] {
   if (nodes.length === 0) return [];
 

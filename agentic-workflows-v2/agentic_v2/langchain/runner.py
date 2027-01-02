@@ -20,7 +20,14 @@ import logging
 import sys
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterator,
+    Mapping,
+)
 from contextlib import aclosing, contextmanager
 from copy import deepcopy
 from datetime import UTC, datetime
@@ -539,26 +546,14 @@ class WorkflowRunner:
         inputs:
             Keyword arguments matching the workflow's declared inputs.
         """
-        config = load_workflow_config(workflow_name, self._definitions_dir)
-        validated = self._validate_inputs(config, inputs)
-        graph = self._get_or_compile(config, use_cache)
-        run_id = thread_id or str(uuid.uuid4())
-        langgraph_config = self._build_langgraph_config(
-            _checkpoint_thread_id(
-                self._checkpointer,
-                thread_id=thread_id,
-                run_id=run_id,
-            ),
-            run_config,
+        config, name, graph, run_id, langgraph_config, state = self._prepare_execution(
+            workflow_name,
+            inputs,
+            use_cache=use_cache,
+            thread_id=thread_id,
+            run_config=run_config,
+            strict_name=True,
         )
-
-        self._trace_adapter.emit_workflow_start(workflow_name, run_id, validated)
-
-        state = initial_state(workflow_inputs=validated)
-        # Seed context with inputs so ${inputs.X} resolves
-        state["context"]["inputs"] = validated
-        # Seed workflow_run_id for step tracing
-        state["context"]["workflow_run_id"] = run_id
 
         started_at = datetime.now(UTC)
         start = time.perf_counter()
@@ -566,51 +561,10 @@ class WorkflowRunner:
             with _tool_recording_session(run_id, langgraph_config) as effective_config:
                 final = graph.invoke(state, config=effective_config)
         except Exception as e:
-            elapsed = time.perf_counter() - start
-            self._trace_adapter.emit_workflow_end(
-                workflow_name,
-                run_id,
-                "failed",
-                {"errors": [str(e)]},
-            )
-            return _build_workflow_result(
-                workflow_name=workflow_name,
-                run_id=run_id,
-                started_at=started_at,
-                elapsed_seconds=elapsed,
-                errors=[str(e)],
-                failed=True,
-            )
+            return self._handle_execution_error(name, run_id, started_at, start, e)
 
         elapsed = time.perf_counter() - start
-
-        # Resolve declared outputs
-        outputs = self.resolve_outputs(config, final)
-
-        token_counts, models_used = self.extract_metadata(final)
-        errors = [str(e) for e in final.get("errors", []) if e]
-        step_results = _steps_dict_to_list(
-            final.get("steps", {}), token_counts, models_used
-        )
-        result = _build_workflow_result(
-            workflow_name=workflow_name,
-            run_id=run_id,
-            started_at=started_at,
-            elapsed_seconds=elapsed,
-            final_state=dict(final),
-            outputs=outputs,
-            steps=step_results,
-            errors=errors,
-            token_counts=token_counts,
-            models_used=models_used,
-        )
-        self._trace_adapter.emit_workflow_end(
-            workflow_name,
-            run_id,
-            result.overall_status.value,
-            result.final_output,
-        )
-        return result
+        return self._finalize_result(config, name, run_id, started_at, elapsed, final)
 
     async def run(
         self,
@@ -653,33 +607,16 @@ class WorkflowRunner:
             result. Callback exceptions propagate; graph exceptions retain the
             existing failed-result behavior. Neither failure replays the graph.
         """
-        config, use_cache = self._execution_config(workflow_name, use_cache)
-        workflow_name = config.name
-        if model_override is not None:
-            config = _apply_model_override(config, model_override)
-        validated = self._validate_inputs(config, {**inputs, **(workflow_inputs or {})})
-        graph = self._get_or_compile(config, use_cache and model_override is None)
-        run_id = thread_id or str(uuid.uuid4())
-        langgraph_config = self._build_langgraph_config(
-            _checkpoint_thread_id(
-                self._checkpointer,
-                thread_id=thread_id,
-                run_id=run_id,
-            ),
-            run_config,
+        config, name, graph, run_id, langgraph_config, state = self._prepare_execution(
+            workflow_name,
+            inputs,
+            workflow_inputs=workflow_inputs,
+            ctx=ctx,
+            use_cache=use_cache,
+            thread_id=thread_id,
+            run_config=run_config,
+            model_override=model_override,
         )
-
-        self._trace_adapter.emit_workflow_start(workflow_name, run_id, validated)
-
-        state = initial_state(workflow_inputs=validated)
-        state["context"]["inputs"] = validated
-        # Ensure step-level trace events can be correlated to this run.
-        state["context"]["workflow_run_id"] = run_id
-
-        # Merge caller-supplied execution context variables into LangGraph state
-        # so that downstream step nodes can access them via state["context"].
-        if ctx is not None:
-            _merge_execution_context_into_state(state, ctx, workflow_name)
 
         started_at = datetime.now(UTC)
         start = time.perf_counter()
@@ -692,53 +629,14 @@ class WorkflowRunner:
                         graph, state, effective_config, run_id, on_update
                     )
         except Exception as e:
-            elapsed = time.perf_counter() - start
-            self._trace_adapter.emit_workflow_end(
-                workflow_name,
-                run_id,
-                "failed",
-                {"errors": [str(e)]},
-            )
-            if isinstance(e, _ProgressCallbackError):
-                raise e.error from None
-            return _build_workflow_result(
-                workflow_name=workflow_name,
-                run_id=run_id,
-                started_at=started_at,
-                elapsed_seconds=elapsed,
-                errors=[str(e)],
-                failed=True,
+            return self._handle_execution_error(
+                name, run_id, started_at, start, e, reraise_progress_error=True
             )
 
         elapsed = time.perf_counter() - start
         if ctx is not None:
-            _sync_execution_context_from_state(ctx, final, workflow_name)
-        outputs = self.resolve_outputs(config, final)
-
-        token_counts, models_used = self.extract_metadata(final)
-        errors = [str(e) for e in final.get("errors", []) if e]
-        step_results = _steps_dict_to_list(
-            final.get("steps", {}), token_counts, models_used
-        )
-        result = _build_workflow_result(
-            workflow_name=workflow_name,
-            run_id=run_id,
-            started_at=started_at,
-            elapsed_seconds=elapsed,
-            final_state=dict(final),
-            outputs=outputs,
-            steps=step_results,
-            errors=errors,
-            token_counts=token_counts,
-            models_used=models_used,
-        )
-        self._trace_adapter.emit_workflow_end(
-            workflow_name,
-            run_id,
-            result.overall_status.value,
-            result.final_output,
-        )
-        return result
+            _sync_execution_context_from_state(ctx, final, name)
+        return self._finalize_result(config, name, run_id, started_at, elapsed, final)
 
     def stream(
         self,
@@ -750,45 +648,16 @@ class WorkflowRunner:
         **inputs: Any,
     ) -> Iterator[dict[str, Any]]:
         """Stream workflow execution events synchronously."""
-        config = load_workflow_config(workflow_name, self._definitions_dir)
-        validated = self._validate_inputs(config, inputs)
-        graph = self._get_or_compile(config, use_cache)
-        run_id = thread_id or str(uuid.uuid4())
-        langgraph_config = self._build_langgraph_config(
-            _checkpoint_thread_id(
-                self._checkpointer,
-                thread_id=thread_id,
-                run_id=run_id,
-            ),
-            run_config,
+        _, name, graph, run_id, langgraph_config, state = self._prepare_execution(
+            workflow_name,
+            inputs,
+            use_cache=use_cache,
+            thread_id=thread_id,
+            run_config=run_config,
+            strict_name=True,
+            stream=True,
         )
-
-        state = initial_state(workflow_inputs=validated)
-        state["context"]["inputs"] = validated
-        # Ensure step-level trace events can be correlated to this run.
-        state["context"]["workflow_run_id"] = run_id
-
-        self._trace_adapter.emit_workflow_start(workflow_name, run_id, validated)
-
-        stream_failed = False
-        stream_error = ""
-
-        try:
-            with _tool_recording_session(run_id, langgraph_config) as effective_config:
-                for event in graph.stream(state, config=effective_config):
-                    if not _is_loop_exit_event(event):
-                        yield event
-        except Exception as e:
-            stream_failed = True
-            stream_error = str(e)
-            raise
-        finally:
-            self._trace_adapter.emit_workflow_end(
-                workflow_name,
-                run_id,
-                "failed" if stream_failed else "success",
-                {"errors": [stream_error]} if stream_failed else {},
-            )
+        yield from self._stream_events(graph, state, name, run_id, langgraph_config)
 
     async def astream(
         self,
@@ -826,60 +695,21 @@ class WorkflowRunner:
             Structured data, overriding legacy keyword inputs without
             colliding with execution controls.
         """
-        config, use_cache = self._execution_config(workflow_name, use_cache)
-        workflow_name = config.name
-        if model_override is not None:
-            config = _apply_model_override(config, model_override)
-        validated = self._validate_inputs(config, {**inputs, **(workflow_inputs or {})})
-        graph = self._get_or_compile(config, use_cache and model_override is None)
-        run_id = thread_id or str(uuid.uuid4())
-        langgraph_config = self._build_langgraph_config(
-            _checkpoint_thread_id(
-                self._checkpointer,
-                thread_id=thread_id,
-                run_id=run_id,
-            ),
-            run_config,
+        _, name, graph, run_id, langgraph_config, state = self._prepare_execution(
+            workflow_name,
+            inputs,
+            workflow_inputs=workflow_inputs,
+            ctx=ctx,
+            use_cache=use_cache,
+            thread_id=thread_id,
+            run_config=run_config,
+            model_override=model_override,
+            stream=True,
         )
-
-        state = initial_state(workflow_inputs=validated)
-        state["context"]["inputs"] = validated
-        # Ensure step-level trace events can be correlated to this run.
-        state["context"]["workflow_run_id"] = run_id
-
-        # Merge caller-supplied execution context variables into LangGraph state.
-        if ctx is not None:
-            _merge_execution_context_into_state(
-                state,
-                ctx,
-                workflow_name,
-                stream=True,
-            )
-
-        self._trace_adapter.emit_workflow_start(workflow_name, run_id, validated)
-
-        stream_failed = False
-        stream_error = ""
-
-        try:
-            with _tool_recording_session(run_id, langgraph_config) as effective_config:
-                async for event in graph.astream(state, config=effective_config):
-                    if not _is_loop_exit_event(event):
-                        yield event
-        except Exception as e:
-            stream_failed = True
-            stream_error = str(e)
-            raise
-        finally:
-            # LangGraph's async streaming API does not consistently expose a
-            # final aggregate WorkflowState; callers that need ExecutionContext
-            # sync should use run(), which receives the final state from ainvoke().
-            self._trace_adapter.emit_workflow_end(
-                workflow_name,
-                run_id,
-                "failed" if stream_failed else "success",
-                {"errors": [stream_error]} if stream_failed else {},
-            )
+        events = self._astream_events(graph, state, name, run_id, langgraph_config)
+        async with aclosing(events) as stream:
+            async for event in stream:
+                yield event
 
     async def astream_step(
         self,
@@ -956,24 +786,12 @@ class WorkflowRunner:
         self._trace_adapter.emit_workflow_start(
             effective_config_obj.name, run_id, inputs_dict
         )
-        stream_failed = False
-        stream_error = ""
-        try:
-            with _tool_recording_session(run_id, langgraph_config) as effective_config:
-                async for event in compiled.astream(state, config=effective_config):
-                    if not _is_loop_exit_event(event):
-                        yield event
-        except Exception as exc:
-            stream_failed = True
-            stream_error = str(exc)
-            raise
-        finally:
-            self._trace_adapter.emit_workflow_end(
-                effective_config_obj.name,
-                run_id,
-                "failed" if stream_failed else "success",
-                {"errors": [stream_error]} if stream_failed else {},
-            )
+        events = self._astream_events(
+            compiled, state, effective_config_obj.name, run_id, langgraph_config
+        )
+        async with aclosing(events) as stream:
+            async for event in stream:
+                yield event
 
     def get_checkpoint_state(
         self,
@@ -1112,48 +930,14 @@ class WorkflowRunner:
             ) as effective_config:
                 final = graph.invoke(None, config=effective_config)
         except Exception as e:
-            elapsed = time.perf_counter() - start
-            self._trace_adapter.emit_workflow_end(
-                workflow_name,
-                thread_id,
-                "failed",
-                {"errors": [str(e)]},
-            )
-            return _build_workflow_result(
-                workflow_name=workflow_name,
-                run_id=thread_id,
-                started_at=started_at,
-                elapsed_seconds=elapsed,
-                errors=[str(e)],
-                failed=True,
+            return self._handle_execution_error(
+                workflow_name, thread_id, started_at, start, e
             )
 
         elapsed = time.perf_counter() - start
-        outputs = self.resolve_outputs(config, final)
-        token_counts, models_used = self.extract_metadata(final)
-        errors = [str(e) for e in final.get("errors", []) if e]
-        step_results = _steps_dict_to_list(
-            final.get("steps", {}), token_counts, models_used
+        return self._finalize_result(
+            config, workflow_name, thread_id, started_at, elapsed, final
         )
-        result = _build_workflow_result(
-            workflow_name=workflow_name,
-            run_id=thread_id,
-            started_at=started_at,
-            elapsed_seconds=elapsed,
-            final_state=dict(final),
-            outputs=outputs,
-            steps=step_results,
-            errors=errors,
-            token_counts=token_counts,
-            models_used=models_used,
-        )
-        self._trace_adapter.emit_workflow_end(
-            workflow_name,
-            thread_id,
-            result.overall_status.value,
-            result.final_output,
-        )
-        return result
 
     async def astream_resume(
         self,
@@ -1198,28 +982,12 @@ class WorkflowRunner:
             thread_id,
             {"resume": True},
         )
-
-        stream_failed = False
-        stream_error = ""
-
-        try:
-            with _tool_recording_session(
-                thread_id, langgraph_config
-            ) as effective_config:
-                async for event in graph.astream(None, config=effective_config):
-                    if not _is_loop_exit_event(event):
-                        yield event
-        except Exception as e:
-            stream_failed = True
-            stream_error = str(e)
-            raise
-        finally:
-            self._trace_adapter.emit_workflow_end(
-                workflow_name,
-                thread_id,
-                "failed" if stream_failed else "success",
-                {"errors": [stream_error]} if stream_failed else {},
-            )
+        events = self._astream_events(
+            graph, None, workflow_name, thread_id, langgraph_config
+        )
+        async with aclosing(events) as stream:
+            async for event in stream:
+                yield event
 
     async def astream_fork(
         self,
@@ -1270,28 +1038,12 @@ class WorkflowRunner:
             thread_id,
             {"fork": True, "inputs": state.get("inputs", {})},
         )
-
-        stream_failed = False
-        stream_error = ""
-
-        try:
-            with _tool_recording_session(
-                thread_id, langgraph_config
-            ) as effective_config:
-                async for event in graph.astream(state, config=effective_config):
-                    if not _is_loop_exit_event(event):
-                        yield event
-        except Exception as e:
-            stream_failed = True
-            stream_error = str(e)
-            raise
-        finally:
-            self._trace_adapter.emit_workflow_end(
-                resolved_name,
-                thread_id,
-                "failed" if stream_failed else "success",
-                {"errors": [stream_error]} if stream_failed else {},
-            )
+        events = self._astream_events(
+            graph, state, resolved_name, thread_id, langgraph_config
+        )
+        async with aclosing(events) as stream:
+            async for event in stream:
+                yield event
 
     def list_workflows(self) -> list[str]:
         """List available workflow names."""
@@ -1333,6 +1085,193 @@ class WorkflowRunner:
     # Internal
     # -----------------------------------------------------------------
 
+    def _prepare_execution(
+        self,
+        workflow: str | Path | WorkflowConfig,
+        inputs: Mapping[str, Any],
+        *,
+        workflow_inputs: Mapping[str, Any] | None = None,
+        ctx: Any = None,
+        use_cache: bool = True,
+        thread_id: str | None = None,
+        run_config: dict[str, Any] | None = None,
+        model_override: str | None = None,
+        strict_name: bool = False,
+        stream: bool = False,
+    ) -> tuple[WorkflowConfig, str, Any, str, dict[str, Any], WorkflowState]:
+        """Load config, validate inputs, compile graph, emit start trace, and seed state."""
+        if strict_name:
+            if not isinstance(workflow, str):
+                raise TypeError("Workflow name must be a string")
+            config = load_workflow_config(workflow, self._definitions_dir)
+            resolved_name = workflow
+            effective_use_cache = use_cache
+        else:
+            config, effective_use_cache = self._execution_config(workflow, use_cache)
+            resolved_name = config.name
+
+        if model_override is not None:
+            config = _apply_model_override(config, model_override)
+
+        supplied_inputs = (
+            {**inputs, **workflow_inputs} if workflow_inputs else dict(inputs)
+        )
+        validated = self._validate_inputs(config, supplied_inputs)
+        graph = self._get_or_compile(
+            config, effective_use_cache and model_override is None
+        )
+        run_id = thread_id or str(uuid.uuid4())
+        langgraph_config = self._build_langgraph_config(
+            _checkpoint_thread_id(
+                self._checkpointer,
+                thread_id=thread_id,
+                run_id=run_id,
+            ),
+            run_config,
+        )
+
+        if not stream:
+            self._trace_adapter.emit_workflow_start(resolved_name, run_id, validated)
+
+        state = initial_state(workflow_inputs=validated)
+        # Seed context with inputs so ${inputs.X} resolves and steps correlate to this run.
+        state["context"]["inputs"] = validated
+        state["context"]["workflow_run_id"] = run_id
+
+        if ctx is not None:
+            _merge_execution_context_into_state(
+                state,
+                ctx,
+                resolved_name,
+                stream=stream,
+            )
+
+        if stream:
+            self._trace_adapter.emit_workflow_start(resolved_name, run_id, validated)
+
+        return config, resolved_name, graph, run_id, langgraph_config, state
+
+    def _stream_events(
+        self,
+        graph: Any,
+        state: WorkflowState | dict[str, Any] | None,
+        workflow_name: str,
+        run_id: str,
+        langgraph_config: dict[str, Any],
+    ) -> Iterator[dict[str, Any]]:
+        """Stream sync graph events with tool recording, filtering, and trace teardown."""
+        stream_failed = False
+        stream_error = ""
+        try:
+            with _tool_recording_session(run_id, langgraph_config) as effective_config:
+                for event in graph.stream(state, config=effective_config):
+                    if not _is_loop_exit_event(event):
+                        yield event
+        except Exception as exc:
+            stream_failed = True
+            stream_error = str(exc)
+            raise
+        finally:
+            self._trace_adapter.emit_workflow_end(
+                workflow_name,
+                run_id,
+                "failed" if stream_failed else "success",
+                {"errors": [stream_error]} if stream_failed else {},
+            )
+
+    async def _astream_events(
+        self,
+        graph: Any,
+        state: WorkflowState | dict[str, Any] | None,
+        workflow_name: str,
+        run_id: str,
+        langgraph_config: dict[str, Any],
+    ) -> AsyncGenerator[dict[str, Any], None]:
+        """Stream async graph events with tool recording, filtering, and trace teardown."""
+        stream_failed = False
+        stream_error = ""
+        try:
+            with _tool_recording_session(run_id, langgraph_config) as effective_config:
+                async for event in graph.astream(state, config=effective_config):
+                    if not _is_loop_exit_event(event):
+                        yield event
+        except Exception as exc:
+            stream_failed = True
+            stream_error = str(exc)
+            raise
+        finally:
+            self._trace_adapter.emit_workflow_end(
+                workflow_name,
+                run_id,
+                "failed" if stream_failed else "success",
+                {"errors": [stream_error]} if stream_failed else {},
+            )
+
+    def _handle_execution_error(
+        self,
+        workflow_name: str,
+        run_id: str,
+        started_at: datetime,
+        start: float,
+        error: Exception,
+        *,
+        reraise_progress_error: bool = False,
+    ) -> WorkflowResult:
+        """Emit failure trace and build a failed WorkflowResult."""
+        elapsed = time.perf_counter() - start
+        self._trace_adapter.emit_workflow_end(
+            workflow_name,
+            run_id,
+            "failed",
+            {"errors": [str(error)]},
+        )
+        if reraise_progress_error and isinstance(error, _ProgressCallbackError):
+            raise error.error from None
+        return _build_workflow_result(
+            workflow_name=workflow_name,
+            run_id=run_id,
+            started_at=started_at,
+            elapsed_seconds=elapsed,
+            errors=[str(error)],
+            failed=True,
+        )
+
+    def _finalize_result(
+        self,
+        config: WorkflowConfig,
+        workflow_name: str,
+        run_id: str,
+        started_at: datetime,
+        elapsed_seconds: float,
+        final_state: dict[str, Any],
+    ) -> WorkflowResult:
+        """Resolve outputs, assemble WorkflowResult, and emit workflow-end trace."""
+        outputs = self.resolve_outputs(config, final_state)
+        token_counts, models_used = self.extract_metadata(final_state)
+        errors = [str(e) for e in final_state.get("errors", []) if e]
+        step_results = _steps_dict_to_list(
+            final_state.get("steps", {}), token_counts, models_used
+        )
+        result = _build_workflow_result(
+            workflow_name=workflow_name,
+            run_id=run_id,
+            started_at=started_at,
+            elapsed_seconds=elapsed_seconds,
+            final_state=dict(final_state),
+            outputs=outputs,
+            steps=step_results,
+            errors=errors,
+            token_counts=token_counts,
+            models_used=models_used,
+        )
+        self._trace_adapter.emit_workflow_end(
+            workflow_name,
+            run_id,
+            result.overall_status.value,
+            result.final_output,
+        )
+        return result
+
     @staticmethod
     async def _run_with_updates(
         graph: Any,
@@ -1349,6 +1288,7 @@ class WorkflowRunner:
         """
         final: dict[str, Any] = dict(state)
         active_tasks: dict[str, dict[str, Any]] = {}
+        reported_failures: set[str] = set()
         try:
             async with aclosing(
                 graph.astream(
@@ -1367,6 +1307,8 @@ class WorkflowRunner:
                             await on_update(_task_progress_update(payload, run_id))
                         except Exception as error:
                             raise _ProgressCallbackError(error) from error
+                        if payload.get("error") is not None:
+                            reported_failures.add(payload["id"])
         except _ProgressCallbackError:
             raise
         except Exception as error:
@@ -1375,6 +1317,15 @@ class WorkflowRunner:
             # when that identity matches an observed start; reducer/scheduler
             # errors (or changed upstream notes) stay workflow-level failures.
             notes = getattr(error, "__notes__", ())
+            # LangGraph 1.3+ does drain that result event before raising, so the
+            # failure was already sent as a step_error. Sending it again would
+            # show one failure twice.
+            if any(
+                f"id '{task_id}'" in note
+                for task_id in reported_failures
+                for note in notes
+            ):
+                raise
             failed_task = next(
                 (
                     task

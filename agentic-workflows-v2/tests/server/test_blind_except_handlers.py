@@ -211,12 +211,17 @@ def test_tracestate_failure_logs_traceback(caplog, monkeypatch) -> None:
 
 
 @pytest.mark.parametrize("error_type", [_Bug, ValueError])
-def test_dataset_filter_skips_and_traces_only_unexpected(caplog, error_type) -> None:
+async def test_dataset_filter_skips_and_traces_only_unexpected(
+    caplog, error_type
+) -> None:
     def _load(_dataset_id: str) -> Any:
         raise error_type("boom")
 
     assert (
-        evaluation_routes._filter_datasets_for_workflow([{"id": "d"}], 1, _load) == []
+        await evaluation_routes._filter_datasets_for_workflow_async(
+            [{"id": "d"}], 1, _load
+        )
+        == []
     )
     assert _traced(caplog) is (error_type is _Bug)
 

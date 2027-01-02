@@ -19,6 +19,7 @@ import hashlib
 import json
 import logging
 import os
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol, runtime_checkable
@@ -66,6 +67,10 @@ class AuditStore(Protocol):
         """Append a canonical audit record and return the storage identifier."""
         ...
 
+    async def append_batch(self, records: Sequence[dict[str, Any]]) -> list[str]:
+        """Append multiple canonical audit records in order and return storage identifiers."""
+        ...
+
     async def get_last_hash(self) -> str | None:
         """Return the newest record hash, or ``None`` when the store is empty."""
         ...
@@ -80,6 +85,9 @@ class NullAuditStore:
 
     async def append(self, record: dict[str, Any]) -> str:
         return str(record.get("id", "noop"))
+
+    async def append_batch(self, records: Sequence[dict[str, Any]]) -> list[str]:
+        return [str(record.get("id", "noop")) for record in records]
 
     async def get_last_hash(self) -> str | None:
         return None
@@ -119,6 +127,37 @@ class FileAuditStore:
         async with self._lock:
             await asyncio.to_thread(_write_line)
         return str(self.path)
+
+    async def append_batch(self, records: Sequence[dict[str, Any]]) -> list[str]:
+        """Append multiple JSONL records in one open/write/fsync under a single lock."""
+        if not records:
+            return []
+        payload = b"".join(
+            _canonical_json(record).encode("utf-8") + b"\n" for record in records
+        )
+        path = self.path
+
+        def _write_batch() -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            flags = os.O_APPEND | os.O_CREAT | os.O_WRONLY
+            fd = os.open(path, flags, 0o600)
+            try:
+                view = memoryview(payload)
+                written = 0
+                total = len(view)
+                while written < total:
+                    chunk = payload if written == 0 else view[written:]
+                    n = os.write(fd, chunk)
+                    if n <= 0:
+                        raise OSError("Short write to audit log")
+                    written += n
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+
+        async with self._lock:
+            await asyncio.to_thread(_write_batch)
+        return [str(self.path)] * len(records)
 
     async def get_last_hash(self) -> str | None:
         path = self.path
@@ -226,6 +265,33 @@ class RedisAuditStore:
             self._handle_connection_loss(exc)
             return ""
 
+    async def append_batch(self, records: Sequence[dict[str, Any]]) -> list[str]:
+        if not records:
+            return []
+        if not self._connected or self._client is None:
+            return [""] * len(records)
+        try:
+            async with self._client.pipeline(transaction=False) as pipe:
+                for record in records:
+                    pipe.xadd(
+                        self.stream_name,
+                        {
+                            "record": _canonical_json(record),
+                            "hash": record["hash"],
+                            "event_type": record["event_type"],
+                            "timestamp": record["timestamp"],
+                        },
+                        id="*",
+                        maxlen=self.max_events,
+                        approximate=True,
+                    )
+                entry_ids = await pipe.execute()
+            return [_decode_redis_value(entry_id) for entry_id in entry_ids]
+        except (RedisError, OSError) as exc:
+            logger.warning("RedisAuditStore.append_batch failed: %s", exc)
+            self._handle_connection_loss(exc)
+            return [""] * len(records)
+
     async def get_last_hash(self) -> str | None:
         if not self._connected or self._client is None:
             return None
@@ -329,6 +395,56 @@ class AuditLogger:
             self._last_hash = record["hash"]
             _log_audit_event(event_type, outcome, record["hash"])
             return record
+
+    async def audit_batch(
+        self,
+        events: Sequence[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Create and append a batch of hash-chained audit records in one flush."""
+        if not events:
+            return []
+        if not self.enabled:
+            return [
+                {
+                    "event_type": event["event_type"],
+                    "outcome": event.get("outcome", "unknown"),
+                    "prev_hash": _GENESIS_HASH,
+                }
+                for event in events
+            ]
+        async with self._lock:
+            if self._last_hash is None:
+                self._last_hash = await self.store.get_last_hash() or _GENESIS_HASH
+            prev_hash = self._last_hash
+            records: list[dict[str, Any]] = []
+            for event in events:
+                record = self._build_record(
+                    event["event_type"],
+                    outcome=event.get("outcome", "unknown"),
+                    actor=event.get("actor"),
+                    target=event.get("target"),
+                    tenant_id=event.get("tenant_id"),
+                    run_id=event.get("run_id"),
+                    request_id=event.get("request_id"),
+                    metadata=event.get("metadata"),
+                    prev_hash=prev_hash,
+                )
+                records.append(record)
+                prev_hash = record["hash"]
+            try:
+                await self.store.append_batch(records)
+            except Exception as exc:
+                logger.critical(
+                    "Audit store append_batch failed; hash chain not advanced: %s",
+                    exc,
+                )
+                raise
+            self._last_hash = records[-1]["hash"]
+            for record in records:
+                _log_audit_event(
+                    record["event_type"], record["outcome"], record["hash"]
+                )
+            return records
 
     def _build_record(
         self,
@@ -458,6 +574,67 @@ async def audit_request_event(
         )
     except Exception:
         logger.exception("Audit request helper failed for %s", event_type)
+
+
+_DEFAULT_AUDIT_REQUEST_EVENT = audit_request_event
+
+
+async def audit_request_events_batch(
+    request: Any,
+    events: Sequence[dict[str, Any]],
+) -> None:
+    """Best-effort route helper that persists a batch of audit events in one flush."""
+    if not events:
+        return
+    if audit_request_event is not _DEFAULT_AUDIT_REQUEST_EVENT:
+        for event in events:
+            await audit_request_event(
+                request,
+                event["event_type"],
+                outcome=event.get("outcome", "unknown"),
+                actor=event.get("actor"),
+                target=event.get("target"),
+                metadata=event.get("metadata"),
+                run_id=event.get("run_id"),
+                tenant_id=event.get("tenant_id"),
+            )
+        return
+    audit_logger = getattr(getattr(request, "app", None), "state", None)
+    audit_logger = getattr(audit_logger, "audit_logger", None)
+    if not isinstance(audit_logger, AuditLogger):
+        logger.warning(
+            "audit_request_events_batch called for %d events but audit_logger is missing or invalid type",
+            len(events),
+        )
+        return
+    if not audit_logger.enabled:
+        return
+    client = getattr(request, "client", None)
+    client_ip = getattr(client, "host", None)
+    request_id = None
+    headers = getattr(request, "headers", None)
+    if headers is not None:
+        request_id = headers.get("x-request-id") or headers.get("traceparent")
+    batch_payload: list[dict[str, Any]] = [
+        {
+            "event_type": event["event_type"],
+            "outcome": event.get("outcome", "unknown"),
+            "actor": event.get("actor"),
+            "target": event.get("target"),
+            "tenant_id": event.get("tenant_id"),
+            "run_id": event.get("run_id"),
+            "request_id": request_id,
+            "metadata": {
+                "client_ip": client_ip,
+                **(event.get("metadata") or {}),
+            },
+        }
+        for event in events
+    ]
+    try:
+        await audit_logger.audit_batch(batch_payload)
+    except Exception:
+        logger.exception("Audit request batch helper failed for %d events", len(events))
 
 
 def compute_audit_hash(record: dict[str, Any]) -> str:

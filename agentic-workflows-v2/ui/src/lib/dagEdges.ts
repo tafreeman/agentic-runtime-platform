@@ -1,4 +1,4 @@
-import type { DAGEdge } from "../api/types";
+import type { DAGEdgeModel } from "../api/types";
 
 const isReviewOrTest = (name: string) => /(review|test)/i.test(name);
 const isDevRework = (name: string) =>
@@ -9,7 +9,7 @@ const isDevRework = (name: string) =>
  * developer/rework step. The live DAG draws these as kickbacks.
  */
 export function kickbackEdgeIds(
-  edges: ReadonlyArray<Pick<DAGEdge, "source" | "target">>
+  edges: ReadonlyArray<Pick<DAGEdgeModel, "source" | "target">>
 ): Set<string> {
   return new Set(
     edges
