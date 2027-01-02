@@ -111,21 +111,6 @@ class LLMClient:
     LOCAL_MODELS = dict(LOCAL_MODELS)
 
     @staticmethod
-    def _pick_preferred_model(
-        available: list[str],
-        preferred: list[str],
-    ) -> str | None:
-        """Pick the first model in preferred that is present in available.
-
-        Matching is exact; callers should normalize names if needed.
-        """
-        available_set = set(available)
-        for m in preferred:
-            if m in available_set:
-                return m
-        return None
-
-    @staticmethod
     def list_openai_models() -> list[str]:
         """Return model IDs available to the current OPENAI_API_KEY.
 

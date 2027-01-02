@@ -264,20 +264,6 @@ def _registry_strict_enabled() -> bool:
     )
 
 
-def _max_cost_lane_ceiling() -> Literal["local", "free", "paid"]:
-    """Read ``AGENTIC_MAX_COST_LANE`` (delegates to the shared implementation).
-
-    Thin re-export kept so existing call sites/tests importing this name
-    from ``langchain.models`` keep working; the canonical implementation --
-    shared with the native engine's ``ModelRouter`` / ``SmartModelRouter`` so
-    a ceiling set once applies regardless of engine -- lives in
-    :func:`agentic_v2.models.model_registry.max_cost_lane_ceiling`.
-    """
-    from ..models.model_registry import max_cost_lane_ceiling
-
-    return max_cost_lane_ceiling()
-
-
 def detect_registry_drift(
     *,
     strict: bool | None = None,

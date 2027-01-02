@@ -10,7 +10,7 @@ from starlette.testclient import TestClient
 from agentic_v2.server.auth import (
     APIKeyMiddleware,
     AuthThrottle,
-    _extract_token,
+    extract_http_token,
     extract_websocket_token,
     get_allowed_origins,
     is_token_authorized,
@@ -74,7 +74,7 @@ def _make_app(api_key: str | None) -> FastAPI:
 
 
 class TestExtractToken:
-    """Unit tests for _extract_token helper."""
+    """Unit tests for extract_http_token helper."""
 
     def _make_request(self, headers: dict[str, str]) -> Request:
         """Create a minimal ASGI scope for testing."""
@@ -89,17 +89,26 @@ class TestExtractToken:
     def test_bearer_token_extracted(self) -> None:
         """Authorization: Bearer <key> returns the key."""
         request = self._make_request({"authorization": "Bearer test-key-123"})
-        assert _extract_token(request) == "test-key-123"
+        token = extract_http_token(request)
+        assert token is not None
+        assert token.value == "test-key-123"
+        assert token.source == "authorization"
 
     def test_bearer_case_insensitive(self) -> None:
         """'bearer' prefix is case-insensitive."""
         request = self._make_request({"authorization": "BEARER my-key"})
-        assert _extract_token(request) == "my-key"
+        token = extract_http_token(request)
+        assert token is not None
+        assert token.value == "my-key"
+        assert token.source == "authorization"
 
     def test_x_api_key_header_extracted(self) -> None:
         """X-API-Key header is extracted."""
         request = self._make_request({"x-api-key": "xkey-456"})
-        assert _extract_token(request) == "xkey-456"
+        token = extract_http_token(request)
+        assert token is not None
+        assert token.value == "xkey-456"
+        assert token.source == "x-api-key"
 
     def test_bearer_takes_precedence_over_x_api_key(self) -> None:
         """Bearer token is checked before X-API-Key."""
@@ -109,22 +118,28 @@ class TestExtractToken:
                 "x-api-key": "x-key",
             }
         )
-        assert _extract_token(request) == "bearer-key"
+        token = extract_http_token(request)
+        assert token is not None
+        assert token.value == "bearer-key"
+        assert token.source == "authorization"
 
     def test_no_token_returns_none(self) -> None:
         """Missing headers returns None."""
         request = self._make_request({})
-        assert _extract_token(request) is None
+        assert extract_http_token(request) is None
 
     def test_bearer_with_extra_whitespace(self) -> None:
         """Bearer token with surrounding whitespace is stripped."""
         request = self._make_request({"authorization": "Bearer   padded-key  "})
-        assert _extract_token(request) == "padded-key"
+        token = extract_http_token(request)
+        assert token is not None
+        assert token.value == "padded-key"
+        assert token.source == "authorization"
 
     def test_non_bearer_auth_returns_none(self) -> None:
         """Non-Bearer Authorization (e.g. Basic) returns None."""
         request = self._make_request({"authorization": "Basic dXNlcjpwYXNz"})
-        assert _extract_token(request) is None
+        assert extract_http_token(request) is None
 
 
 class TestWebSocketAuthHelpers:
@@ -329,7 +344,10 @@ class TestAPIKeyMiddlewareWithKey:
             "headers": [(b"x-api-key", b"  spaced  ")],
         }
         request = Request(scope)
-        assert _extract_token(request) == "spaced"
+        token = extract_http_token(request)
+        assert token is not None
+        assert token.value == "spaced"
+        assert token.source == "x-api-key"
 
     def test_sse_route_requires_auth(self) -> None:
         """SSE endpoints remain protected by the shared HTTP auth policy."""

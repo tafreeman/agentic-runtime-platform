@@ -341,17 +341,6 @@ def _probe_lmstudio_candidates(
     return winner
 
 
-def _fetch_lmstudio_models(host: str) -> LmStudioCatalog | None:
-    """Probe one host concurrently across native v1, native v0, and OpenAI shim.
-
-    Returns a catalog recording which API answered (its ``models`` may be
-    empty when the server is up but has no chat models), or ``None`` when
-    the host is unreachable / not an LM Studio server.
-    """
-    resolved = _probe_lmstudio_candidates([host])
-    return resolved[1] if resolved is not None else None
-
-
 @lru_cache(maxsize=1)
 def _probe_lmstudio_host() -> str:
     """Return the first reachable default-port host, or raise when none respond.

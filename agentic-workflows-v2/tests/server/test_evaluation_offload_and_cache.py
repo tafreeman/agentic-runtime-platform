@@ -270,7 +270,7 @@ def test_local_metadata_cache_enforces_max_entries(
     for idx in range(5):
         path = dataset_dir / f"ds_{idx}.json"
         path.write_text(json.dumps([{"task_id": f"t-{idx}"}]), encoding="utf-8")
-        assert datasets_module._estimate_sample_count(path) == 1
+        assert datasets_module._get_local_dataset_metadata(path).sample_count == 1
 
     assert len(datasets_module._LOCAL_METADATA_CACHE) == 3
 

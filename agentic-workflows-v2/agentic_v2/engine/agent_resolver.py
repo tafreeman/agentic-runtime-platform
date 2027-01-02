@@ -139,11 +139,6 @@ async def _parse_code_step(ctx: ExecutionContext) -> dict[str, Any]:
     return parse_code(str(file_path) if file_path else None)
 
 
-async def _noop_step(_ctx: ExecutionContext) -> dict[str, Any]:
-    """Tier-0 fallback: return empty outputs."""
-    return {}
-
-
 async def _gather_consensus_samples(ctx: ExecutionContext) -> list[Any]:
     """Read the ``samples`` input for the consensus aggregator."""
     raw_samples = await ctx.get("samples")
