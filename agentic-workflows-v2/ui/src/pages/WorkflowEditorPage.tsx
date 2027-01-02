@@ -33,7 +33,9 @@ import { describeApiError, formatApiError } from "../lib/apiErrors";
 import { DeleteStepDialog } from "./workflow-editor/DeleteStepDialog";
 import WorkflowEditorCanvas from "./workflow-editor/WorkflowEditorCanvas";
 import WorkflowEditorHeader from "./workflow-editor/WorkflowEditorHeader";
-import WorkflowEditorInspector from "./workflow-editor/WorkflowEditorInspector";
+import WorkflowEditorInspector, {
+  type EditorCatalogs,
+} from "./workflow-editor/WorkflowEditorInspector";
 import WorkflowEditorValidation from "./workflow-editor/WorkflowEditorValidation";
 import StepTestDrawer from "./workflow-editor/StepTestDrawer";
 import {
@@ -56,7 +58,7 @@ type PendingNavigation = {
   hasRunningReplay: boolean;
 };
 
-function useEditorCatalogs() {
+function useEditorCatalogs(): EditorCatalogs {
   const personasQuery = useQuery({
     queryKey: ["personas"],
     queryFn: listPersonas,
@@ -80,16 +82,64 @@ function useEditorCatalogs() {
 
   return useMemo(
     () => ({
-      personas: personasQuery.data?.personas ?? [],
-      tools: toolsQuery.data?.tools ?? [],
-      observers: observersQuery.data?.observers ?? [],
-      models: modelsQuery.data?.models ?? [],
+      personas: {
+        items: personasQuery.data?.personas ?? [],
+        isLoading: personasQuery.isLoading,
+        isFetching: personasQuery.isFetching,
+        isError: personasQuery.isError,
+        error: personasQuery.error,
+        refetch: personasQuery.refetch,
+      },
+      tools: {
+        items: toolsQuery.data?.tools ?? [],
+        isLoading: toolsQuery.isLoading,
+        isFetching: toolsQuery.isFetching,
+        isError: toolsQuery.isError,
+        error: toolsQuery.error,
+        refetch: toolsQuery.refetch,
+      },
+      observers: {
+        items: observersQuery.data?.observers ?? [],
+        isLoading: observersQuery.isLoading,
+        isFetching: observersQuery.isFetching,
+        isError: observersQuery.isError,
+        error: observersQuery.error,
+        refetch: observersQuery.refetch,
+      },
+      models: {
+        items: modelsQuery.data?.models ?? [],
+        isLoading: modelsQuery.isLoading,
+        isFetching: modelsQuery.isFetching,
+        isError: modelsQuery.isError,
+        error: modelsQuery.error,
+        refetch: modelsQuery.refetch,
+      },
     }),
     [
       personasQuery.data,
+      personasQuery.isLoading,
+      personasQuery.isFetching,
+      personasQuery.isError,
+      personasQuery.error,
+      personasQuery.refetch,
       toolsQuery.data,
+      toolsQuery.isLoading,
+      toolsQuery.isFetching,
+      toolsQuery.isError,
+      toolsQuery.error,
+      toolsQuery.refetch,
       observersQuery.data,
+      observersQuery.isLoading,
+      observersQuery.isFetching,
+      observersQuery.isError,
+      observersQuery.error,
+      observersQuery.refetch,
       modelsQuery.data,
+      modelsQuery.isLoading,
+      modelsQuery.isFetching,
+      modelsQuery.isError,
+      modelsQuery.error,
+      modelsQuery.refetch,
     ]
   );
 }

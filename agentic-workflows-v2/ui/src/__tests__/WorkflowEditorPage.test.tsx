@@ -27,6 +27,10 @@ const mockListRuns = vi.fn();
 const mockGetRunDetail = vi.fn();
 const mockReplayWorkflowStep = vi.fn();
 const mockStreamRunEvents = vi.fn();
+const mockListPersonas = vi.fn();
+const mockListTools = vi.fn();
+const mockListObservers = vi.fn();
+const mockProbeModels = vi.fn();
 const mockToastSuccess = vi.fn();
 const mockToastError = vi.fn();
 const mockToastWarning = vi.fn();
@@ -63,40 +67,10 @@ vi.mock("../api/client", () => ({
     mockValidateWorkflowEditor(...args),
   validateWorkflowEditorDocument: (...args: unknown[]) =>
     mockValidateWorkflowEditorDocument(...args),
-  listPersonas: vi.fn().mockResolvedValue({
-    personas: [
-      {
-        id: "winston_architect",
-        name: "Winston",
-        role: "architect",
-        description: "BMAD-style holistic system architect.",
-        tags: ["bmad"],
-        prompt_preview: "You are Winston...",
-      },
-    ],
-  }),
-  listTools: vi.fn().mockResolvedValue({
-    tools: [
-      { name: "file_read", description: "Read a file", tiers: [0, 1, 2] },
-      { name: "web_search", description: "Search the web", tiers: [2, 3] },
-    ],
-  }),
-  listObservers: vi.fn().mockResolvedValue({
-    observers: [
-      { id: "trace", description: "Engine trace adapter." },
-      { id: "websocket", description: "Live UI streaming." },
-      { id: "scoring", description: "Per-step scoring." },
-    ],
-  }),
-  probeModels: vi.fn().mockResolvedValue({
-    available_providers: [],
-    unavailable_providers: [],
-    tier_defaults: {},
-    models: [
-      { id: "gh:openai/gpt-4o-mini", provider: "gh", tier: 2, available: true },
-    ],
-    no_llm_mode: true,
-  }),
+  listPersonas: (...args: unknown[]) => mockListPersonas(...args),
+  listTools: (...args: unknown[]) => mockListTools(...args),
+  listObservers: (...args: unknown[]) => mockListObservers(...args),
+  probeModels: (...args: unknown[]) => mockProbeModels(...args),
   listRuns: (...args: unknown[]) => mockListRuns(...args),
   getRunDetail: (...args: unknown[]) => mockGetRunDetail(...args),
   replayWorkflowStep: (...args: unknown[]) => mockReplayWorkflowStep(...args),
@@ -243,6 +217,40 @@ describe("WorkflowEditorPage", () => {
     mockHealthCheck.mockResolvedValue({
       status: "ok",
       version: "0.1.0",
+      no_llm_mode: true,
+    });
+    mockListPersonas.mockResolvedValue({
+      personas: [
+        {
+          id: "winston_architect",
+          name: "Winston",
+          role: "architect",
+          description: "BMAD-style holistic system architect.",
+          tags: ["bmad"],
+          prompt_preview: "You are Winston...",
+        },
+      ],
+    });
+    mockListTools.mockResolvedValue({
+      tools: [
+        { name: "file_read", description: "Read a file", tiers: [0, 1, 2] },
+        { name: "web_search", description: "Search the web", tiers: [2, 3] },
+      ],
+    });
+    mockListObservers.mockResolvedValue({
+      observers: [
+        { id: "trace", description: "Engine trace adapter." },
+        { id: "websocket", description: "Live UI streaming." },
+        { id: "scoring", description: "Per-step scoring." },
+      ],
+    });
+    mockProbeModels.mockResolvedValue({
+      available_providers: [],
+      unavailable_providers: [],
+      tier_defaults: {},
+      models: [
+        { id: "gh:openai/gpt-4o-mini", provider: "gh", tier: 2, available: true },
+      ],
       no_llm_mode: true,
     });
     mockUseWorkflowEditor.mockReturnValue({
@@ -1693,5 +1701,207 @@ describe("WorkflowEditorPage", () => {
     expect(
       screen.queryByTestId("validation-stale-notice")
     ).not.toBeInTheDocument();
+  });
+
+  it("shows pending catalog states, preserves saved personas, and disables customize toggles while catalogs load", () => {
+    const neverResolving = new Promise(() => {});
+    mockListPersonas.mockReturnValue(neverResolving);
+    mockListTools.mockReturnValue(neverResolving);
+    mockListObservers.mockReturnValue(neverResolving);
+    mockProbeModels.mockReturnValue(neverResolving);
+
+    const doc = makeDocument();
+    const steps = doc.steps as Array<Record<string, unknown>>;
+    steps[0] = {
+      ...steps[0]!,
+      persona: "winston_architect",
+      tools: undefined,
+      observers: undefined,
+    };
+    mockUseWorkflowEditor.mockReturnValue({
+      data: { ...makeEditorData(), document: doc },
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+
+    renderPage();
+
+    // No error strip while pending.
+    expect(screen.queryByTestId("catalog-load-error")).not.toBeInTheDocument();
+
+    // Inline loading notes appear near affected controls.
+    expect(screen.getByText("Loading model suggestions…")).toBeInTheDocument();
+    expect(
+      screen.getByText("Loading personas catalog… Saved selection preserved.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Loading tools…")).toBeInTheDocument();
+    expect(screen.getByText("Loading observers…")).toBeInTheDocument();
+
+    // Saved persona stays selected via fallback option.
+    const personaSelect = screen.getByLabelText("Persona") as HTMLSelectElement;
+    expect(personaSelect.value).toBe("winston_architect");
+    expect(
+      screen.getByRole("option", {
+        name: "winston_architect (saved, loading catalog…)",
+      })
+    ).toBeInTheDocument();
+
+    // Model override stays editable even while suggestions load.
+    const modelInput = screen.getByLabelText("Model override");
+    expect(modelInput).not.toBeDisabled();
+    fireEvent.change(modelInput, { target: { value: "custom/model-1" } });
+    expect(modelInput).toHaveValue("custom/model-1");
+
+    // Enabling customize for tools and observers is disabled while loading.
+    expect(
+      screen.getByLabelText("customize (off = tier defaults) for tools")
+    ).toBeDisabled();
+    expect(
+      screen.getByLabelText("customize (off = all channels) for observers")
+    ).toBeDisabled();
+  });
+
+  it("surfaces failed catalog errors with retry recovery, preserves saved persona, and guards observers customization", async () => {
+    mockListPersonas.mockRejectedValueOnce(new Error("API 500: personas down"));
+    mockListObservers.mockRejectedValueOnce(new Error("API 500: observers down"));
+    mockProbeModels.mockRejectedValueOnce(new Error("API 500: probe failed"));
+
+    const doc = makeDocument();
+    const steps = doc.steps as Array<Record<string, unknown>>;
+    steps[0] = {
+      ...steps[0]!,
+      persona: "winston_architect",
+    };
+    mockUseWorkflowEditor.mockReturnValue({
+      data: { ...makeEditorData(), document: doc },
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+
+    renderPage();
+
+    const errorStrip = await screen.findByTestId("catalog-load-error");
+    expect(errorStrip).toHaveAttribute("role", "alert");
+    expect(errorStrip).toHaveTextContent(
+      /Couldn't load personas, observers, and models catalogs\./i
+    );
+
+    // Saved persona is preserved instead of falling back to role default.
+    const personaSelect = screen.getByLabelText("Persona") as HTMLSelectElement;
+    expect(personaSelect.value).toBe("winston_architect");
+    expect(
+      screen.getByRole("option", {
+        name: "winston_architect (saved, catalog unavailable)",
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Saved selection preserved while persona catalog is unavailable."
+      )
+    ).toBeInTheDocument();
+
+    // Model override stays editable with an unavailable note.
+    const modelInput = screen.getByLabelText("Model override");
+    expect(modelInput).not.toBeDisabled();
+    expect(
+      screen.getByText("Model suggestions unavailable")
+    ).toBeInTheDocument();
+
+    // Observers customize toggle is disabled so it cannot write observers: [].
+    const observersCheckbox = screen.getByLabelText(
+      "customize (off = all channels) for observers"
+    );
+    expect(observersCheckbox).toBeDisabled();
+    expect(
+      screen.getByText("Unavailable until observers catalog loads.")
+    ).toBeInTheDocument();
+
+    // Tools catalog succeeded, so tools chips are available.
+    expect(screen.getByRole("button", { name: "file_read" })).toBeInTheDocument();
+    expect(mockListTools).toHaveBeenCalledTimes(1);
+
+    // Clicking Retry refetches only the failed catalogs and recovers.
+    fireEvent.click(screen.getByRole("button", { name: /^retry$/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("catalog-load-error")).not.toBeInTheDocument();
+    });
+    expect(mockListPersonas).toHaveBeenCalledTimes(2);
+    expect(mockListObservers).toHaveBeenCalledTimes(2);
+    expect(mockProbeModels).toHaveBeenCalledTimes(2);
+    expect(mockListTools).toHaveBeenCalledTimes(1);
+
+    // Loaded persona replaces fallback option, and observers customize unlocks.
+    expect(
+      screen.getByRole("option", { name: /Winston — architect/ })
+    ).toBeInTheDocument();
+    expect(personaSelect.value).toBe("winston_architect");
+    expect(observersCheckbox).not.toBeDisabled();
+
+    fireEvent.click(observersCheckbox);
+    expect(screen.getByRole("button", { name: "trace" })).toBeInTheDocument();
+  });
+
+  it("preserves saved tools and observers chips when catalogs fail and still allows restoring defaults", async () => {
+    mockListTools.mockRejectedValue(new Error("API 500: tools down"));
+    mockListObservers.mockRejectedValue(new Error("API 500: observers down"));
+
+    const doc = makeDocument();
+    const steps = doc.steps as Array<Record<string, unknown>>;
+    steps[0] = {
+      ...steps[0]!,
+      tools: ["file_read"],
+      observers: ["trace"],
+    };
+    mockUseWorkflowEditor.mockReturnValue({
+      data: { ...makeEditorData(), document: doc },
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+
+    renderPage();
+
+    await screen.findByTestId("catalog-load-error");
+
+    // Saved tools and observers remain visible as pressed chips.
+    const savedToolChip = screen.getByRole("button", { name: "file_read" });
+    const savedObserverChip = screen.getByRole("button", { name: "trace" });
+    expect(savedToolChip).toHaveAttribute("aria-pressed", "true");
+    expect(savedObserverChip).toHaveAttribute("aria-pressed", "true");
+
+    // Unchecking customize is still enabled to restore defaults.
+    const toolsCheckbox = screen.getByLabelText(
+      "customize (off = tier defaults) for tools"
+    );
+    const observersCheckbox = screen.getByLabelText(
+      "customize (off = all channels) for observers"
+    );
+    expect(toolsCheckbox).not.toBeDisabled();
+    expect(observersCheckbox).not.toBeDisabled();
+
+    fireEvent.click(toolsCheckbox);
+    fireEvent.click(observersCheckbox);
+
+    // Once unchecked while catalogs are failed, re-enabling customize is disabled.
+    expect(toolsCheckbox).not.toBeChecked();
+    expect(toolsCheckbox).toBeDisabled();
+    expect(observersCheckbox).not.toBeChecked();
+    expect(observersCheckbox).toBeDisabled();
+  });
+
+  it("collapses catalog InlineError to a quiet offline status row when the API server is unreachable", async () => {
+    mockListPersonas.mockRejectedValue(new TypeError("Failed to fetch"));
+    mockListObservers.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    renderPage();
+
+    const errorStrip = await screen.findByTestId("catalog-load-error");
+    expect(errorStrip).toHaveAttribute("role", "status");
+    expect(errorStrip).toHaveTextContent(
+      /Couldn't load personas and observers catalogs\. The API server is unreachable\./i
+    );
   });
 });

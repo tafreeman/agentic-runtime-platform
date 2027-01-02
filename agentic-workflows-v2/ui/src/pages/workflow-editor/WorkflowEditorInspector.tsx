@@ -1,21 +1,13 @@
-import type {
-  ObserverInfo,
-  PersonaInfo,
-  ProbedModel,
-  ToolInfo,
-} from "../../api/types";
 import EdgeInspector from "../../components/editor/EdgeInspector";
-import NodeInspector from "../../components/editor/NodeInspector";
+import NodeInspector, {
+  type CatalogQueryState,
+  type EditorCatalogs,
+} from "../../components/editor/NodeInspector";
 import type { EdgeInfo, RawStep } from "../../components/editor/documentModel";
 import { FieldError, useFieldError } from "../../components/el/FieldError";
 import type { EditorMode, Selection } from "../workflowEditor/editorState";
 
-export interface EditorCatalogs {
-  personas: PersonaInfo[];
-  tools: ToolInfo[];
-  observers: ObserverInfo[];
-  models: ProbedModel[];
-}
+export type { CatalogQueryState, EditorCatalogs };
 
 export interface WorkflowEditorInspectorProps {
   mode: EditorMode;
@@ -146,10 +138,7 @@ export default function WorkflowEditorInspector({
         <NodeInspector
           step={selectedStep}
           stepNames={stepNames}
-          personas={catalogs.personas}
-          tools={catalogs.tools}
-          observers={catalogs.observers}
-          models={catalogs.models}
+          catalogs={catalogs}
           readOnly={isReadOnly}
           onPatch={onPatchStep}
           onRenameStep={onRenameStep}
