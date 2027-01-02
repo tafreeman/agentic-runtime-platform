@@ -8,7 +8,7 @@ import { Input } from "../components/ui/input";
 import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
 import { ScrollableRegion } from "../components/ui/scrollable-region";
 import { Switch } from "../components/ui/switch";
-import { Tabs, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 
 /** shadcn's 50%-tint ring (~2.4:1) and blanket outline suppression fail AA. */
 const NON_COMPLIANT_FOCUS = /ring-ring\/|ring-3|outline-hidden|outline-none|transition-all/;
@@ -82,6 +82,36 @@ describe("UI primitives — focus, motion and geometry", () => {
     expect(screen.getByRole("tab", { name: "Alpha" }).className).toContain(
       "data-[state=active]:border-el-accent-strong",
     );
+  });
+
+  it("supports the page variant on TabsList, TabsTrigger, and TabsContent", () => {
+    render(
+      <Tabs defaultValue="a">
+        <TabsList variant="page" aria-label="Page sections">
+          <TabsTrigger value="a" variant="page">
+            Alpha
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="a" variant="page">
+          Panel A
+        </TabsContent>
+      </Tabs>,
+    );
+
+    const tablist = screen.getByRole("tablist", { name: "Page sections" });
+    expect(tablist).toHaveAttribute("data-variant", "page");
+    expect(tablist.className).toContain("gap-6");
+    expect(tablist.className).toContain("w-full");
+
+    const tab = screen.getByRole("tab", { name: "Alpha" });
+    expect(tab.className).toContain("pb-3");
+    expect(tab.className).toContain("pt-4");
+    expect(tab.className).toContain("data-[state=active]:border-el-accent-strong");
+
+    const panel = screen.getByRole("tabpanel");
+    expect(panel.className).toContain("overflow-y-auto");
+    expect(panel.className).toContain("focus-ring-inset");
+    expect(panel.className).toContain("data-[state=inactive]:hidden");
   });
 
   it("expands the checkbox and switch hit areas to at least 36px", () => {

@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ModelProbeResponse } from "../api/types";
 import {
   MODEL_CONTEXT_QUERY_KEYS,
   MODEL_PROBE_QUERY_KEY,
   invalidateModelContext,
+  useModelContextRescan,
   useModelProbeQuery,
 } from "../hooks/useModelProbeQuery";
 
@@ -149,3 +150,48 @@ describe("useModelProbeQuery", () => {
     }
   });
 });
+
+function RescanConsumer({
+  extraBusy,
+}: Readonly<{ extraBusy?: boolean }>) {
+  const { busy, rescan } = useModelContextRescan(extraBusy);
+  return (
+    <button type="button" onClick={rescan} data-busy={String(busy)}>
+      rescan
+    </button>
+  );
+}
+
+describe("useModelContextRescan", () => {
+  it("reflects extraBusy and invalidates all model-context queries when rescan is called", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const spy = vi.spyOn(queryClient, "invalidateQueries");
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <RescanConsumer extraBusy={false} />
+      </QueryClientProvider>,
+    );
+
+    const button = screen.getByRole("button", { name: "rescan" });
+    expect(button).toHaveAttribute("data-busy", "false");
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <RescanConsumer extraBusy={true} />
+      </QueryClientProvider>,
+    );
+    expect(button).toHaveAttribute("data-busy", "true");
+
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledTimes(MODEL_CONTEXT_QUERY_KEYS.length);
+    });
+    for (const queryKey of MODEL_CONTEXT_QUERY_KEYS) {
+      expect(spy).toHaveBeenCalledWith({ queryKey });
+    }
+  });
+});
+

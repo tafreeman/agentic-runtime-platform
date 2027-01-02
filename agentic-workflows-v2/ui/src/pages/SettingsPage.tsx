@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import BTopBar from "../components/layout/BTopBar";
 import { RouteLeaveGuard } from "../components/common/RouteLeaveGuard";
@@ -10,26 +9,20 @@ import InlineError from "../components/states/InlineError";
 import HardwareOverrideForm, {
   hasActiveHardwareOverride,
 } from "../components/models/HardwareOverrideForm";
+import ModelContextRescanButton from "../components/models/ModelContextRescanButton";
 import ProviderProbeList from "../components/models/ProviderProbeList";
 import ProviderPanel from "../components/settings/ProviderPanel";
-import { Button } from "../components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { getHardwareOverride, getModelRecommendations } from "../api/client";
 import {
-  invalidateModelContext,
-  useIsModelContextFetching,
+  useModelContextRescan,
   useModelProbeQuery,
 } from "../hooks/useModelProbeQuery";
+import { formatAccelerators } from "../lib/hardwareFormatters";
 
 type SettingsTab = "providers" | "hardware";
 
 const SETTINGS_TABS: readonly SettingsTab[] = ["providers", "hardware"];
-
-const SETTINGS_TAB_TRIGGER_CLASS =
-  "-mb-px h-auto flex-none px-1 pb-3 pt-4 text-[13px] font-semibold text-el-muted hover:text-el-ink data-[state=active]:border-el-accent-strong data-[state=active]:text-el-ink";
-
-const SETTINGS_TAB_CONTENT_CLASS =
-  "min-h-0 flex-1 overflow-y-auto p-5 sm:p-8 lg:p-10 focus-ring-inset data-[state=inactive]:hidden";
 
 function compactNumber(value: number): string {
   return new Intl.NumberFormat("en", {
@@ -54,7 +47,6 @@ function ValueSkeleton() {
  * - `Hardware`: canonical detected hardware `Scoreline` + `HardwareOverrideForm`.
  */
 export default function SettingsPage() {
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -138,45 +130,19 @@ export default function SettingsPage() {
 
   const acceleratorText = useMemo(() => {
     if (!recommendations?.profile) return "—";
-    const accelerators = recommendations.profile.accelerators;
-    if (accelerators.length === 0) return "CPU only";
-    return accelerators
-      .map(
-        (item) =>
-          `${item.kind.toUpperCase()} ${item.name}${
-            item.memory_gb ? ` · ${item.memory_gb}GB` : ""
-          }`,
-      )
-      .join(" / ");
+    return formatAccelerators(recommendations.profile.accelerators) ?? "CPU only";
   }, [recommendations]);
 
-  const contextFetching = useIsModelContextFetching();
-
-  const rescan = () => {
-    void invalidateModelContext(queryClient);
-  };
-
-  const busy = probing || hardwareRefreshing || contextFetching;
+  const { busy, rescan } = useModelContextRescan(probing || hardwareRefreshing);
 
   return (
     <div className="flex h-full flex-col">
       <BTopBar path="settings">
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={rescan}
-          disabled={busy}
-          aria-busy={busy}
-          aria-label="Rescan providers"
-          className="text-xs font-normal text-el-secondary"
-        >
-          <SlidersHorizontal
-            aria-hidden="true"
-            className={busy ? "animate-spin" : ""}
-          />
-          rescan
-        </Button>
+        <ModelContextRescanButton
+          busy={busy}
+          onRescan={rescan}
+          ariaLabel="Rescan providers"
+        />
       </BTopBar>
 
       <Tabs
@@ -184,19 +150,16 @@ export default function SettingsPage() {
         onValueChange={(value) => openTab(value as SettingsTab)}
         className="min-h-0 flex-1 gap-0"
       >
-        <TabsList
-          aria-label="Settings sections"
-          className="flex h-auto w-full items-center justify-start gap-6 overflow-x-auto border-b border-el-divider px-5 sm:px-8 lg:px-10"
-        >
-          <TabsTrigger value="providers" className={SETTINGS_TAB_TRIGGER_CLASS}>
+        <TabsList variant="page" aria-label="Settings sections">
+          <TabsTrigger value="providers" variant="page">
             Providers
           </TabsTrigger>
-          <TabsTrigger value="hardware" className={SETTINGS_TAB_TRIGGER_CLASS}>
+          <TabsTrigger value="hardware" variant="page">
             Hardware
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="providers" className={SETTINGS_TAB_CONTENT_CLASS}>
+        <TabsContent value="providers" variant="page">
           <div className="mx-auto max-w-6xl space-y-10">
             <ProviderPanel
               onDirtyChange={setProvidersDirty}
@@ -212,7 +175,7 @@ export default function SettingsPage() {
           </div>
         </TabsContent>
 
-        <TabsContent value="hardware" className={SETTINGS_TAB_CONTENT_CLASS}>
+        <TabsContent value="hardware" variant="page">
           <div className="mx-auto max-w-5xl space-y-8">
             <div className="max-w-3xl">
               <h1 className="font-display text-[36px] font-medium leading-tight text-el-ink">
